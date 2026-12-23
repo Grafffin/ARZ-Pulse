@@ -176,10 +176,11 @@ def forum_queue_card(queue):
   out+=f'<div style="display:grid;grid-template-columns:minmax(85px,135px) 1fr 35px;align-items:center;gap:8px;margin:8px 0"><small>{E(label)}</small><div style="height:7px;border-radius:5px;background:#30394c;overflow:hidden"><div style="background:#7d9de8;height:100%;width:{pct}%"></div></div><b style="text-align:right">{n}</b></div>'
  out+=f'<p class=meta>Точные отметки: ≤2 ч {exact.get("two_hours",0)}, 2–6 ч {exact.get("six_hours",0)}, 6–24 ч {exact.get("day",0)}; без точного времени {exact.get("not_exact",0)}. Ожидают ≥7 часов: {triage.get("waiting_7h_or_more",0)} (обслуживаются по возрасту).</p>'
  out+=f'<div style="padding:12px;border:1px solid #30394c;border-radius:9px"><b>Прямые итоги аукционов</b><p class=muted>В очереди {auction.get("queued",0)} · Отложены {auction.get("deferred",0)} · На паузе {auction.get("paused",0)} · Поля совпали {auction.get("agreement",0)} · Частично {auction.get("partial",0)} · Тело отсутствует {auction.get("body_missing",0)} · Расхождение {auction.get("conflict",0)} · Ручная проверка {auction.get("manual",0)} · Устарели {auction.get("stale",0)}</p><small>Без прямой проверки: {queue.get("auction_without_check",0)} поисковых кандидатов. Доступны для постепенной проверки в штатных слотах: {queue.get("auction_backfill_eligible",0)}. Совпадение полей не подтверждает полномочия автора или победителя.</small></div>'
- out+='</details><div class=toolbar style="margin:12px 0 0"><a class=action href="/?page=forum&amp;state=queued">Темы в очереди</a><a class=action href="/?page=forum&amp;state=answered">С ответами</a><a class=action href="/?page=forum&amp;kind=result">Итоги аукционов</a></div></section>'
+ out+='</details><div class=toolbar style="margin:12px 0 0"><a class=action href="/?page=forum&amp;state=queued">Темы в очереди</a><a class=action href="/?page=forum&amp;state=answered">С ответами</a><a class=action href="/?page=forum&amp;kind=result">Итоги аукционов</a><a class=action href="/?page=forum&amp;kind=result&amp;state=unchecked_result">Без прямой проверки</a><a class=action href="/?page=forum&amp;kind=result&amp;state=review_result">Нужен оригинал</a></div></section>'
  return out
 
-def forum_table(rows,total,page,filters,servers,coverage,matrix=None,queue=None):
+def forum_table(rows,total,page,filters,servers,coverage,matrix=None,queue=None,result_links=None):
+ result_links=result_links or {}
  def opt(name,options):
   return f'<select name="{name}">' + ''.join(f'<option value="{E(k)}" {"selected" if filters[name]==k else ""}>{E(v)}</option>' for k,v in options)+'</select>'
  def link(url,label):
@@ -207,7 +208,7 @@ def forum_table(rows,total,page,filters,servers,coverage,matrix=None,queue=None)
  out+=f'<input name=q value="{E(filters["q"])}" placeholder="Название темы, ID, префикс">'
  out+=opt('server',[('','Все серверы')]+[(s,s) for s in servers])
  out+=opt('kind',[('all','Все типы'),('complaint','Жалобы / пересмотры'),('auction','Аукционные темы'),('result','Поиск итогов аукционов'),('start','Поиск начавшихся аукционов')])
- out+=opt('state',[('all','Все статусы'),('open','Открытые'),('closed','Закрытые'),('unknown','Статус неизвестен'),('answered','Есть ссылка на ответ'),('queued','Ответ в очереди'),('manual','Ручная проверка'),('agreement','Итог совпал с ответом'),('conflict','Итог: расхождение'),('body_missing','Итог: тело недоступно')])
+ out+=opt('state',[('all','Все статусы'),('open','Открытые'),('closed','Закрытые'),('unknown','Статус неизвестен'),('answered','Есть ссылка на ответ'),('queued','Ответ в очереди'),('manual','Ручная проверка'),('agreement','Итог совпал с ответом'),('conflict','Итог: расхождение'),('body_missing','Итог: тело недоступно'),('partial','Итог: частичные поля'),('unchecked_result','Итог: без прямой проверки'),('review_result','Итог: нужна сверка оригинала')])
  out+='<button>Найти</button><a class=action href="/?page=forum">Сброс</a></form>'
  out+=f'<small>Найдено: {total} · Страница {page} из {max(1,(total+29)//30)}</small></div>'
  for provider,ident,title,url,baseline,date,flags,source,phase,status,reply_url,reply_date,reply_label,state,check_state,winner,amount,currency,closed in rows:
@@ -224,6 +225,10 @@ def forum_table(rows,total,page,filters,servers,coverage,matrix=None,queue=None)
    out+=f'<div style="margin-top:8px"><small>Проверка итога: {E(labels.get(check_state,"Ожидает проверки"))}</small>'
    if winner or amount:out+=f'<br><small>В прямом ответе: {E(winner or "не указан")} · {E(amount or "сумма не указана")} {E(currency)}</small>'
    if closed is not None:out+=f' · <small>{"Тема закрыта" if closed else "Тема открыта"}</small>'
+   item=result_links.get(ident)
+   if item:
+    hint={'current':'Ручное наблюдение есть (не независимое подтверждение)','stale':'Наблюдение устарело — перепроверить','none':'Ручного наблюдения нет'}[item['observation']]
+    out+=f'<div style="margin-top:8px"><a class=action href="{E(item["href"])}">Открыть редакционную проверку</a> <small>{E(hint)}</small></div>'
    out+='</div>'
   out+='</article>'
  if not rows:out+='<section class=muted>Нет записей по заданному фильтру. Проверьте другой сервер или дождитесь первого опроса.</section>'

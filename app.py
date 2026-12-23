@@ -51,6 +51,10 @@ EXT_YT_INTERVALS={'UCarrYQ4limkwZPE4rAdIZcQ': 21600, 'UCv5LkQONbUy9IJqE_rw75Tg':
 # Wave 3: canonical IDs and public Arizona sample confirmed live in 0.13.32.
 EXT_YT_CHANNELS.update({'UCjXxI76prARLd0gI5IxsH9Q': 'DANTE', 'UCwrNkeWwahveYd-osLhATMQ': 'HitOk', 'UCFFg47yuqcbpGWX-V6LqcyA': 'MALFOY', 'UCVH0ZsRMDcVehTAhk6fsYVQ': 'ROMERO', 'UCfE0LhwdtKc-aUaVlyuhfUw': 'Richi', 'UCzbQOJYSIOtSxnnAqJvhD0w': 'ВЕРТЕИЧ'})
 EXT_YT_INTERVALS.update({'UCjXxI76prARLd0gI5IxsH9Q': 21600, 'UCwrNkeWwahveYd-osLhATMQ': 21600, 'UCFFg47yuqcbpGWX-V6LqcyA': 3600, 'UCVH0ZsRMDcVehTAhk6fsYVQ': 21600, 'UCfE0LhwdtKc-aUaVlyuhfUw': 21600, 'UCzbQOJYSIOtSxnnAqJvhD0w': 7200})
+# Wave 4: all four identities and upload playlists resolved live in 0.13.42.
+EXT_YT_WAVE4_CHANNELS={'UCiJdH5T5QkawTXbkY6iUybA':'Dapo Show','UCAlh_R_OMBbNGE1Dqk7RWtw':'Revazz','UCKByA-CSu8NlTn8If3Yko4g':'Мунжиро','UCdOeLVdo_3mBVxdxRTL5MZA':'Фэлдан'}
+EXT_YT_CHANNELS.update(EXT_YT_WAVE4_CHANNELS)
+EXT_YT_INTERVALS.update({cid:3600 for cid in EXT_YT_WAVE4_CHANNELS})
 EXT_YT_DISCOVERY={'Pakemaker': ('forHandle', 'pakemakergamechannel'), 'LennyFirst': ('forUsername', 'LennyFirst'), 'Young Seller': ('forHandle', 'YoungSellerSAMP'), 'Smoke Rivero': ('forHandle', 'Smoke_Rivero'), 'Leonardo Toren': ('forHandle', 'yumatoren'), 'Алик Лезгин': ('forHandle', 'alik.lezgin'), 'Рекс?': ('id', 'UC5hQyIjhY8o7Vqxni791log')}
 EXT_WAVE2_VID=re.compile(r'[A-Za-z0-9_-]{11}')
 EXT_WAVE2_CID=re.compile(r'UC[A-Za-z0-9_-]{22}')
@@ -76,7 +80,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.42'
+APP_VERSION='0.13.43'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400

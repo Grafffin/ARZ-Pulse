@@ -81,7 +81,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.46'
+APP_VERSION='0.13.47'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -895,7 +895,7 @@ EDITORIAL_TOPIC_TERMS={
  'secondary_change':('предмет','крафт','характеристик','свойств'),
 }
 EDITORIAL_GAME_TERMS={
- 'отель':('отель','гостиниц'),'бизнес':('бизнес','азс','нефт','магазин'),'недвижимость':('недвижим','дом','особняк'),
+ 'отель':('отел','гостиниц'),'бизнес':('бизнес','азс','нефт','магазин'),'недвижимость':('недвижим','дом','особняк'),
  'семьи':('семейн','семья','захват'),'транспорт':('транспорт','машин','автомобил'),'экономика':('экономик','зарплат','фарм','заработ'),
  'премиум':('премиум','батл пасс','battle pass'),'инвентарь':('инвентар','предмет','крафт'),'торги':('аукцион','торги','ставк'),
  'правила':('правил','жалоб','наказан','вердикт','опровержен')
@@ -938,6 +938,74 @@ def editorial_video_suggestions(provider,remote,segment):
   reason=('тот же явно указанный сервер; ' if same_server else '')+('тип события; ' if same_kind else '')+', '.join(sorted(shared))
   out.append((score,eid,title,scope,reason))
  return sorted(out,key=lambda r:(-r[0],r[1]))[:5]
+
+# Reverse discovery: from a current editorial card to candidate video metadata.
+# No transcripts, raw chat, OCR, person search, network calls or automatic facts.
+def editorial_context_video(event_id,revision,now=None):
+ if not editorial_event_id_valid(event_id) or type(revision) is not int or not 1<=revision<=2**31-1:raise ValueError('bad context request')
+ now=int(time.time()) if now is None else now
+ if type(now) is not int:raise ValueError('clock')
+ with db() as c:
+  external_yt_attach(c);c.execute('BEGIN')
+  try:editorial_current_for_relation(c,event_id,revision)
+  except ValueError as exc:raise RuntimeError('event changed') from exc
+  brief=editorial_brief_read(c,event_id,revision)
+  event_tags=editorial_topic_tags(brief['headline_as_source_label'])
+  result=dict(event_id=event_id,revision=revision,title_as_source_label=brief['headline_as_source_label'],kind=brief['kind'],scope=brief['server_labels_not_verified'],candidates=[],scanned=0,truncated_scan=False,reason=None,method='metadata_topic_time_v1',cost='0_API_calls',independent_confirmation=False,human_review_required=True)
+  if brief['verification'] in ('conflict','unavailable'):
+   result['reason']='event_conflict_or_unavailable';return result
+  # Only specific curated gameplay terms, never names, nickname tokens, title substrings.
+  if not event_tags-{'торги','правила'}:
+   result['reason']='no_gameplay_topic';return result
+  dates=[editorial_source_stamp(record.get('source_date'),now) for record in brief['source_records']]
+  source_ts=max(dates,default=0)
+  if not source_ts:
+   result['reason']='event_date_unknown';return result
+  scopes=set((brief['server_labels_not_verified'] or '').split(', '))- {''}
+  if len(scopes)>1:
+   result['reason']='ambiguous_server';return result
+  server_names=sorted({v['server'] for v in EXT_FORUM_CONFIG.values()},key=lambda v:(-len(v),v))
+  server_rx=[(name,re.compile(r'(?<![а-яёa-z0-9])'+re.escape(name.casefold())+r'(?![а-яёa-z0-9])')) for name in server_names]
+  kind_terms=EDITORIAL_TOPIC_TERMS.get(brief['kind'],())
+  kind_rx=[re.compile(r'(?<![а-яёa-z0-9])'+re.escape(term)) for term in kind_terms]
+  c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
+  # Bound scan at 4000 dated rows (existing catalogue ~2500), and avoid manifests.
+  # Latest activity of a forum thread isn't the event date; a date-window match is only a clue.
+  rows=c.execute("""SELECT e.provider,e.remote_id,e.title,e.url,e.revision,e.published_label,e.flags,coalesce(r.state,'new')
+   FROM (SELECT provider,remote_id,title,url,revision,published_label,flags,last_seen FROM main.external_entries WHERE provider='rutube'
+    UNION ALL SELECT provider,remote_id,title,url,revision,published_label,flags,last_seen FROM yt.external_entries WHERE provider='youtube' AND last_seen>=?) e
+   LEFT JOIN (SELECT provider,remote_id,revision,state FROM main.video_review WHERE provider='rutube' UNION ALL
+    SELECT provider,remote_id,revision,state FROM yt.video_review WHERE provider='youtube') r
+    ON r.provider=e.provider AND r.remote_id=e.remote_id AND r.revision=e.revision
+   WHERE editorial_stamp(e.published_label) BETWEEN ? AND ? AND coalesce(r.state,'new')<>'discarded'
+   ORDER BY editorial_stamp(e.published_label) DESC,e.provider,e.remote_id LIMIT 4001""",(now-EXT_YT_TTL,max(1,source_ts-14*86400),min(now+3600,source_ts+14*86400))).fetchall()
+  result['scanned']=min(4000,len(rows));result['truncated_scan']=len(rows)>4000
+  out=[]
+  for provider,remote,title,url,rev,date,flags,state in rows[:4000]:
+   if not isinstance(title,str) or len(title)>2000 or type(rev) is not int or rev<1:continue
+   if provider=='youtube' and isinstance(remote,str) and re.fullmatch(r'[A-Za-z0-9_-]{11}',remote):canonical='https://www.youtube.com/watch?v='+remote
+   elif provider=='rutube' and isinstance(remote,str) and re.fullmatch(r'[a-f0-9]{32}',remote):canonical='https://rutube.ru/video/'+remote+'/'
+   else:continue
+   if url!=canonical or video_game_scope(title)=='other':continue
+   # Only explicit Arizona titles are considered; unknown-channel content stays in the normal video inbox.
+   if video_game_scope(title)!='arizona':continue
+   low=title.casefold()
+   same_kind=any(rx.search(low) for rx in kind_rx)
+   if not same_kind:continue
+   matching=event_tags&editorial_topic_tags(title)
+   if not matching-{'торги','правила'}:continue
+   servers={name for name,rx in server_rx if rx.search(low)}
+   if scopes and servers and servers!=scopes:continue
+   same_server=bool(scopes and servers==scopes)
+   if not (same_server or len(matching)>=2):continue
+   ts=editorial_source_stamp(date,now)
+   days=abs(ts-source_ts)/86400
+   score=4*same_server+3*same_kind+2*len(matching)+(2 if days<=2 else 1 if days<=7 else 0)
+   out.append(dict(provider=provider,id=remote,url=url,revision=rev,title_as_source_label=title[:250],publication_date=date,review_state=state,
+    score=score,topics=sorted(matching),server_label_match=same_server,kind_match=bool(same_kind),date_distance_days=round(days,1),status='candidate_not_confirmation'))
+  result['candidates']=sorted(out,key=lambda r:(-r['score'],r['date_distance_days'],r['provider']!='youtube',r['id']))[:10]
+  if not result['candidates']:result['reason']='no_strict_match'
+  return result
 
 def video_event_rows(event_id=None,provider=None,remote=None):
  if event_id is not None:return video_event_rows_batch(event_ids=[event_id]).get(event_id,[])
@@ -2488,6 +2556,18 @@ class Panel(BaseHTTPRequestHandler):
    payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_coverage':forum_coverage,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-video-context':
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=4)
+    if len(q.get('id',[]))!=1 or len(q.get('revision',[]))!=1 or not re.fullmatch(r'[1-9][0-9]{0,9}',q['revision'][0]):raise ValueError()
+    item=editorial_context_video(q['id'][0],int(q['revision'][0]))
+   except ValueError:self.send_error(400);return
+   except RuntimeError:self.send_error(409,'Evidence changed or recheck pending');return
+   if q.get('format',['html'])[0]=='json':payload=json.dumps(item,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
+   else:
+    from panel_ui import editorial_video_context_html
+    payload=editorial_video_context_html(item).encode();mime='text/html; charset=utf-8'
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-tg-choose':
    try:
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=4)

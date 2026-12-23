@@ -75,7 +75,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.38'
+APP_VERSION='0.13.39'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -453,38 +453,83 @@ def editorial_brief(event_id, revision):
   raise ValueError('bad event request')
  with db() as c:
   c.execute('BEGIN')
-  row=c.execute('SELECT kind,title,scope,verification,revision,evidence,updated FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
-  if not row:raise KeyError('unknown event')
-  kind,title,scope,verification,rev,raw,updated=row
-  if rev!=revision or c.execute('SELECT 1 FROM editorial_dirty WHERE event_id=?',(event_id,)).fetchone():raise RuntimeError('event stale or awaiting verification')
-  evidence=json.loads(raw)
-  if not isinstance(evidence,list) or len(evidence)>500:raise RuntimeError('invalid evidence')
-  records=[]
-  for e in evidence[:50]:
-   if not isinstance(e,dict) or any(not isinstance(e.get(k),str) for k in ('provider','id','url')) or editorial_identity(e['provider'],e['id'],e['url'])!=event_id:continue
-   source=c.execute('SELECT revision,published_label,first_seen FROM external_entries WHERE provider=? AND remote_id=?',(e['provider'],e['id'])).fetchone()
-   if not source or source[0]!=e.get('revision'):raise RuntimeError('source changed')
-   er=dict(provider=e['provider'],url=e['url'],revision=source[0],source_date=source[1] or None,check=e.get('check'),thread_status=e.get('status'),reply_status=e.get('reply_label'),reply_date=e.get('reply_date'))
-   if isinstance(e.get('reply_url'),str) and re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+re.escape(event_id.split(':')[-1])+r'/post-[1-9][0-9]{0,19}',e['reply_url']):er['reply_url']=e['reply_url']
-   if 'source_scopes' in e:er['discovered_sections']=e['source_scopes']
-   if 'category_lookup' in e:er['category_lookup']=e['category_lookup']
-   # Only explicit outcome fields from the actual matching post, with clear limitations.
-   if e['provider']=='forum_result' and e.get('check') in ('agreement','partial','conflict','body_missing'):
-    direct=c.execute('SELECT state,amount,currency,closed,post_date FROM auction_checks WHERE post_id=? AND revision=?',(e['id'],source[0])).fetchone()
-    if direct:
-     er['direct_result']={'state':direct[0],'amount':direct[1] or None,'currency':direct[2] or None,'closed':None if direct[3] is None else bool(direct[3]),'date':direct[4] or None,'role_verified':False}
-   records.append(er)
-  required={
-   'auction':['Проверить реальный сервер и предмет аукциона по оригинальной теме.','Проверить итог в сообщении уполномоченного администратора, победителя, сумму и валюту.','Не считать два способа получения одного сообщения независимыми подтверждениями.'],
-   'complaint':['Отделить заявление и ответ от доказанного факта.','Проверить полномочия автора ответа, решение и возможный пересмотр.','Закрытие темы не подтверждает нарушение или наказание.'],
-   'official_update':['Прочитать оригинальное объявление, проверить дату вступления изменений в силу.'],
-   'secondary_change':['Сверить изменение с официальным патчноутом или доступной проверкой в игре.']
-  }.get(kind,['Проверить первоисточник.'])
-  if verification=='conflict':required.insert(0,'Не публиковать: источники расходятся.')
-  if not records:required.insert(0,'Нет доступных источников.')
-  checklist=editorial_checklist_state(c,event_id,rev,kind,verification,bool(records))
-  complete=bool(records) and len(evidence)<=50 and verification not in ('conflict','unavailable') and all(x['state']=='checked' for x in checklist)
-  return {'schema':'arzpulse.editorial_brief.v1','related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
+  return editorial_brief_read(c,event_id,revision)
+def editorial_brief_read(c,event_id,revision):
+ row=c.execute('SELECT kind,title,scope,verification,revision,evidence,updated FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
+ if not row:raise KeyError('unknown event')
+ kind,title,scope,verification,rev,raw,updated=row
+ if rev!=revision or c.execute('SELECT 1 FROM editorial_dirty WHERE event_id=?',(event_id,)).fetchone():raise RuntimeError('event stale or awaiting verification')
+ evidence=json.loads(raw)
+ if not isinstance(evidence,list) or len(evidence)>500:raise RuntimeError('invalid evidence')
+ records=[]
+ for e in evidence[:50]:
+  if not isinstance(e,dict) or any(not isinstance(e.get(k),str) for k in ('provider','id','url')) or editorial_identity(e['provider'],e['id'],e['url'])!=event_id:continue
+  source=c.execute('SELECT revision,published_label,first_seen FROM external_entries WHERE provider=? AND remote_id=?',(e['provider'],e['id'])).fetchone()
+  if not source or source[0]!=e.get('revision'):raise RuntimeError('source changed')
+  er=dict(provider=e['provider'],url=e['url'],revision=source[0],source_date=source[1] or None,check=e.get('check'),thread_status=e.get('status'),reply_status=e.get('reply_label'),reply_date=e.get('reply_date'))
+  if isinstance(e.get('reply_url'),str) and re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+re.escape(event_id.split(':')[-1])+r'/post-[1-9][0-9]{0,19}',e['reply_url']):er['reply_url']=e['reply_url']
+  if 'source_scopes' in e:er['discovered_sections']=e['source_scopes']
+  if 'category_lookup' in e:er['category_lookup']=e['category_lookup']
+  # Only explicit outcome fields from the actual matching post, with clear limitations.
+  if e['provider']=='forum_result' and e.get('check') in ('agreement','partial','conflict','body_missing'):
+   direct=c.execute('SELECT state,amount,currency,closed,post_date FROM auction_checks WHERE post_id=? AND revision=?',(e['id'],source[0])).fetchone()
+   if direct:
+    er['direct_result']={'state':direct[0],'amount':direct[1] or None,'currency':direct[2] or None,'closed':None if direct[3] is None else bool(direct[3]),'date':direct[4] or None,'role_verified':False}
+  records.append(er)
+ required={
+  'auction':['Проверить реальный сервер и предмет аукциона по оригинальной теме.','Проверить итог в сообщении уполномоченного администратора, победителя, сумму и валюту.','Не считать два способа получения одного сообщения независимыми подтверждениями.'],
+  'complaint':['Отделить заявление и ответ от доказанного факта.','Проверить полномочия автора ответа, решение и возможный пересмотр.','Закрытие темы не подтверждает нарушение или наказание.'],
+  'official_update':['Прочитать оригинальное объявление, проверить дату вступления изменений в силу.'],
+  'secondary_change':['Сверить изменение с официальным патчноутом или доступной проверкой в игре.']
+ }.get(kind,['Проверить первоисточник.'])
+ if verification=='conflict':required.insert(0,'Не публиковать: источники расходятся.')
+ if not records:required.insert(0,'Нет доступных источников.')
+ checklist=editorial_checklist_state(c,event_id,rev,kind,verification,bool(records))
+ complete=bool(records) and len(evidence)<=50 and verification not in ('conflict','unavailable') and all(x['state']=='checked' for x in checklist)
+ return {'schema':'arzpulse.editorial_brief.v1','related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
+
+def editorial_packet(event_id,revision,selected):
+ # Explicit editorial selection, not automatic clustering, no model invocation.
+ if not editorial_event_id_valid(event_id) or type(revision) is not int or not 1<=revision<=2**31-1 or not isinstance(selected,list) or not 1<=len(selected)<=4:raise ValueError('bad packet request')
+ chosen={}
+ for v in selected:
+  if not isinstance(v,str) or len(v)>56 or v.count('@')!=1:raise ValueError('bad selected revision')
+  other,rev=v.split('@')
+  if not editorial_event_id_valid(other) or other==event_id or other in chosen or not re.fullmatch(r'[1-9][0-9]{0,9}',rev) or not 1<=int(rev)<=2**31-1:raise ValueError('bad selected event')
+  chosen[other]=int(rev)
+ with db() as c:
+  c.execute('BEGIN')
+  try:editorial_current_for_relation(c,event_id,revision)
+  except ValueError as exc:raise RuntimeError('anchor changed') from exc
+  root=editorial_brief_read(c,event_id,revision)
+  relations=[]
+  for r in root['related_events']:
+   other=r['other_event_id']
+   if other in chosen and r['current'] and r['other_revision']==chosen[other] and r['linked_revision']==chosen[other]:
+    relations.append(dict(other_event_id=other,other_revision=chosen[other],relation=r['relation'],direction=r['direction']))
+  if set(chosen)!={r['other_event_id'] for r in relations}:raise RuntimeError('selected relation stale or missing')
+  cards=[root]
+  for eid,rev in chosen.items():
+   try:editorial_current_for_relation(c,eid,rev)
+   except ValueError as exc:raise RuntimeError('selected event changed') from exc
+   cards.append(editorial_brief_read(c,eid,rev))
+  if any(card['truncated_sources'] for card in cards) or sum(card['source_count'] for card in cards)>100:raise ValueError('packet source limit')
+  references={};now=int(time.time())
+  for card in cards:
+   card.pop('related_events',None)
+   card['source_references']=[]
+   for record in card.pop('source_records'):
+    # Deduplicate identical URL strings, retain each route's metadata and provenance.
+    url=record['url'];ref=references.setdefault(url,dict(id=len(references)+1,url=url,evidence=[]))
+    ref['evidence'].append(dict(event_id=card['event_id'],**{k:v for k,v in record.items() if k!='url'}))
+    card['source_references'].append(ref['id'])
+    if record.get('reply_url'):
+     reply=record['reply_url'];rr=references.setdefault(reply,dict(id=len(references)+1,url=reply,evidence=[]))
+     rr['evidence'].append(dict(event_id=card['event_id'],provider='forum_reply_reference',revision=record['revision'],source_date=record.get('reply_date'),check=None))
+     card['source_references'].append(rr['id'])
+   card['source_references']=sorted(set(card['source_references']))
+  if len(references)>150:raise ValueError('packet url limit')
+  return dict(schema='arzpulse.editorial_packet.v1',anchor_event_id=event_id,anchor_revision=revision,generated_at=now,event_count=len(cards),unique_reference_count=len(references),events=cards,relationships=relations,references=list(references.values()),independent_confirmation=False,human_review_required=True,publication_ready=False,limitations=['Карточки объединены вручную для проверки, это не объединение доказанных фактов.','Один URL считается одной ссылкой, разные URL не доказывают независимость.','Заголовок и сервер — метки источников, а не установленные факты.','Проверьте оригиналы, контекст, даты, полномочия и противоречия до редакционного решения.'])
 
 def editorial_change(event_id,revision,state,note):
  if state not in ('new','review','dismissed') or not isinstance(note,str) or len(note)>500:raise ValueError('review')
@@ -2198,6 +2243,20 @@ class Panel(BaseHTTPRequestHandler):
    payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-packet':
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=9)
+    rev=q.get('revision',[''])[0]
+    if not re.fullmatch('[1-9][0-9]{0,9}',rev) or len(q.get('id',[]))!=1 or len(q.get('revision',[]))!=1:raise ValueError()
+    packet=editorial_packet(q['id'][0],int(rev),q.get('include',[]))
+   except ValueError:self.send_error(400,'Invalid packet selection or stale evidence');return
+   except KeyError:self.send_error(404);return
+   except RuntimeError:self.send_error(409,'Evidence changed or recheck pending');return
+   if q.get('format',['html'])[0]=='json':payload=json.dumps(packet,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
+   else:
+    from panel_ui import editorial_packet_html
+    payload=editorial_packet_html(packet,q['include']).encode();mime='text/html; charset=utf-8'
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':
    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
    try:

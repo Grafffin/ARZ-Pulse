@@ -101,6 +101,14 @@ def editorial_init():
   c.execute("CREATE TABLE IF NOT EXISTS editorial_events(event_id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,scope TEXT NOT NULL,verification TEXT NOT NULL,revision INTEGER NOT NULL,first_seen INTEGER NOT NULL,updated INTEGER NOT NULL,fingerprint TEXT NOT NULL,evidence TEXT NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_history(event_id TEXT,revision INTEGER,verification TEXT NOT NULL,evidence TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(event_id,revision))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_review(event_id TEXT PRIMARY KEY,revision INTEGER NOT NULL,state TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL)")
+  # One migration pass for previously checked events. No raw content or review note migration.
+  c.execute("CREATE TABLE IF NOT EXISTS editorial_migrations(name TEXT PRIMARY KEY)")
+  if not c.execute("SELECT 1 FROM editorial_migrations WHERE name='evidence_v2'").fetchone():
+   c.execute("""INSERT OR IGNORE INTO editorial_dirty(event_id,due)
+    SELECT DISTINCT m.event_id,? FROM editorial_members m
+    WHERE EXISTS(SELECT 1 FROM forum_details d WHERE d.provider=m.provider AND d.thread_id=m.remote_id)
+    OR EXISTS(SELECT 1 FROM auction_checks a WHERE m.provider='forum_result' AND a.post_id=m.remote_id)""",(int(time.time()),))
+   c.execute("INSERT OR IGNORE INTO editorial_migrations VALUES('evidence_v2')")
 def editorial_identity(provider,remote,url):
  if provider in ('forum_thread','forum_candidate','forum_result'):
   m=re.fullmatch(r'https://forum\.arizona-rp\.com/threads/([1-9][0-9]{0,19})/(?:post-[1-9][0-9]{0,19})?',url)
@@ -134,7 +142,7 @@ def editorial_reconcile(now):
   jobids=[x[0] for x in c.execute('SELECT event_id FROM editorial_dirty ORDER BY due,event_id LIMIT 30').fetchall()]
   for eid in jobids:
    rows=c.execute("""SELECT e.provider,e.remote_id,e.title,e.url,e.revision,e.flags,e.first_seen,
-    coalesce(a.state,''),coalesce(d.phase,''),coalesce(d.reply_url,''),coalesce(d.status,'')
+    coalesce(a.state,''),coalesce(d.phase,''),coalesce(d.reply_url,''),coalesce(d.status,''),coalesce(d.reply_label,''),coalesce(d.reply_date,''),coalesce(a.post_date,''),a.closed, CASE WHEN a.winner<>'' THEN 1 ELSE 0 END+CASE WHEN a.amount<>'' THEN 1 ELSE 0 END+CASE WHEN a.currency<>'' THEN 1 ELSE 0 END
     FROM editorial_members m JOIN external_entries e ON e.provider=m.provider AND e.remote_id=m.remote_id
     LEFT JOIN auction_checks a ON e.provider='forum_result' AND a.post_id=e.remote_id AND a.revision=e.revision
     LEFT JOIN forum_details d ON d.provider=e.provider AND d.thread_id=e.remote_id AND d.revision=e.revision
@@ -147,13 +155,18 @@ def editorial_reconcile(now):
      c.execute('INSERT OR IGNORE INTO editorial_history VALUES(?,?,?,?,?)',(eid,rev,'unavailable','[]',now))
     c.execute('DELETE FROM editorial_dirty WHERE event_id=?',(eid,));continue
    evidence=[];scopes=set();auction=False;complaint=False;conflict=False;agreement=False;detail=False
-   for provider,remote,title,url,rev,flags,seen,check,phase,reply,status in rows:
+   for provider,remote,title,url,rev,flags,seen,check,phase,reply,status,reply_label,reply_date,post_date,closed,fields in rows:
     # Preserve only references and verification markers, never raw bodies or identifiers from real-life profiles.
     source=flags.split(' · ',1)[0] if provider.startswith('forum_') else ''
     if source and source in {x['server'] for x in EXT_FORUM_CONFIG.values()}:scopes.add(source)
     is_auction=provider in ('forum_result','forum_candidate') or 'Аукционная тема' in flags
-    auction|=is_auction;complaint|=provider=='forum_thread' and 'Жалоба: заявление' in flags;conflict|=check=='conflict';agreement|=check=='agreement';detail|=phase=='done'
-    evidence.append(dict(provider=provider,id=remote,revision=rev,url=url,check=check or None,phase=phase or None,reply_url=reply or None,status=status or None))
+    auction|=is_auction;complaint|=provider=='forum_thread' and 'Жалоба: заявление' in flags;conflict|=check=='conflict';agreement|=check=='agreement';detail|=phase=='done' and bool(reply)
+    item=dict(provider=provider,id=remote,revision=rev,url=url,check=check or None,phase=phase or None,reply_url=reply or None,status=status or None)
+    if phase=='done':
+     item.update(reply_label=reply_label or 'Ответ не классифицирован',reply_date=reply_date or None)
+    if check in ('agreement','partial','conflict','body_missing'):
+     item.update(direct_fields=fields,direct_closed=None if closed is None else bool(closed),direct_date=post_date or None)
+    evidence.append(item)
    kind='complaint' if complaint else 'auction' if auction else 'complaint' if eid.startswith('forum:') else 'official_update' if eid.startswith('official:') else 'secondary_change'
    scope=', '.join(sorted(scopes))
    if len(scopes)>1 or (auction and complaint):conflict=True
@@ -200,9 +213,16 @@ def editorial_rows(query):
  state=query.get('state',['all'])[0];state=state if state in ('new','review','dismissed') else 'all'
  sort=query.get('sort',['priority'])[0];sort=sort if sort in ('priority','updated') else 'priority'
  fresh=query.get('fresh',['all'])[0];fresh=fresh if fresh in ('day','week','archive','unknown') else 'all'
+ verification=query.get('verification',['all'])[0]
+ if verification not in ('all','needs_review','reply_available','same_post_agreement','conflict','official_reference','secondary_reference','unavailable'):verification='all'
+ server=query.get('server',[''])[0]
+ if server not in {x['server'] for x in EXT_FORUM_CONFIG.values()}:server=''
+
  text=query.get('q',[''])[0][:200];raw=query.get('p',['1'])[0];page=max(1,min(100000,int(raw) if re.fullmatch('[0-9]{1,6}',raw) else 1))
  where=['1=1'];args=[];now=int(time.time())
  if kind!='all':where.append('e.kind=?');args.append(kind)
+ if verification!='all':where.append('e.verification=?');args.append(verification)
+ if server:where.append("instr(', '||e.scope||', ', ', '||?||', ')>0");args.append(server)
  review_state="CASE WHEN e.revision=r.revision THEN r.state ELSE 'new' END"
  if state!='all':where.append(review_state+'=?');args.append(state)
  if text:where.append('(instr(casefold(e.title),?)>0 OR instr(casefold(e.scope),?)>0 OR instr(casefold(e.event_id),?)>0)');args.extend([text.casefold()]*3)
@@ -221,7 +241,7 @@ def editorial_rows(query):
   total=c.execute(cte+' SELECT count(*)'+src,args).fetchone()[0];page=min(page,max(1,(total+29)//30))
   data=c.execute(cte+" SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,"+review_state+",CASE WHEN e.revision=r.revision THEN r.note ELSE '' END,coalesce(m.source_ts,0),coalesce(m.baseline,1),"+score+' AS score'+src+' ORDER BY '+ordering+' LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
   data=[(*row,c.execute('SELECT revision,verification,observed FROM editorial_history WHERE event_id=? ORDER BY revision DESC LIMIT 5',(row[0],)).fetchall()) for row in data]
- return data,total,page,dict(kind=kind,state=state,q=text,sort=sort,fresh=fresh)
+ return data,total,page,dict(kind=kind,state=state,q=text,sort=sort,fresh=fresh,verification=verification,server=server)
 def editorial_change(event_id,revision,state,note):
  if state not in ('new','review','dismissed') or not isinstance(note,str) or len(note)>500:raise ValueError('review')
  with db() as c:
@@ -1562,7 +1582,10 @@ class Panel(BaseHTTPRequestHandler):
   external_location='/?page=external'
   if self.path=='/external-toggle':
    external_location='/?'+urllib.parse.urlencode(dict(page='external',**{k:f[k][0][:200] for k in ('platform','state','view','q','p') if k in f}))
-  self.send_response(303);self.send_header('Location',external_location if self.path in ('/external-toggle','/forum-enable','/youtube-enable','/vk-enable') else '/?page=editorial' if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token','/video-link') else '/');self.end_headers()
+  editorial_location='/?page=editorial'
+  if self.path=='/editorial-review':
+   editorial_location='/?'+urllib.parse.urlencode(dict(page='editorial',**{('state' if k=='state_filter' else k):f[k][0][:200] for k in ('kind','state_filter','q','sort','fresh','verification','server','p') if k in f}))
+  self.send_response(303);self.send_header('Location',external_location if self.path in ('/external-toggle','/forum-enable','/youtube-enable','/vk-enable') else editorial_location if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token','/video-link') else '/');self.end_headers()
  def worker_import(self):
   try:
    auth=self.headers.get('Authorization','')
@@ -1604,7 +1627,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.20','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.21','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -1639,7 +1662,7 @@ class Panel(BaseHTTPRequestHandler):
   elif page=='editorial':
    from panel_ui import editorial_table
    rows,total,pageno,filters=editorial_rows(query)
-   body+=editorial_table(rows,total,pageno,filters,hidden,video_event_rows_batch(event_ids=[row[0] for row in rows]))
+   body+=editorial_table(rows,total,pageno,filters,hidden,video_event_rows_batch(event_ids=[row[0] for row in rows]),servers=sorted({x['server'] for x in EXT_FORUM_CONFIG.values()},key=str.casefold))
   elif page=='forum':
    from panel_ui import forum_table
    rows,total,pageno,filters,servers,coverage=forum_rows(query)

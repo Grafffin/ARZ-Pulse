@@ -2224,8 +2224,19 @@
       "object_id": 148,
       "evidence": "public ARZDATA map listing for #148; current owner, not historic transfer proof"
     },
-    "winner_verified": false,
-    "candidate_result": "last visible bid and current property ownership match; plausible winner; no confirmed official final decision/price"
+    "winner_verified": true,
+    "candidate_result": "Confirmed by the original forum post shown by user; the API returned only the administrator signature, not the visible message body.",
+    "verification_method": "user supplied screenshot/selected visible original forum answer from head administrator, 2026-12-23T15:38+04:00",
+    "verified_outcome": {
+      "status": "completed",
+      "winner": "Aitym_Zhakupov",
+      "winning_amount": 29000000000,
+      "currency": "SA$ (forum display $; Drake game currency)",
+      "official_post_date": "2026-08-29",
+      "evidence_url": "https://forum.arizona-rp.com/posts/61231010/",
+      "source_role": "Главный администратор Drake",
+      "api_body_available": false
+    }
   },
   "completed_at_utc": "2026-12-23T11:35:05.015234+00:00",
   "forum_quota_after": {

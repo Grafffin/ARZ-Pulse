@@ -48,6 +48,9 @@ def external_forum_url(spec):
  return EXT_FORUM_BASE+f"forum/category/{spec['node']}/threads/details?page=1"
 EXT_YT_CHANNELS={'UCXotYezBideUT6nfBryO1uw': 'Arizona Games — видео', 'UCilTeYSLWrLaXuE8CNNPeAg': 'Чикардо', 'UCdjP12lbrkYBniQ8HzFZR-A': 'Sanchezics', 'UCuWNmdHbXJ0fUMvfCUC7vdg': 'ХОМЕР', 'UCdm4DqOP4GyHcMl1_SihbJQ': 'хБим.', 'UCBvmDtemcjIGaRET5FZXPBg': 'MONTA', 'UC7WXK9o6Ji0mff2ZPln7jDw': 'treyz!', 'UC9ErqoQCk1ViLjLiBCCb9iA': 'Jayscore', 'UCUnegYVRTamiOhBJxN0I7rw': 'Bobylew', 'UCdkwPZqJGBBH4Ko3kuHHEmA': 'Рина', 'UCBgO4VWzJZhTArw0yAUOm_Q': 'Ernesto Show', 'UC6sLZEmljKETj2E45WCCPKA': 'Waldemar', 'UC5127mnNnKh3tJ_8hNaUaAA': 'Zlappy', 'UCQviKmxQcQexeHHkqH7kBOA': 'DEVDSTVX — Каратель Госки', 'UCYIopnTTpzWoFOFf9vX45Zw': 'Грозная Гантеля — YouTube', 'UChJEc_0Kpbu8Fhqo0zT-E1g': 'Стью — YouTube', 'UCsfJWA_lsGfFUklldG9-m0Q': 'Sergey Lance — YouTube', 'UCPaY06ykUqN5aQ3Z2vj9UVg': 'Vanilka — YouTube', 'UCiHPH2wnHA21DhYT7MBHJXA': 'Маструм — YouTube', 'UCkFDQjKYMsb7mQvpspTV6_A': 'Ринжи — YouTube', 'UCI5WIvTzOMlMpDN3VgUjt7w': 'Black Jesus — YouTube', 'UC91Qqy0dNsW5Fcj0eNgZWdg': 'Денказор — YouTube', 'UCCH5tjTkezWxLdSPQbIVPtg': 'Айдана — YouTube', 'UCarrYQ4limkwZPE4rAdIZcQ': 'Roy Shelby — архив администратора', 'UCv5LkQONbUy9IJqE_rw75Tg': 'Arizona Wednesday — видео сервера', 'UCW8HpBUhdPkHnX_b-3bYQbw': 'Arizona Role Play Gilbert — видео', 'UCrbJ_RQzunNb3DX8HtQShxw': 'Кристмас — автор', 'UCss3UptDIg_Ic-D7SX-WeeA': 'Мексу — YouTube', 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 'Maras Shakur — YouTube', 'UCJ-eZEmBBYde0Te7r2_A5Hg': 'LennyFirst', 'UCJZNOM92mCHO3xrjR7g4Izg': 'Leonardo Toren', 'UCysClhuhaYIbgxsEgAR-zOg': 'Pakemaker', 'UCblhOXdqbl59oDR_-HEDCLw': 'Смоук Риверо', 'UC_CQ-X34UqjJFyV0nmrK7lg': 'Young Seller', 'UCLAwtmZsZQrbyUC4kOA9uCg': 'Алик Лезгин', 'UC5hQyIjhY8o7Vqxni791log': 'Рекс?', 'UCHRXXDaRmrD-l5Q6pSyfTCg': 'Maras Rofls — нарезки', 'UCZYFR65RmDAIWayGpNniiGg': 'Baron Koron', 'UCxZxrDMK46KHCVyyU_qPXqQ': 'Itachi', 'UCvYG1_GqJjPLzRjL_CUTvFw': 'Jellex', 'UC2GQyTb3Ptouvl4gPDiMFvA': 'KATANA', 'UCLvgKUHaMpT8MwIkTzOiqjA': 'Katsu Babetape', 'UCmEEWhM1gciGCzxXO3DALEg': 'LMIKE', 'UC8IpWxh6J1XFWjbF4lh9lVw': 'Mau Damiano', 'UC8NqK-GgyYdriDm54Q22z2A': 'OSTAP', 'UCYVrxVsN7ZHjIXUXlvvtqNQ': 'Venni', 'UCCIQh652C-6DZvhlg2VHXFA': 'Барри', 'UClmq5FGTlXSeE_gs2xM_98g': 'ШТОРМ'}
 EXT_YT_INTERVALS={'UCarrYQ4limkwZPE4rAdIZcQ': 21600, 'UCv5LkQONbUy9IJqE_rw75Tg': 7200, 'UCW8HpBUhdPkHnX_b-3bYQbw': 7200, 'UCrbJ_RQzunNb3DX8HtQShxw': 3600, 'UCss3UptDIg_Ic-D7SX-WeeA': 3600, 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 3600, 'UCJ-eZEmBBYde0Te7r2_A5Hg': 7200, 'UCJZNOM92mCHO3xrjR7g4Izg': 21600, 'UCysClhuhaYIbgxsEgAR-zOg': 21600, 'UCblhOXdqbl59oDR_-HEDCLw': 7200, 'UC_CQ-X34UqjJFyV0nmrK7lg': 21600, 'UCLAwtmZsZQrbyUC4kOA9uCg': 3600, 'UCZYFR65RmDAIWayGpNniiGg': 3600, 'UCxZxrDMK46KHCVyyU_qPXqQ': 21600, 'UCvYG1_GqJjPLzRjL_CUTvFw': 21600, 'UC2GQyTb3Ptouvl4gPDiMFvA': 21600, 'UCLvgKUHaMpT8MwIkTzOiqjA': 3600, 'UCmEEWhM1gciGCzxXO3DALEg': 21600, 'UC8IpWxh6J1XFWjbF4lh9lVw': 3600, 'UC8NqK-GgyYdriDm54Q22z2A': 3600, 'UCYVrxVsN7ZHjIXUXlvvtqNQ': 3600, 'UCCIQh652C-6DZvhlg2VHXFA': 21600, 'UClmq5FGTlXSeE_gs2xM_98g': 21600}
+# Wave 3: canonical IDs and public Arizona sample confirmed live in 0.13.32.
+EXT_YT_CHANNELS.update({'UCjXxI76prARLd0gI5IxsH9Q': 'DANTE', 'UCwrNkeWwahveYd-osLhATMQ': 'HitOk', 'UCFFg47yuqcbpGWX-V6LqcyA': 'MALFOY', 'UCVH0ZsRMDcVehTAhk6fsYVQ': 'ROMERO', 'UCfE0LhwdtKc-aUaVlyuhfUw': 'Richi', 'UCzbQOJYSIOtSxnnAqJvhD0w': 'ВЕРТЕИЧ'})
+EXT_YT_INTERVALS.update({'UCjXxI76prARLd0gI5IxsH9Q': 21600, 'UCwrNkeWwahveYd-osLhATMQ': 21600, 'UCFFg47yuqcbpGWX-V6LqcyA': 3600, 'UCVH0ZsRMDcVehTAhk6fsYVQ': 21600, 'UCfE0LhwdtKc-aUaVlyuhfUw': 21600, 'UCzbQOJYSIOtSxnnAqJvhD0w': 7200})
 EXT_YT_DISCOVERY={'Pakemaker': ('forHandle', 'pakemakergamechannel'), 'LennyFirst': ('forUsername', 'LennyFirst'), 'Young Seller': ('forHandle', 'YoungSellerSAMP'), 'Smoke Rivero': ('forHandle', 'Smoke_Rivero'), 'Leonardo Toren': ('forHandle', 'yumatoren'), 'Алик Лезгин': ('forHandle', 'alik.lezgin'), 'Рекс?': ('id', 'UC5hQyIjhY8o7Vqxni791log')}
 EXT_WAVE2_VID=re.compile(r'[A-Za-z0-9_-]{11}')
 EXT_WAVE2_CID=re.compile(r'UC[A-Za-z0-9_-]{22}')
@@ -1656,7 +1659,7 @@ def external_tick(prefer_youtube=False):
   select="SELECT id,url,etag,modified,baseline,interval FROM external_sources WHERE enabled=1 AND next_due<=? AND (id NOT LIKE 'forum.%' OR (SELECT cooldown FROM forum_budget WHERE id=1)<=?) AND (id NOT LIKE 'youtube.%' OR (SELECT cooldown FROM youtube_budget WHERE id=1)<=?) AND (id NOT LIKE 'vk.%' OR (SELECT cooldown FROM vk_budget WHERE id=1)<=?)"
   row=None
   if prefer_youtube:
-   row=c.execute(select+" AND id LIKE 'youtube.%' ORDER BY next_due,id LIMIT 1",(now,now,now,now)).fetchone()
+   row=c.execute(select+" AND id LIKE 'youtube.%' ORDER BY CASE WHEN last_success=0 THEN 0 ELSE 1 END,next_due,id LIMIT 1",(now,now,now,now)).fetchone()
   # Default keeps cross-provider fairness; a reserved YouTube turn avoids starvation during initial forum scan.
   if not row:row=c.execute(select+' ORDER BY next_due,id LIMIT 1',(now,now,now,now)).fetchone()
  if not row or not capacity():return False
@@ -1687,6 +1690,18 @@ def external_tick(prefer_youtube=False):
    external_fail(sid,f'HTTP {status}',now,retry)
  except Exception as e:external_fail(sid,type(e).__name__+(':'+str(e)[:80] if isinstance(e,ValueError) else ''),now)
  return True
+def external_worker_delay(now):
+ # A finite initial-coverage backlog can use the existing 15s forum pacing.
+ # No concurrency, no increased per-provider quotas, normal 30s after first coverage.
+ if resource_snapshot()['state']!='normal':return 30
+ with db() as c:
+  due=c.execute("""SELECT 1 FROM external_sources
+   WHERE enabled=1 AND last_success=0 AND next_due<=? AND
+    ((id LIKE 'forum.%' AND status IN ('pending','Пауза/частота') AND (SELECT cooldown FROM forum_budget WHERE id=1)<=?)
+      OR (id LIKE 'youtube.%' AND status='pending' AND (SELECT cooldown FROM youtube_budget WHERE id=1)<=?))
+   LIMIT 1""",(now,now,now)).fetchone()
+ return 15 if due else 30
+
 async def external_worker():
  last_purge=0;turn=0
  while True:
@@ -1705,7 +1720,9 @@ async def external_worker():
    if not worked:await asyncio.to_thread(external_tick,turn%3==0)
    if turn%2==0:await asyncio.to_thread(editorial_reconcile,int(time.time()))
   except Exception as e:print('External:',type(e).__name__,flush=True)
-  await asyncio.sleep(30)
+  try:delay=await asyncio.to_thread(external_worker_delay,int(time.time()))
+  except Exception:delay=30
+  await asyncio.sleep(delay)
 def external_forum_enable(enabled):
  if enabled and not external_forum_key():raise ValueError('forum key required')
  with db() as c:
@@ -2026,7 +2043,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.32','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.33','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':

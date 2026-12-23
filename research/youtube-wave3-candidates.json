@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "checked_utc": "2026-12-23T21:17:00Z",
-  "status": "indexed_primary_video_pending_data_api",
+  "status": "6_of_6_live_identity_resolved",
   "method": "Batch videos.list then channels.list, same quota reserve and ownership validation, no automatic activation",
   "candidates": [
     {
@@ -12,7 +12,10 @@
       "category": "gameplay_entertainment",
       "server": "Casa Grande (self-description at sample)",
       "note": "Original video description explicitly says actions can be staged/actors; never treat as verified incident",
-      "priority": "P2"
+      "priority": "P2",
+      "channel_id": "UCVH0ZsRMDcVehTAhk6fsYVQ",
+      "channel_url": "https://www.youtube.com/channel/UCVH0ZsRMDcVehTAhk6fsYVQ",
+      "status": "identity_live_confirmed_regular_poll_pending"
     },
     {
       "name": "HitOk",
@@ -22,7 +25,10 @@
       "category": "commentary_gameplay",
       "server": "Mesa (sample self-description)",
       "note": "Commentary/opinions require source corroboration",
-      "priority": "P2"
+      "priority": "P2",
+      "channel_id": "UCwrNkeWwahveYd-osLhATMQ",
+      "channel_url": "https://www.youtube.com/channel/UCwrNkeWwahveYd-osLhATMQ",
+      "status": "identity_live_confirmed_regular_poll_pending"
     },
     {
       "name": "Richi",
@@ -32,7 +38,10 @@
       "category": "gameplay_archive",
       "server": null,
       "note": "Primary sample old, secondary sites indicate 2026 activity unconfirmed; verify current playlist",
-      "priority": "P3"
+      "priority": "P3",
+      "channel_id": "UCfE0LhwdtKc-aUaVlyuhfUw",
+      "channel_url": "https://www.youtube.com/channel/UCfE0LhwdtKc-aUaVlyuhfUw",
+      "status": "identity_live_confirmed_regular_poll_pending"
     },
     {
       "name": "ВЕРТЕИЧ",
@@ -42,7 +51,10 @@
       "category": "gameplay_entertainment",
       "server": null,
       "note": "Search index ~3 months; direct web open not accessible, verify official Data API",
-      "priority": "P2"
+      "priority": "P2",
+      "channel_id": "UCzbQOJYSIOtSxnnAqJvhD0w",
+      "channel_url": "https://www.youtube.com/channel/UCzbQOJYSIOtSxnnAqJvhD0w",
+      "status": "identity_live_confirmed_regular_poll_pending"
     },
     {
       "name": "DANTE",
@@ -52,7 +64,10 @@
       "category": "gameplay_roleplay_series",
       "server": "Casa Grande (sample self-description)",
       "note": "Roleplay series not independently verified facts",
-      "priority": "P3"
+      "priority": "P3",
+      "channel_id": "UCjXxI76prARLd0gI5IxsH9Q",
+      "channel_url": "https://www.youtube.com/channel/UCjXxI76prARLd0gI5IxsH9Q",
+      "status": "identity_live_confirmed_regular_poll_pending"
     },
     {
       "name": "MALFOY",
@@ -62,7 +77,10 @@
       "category": "economy_gameplay",
       "server": "Casa Grande (sample self-description)",
       "note": "Recent economy series; claims/figures need gameplay verification",
-      "priority": "P1"
+      "priority": "P1",
+      "channel_id": "UCFFg47yuqcbpGWX-V6LqcyA",
+      "channel_url": "https://www.youtube.com/channel/UCFFg47yuqcbpGWX-V6LqcyA",
+      "status": "identity_live_confirmed_regular_poll_pending"
     }
   ],
   "unverified_separate": [
@@ -80,5 +98,13 @@
     "Brulyov",
     "Lightjoker"
   ],
-  "notes": "Six candidates checked against 48 configured names only; canonical ID dedupe still required. Unknown metrics remain null. Primary indexed videos indicate game topic, not truth of what the content claims. Do not copy raw video or comments."
+  "notes": "Six candidates checked against 48 configured names only; canonical ID dedupe still required. Unknown metrics remain null. Primary indexed videos indicate game topic, not truth of what the content claims. Do not copy raw video or comments.",
+  "actual_confirmation": {
+    "checked_utc": "2026-12-23T21:26:14Z",
+    "version": "0.13.32",
+    "identity_confirmed": 6,
+    "duplicates": 0,
+    "regular_poll_enabled": 0,
+    "api_budget_reserved": 2
+  }
 }

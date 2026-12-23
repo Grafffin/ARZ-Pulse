@@ -1,7 +1,7 @@
 import hmac, base64, secrets, resource, urllib.parse, os, sqlite3, json, asyncio, time, shutil, gzip, html, threading
 from pathlib import Path
 from PIL import Image, ImageOps
-import hashlib, io, datetime, re, urllib.request, urllib.error, urllib.robotparser, html.parser, email.utils
+import hashlib, io, datetime, re, math, urllib.request, urllib.error, urllib.robotparser, html.parser, email.utils
 import radar, semantic, ocr
 Image.MAX_IMAGE_PIXELS=25_000_000
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -55,6 +55,68 @@ def external_init():
   c.execute("CREATE TABLE IF NOT EXISTS external_refs(source_id TEXT,provider TEXT,remote_id TEXT,last_seen INTEGER,PRIMARY KEY(source_id,provider,remote_id))")
   c.executemany("INSERT OR IGNORE INTO external_sources(id,provider,label,url,interval) VALUES(?,?,?,?,?)",[(k,*v) for k,v in EXTERNAL_SPECS.items()])
 external_init()
+VIDEO_STATES={'new','review','await_media','reviewed','discarded'}
+VIDEO_PROVIDERS={'rutube','youtube'}
+def video_init():
+ with db() as c:
+  c.execute("""CREATE TABLE IF NOT EXISTS video_review(
+   provider TEXT NOT NULL,remote_id TEXT NOT NULL,revision INTEGER NOT NULL,
+   state TEXT NOT NULL DEFAULT 'new',note TEXT NOT NULL DEFAULT '',
+   manifest TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL DEFAULT 0,
+   PRIMARY KEY(provider,remote_id))""")
+video_init()
+def video_manifest(raw):
+ if not isinstance(raw,str) or len(raw)>60000:raise ValueError('invalid manifest')
+ v=json.loads(raw)
+ if not isinstance(v,dict) or v.get('rights') not in ('owner','permission') or v.get('version')!='0.1':raise ValueError('manifest rights/version')
+ if not isinstance(v.get('input_sha256'),str) or not re.fullmatch('[a-f0-9]{64}',v['input_sha256']):raise ValueError('manifest hash')
+ duration=float(v['duration'])
+ if not math.isfinite(duration) or not 0<duration<=14400:raise ValueError('manifest duration')
+ entries=v.get('candidates')
+ if not isinstance(entries,list) or len(entries)>100:raise ValueError('manifest candidates')
+ ids=set();out=[]
+ for r in entries:
+  if not isinstance(r,dict) or type(r.get('id')) is not int or r['id']<=0 or r['id'] in ids:raise ValueError('candidate id')
+  ids.add(r['id']);start,end=float(r['start']),float(r['end'])
+  if not 0<=start<end<=duration+.001 or end-start>90:raise ValueError('candidate time')
+  tags=r.get('topics')
+  if not isinstance(tags,list) or not 1<=len(tags)<=8 or any(not isinstance(x,str) or not 0<len(x)<=100 for x in tags):raise ValueError('candidate topics')
+  if type(r.get('low_confidence')) is not bool:raise ValueError('candidate confidence')
+  # Minimal manifest only: no transcript/context, paths, media or secrets.
+  out.append(dict(id=r['id'],start=start,end=end,topics=tags,low_confidence=r['low_confidence']))
+ return json.dumps(dict(version='0.1',rights=v['rights'],input_sha256=v['input_sha256'],duration=duration,candidates=out),ensure_ascii=False)
+def video_change(provider,remote,rev,state,note='',manifest=None,clear=False):
+ if provider not in VIDEO_PROVIDERS or state not in VIDEO_STATES or not isinstance(note,str) or len(note)>500:raise ValueError('invalid review')
+ if manifest is not None:manifest=video_manifest(manifest)
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  row=c.execute('SELECT revision FROM external_entries WHERE provider=? AND remote_id=?',(provider,remote)).fetchone()
+  if not row or row[0]!=rev:raise ValueError('stale or unknown video')
+  old=c.execute('SELECT revision,manifest FROM video_review WHERE provider=? AND remote_id=?',(provider,remote)).fetchone()
+  retained=old[1] if old and old[0]==rev and not clear else ''
+  c.execute("""INSERT INTO video_review VALUES(?,?,?,?,?,?,?) ON CONFLICT(provider,remote_id) DO UPDATE SET
+   revision=excluded.revision,state=excluded.state,note=excluded.note,manifest=excluded.manifest,updated=excluded.updated""",
+   (provider,remote,rev,state,note,manifest if manifest is not None else retained,int(time.time())))
+def video_rows(query):
+ state=query.get('state',['all'])[0]
+ text=query.get('q',[''])[0][:200].casefold()
+ raw_page=query.get('p',['1'])[0]
+ page=max(1,min(1000,int(raw_page) if re.fullmatch('[0-9]{1,6}',raw_page) else 1))
+ like='%'+text.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
+ where="e.provider IN ('rutube','youtube') AND (casefold(e.title) LIKE ? ESCAPE '\\' OR casefold(e.remote_id) LIKE ? ESCAPE '\\')"
+ args=[like,like]
+ if state in VIDEO_STATES:
+  where+=" AND CASE WHEN r.revision=e.revision THEN r.state ELSE 'new' END=?";args.append(state)
+ with db() as c:
+  c.create_function('casefold',1,lambda text:(text or '').casefold(),deterministic=True)
+  n=c.execute("SELECT count(*) FROM external_entries e LEFT JOIN video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id WHERE "+where,args).fetchone()[0]
+  rows=c.execute("""SELECT e.provider,e.remote_id,e.title,e.url,e.revision,e.baseline,e.published_label,e.flags,
+   CASE WHEN r.revision=e.revision THEN r.state ELSE 'new' END,
+   coalesce(r.note,''),CASE WHEN r.revision=e.revision THEN coalesce(r.manifest,'') ELSE '' END,
+   CASE WHEN r.revision IS NOT NULL AND r.revision<>e.revision THEN 1 ELSE 0 END
+   FROM external_entries e LEFT JOIN video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id WHERE """+where+
+   " ORDER BY e.baseline,e.first_seen DESC,e.remote_id LIMIT 30 OFFSET ?",args+[(page-1)*30]).fetchall()
+ return rows,n,page
 def external_parse_help(raw):
  class Parser(html.parser.HTMLParser):
   def __init__(self):super().__init__(convert_charrefs=True);self.candidate=None;self.heading=False;self.parts=[];self.items={}
@@ -261,6 +323,11 @@ class Panel(BaseHTTPRequestHandler):
    if self.path=='/add':add_sources(f.get('sources',[''])[0].replace(',','\n').splitlines(),max(0,min(1000,int(f.get('history',['0'])[0]))))
    elif self.path=='/import':import_catalog(f['catalog'][0])
    elif self.path=='/external-toggle':external_toggle(f['id'][0],f['enabled'][0]=='1')
+   elif self.path=='/video-review':
+    video_change(f['provider'][0],f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0],clear=f.get('clear',[''])[0]=='1')
+   elif self.path=='/video-import':
+    if f.get('confirmed',[''])[0]!='1':raise ValueError('confirmation required')
+    video_change(f['provider'][0],f['id'][0],int(f['revision'][0]),'review',f.get('note',[''])[0],manifest=f['manifest'][0])
    elif self.path=='/interval':
     with db() as c:c.execute('UPDATE sources SET interval=? WHERE name=?',(max(120,min(3600,int(f['interval'][0]))),f['name'][0]))
    elif self.path=='/remove':
@@ -272,8 +339,8 @@ class Panel(BaseHTTPRequestHandler):
       c.execute('DELETE FROM sources WHERE lower(name)=lower(?)',(name,))
       c.execute('DELETE FROM subscriptions WHERE lower(name)=lower(?)',(name,))
    else:raise ValueError()
-  except (ValueError,KeyError,TypeError):self.send_error(400);return
-  self.send_response(303);self.send_header('Location','/?page=external' if self.path=='/external-toggle' else '/');self.end_headers()
+  except (ValueError,KeyError,TypeError,OverflowError,IndexError):self.send_error(400);return
+  self.send_response(303);self.send_header('Location','/?page=external' if self.path=='/external-toggle' else '/?page=video' if self.path in ('/video-review','/video-import') else '/');self.end_headers()
  def do_GET(self):
   if self.path=='/healthz':
    # Local operational counters ONLY. No credentials, names/IDs of Telegram chats, content or paths.
@@ -283,7 +350,11 @@ class Panel(BaseHTTPRequestHandler):
     ext=c.execute("SELECT id,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY id").fetchall()
     counts=dict(c.execute("SELECT status,count(*) FROM media_jobs GROUP BY status"))
     tg=c.execute("SELECT count(*),sum(CASE WHEN status='Опрос OK' THEN 1 ELSE 0 END) FROM sources").fetchone()
-   payload=json.dumps({'version':'0.13.1','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+    video=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN r.revision=e.revision AND r.state='reviewed' THEN 1 ELSE 0 END),0),
+     coalesce(sum(CASE WHEN r.revision=e.revision AND r.manifest<>'' THEN 1 ELSE 0 END),0)
+     FROM external_entries e LEFT JOIN video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id
+     WHERE e.provider IN ('rutube','youtube')""").fetchone()
+   payload=json.dumps({'version':'0.13.2','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -302,7 +373,7 @@ class Panel(BaseHTTPRequestHandler):
    titles=dict(c.execute('SELECT peer,title FROM channel_info'))
    timing={r[0]:r[1:] for r in c.execute("SELECT name,success,interval FROM sources")}
   hidden=f'<input type=hidden name=csrf value="{CSRF}">'
-  from panel_ui import header, source_table, external_table
+  from panel_ui import header, source_table, external_table, video_table
   query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
   page=query.get('page',['sources'])[0]
   body=header(page,n,a[0] if a else 0,shutil.disk_usage(DATA).free/1024**3,resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,os.getloadavg()[0],capacity())
@@ -314,6 +385,8 @@ class Panel(BaseHTTPRequestHandler):
     ext=c.execute("SELECT id,label,url,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY label").fetchall()
     links=c.execute('SELECT title,url,first_seen,last_seen,revision,baseline,published_label,flags FROM external_entries ORDER BY baseline,first_seen DESC,remote_id DESC LIMIT 100').fetchall()
    body+=external_table(ext,links,hidden)
+  elif page=='video':
+   videos,total,pageno=video_rows(query);body+=video_table(videos,total,pageno,query,hidden)
   elif page=='catalog':body+=catalog_html(catalog)
   elif page=='radar':body+='<h2>Радар инфоповодов</h2><p>Предварительная оценка, не проверка фактов.</p>'
   with db() as c:

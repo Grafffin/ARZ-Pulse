@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "checked_utc": "2026-12-23T23:03:45Z",
+  "checked_utc": "2026-12-23T23:07:30Z",
   "source": "research/ARZ-Pulse-master.json",
   "total": 62,
   "canonical_ids": 62,
@@ -995,7 +995,8 @@
       "method": "youtube_data_api",
       "live_test": "production_success",
       "enabled": true,
-      "live_check_utc": "2026-12-23T23:03:45Z"
+      "live_check_utc": "2026-12-23T23:07:30Z",
+      "first_poll_count": 49
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucswo5e0-qscagnouzvdjknw",
@@ -1007,9 +1008,10 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "enabled_pending_first_poll",
+      "live_test": "production_success",
       "enabled": true,
-      "live_check_utc": "2026-12-23T23:03:45Z"
+      "live_check_utc": "2026-12-23T23:07:30Z",
+      "first_poll_count": 50
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uceuku0o5xb_iu0ly7p5mheq",
@@ -1021,9 +1023,10 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "enabled_pending_first_poll",
+      "live_test": "production_success",
       "enabled": true,
-      "live_check_utc": "2026-12-23T23:03:45Z"
+      "live_check_utc": "2026-12-23T23:07:30Z",
+      "first_poll_count": 50
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucax49n0md3_zlndyuykgekq",
@@ -1035,9 +1038,10 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "enabled_pending_first_poll",
+      "live_test": "production_success",
       "enabled": true,
-      "live_check_utc": "2026-12-23T23:03:45Z"
+      "live_check_utc": "2026-12-23T23:07:30Z",
+      "first_poll_count": 50
     }
   ],
   "rollout": {
@@ -1148,9 +1152,21 @@
       "interval": 3600,
       "forecast": 2367,
       "status": "enabled, first 1 of 4 successful at check"
+    },
+    {
+      "wave": 5,
+      "version": "0.13.49",
+      "status": "four first polls successful",
+      "counts": {
+        "UCMue2XRlD21o5ARH7rAYQzg": 49,
+        "UCSWO5e0-qSCagNoUZVdjKnw": 50,
+        "UCEUKU0O5xb_iU0lY7p5mhEQ": 50,
+        "UCAX49n0MD3_zlNdyUykGEkQ": 50
+      },
+      "unique_youtube_metadata": 2678
     }
   ],
-  "production_ok": 58,
+  "production_ok": 61,
   "production_error": 1,
-  "production_video_count": 2528
+  "production_video_count": 2678
 }

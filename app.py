@@ -59,6 +59,18 @@ EXT_YT_WAVE2={
  'LMIKE':('video','W2WxSE3DZLI'),'ШТОРМ':('video','p2RtDTAST24'),
  'Jellex':('video','dX_szUV_mrk'),'Mau Damiano':('id','UC8IpWxh6J1XFWjbF4lh9lVw'),
  'Venni':('id','UCYVrxVsN7ZHjIXUXlvvtqNQ')}
+EXT_YT_WAVE3={'ROMERO':('video','iNDLTtcwgDc'),'HitOk':('video','o4tZOjK-_8M'),
+ 'Richi':('video','9e1l7aumlOk'),'ВЕРТЕИЧ':('video','Z3A8eNCtz8s'),
+ 'DANTE':('video','paBvUG2vlmI'),'MALFOY':('video','74ZAXhpe9jU')}
+EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3}
+# Explicit alternate game names; preserve Arizona comparisons and unknown titles for human triage.
+VIDEO_OTHER_GAME=re.compile(r'(?<![A-Za-zА-Яа-яЁё0-9])(?:RMRP|Grand[ _-]*Mobile|Black[ _-]*Russia|Majestic(?:[ _-]*RP)?|Radmir(?:[ _-]*RP)?|Rodina(?:[ _-]*RP)?|Amazing[ _-]*RP|Next[ _-]*RP|GTA[ _-]*[5V][ _-]*RP|ГТА[ _-]*5[ _-]*РП|РМРП|Гранд[ _-]*Мобайл|Блэк[ _-]*Раша|Маджестик|Радмир|Родина[ _-]*РП)(?![A-Za-zА-Яа-яЁё0-9])',re.I)
+def video_game_scope(title):
+ if not isinstance(title,str):return 'unknown'
+ if EXT_WAVE2_GAME.search(title):return 'arizona'
+ if VIDEO_OTHER_GAME.search(title):return 'other'
+ return 'unknown'
+
 
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
@@ -461,7 +473,7 @@ def external_yt_init():
   c.execute("CREATE TABLE IF NOT EXISTS video_review(provider TEXT NOT NULL,remote_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'new',note TEXT NOT NULL DEFAULT '',manifest TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(provider,remote_id))")
   c.execute("CREATE TABLE IF NOT EXISTS channel_discovery(candidate TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'pending',channel_id TEXT NOT NULL DEFAULT '',title TEXT NOT NULL DEFAULT '',checked INTEGER DEFAULT 0,next_due INTEGER DEFAULT 0)")
   c.execute("CREATE TABLE IF NOT EXISTS channel_uploads(channel_id TEXT PRIMARY KEY,playlist_id TEXT NOT NULL,checked INTEGER NOT NULL)")
-  c.executemany('INSERT OR IGNORE INTO channel_discovery(candidate) VALUES(?)',[(x,) for x in (*EXT_YT_DISCOVERY,*EXT_YT_WAVE2)])
+  c.executemany('INSERT OR IGNORE INTO channel_discovery(candidate) VALUES(?)',[(x,) for x in (*EXT_YT_DISCOVERY,*EXT_YT_BATCH_CANDIDATES)])
 external_yt_init()
 def external_yt_purge(now):
  with external_yt_db() as c:
@@ -697,7 +709,7 @@ def video_rows(query):
  game=query.get('game',['all'])[0];game=game if game in ('arizona','unknown') else 'all'
  fresh=query.get('fresh',['all'])[0];fresh=fresh if fresh in ('day','week','archive','unknown') else 'all'
  now=int(time.time())
- where="e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?) AND (instr(casefold(e.title),?)>0 OR instr(casefold(e.remote_id),?)>0)"
+ where="e.provider IN ('rutube','youtube') AND video_scope(e.title)<>'other' AND (e.provider<>'youtube' OR e.last_seen>=?) AND (instr(casefold(e.title),?)>0 OR instr(casefold(e.remote_id),?)>0)"
  args=[now-EXT_YT_TTL,text,text]
  if state in VIDEO_STATES:
   where+=" AND CASE WHEN r.revision=e.revision THEN r.state ELSE 'new' END=?";args.append(state)
@@ -716,6 +728,7 @@ def video_rows(query):
   external_yt_attach(c)
   c.create_function('casefold',1,lambda text:(text or '').casefold(),deterministic=True)
   c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
+  c.create_function('video_scope',1,video_game_scope,deterministic=True)
   n=c.execute(cte+" SELECT count(*)"+src,args).fetchone()[0];page=min(page,max(1,(n+29)//30))
   rows=c.execute(cte+""" SELECT e.provider,e.remote_id,e.title,e.url,e.revision,e.baseline,e.published_label,e.flags,
    CASE WHEN r.revision=e.revision THEN r.state ELSE 'new' END,
@@ -756,9 +769,9 @@ def external_parse_rutube(raw,cid):
   if not isinstance(ident,str) or not re.fullmatch(r'[0-9a-f]{32}',ident) or not isinstance(title,str):raise ValueError('invalid_rutube_item')
   title=' '.join(title.split())[:250]
   if not title:continue
-  az=bool(re.search(r'arizona|аризон',title,re.I))
-  if not az and re.search(r'родин|rodina',title,re.I):continue
-  flags='Аризона' if az else 'Нужна проверка игры'
+  scope=video_game_scope(title)
+  if scope=='other':continue
+  flags='Аризона' if scope=='arizona' else 'Нужна проверка игры'
   pub=x.get('publication_ts','')
   if not isinstance(pub,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?',pub):pub=''
   items.setdefault(ident,(ident,title,'https://rutube.ru/video/'+ident+'/',pub,flags))
@@ -1442,7 +1455,7 @@ def external_yt_discovery_tick(now):
   due=[row[0] for row in c.execute('SELECT candidate FROM channel_discovery WHERE next_due<=? ORDER BY next_due,candidate',(now,)).fetchall()]
  name=next((x for x in due if x in EXT_YT_DISCOVERY),None)
  if name is None:
-  batch={x:EXT_YT_WAVE2[x] for x in due if x in EXT_YT_WAVE2}
+  batch={x:EXT_YT_BATCH_CANDIDATES[x] for x in due if x in EXT_YT_BATCH_CANDIDATES}
   if not batch or external_yt_reserve(now,2):return False
   try:
    result=external_yt_batch_resolve(lambda method,params:external_yt_request(method,params,key),batch,EXT_YT_CHANNELS)
@@ -1504,9 +1517,9 @@ def external_yt_collect(channel,key,get=None,playlist=None,cache_at=None):
   if row.get('status',{}).get('privacyStatus')!='public':continue
   title=sn.get('title');pub=sn.get('publishedAt')
   if not isinstance(title,str) or not title.strip() or not isinstance(pub,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})',pub):raise ValueError('yt_metadata')
-  az=bool(re.search(r'arizona|аризон',title,re.I))
-  if not az and re.search(r'родин|rodina|grand mobile|гранд мобайл|black russia',title,re.I):continue
-  flags='Аризона' if az else 'Проверить игру'
+  scope=video_game_scope(title)
+  if scope=='other':continue
+  flags='Аризона' if scope=='arizona' else 'Проверить игру'
   if sn.get('liveBroadcastContent') in ('upcoming','live'):flags+=' · трансляция/премьера'
   items[ident]=(ident,' '.join(title.split())[:250],'https://www.youtube.com/watch?v='+ident,pub,flags)
  return list(items.values()),ids
@@ -2013,7 +2026,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.31','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.32','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':

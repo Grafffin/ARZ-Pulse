@@ -413,6 +413,9 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  context=E('/editorial-video-context?'+urllib.parse.urlencode(dict(id=brief['event_id'],revision=brief['revision'])))
  page+=f'<section id=video-context><h2>Видео по теме</h2><p class=meta>Поиск в уже собранных названиях YouTube и RUTUBE по игровым темам, серверным меткам и датам. Не просмотр содержимого и не фактчек.</p><a class=button href="{context}">Найти видеоматериалы</a></section>'
  page+='<section id=telegram-pointers><h2>Публикации Telegram</h2><p class=meta>Добавляйте только известную публикацию из подключённого публичного канала. Ссылка не подтверждает событие. Текст, вложения и авторы не экспортируются.</p>'
+ if brief['event_id'].startswith('forum:'):
+  href=E('/editorial-tg-reference?'+urllib.parse.urlencode(dict(id=brief['event_id'],revision=brief['revision'])))
+  page+=f'<p><a class=button href="{href}">Найти прямые ссылки на форуме в Telegram</a></p>'
  for row in brief.get('telegram_pointers',[]):
   url=row['url'];current=row['current']
   page+='<article><b>'+('Актуальная ручная ссылка' if current else 'Устарела — перепроверить или убрать')+'</b><br>'
@@ -481,6 +484,23 @@ def editorial_video_context_html(item):
   page+=f'</p><p class=meta>Расстояние между датами источников: около {row["date_distance_days"]} дн.</p><a class=button href="{link}">В очередь видео →</a></article>'
  page+='</section><a class=button href="/?page=video">Обычный поиск видео</a></main></body></html>'
  return page
+
+def editorial_tg_reference_html(item):
+ back=E('/editorial-brief?'+urllib.parse.urlencode(dict(id=item['event_id'],revision=item['revision']))+'#telegram-pointers')
+ page='<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Цитирование форума</title><style>*{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.55}main{max-width:950px;padding:24px;margin:auto}a{color:#a7c5ff;overflow-wrap:anywhere}a.button{display:inline-block;text-decoration:none;background:#27344e;border:1px solid #465b7b;border-radius:8px;padding:9px 14px}section{border:1px solid #30394c;background:#1a202c;border-radius:13px;padding:18px;margin:14px 0}.meta{color:#a1aec4;font-size:13px}article{padding:10px 0;border-bottom:1px solid #30394c}article:last-child{border:0}@media(max-width:600px){main{padding:14px}section{padding:14px}}</style><body><main>'
+ page+=f'<a class=button href="{back}">← К карточке</a><h1>Публикации со ссылкой на форум</h1><section><b>{E(item["title_as_source_label"])}</b><p class=meta>Только уже собранные публичные публикации. Совпадение ссылки не доказывает независимого подтверждения или истинности события.</p><p>Проверено {item["scanned"]} сообщений из {item["channels"]} каналов, в пределах 30 дней и максимум 4000 последних ID сообщений, распределённых между каналами.</p></section><section>'
+ if item.get('reason')=='resource_guard':page+='<p>Поиск отложен: ограничение ресурсов сервера.</p>'
+ elif not item['candidates']:page+='<p class=meta>Прямых ссылок в проверенной выборке не найдено. Это не означает, что другие источники не обсуждали событие.</p>'
+ for row in item['candidates']:
+  url=row['url'];label='Ссылка на известный пост' if row['known_post_ids'] else 'Ссылка на ту же тему'
+  if not re.fullmatch(r'https://t\.me/[a-z][a-z0-9_]{3,31}/[1-9][0-9]{0,9}',url):continue
+  choose=E('/editorial-tg-choose?'+urllib.parse.urlencode(dict(url=url,q=item['event_id'])))
+  page+=f'<article><b>{E(label)}</b> · <small class=meta>{E(row["publication_date"])}</small><p><a target="_blank" rel="noopener noreferrer" href="{E(url)}">{E(url)}</a></p>'
+  if row['known_post_ids']:page+='<p class=meta>Посты: '+E(', '.join(row['known_post_ids']))+'</p>'
+  page+='<p class=meta>Уже связана вручную</p>' if row['already_linked'] else f'<a class=button href="{choose}">Проверить и связать вручную</a>'
+  page+='</article>'
+ if item.get('matches_truncated') or item.get('channels_truncated'):page+='<p class=meta>Выдача ограничена, возможны другие совпадения.</p>'
+ return page+'</section></main></body></html>'
 
 def editorial_tg_choose_html(item,csrf):
  url=item['url'];query=item['query'];page="""<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Связать публикацию</title><style>

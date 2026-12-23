@@ -384,6 +384,29 @@ def editorial_packet_html(packet,selected):
  *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.55}main{max-width:950px;padding:24px;margin:auto}nav{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between}a{color:#a7c5ff}a.button{display:inline-block;text-decoration:none;background:#27344e;border:1px solid #465b7b;border-radius:8px;padding:9px 14px}h1{font-size:clamp(24px,4vw,36px)}h2{font-size:20px}section{border:1px solid #30394c;background:#1a202c;border-radius:13px;padding:18px;margin:14px 0;overflow-wrap:anywhere}.meta{color:#a1aec4;font-size:13px}.warning{border-left:4px solid #f1c47b;background:#24242b}.metrics{display:flex;gap:12px;flex-wrap:wrap}.metric{background:#1a202c;border:1px solid #30394c;border-radius:8px;padding:13px;flex:1;min-width:120px}.metric b{font-size:24px;display:block}li{margin:7px 0}.ref{display:inline-block;padding:4px 8px;background:#27344e;border-radius:5px;margin:3px;white-space:nowrap}article{padding:10px 0;border-bottom:1px solid #30394c}article:last-child{border:0}@media(max-width:600px){main{padding:14px}section{padding:14px}}</style><body><main>"""
  page+=f'<nav><a class=button href="{back}">← К исходной карточке</a><a class=button href="{export}">JSON для локального анализа</a></nav><h1>Пакет событий</h1><p class=meta>Ручная подборка · снимок ревизий · без моделей и автопубликации</p><div class=metrics><div class=metric><b>{packet["event_count"]}</b>карточки</div><div class=metric><b>{packet["unique_reference_count"]}</b>уникальных ссылок</div></div>'
  page+='<section class=warning><h2>Проверка обязательна</h2><ul>'+''.join('<li>'+E(x)+'</li>' for x in packet['limitations'])+'</ul></section>'
+ timeline=packet.get('source_chronology',{});dated=timeline.get('dated',[]);undated=timeline.get('undated',[])
+ page+=f'<section id=chronology><h2>Хронология источников · {timeline.get("dated_count",0)}</h2><p class=meta>Даты публикаций, активности и ответов, а не время игровых событий. Даты без времени не определяют порядок внутри дня. UTC для точных отметок.</p>'
+ if timeline.get('truncated'):page+='<p>Показана ограниченная подборка отметок.</p>'
+ datekind={'thread_last_activity':'Последняя активность темы','search_thread_date':'Дата темы по поиску','search_post_date':'Дата сообщения по поиску','direct_reply_date':'Дата прямого ответа','direct_result_date':'Дата проверяемого итогового поста','official_source_date':'Дата официального материала','secondary_source_date':'Дата вторичного материала','video_publication_date':'Публикация видео','source_date':'Дата источника'}
+ def anchors(item):
+  ref=item.get('reference_id');links=f'<a class=ref href="#ref-{ref}">#{ref}</a>' if ref else ''
+  links+=''.join(f'<a class=ref href="#video-{i}">Видео {i}</a>' for i in item.get('video_pointer_ids',[]))
+  return links
+ if dated:
+  page+='<details'+(' open' if len(dated)<=6 else '')+'><summary>Отметки с датой · '+E(dated[0]['date']['day'])+' — '+E(dated[-1]['date']['day'])+'</summary>'
+  current=None
+  for item in dated:
+   when=item['date'];day=when['day']
+   if day!=current:page+=f'<h3>{E(day)}</h3>';current=day
+   clock=when['time_utc'] or ('часовой пояс не указан' if when['precision']=='timezone_unknown' else 'время не указано')
+   page+=f'<article><small class=meta>{E(clock)} · {E(", ".join(datekind.get(k,k) for k in item["date_kinds"]))}</small><div>{anchors(item)} <span class=meta>{E(", ".join(item["event_ids"]))}</span></div></article>'
+  page+='</details>'
+ else:page+='<p class=meta>Даты источников пока неизвестны.</p>'
+ if undated:
+  page+=f'<details><summary>Без даты · {timeline.get("undated_count",0)}</summary><p class=meta>Эти записи не включены в датированный порядок.</p>'
+  for item in undated:page+='<article>'+anchors(item)+' <span class=meta>'+E(', '.join(datekind.get(k,k) for k in item['date_kinds']))+' · '+E(', '.join(item['event_ids']))+'</span></article>'
+  page+='</details>'
+ page+='</section>'
  lookup={'context':'Контекст','followup':'Продолжение','discrepancy':'Расхождение'}
  for card in packet['events']:
   anchor=card['event_id']==packet['anchor_event_id']
@@ -398,12 +421,12 @@ def editorial_packet_html(packet,selected):
  def stamp(seconds):
   n=round(seconds*1000);h,rem=divmod(n,3600000);m,rem=divmod(rem,60000);sec,ms=divmod(rem,1000)
   return (f'{h}:' if h else '')+f'{m:02}:{sec:02}.{ms:03}'
- for item in packet.get('video_pointers',[]):
+ for vid_index,item in enumerate(packet.get('video_pointers',[]),1):
   url=item['url'];vid=item['id'];provider=item['provider']
   safe=(provider=='youtube' and re.fullmatch(r'[A-Za-z0-9_-]{11}',vid) and url=='https://www.youtube.com/watch?v='+vid) or (provider=='rutube' and re.fullmatch(r'[a-f0-9]{32}',vid) and url=='https://rutube.ru/video/'+vid+'/')
   if not safe:continue
   name=E(item['title_as_source_label']);badge='YouTube' if provider=='youtube' else 'RUTUBE'
-  page+=f'<article><p class=meta>{badge} · фрагмент {item["segment_id"]} · ревизия видео {item["video_revision"]}</p><a target="_blank" rel="noopener noreferrer" href="{E(url)}">{name}</a><p><b>{E(stamp(item["start_seconds"]))} – {E(stamp(item["end_seconds"]))}</b>'+(' · низкая уверенность, проверить' if item['low_confidence'] else '')+'</p>'
+  page+=f'<article id=video-{vid_index}><p class=meta>{badge} · фрагмент {item["segment_id"]} · ревизия видео {item["video_revision"]}</p><a target="_blank" rel="noopener noreferrer" href="{E(url)}">{name}</a><p><b>{E(stamp(item["start_seconds"]))} – {E(stamp(item["end_seconds"]))}</b>'+(' · низкая уверенность, проверить' if item['low_confidence'] else '')+'</p>'
   page+='<p class=meta>Связано с: '+', '.join(E(x['event_id'])+' (v'+E(x['revision'])+')' for x in item['events'])+'</p></article>'
  page+='</section>'
  page+='<section><h2>Общий перечень ссылок</h2><p class=meta>Одна строка на одинаковый URL; способы получения сохранены отдельно.</p>'

@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "checked_utc": "2026-12-23T21:26:14Z",
+  "checked_utc": "2026-12-23T21:32:00Z",
   "source": "research/ARZ-Pulse-master.json",
   "total": 54,
   "canonical_ids": 54,
   "unresolved": 0,
-  "enabled": 48,
+  "enabled": 54,
   "notes": "Public metadata only, official YouTube Data API, TTL cache 28 days; identity-only discovery results not automatically activated. Prior Atom metadata retained for history.",
   "sources": [
     {
@@ -798,14 +798,14 @@
       "priority": "P3",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "identity_confirmed_regular_poll_pending",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCjXxI76prARLd0gI5IxsH9Q",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=paBvUG2vlmI"
       ],
       "interval_seconds": 21600,
-      "live_check_utc": "2026-12-23T21:26:14Z"
+      "live_check_utc": "2026-12-23T21:32:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucwrnkewwahveyd-oslhatmq",
@@ -817,14 +817,14 @@
       "priority": "P2",
       "editorial_value": 7,
       "method": "youtube_data_api",
-      "live_test": "identity_confirmed_regular_poll_pending",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCwrNkeWwahveYd-osLhATMQ",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=o4tZOjK-_8M"
       ],
       "interval_seconds": 21600,
-      "live_check_utc": "2026-12-23T21:26:14Z"
+      "live_check_utc": "2026-12-23T21:32:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucffg47yuqcbpgwx-v6lqcya",
@@ -836,14 +836,14 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "identity_confirmed_regular_poll_pending",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCFFg47yuqcbpGWX-V6LqcyA",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=74ZAXhpe9jU"
       ],
       "interval_seconds": 3600,
-      "live_check_utc": "2026-12-23T21:26:14Z"
+      "live_check_utc": "2026-12-23T21:32:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucvh0zsrmdcvehtahk6fsyvq",
@@ -855,14 +855,14 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "identity_confirmed_regular_poll_pending",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCVH0ZsRMDcVehTAhk6fsYVQ",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=iNDLTtcwgDc"
       ],
       "interval_seconds": 21600,
-      "live_check_utc": "2026-12-23T21:26:14Z"
+      "live_check_utc": "2026-12-23T21:32:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucfe0lhwdtkc-auavlyuhfuw",
@@ -874,14 +874,14 @@
       "priority": "P3",
       "editorial_value": 5,
       "method": "youtube_data_api",
-      "live_test": "identity_confirmed_regular_poll_pending",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCfE0LhwdtKc-aUaVlyuhfUw",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=9e1l7aumlOk"
       ],
       "interval_seconds": 21600,
-      "live_check_utc": "2026-12-23T21:26:14Z"
+      "live_check_utc": "2026-12-23T21:32:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uczbqojysiotsxnnaqjvhd0w",
@@ -893,14 +893,14 @@
       "priority": "P2",
       "editorial_value": 7,
       "method": "youtube_data_api",
-      "live_test": "identity_confirmed_regular_poll_pending",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCzbQOJYSIOtSxnnAqJvhD0w",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=Z3A8eNCtz8s"
       ],
       "interval_seconds": 7200,
-      "live_check_utc": "2026-12-23T21:26:14Z"
+      "live_check_utc": "2026-12-23T21:32:00Z"
     }
   ],
   "rollout": {
@@ -960,6 +960,17 @@
       "error": 1,
       "video_count": 2153,
       "note": "6 wave3 identities, regular polling disabled pending budget plan."
+    },
+    {
+      "utc": "2026-12-23T21:32:00Z",
+      "version": "0.13.33",
+      "configured": 54,
+      "production_ok": 47,
+      "new_pending": 6,
+      "production_error": 1,
+      "video_count": 2145,
+      "quota_units_24h": 254,
+      "projected_units_day": 1975
     }
   ],
   "production_ok": 47,

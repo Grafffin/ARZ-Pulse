@@ -156,7 +156,30 @@ def forum_details_table(rows):
   out+=f'<article><small>{E(source)} · {E(status)} · {E(label or ("В очереди" if phase!="manual" else "Ручная проверка"))} · {E(date)}</small>{E(title)} {link}</article>'
  return out
 
-def forum_table(rows,total,page,filters,servers,coverage,matrix=None):
+def forum_queue_card(queue):
+ states=queue.get('states',{});auction=queue.get('auction_states',{});triage=queue.get('triage',{})
+ def metric(k,v,caption):
+  return f'<div style="background:#171d29;border:1px solid #30394c;border-radius:9px;padding:12px"><small>{E(k)}</small><b style="display:block;font-size:25px;margin:4px 0">{int(v or 0)}</b><small>{E(caption)}</small></div>'
+ out='<section class=panel><h2 style="margin-bottom:6px">Очередь проверки ответов</h2><p class=muted style="margin-top:0">По всем подключённым разделам. Сначала завершаются начатые проверки, затем свежие темы. Это количество задач, не доказанных решений.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px">'
+ out+=metric('Ожидают начала',states.get('thread',0),'Готовы к следующему слоту')
+ out+=metric('Начаты',queue.get('in_progress',0),'Список ответов / прямой ответ')
+ out+=metric('Найдены ответы',states.get('done_reply',0),'Ссылка на последний ответ')
+ out+=metric('Ответов пока нет',states.get('done_no_reply',0),'По доступной странице темы')
+ out+='</div>'
+ out+=f'<p class=muted>Отложены: <b>{states.get("deferred",0)}</b> · На паузе: <b>{states.get("paused",0)}</b> · Ручная проверка: <b>{states.get("manual",0)}</b> · Устаревшие ревизии: <b>{states.get("stale",0)}</b> · Прочие / неопределённые: <b>{states.get("done_unknown",0)+states.get("other",0)}</b></p>'
+ out+=f'<p><b>За час:</b> завершено {queue.get("completed_hour",0)} проверок, найдено {queue.get("replies_hour",0)} ссылок на ответы (актуальные ревизии).</p>'
+ out+='<details><summary>Свежесть источников и отдельная очередь аукционов</summary><p class=muted>Только дата источника, не время игрового события. Часовые интервалы учитываются лишь при явно указанном часовом поясе.</p>'
+ bands=triage.get('source_date_bands',{});exact=triage.get('exact_date_bands',{});total=max(1,triage.get('due_thread_count',0))
+ labels={'day':'За сутки','three_days':'1–3 дня','week':'3–7 дней','older':'Старше недели','unknown':'Неизвестна'}
+ for key,label in labels.items():
+  n=int(bands.get(key,0));pct=round(100*n/total)
+  out+=f'<div style="display:grid;grid-template-columns:minmax(85px,135px) 1fr 35px;align-items:center;gap:8px;margin:8px 0"><small>{E(label)}</small><div style="height:7px;border-radius:5px;background:#30394c;overflow:hidden"><div style="background:#7d9de8;height:100%;width:{pct}%"></div></div><b style="text-align:right">{n}</b></div>'
+ out+=f'<p class=meta>Точные отметки: ≤2 ч {exact.get("two_hours",0)}, 2–6 ч {exact.get("six_hours",0)}, 6–24 ч {exact.get("day",0)}; без точного времени {exact.get("not_exact",0)}. Ожидают ≥7 часов: {triage.get("waiting_7h_or_more",0)} (обслуживаются по возрасту).</p>'
+ out+=f'<div style="padding:12px;border:1px solid #30394c;border-radius:9px"><b>Прямые итоги аукционов</b><p class=muted>В очереди {auction.get("queued",0)} · Отложены {auction.get("deferred",0)} · На паузе {auction.get("paused",0)} · Поля совпали {auction.get("agreement",0)} · Частично {auction.get("partial",0)} · Тело отсутствует {auction.get("body_missing",0)} · Расхождение {auction.get("conflict",0)} · Ручная проверка {auction.get("manual",0)} · Устарели {auction.get("stale",0)}</p><small>Без прямой проверки: {queue.get("auction_without_check",0)} поисковых кандидатов. Совпадение полей не подтверждает полномочия автора или победителя.</small></div>'
+ out+='</details><div class=toolbar style="margin:12px 0 0"><a class=action href="/?page=forum&amp;state=queued">Темы в очереди</a><a class=action href="/?page=forum&amp;state=answered">С ответами</a><a class=action href="/?page=forum&amp;kind=result">Итоги аукционов</a></div></section>'
+ return out
+
+def forum_table(rows,total,page,filters,servers,coverage,matrix=None,queue=None):
  def opt(name,options):
   return f'<select name="{name}">' + ''.join(f'<option value="{E(k)}" {"selected" if filters[name]==k else ""}>{E(v)}</option>' for k,v in options)+'</select>'
  def link(url,label):
@@ -166,6 +189,7 @@ def forum_table(rows,total,page,filters,servers,coverage,matrix=None):
  def page_url(n):
   return '/?'+urllib.parse.urlencode(dict(page='forum',p=n,**filters))
  out='<h1>Форум</h1><p class=muted>Жалобы, аукционы и последние ответы. Данные заявлений и поисковых фрагментов не равны подтверждённым решениям. Сервер фильтра — раздел обнаружения, не всегда подтверждённый сервер события.</p>'
+ if queue is not None:out+=forum_queue_card(queue)
  out+=f'<section><small>Расписания в выбранных разделах</small><p><b>{coverage[2]} / {coverage[0]}</b> уже опрошено · {coverage[1]} включено</p><small>Первый проход выполняется постепенно; неизвестные серверы не считаются покрытыми.</small></section>'
  if matrix:
   configured=sum(x['configured'] for x in matrix);seen=sum(x['ever_ok'] for x in matrix);fresh=sum(x['fresh_ok'] for x in matrix)

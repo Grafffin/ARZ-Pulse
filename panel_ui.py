@@ -388,6 +388,23 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  page+='</section><footer>Бриф сформирован локально, без моделей и отправки данных сторонним службам. Отметки подтверждения источников относятся к этой ревизии.</footer></main></body></html>'
  return page
 
+def editorial_tg_choose_html(item,csrf):
+ url=item['url'];query=item['query'];page="""<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Связать публикацию</title><style>
+ *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.55}main{max-width:850px;padding:24px;margin:auto}a{color:#a7c5ff}a.button{display:inline-block;text-decoration:none;background:#27344e;border:1px solid #465b7b;border-radius:8px;padding:9px 14px}h1{font-size:clamp(23px,4vw,36px)}h2{font-size:20px}section{border:1px solid #30394c;background:#1a202c;border-radius:13px;padding:18px;margin:14px 0;overflow-wrap:anywhere}.meta{color:#a1aec4;font-size:13px}.warning{border-left:4px solid #f1c47b}label{display:block;margin:10px 0}input[type=search]{width:100%;margin:8px 0;padding:10px;color:#e8edf7;background:#111720;border:1px solid #465b7b;border-radius:7px}button{background:#27344e;border:1px solid #465b7b;border-radius:8px;color:#e8edf7;padding:9px 14px;cursor:pointer}article{padding:10px 0;border-bottom:1px solid #30394c}article:last-child{border:0}@media(max-width:600px){main{padding:14px}section{padding:14px}}</style><body><main>"""
+ page+=f'<a class=button href="/?page=feed">← К сообщениям</a><h1>Связать публикацию с событием</h1><section><p class=meta>Telegram · локально наблюдённая публичная публикация · ревизия {item["message_revision"]}</p><a target="_blank" rel="noopener noreferrer" href="{E(url)}">{E(url)}</a><p class=meta>Дата публикации: {E(item["publication_date"])}</p><p>Откройте оригинал и убедитесь, что материал относится к выбранному событию.</p></section>'
+ page+='<section><h2>Найти редакционную карточку</h2><p class=meta>Поиск по теме или ID. Совпадение текста названия не доказывает связь.</p>'
+ page+=f'<form method=get action="/editorial-tg-choose"><input type=hidden name=url value="{E(url)}"><label>Тема события или ID<input type=search name=q value="{E(query)}" placeholder="Например, аукцион отеля" minlength=3 maxlength=120 required></label><button>Найти</button></form></section>'
+ if len(query)>=3:
+  page+='<section><h2>Результаты поиска</h2>'
+  if not item['candidates']:page+='<p class=meta>Актуальных карточек не найдено.</p>'
+  names={'needs_review':'Нужна проверка','reply_available':'Есть ответ','same_post_agreement':'Поля двух методов совпали','conflict':'Расхождение','official_reference':'Официальная ссылка','secondary_reference':'Вторичный источник'}
+  for row in item['candidates']:
+   link=E('/editorial-brief?'+urllib.parse.urlencode(dict(id=row['event_id'],revision=row['revision'])))
+   page+=f'<article><a target="_blank" rel="noopener noreferrer" href="{link}"><b>{E(row["title_as_source_label"])}</b></a><p class=meta>{E(row["scope"] or "Общее")} · {E(row["event_id"])} · v{row["revision"]} · {E(names.get(row["verification"],row["verification"]))}</p>'
+   page+=f'<form method=post action="/editorial-tg"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=id value="{E(row["event_id"])}"><input type=hidden name=revision value="{row["revision"]}"><input type=hidden name=url value="{E(url)}"><input type=hidden name=message_revision value="{item["message_revision"]}"><label><input type=checkbox name=confirmed value=1 required> Проверил оригинал и связь</label><button name=action value=add>Прикрепить к карточке</button></form></article>'
+  page+='</section>'
+ return page+'</main></body></html>'
+
 def editorial_packet_html(packet,selected):
  params=[('id',packet['anchor_event_id']),('revision',packet['anchor_revision']),*[( 'include',v) for v in selected],('format','json')]
  export=E('/editorial-packet?'+urllib.parse.urlencode(params))

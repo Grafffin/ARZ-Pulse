@@ -59,7 +59,7 @@ def run(db,eligible=None,server_names=()):
   # Production passes a policy resolver, tests may use explicit synthetic sources.
   peers=tuple(sorted(set(eligible(c)))) if eligible else None
   if peers is not None and not peers:
-   c.execute('DELETE FROM radar_events');return
+   c.execute('DELETE FROM radar_events');c.execute("INSERT INTO counters VALUES('radar_last_rebuild',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value",(now,));return
   gate='' if peers is None else ' AND m.chat IN ('+','.join('?' for _ in peers)+')'
   args=() if peers is None else peers
   if c.execute("SELECT 1 FROM sqlite_master WHERE name='message_lifecycle'").fetchone():gate+=" AND NOT EXISTS(SELECT 1 FROM message_lifecycle l WHERE l.chat=m.chat AND l.id=m.id AND l.deleted=1)"
@@ -79,6 +79,7 @@ def run(db,eligible=None,server_names=()):
   if c.execute("SELECT value FROM counters WHERE name='radar_epoch'").fetchone()[0]!=epoch:return
   current=set(eligible(c)) if eligible else None
   c.execute('DELETE FROM radar_events')
+  c.execute("INSERT INTO counters VALUES('radar_last_rebuild',?) ON CONFLICT(name) DO UPDATE SET value=excluded.value",(now,))
   for group in groups:
    rs=group['rows']
    if current is not None and any(r[0] not in current for r in rs):continue

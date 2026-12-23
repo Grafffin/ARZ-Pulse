@@ -478,9 +478,33 @@ def external_yt_tick(sid,now):
   else:external_fail(sid,'YouTube API error',now,retry=3600)
  except Exception:external_fail(sid,'YouTube API/schema error',now,retry=3600)
  return True
+def external_provider_order(provider):
+ if provider=='forum':return ['forum.3767','forum.results','forum.3630']+['forum.'+str(k) for k in EXT_FORUM_NODES if k!=3630]
+ if provider=='youtube':return ['youtube.'+k for k in EXT_YT_CHANNELS]
+ raise ValueError('unknown provider')
+def external_provider_enable(c,provider,enabled,now):
+ ids=external_provider_order(provider)
+ for i,sid in enumerate(ids):
+  c.execute("UPDATE external_sources SET enabled=?,status=?,next_due=? WHERE id=?",(int(enabled),'pending' if enabled else 'paused',now+i*15 if enabled else 0,sid))
 def external_yt_enable(enabled):
  if enabled and not external_yt_key():raise ValueError('youtube key required')
- with db() as c:c.execute("UPDATE external_sources SET enabled=?,status=?,next_due=0 WHERE id LIKE 'youtube.%'",(int(enabled),'pending' if enabled else 'paused'))
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE');external_provider_enable(c,'youtube',enabled,int(time.time()))
+def external_auto_activate(now=None):
+ # Installing a key is the owner's explicit opt-in for untouched, initial rows only.
+ # Never re-enable a paused, previously attempted, or denied provider after restart.
+ now=int(time.time()) if now is None else now
+ activated=[]
+ for provider,keyfn in (('forum',external_forum_key),('youtube',external_yt_key)):
+  if not keyfn():continue
+  ids=external_provider_order(provider)
+  with db() as c:
+   c.execute('BEGIN IMMEDIATE')
+   n,initial=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN enabled=0 AND status='Нужен ключ / включение'
+    AND last_attempt=0 AND last_success=0 THEN 1 ELSE 0 END),0) FROM external_sources WHERE id LIKE ?""",(provider+'.%',)).fetchone()
+   if n==initial==len(ids):
+    external_provider_enable(c,provider,True,now);activated.append(provider)
+ return activated
 def external_fail(sid,status,now,retry=0,disable=False):
  with db() as c:
   row=c.execute('SELECT failures,enabled FROM external_sources WHERE id=?',(sid,)).fetchone()
@@ -537,6 +561,7 @@ async def external_worker():
  while True:
   try:
    now=int(time.time())
+   await asyncio.to_thread(external_auto_activate,now)
    if now-last_purge>=3600:
     await asyncio.to_thread(external_yt_purge,now);last_purge=now
    await asyncio.to_thread(external_tick)
@@ -544,7 +569,8 @@ async def external_worker():
   await asyncio.sleep(30)
 def external_forum_enable(enabled):
  if enabled and not external_forum_key():raise ValueError('forum key required')
- with db() as c:c.execute("UPDATE external_sources SET enabled=?,status=?,next_due=0 WHERE id LIKE 'forum.%'",(int(enabled),'pending' if enabled else 'paused'))
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE');external_provider_enable(c,'forum',enabled,int(time.time()))
 def external_toggle(sid,enabled):
  if sid not in EXTERNAL_SPECS:raise ValueError('unknown source')
  if enabled and sid.startswith('forum.') and not external_forum_key():raise ValueError('forum key required')
@@ -757,7 +783,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.7','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.8','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):

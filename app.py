@@ -25,6 +25,7 @@ with db() as c:
 with db() as c:
  c.execute('CREATE TABLE IF NOT EXISTS attachments(chat INTEGER,id INTEGER,kind TEXT,path TEXT,PRIMARY KEY(chat,id))')
  c.execute('CREATE TABLE IF NOT EXISTS channel_info(peer INTEGER PRIMARY KEY,title TEXT,username TEXT)')
+ if 'public_broadcast' not in {r[1] for r in c.execute('PRAGMA table_info(channel_info)')}:c.execute('ALTER TABLE channel_info ADD COLUMN public_broadcast INTEGER NOT NULL DEFAULT 0')
 MEDIA=DATA/'media'; MEDIA.mkdir(exist_ok=True)
 with db() as c:
  c.execute("CREATE TABLE IF NOT EXISTS media_jobs(chat INTEGER,id INTEGER,status TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,next_due INTEGER NOT NULL DEFAULT 0,last_error TEXT NOT NULL DEFAULT '',PRIMARY KEY(chat,id))")
@@ -80,7 +81,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.44'
+APP_VERSION='0.13.45'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -140,6 +141,9 @@ def editorial_init():
   c.execute("CREATE TABLE IF NOT EXISTS editorial_checklist(event_id TEXT NOT NULL,revision INTEGER NOT NULL,check_id TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(event_id,revision,check_id))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_relations(id INTEGER PRIMARY KEY AUTOINCREMENT,source_id TEXT NOT NULL,target_id TEXT NOT NULL,source_revision INTEGER NOT NULL,target_revision INTEGER NOT NULL,relation TEXT NOT NULL,updated INTEGER NOT NULL,UNIQUE(source_id,target_id,relation))")
   c.execute("CREATE INDEX IF NOT EXISTS editorial_relations_target ON editorial_relations(target_id)")
+  c.execute("""CREATE TABLE IF NOT EXISTS editorial_tg_pointers(event_id TEXT NOT NULL,peer INTEGER NOT NULL,message_id INTEGER NOT NULL,
+   event_revision INTEGER NOT NULL,message_revision INTEGER NOT NULL,handle TEXT NOT NULL,created INTEGER NOT NULL,
+   PRIMARY KEY(event_id,peer,message_id))""")
   # One migration pass for previously checked events. No raw content or review note migration.
   c.execute("CREATE TABLE IF NOT EXISTS forum_scope_checks(thread_id TEXT PRIMARY KEY,state TEXT NOT NULL,node_id INTEGER,server TEXT NOT NULL DEFAULT '',checked INTEGER NOT NULL,next_due INTEGER NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_scope_policy(id INTEGER PRIMARY KEY CHECK(id=1),cooldown INTEGER NOT NULL DEFAULT 0)")
@@ -451,6 +455,78 @@ def editorial_relation_rows(c,eid):
   current=not dirty and ar==cur_a and br==cur_b and 'unavailable' not in (ver_a,ver_b)
   result.append(dict(id=ident,other_event_id=a if reverse else b,other_revision=cur_a if reverse else cur_b,linked_revision=ar if reverse else br,headline_as_source_label=title_a if reverse else title_b,relation=relation,direction='incoming' if reverse else 'outgoing',current=bool(current),updated=when))
  return result
+def editorial_tg_url(url):
+ if not isinstance(url,str):raise ValueError('public Telegram post URL required')
+ m=re.fullmatch(r'https://t\.me/([A-Za-z][A-Za-z0-9_]{3,31})/([1-9][0-9]{0,9})',url)
+ if not m or int(m[2])>2**31-1 or m[1].lower() in ('joinchat','share','login','proxy','socks','addstickers','addemoji','iv','boost','giftcode'):raise ValueError('public Telegram post URL required')
+ return m[1].lower(),int(m[2])
+def editorial_tg_public_peer(c,handle):
+ # Only a configured, observed broadcast with an explicit public-catalog policy.
+ # No remote resolution or fetch; old rows must be observed in normal collection first.
+ if c.execute('SELECT 1 FROM removed_sources WHERE name=?',(handle,)).fetchone():return None
+ sources=c.execute("""SELECT s.peer FROM sources s JOIN channel_info i ON i.peer=s.peer
+  WHERE lower(s.name)=? AND lower(i.username)=? AND i.public_broadcast=1 AND s.success>0""",(handle,handle)).fetchall()
+ if len(sources)!=1 or type(sources[0][0]) is not int or sources[0][0]>=-1000000000000:return None
+ cat=c.execute("SELECT payload FROM catalog WHERE id=? AND platform='tg'",('tg:'+handle,)).fetchone()
+ if not cat:return None
+ try:item=json.loads(cat[0])
+ except (ValueError,TypeError):return None
+ if not isinstance(item,dict) or item.get('platform')!='tg' or item.get('id')!='tg:'+handle or item.get('status') in (None,'excluded','private') or item.get('ingest_mode')!='public_posts_only':return None
+ if not isinstance(item.get('handle'),str) or item['handle'].lower()!=handle or not isinstance(item.get('url'),str) or item['url'].lower()!='https://t.me/'+handle:return None
+ return sources[0][0]
+def editorial_tg_current(c,handle,peer,mid,now):
+ if editorial_tg_public_peer(c,handle)!=peer:return None
+ row=c.execute("""SELECT m.ts,coalesce(l.revision,1) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+  WHERE m.chat=? AND m.id=? AND coalesce(l.deleted,0)=0""",(peer,mid)).fetchone()
+ if not row or type(row[1]) is not int or not 1<=row[1]<=2**31-1 or type(row[0]) is not int or not 0<row[0]<=now+3600:return None
+ try:date=datetime.datetime.fromtimestamp(row[0],datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+ except (ValueError,OverflowError,OSError):return None
+ return row[1],date
+def editorial_tg_add(eid,revision,url,confirmed):
+ if confirmed is not True or not editorial_event_id_valid(eid) or type(revision) is not int or not 1<=revision<=2**31-1:raise ValueError('manual confirmation required')
+ handle,mid=editorial_tg_url(url);now=int(time.time())
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE');editorial_current_for_relation(c,eid,revision)
+  peer=editorial_tg_public_peer(c,handle)
+  current=editorial_tg_current(c,handle,peer,mid,now) if peer is not None else None
+  if current is None:raise ValueError('public post unavailable in local hot collection')
+  old=c.execute('SELECT event_revision,message_revision,handle FROM editorial_tg_pointers WHERE event_id=? AND peer=? AND message_id=?',(eid,peer,mid)).fetchone()
+  if old==(revision,current[0],handle):return
+  if not old and c.execute('SELECT count(*) FROM editorial_tg_pointers WHERE event_id=?',(eid,)).fetchone()[0]>=20:raise ValueError('pointer limit')
+  c.execute("""INSERT INTO editorial_tg_pointers VALUES(?,?,?,?,?,?,?) ON CONFLICT(event_id,peer,message_id) DO UPDATE SET
+   event_revision=excluded.event_revision,message_revision=excluded.message_revision,handle=excluded.handle,created=excluded.created""",(eid,peer,mid,revision,current[0],handle,now))
+def editorial_tg_remove(eid,revision,url):
+ if not editorial_event_id_valid(eid) or type(revision) is not int or not 1<=revision<=2**31-1:raise ValueError('invalid event')
+ handle,mid=editorial_tg_url(url)
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  if not c.execute('SELECT 1 FROM editorial_events WHERE event_id=? AND revision=?',(eid,revision)).fetchone():raise ValueError('stale event')
+  if not c.execute('DELETE FROM editorial_tg_pointers WHERE event_id=? AND handle=? AND message_id=?',(eid,handle,mid)).rowcount:raise ValueError('unknown pointer')
+def editorial_tg_rows(c,eid,revision,now):
+ result=[]
+ for peer,mid,er,mr,handle in c.execute('SELECT peer,message_id,event_revision,message_revision,handle FROM editorial_tg_pointers WHERE event_id=? ORDER BY created DESC,handle,message_id LIMIT 20',(eid,)):
+  url='https://t.me/'+handle+'/'+str(mid)
+  try:
+   if editorial_tg_url(url)!=(handle,mid):continue
+  except ValueError:continue
+  live=editorial_tg_current(c,handle,peer,mid,now) if er==revision else None
+  current=live is not None and live[0]==mr
+  # Stale references are only for management; brief JSON strips them.
+  result.append(dict(url=url,message_revision=mr,event_revision=er,current=current,publication_date=live[1] if current else None))
+ return result
+def editorial_tg_packet(cards):
+ groups={};truncated=False
+ for card in cards:
+  for row in card.pop('telegram_pointers',[]):
+   if not row['current']:continue
+   url=row['url'];key=(url,row['message_revision'])
+   if key not in groups:
+    if len(groups)>=30:truncated=True;continue
+    groups[key]=dict(url=url,message_revision=row['message_revision'],publication_date=row['publication_date'],events=[],status='manual_reference_not_confirmation')
+   groups[key]['events'].append(dict(event_id=card['event_id'],revision=card['revision']))
+  card.pop('telegram_stale_count',None)
+ return list(groups.values()),truncated
+
 def editorial_brief(event_id, revision):
  # On-demand, local fact-check packet for an authenticated human. Not a publication,
  # not an LLM prompt, never reads raw messages or video/stream transcripts.
@@ -491,7 +567,8 @@ def editorial_brief_read(c,event_id,revision):
  if not records:required.insert(0,'Нет доступных источников.')
  checklist=editorial_checklist_state(c,event_id,rev,kind,verification,bool(records))
  complete=bool(records) and len(evidence)<=50 and verification not in ('conflict','unavailable') and all(x['state']=='checked' for x in checklist)
- return {'schema':'arzpulse.editorial_brief.v1','related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
+ tg=editorial_tg_rows(c,event_id,rev,int(time.time())) if verification!='unavailable' else []
+ return {'schema':'arzpulse.editorial_brief.v1','telegram_pointers':tg,'telegram_stale_count':sum(not x['current'] for x in tg),'related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
 
 def editorial_packet_date(raw,now):
  # Preserve precision and date semantics; never substitute fetch/update time.
@@ -505,19 +582,21 @@ def editorial_packet_date(raw,now):
   return dict(day=dt.date().isoformat(),time_utc=dt.strftime('%H:%M:%S'),precision='second')
  except (ValueError,OverflowError,OSError):return None
 
-def editorial_packet_timeline(references,pointers,now):
+def editorial_packet_timeline(references,pointers,now,tg_pointers=()):
  # Source chronology (publication, last activity, reply), not event occurrence.
  labels={'forum_thread':'thread_last_activity','forum_candidate':'search_thread_date','forum_result':'search_post_date','forum_reply_reference':'direct_reply_date','official_help':'official_source_date','arzhub_changes':'secondary_source_date'}
  dated={};undated={}
- def add(kind,day,ref,event_ids,video_ids=None):
+ def add(kind,day,ref,event_ids,video_ids=None,tg_ids=None):
   table=dated if day else undated
   key=(ref,day['day'],day['time_utc'],day['precision']) if day else (ref,kind)
-  item=table.setdefault(key,dict(reference_id=ref if type(ref) is int else None,video_pointer_ids=[],date=day,date_kinds=[],event_ids=[]))
+  item=table.setdefault(key,dict(reference_id=ref if type(ref) is int else None,video_pointer_ids=[],telegram_pointer_ids=[],date=day,date_kinds=[],event_ids=[]))
   for val in event_ids:
    if val not in item['event_ids']:item['event_ids'].append(val)
   if kind not in item['date_kinds']:item['date_kinds'].append(kind)
   for ident in video_ids or []:
    if ident not in item['video_pointer_ids']:item['video_pointer_ids'].append(ident)
+  for ident in tg_ids or []:
+   if ident not in item['telegram_pointer_ids']:item['telegram_pointer_ids'].append(ident)
  for ref in references:
   for record in ref['evidence']:
    provider=record['provider'];eid=record['event_id']
@@ -527,6 +606,8 @@ def editorial_packet_timeline(references,pointers,now):
  # Multiple timecoded clips from one video share a publication timestamp, not an event date.
  for i,item in enumerate(pointers,1):
   add('video_publication_date',editorial_packet_date(item.get('publication_date'),now),item['url'],[x['event_id'] for x in item['events']],[i])
+ for i,item in enumerate(tg_pointers,1):
+  add('telegram_publication_date',editorial_packet_date(item.get('publication_date'),now),item['url'],[x['event_id'] for x in item['events']],tg_ids=[i])
  ordered=sorted(dated.values(),key=lambda x:(x['date']['day'],x['date']['time_utc'] is None,x['date']['time_utc'] or '',x['reference_id'] or 0,x['video_pointer_ids']))
  return dict(kind='source_metadata_chronology_not_event_time',dated=ordered[:150],undated=list(undated.values())[:150],dated_count=len(ordered),undated_count=len(undated),truncated=len(ordered)>150 or len(undated)>150)
 
@@ -573,8 +654,9 @@ def editorial_packet(event_id,revision,selected):
    card['source_references']=sorted(set(card['source_references']))
   if len(references)>150:raise ValueError('packet url limit')
   video_pointers,video_truncated=editorial_packet_video_pointers(c,cards,now)
-  chronology=editorial_packet_timeline(list(references.values()),video_pointers,now)
-  return dict(schema='arzpulse.editorial_packet.v1',source_chronology=chronology,video_pointers=video_pointers,video_pointer_count=len(video_pointers),video_pointers_truncated=video_truncated,anchor_event_id=event_id,anchor_revision=revision,generated_at=now,event_count=len(cards),unique_reference_count=len(references),events=cards,relationships=relations,references=list(references.values()),independent_confirmation=False,human_review_required=True,publication_ready=False,limitations=['Карточки объединены вручную для проверки, это не объединение доказанных фактов.','Один URL считается одной ссылкой, разные URL не доказывают независимость.','Заголовок и сервер — метки источников, а не установленные факты.','Проверьте оригиналы, контекст, даты, полномочия и противоречия до редакционного решения.'])
+  tg,tg_truncated=editorial_tg_packet(cards)
+  chronology=editorial_packet_timeline(list(references.values()),video_pointers,now,tg)
+  return dict(schema='arzpulse.editorial_packet.v1',source_chronology=chronology,telegram_pointers=tg,telegram_pointer_count=len(tg),telegram_pointers_truncated=tg_truncated,video_pointers=video_pointers,video_pointer_count=len(video_pointers),video_pointers_truncated=video_truncated,anchor_event_id=event_id,anchor_revision=revision,generated_at=now,event_count=len(cards),unique_reference_count=len(references),events=cards,relationships=relations,references=list(references.values()),independent_confirmation=False,human_review_required=True,publication_ready=False,limitations=['Карточки объединены вручную для проверки, это не объединение доказанных фактов.','Один URL считается одной ссылкой, разные URL не доказывают независимость.','Заголовок и сервер — метки источников, а не установленные факты.','Проверьте оригиналы, контекст, даты, полномочия и противоречия до редакционного решения.'])
 
 def editorial_change(event_id,revision,state,note):
  if state not in ('new','review','dismissed') or not isinstance(note,str) or len(note)>500:raise ValueError('review')
@@ -2264,6 +2346,10 @@ class Panel(BaseHTTPRequestHandler):
     elif f.get('action',[''])[0]=='remove':
      editorial_relation_remove(f['id'][0],int(f['revision'][0]),int(f['link_id'][0]))
     else:raise ValueError('relation action')
+   elif self.path=='/editorial-tg':
+    if f.get('action',[''])[0]=='add':editorial_tg_add(f['id'][0],int(f['revision'][0]),f['url'][0],f.get('confirmed',[''])[0]=='1')
+    elif f.get('action',[''])[0]=='remove':editorial_tg_remove(f['id'][0],int(f['revision'][0]),f['url'][0])
+    else:raise ValueError('pointer action')
    elif self.path=='/manual-video-add':manual_video_add(f['url'][0],f.get('note',[''])[0])
    elif self.path=='/manual-video-change':manual_video_change(f['id'][0],f['state'][0],f.get('note',[''])[0])
    elif self.path=='/video-review':
@@ -2294,7 +2380,7 @@ class Panel(BaseHTTPRequestHandler):
       c.execute('DELETE FROM subscriptions WHERE lower(name)=lower(?)',(name,))
    else:raise ValueError()
   except (ValueError,KeyError,TypeError,OverflowError,IndexError):self.send_error(400);return
-  if self.path in ('/editorial-check','/editorial-relation'):
+  if self.path in ('/editorial-check','/editorial-relation','/editorial-tg'):
    self.send_response(303);self.send_header('Location','/editorial-brief?'+urllib.parse.urlencode(dict(id=f['id'][0],revision=int(f['revision'][0]))));self.end_headers();return
   external_location='/?page=external'
   if self.path=='/external-toggle':
@@ -2340,6 +2426,8 @@ class Panel(BaseHTTPRequestHandler):
     scope_checks=dict(c.execute('SELECT state,count(*) FROM forum_scope_checks GROUP BY state'))
     manual_video_counts=dict(c.execute('SELECT state,count(*) FROM manual_video_links GROUP BY state'))
     tg=c.execute("SELECT count(*),sum(CASE WHEN status='Опрос OK' THEN 1 ELSE 0 END) FROM sources").fetchone()
+    tg_public=c.execute("SELECT count(*) FROM sources s JOIN channel_info i ON i.peer=s.peer WHERE i.public_broadcast=1 AND lower(i.username)=lower(s.name) AND s.success>0").fetchone()[0]
+    tg_eligible=sum(editorial_tg_public_peer(c,name) is not None for name, in c.execute("SELECT DISTINCT lower(s.name) FROM sources s JOIN channel_info i ON i.peer=s.peer WHERE i.public_broadcast=1 AND lower(i.username)=lower(s.name) AND s.success>0").fetchall())
     forum_used=c.execute('SELECT count(*) FROM forum_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
     lifetime=c.execute('SELECT coalesce(sum(CASE WHEN deleted=0 AND revision>1 THEN 1 ELSE 0 END),0),coalesce(sum(deleted),0) FROM message_lifecycle').fetchone()
     external_yt_attach(c)
@@ -2351,7 +2439,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_coverage':forum_coverage,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_coverage':forum_coverage,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-packet':
@@ -2378,6 +2466,7 @@ class Panel(BaseHTTPRequestHandler):
    except KeyError:self.send_error(404);return
    except RuntimeError:self.send_error(409,'Evidence changed or recheck pending');return
    if q.get('format',['html'])[0]=='json':
+    brief['telegram_pointers']=[row for row in brief.get('telegram_pointers',[]) if row['current']]
     payload=json.dumps(brief,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
    else:
     from panel_ui import editorial_brief_html
@@ -2647,7 +2736,9 @@ async def main():
      with db() as c:
       if not c.execute('UPDATE sources SET peer=? WHERE name=?',(peer,name)).rowcount:continue
      active.add(peer)
-     with db() as c:c.execute('INSERT OR REPLACE INTO channel_info VALUES(?,?,?)',(peer,getattr(entity,'title',name),getattr(entity,'username',None)))
+     username=getattr(entity,'username',None)
+     public_broadcast=int(getattr(entity,'broadcast',False) is True and isinstance(username,str) and username.lower()==name.lower())
+     with db() as c:c.execute('INSERT OR REPLACE INTO channel_info(peer,title,username,public_broadcast) VALUES(?,?,?,?)',(peer,getattr(entity,'title',name),username,public_broadcast))
      partial=False
      if cursor is None:
       latest=await client.get_messages(entity,limit=1)

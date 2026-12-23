@@ -87,13 +87,15 @@ def external_table(sources,links,hidden,forum_ready=False,forum_calls=0,youtube_
  return out
 
 
-def video_table(rows,total,page,query,hidden,links=None,suggestions=None,source_choices=None):
+def video_table(rows,total,page,query,hidden,links=None,suggestions=None,source_choices=None,citation_stats=None):
  links=links or {};suggestions=suggestions or {}
  labels={'new':'Не просмотрено','review':'На проверке','await_media':'Нужен разрешённый исходник','reviewed':'Проверено редактором','discarded':'Неинтересно'}
  colors={'new':'warn','review':'warn','await_media':'muted','reviewed':'good','discarded':'muted'}
  q=query.get('q',[''])[0][:200];state=query.get('state',['all'])[0];source=query.get('source',[''])[0];game=query.get('game',['all'])[0];fresh=query.get('fresh',['all'])[0]
  extra=dict(source=source,game=game,fresh=fresh)
  out='<h1>Видеоразведка</h1><p class="muted">Новые ролики и архив источников. Само видео не скачивается; добавляйте результаты локальной обработки только при наличии права на материал.</p>'
+ if citation_stats is not None:
+  out+=f'<section class=panel><b>YouTube · ссылки на форум из публичных описаний</b><p>Проверено {citation_stats["checked"]} / {citation_stats["videos"]} видеометаданных · отсутствует описание у {citation_stats["description_absent"]} · ссылки найдены у {citation_stats["with_links"]} роликов</p><small>Проверяется во время штатного опроса. Описание целиком не сохраняется; наличие ссылки не подтверждает содержание видео.</small></section>'
  out+=f'<div class="panel"><form method=get class=toolbar><input type=hidden name=page value=video><input name=q placeholder="Найти ролик" value="{E(q)}"><select name=state>'
  for key,label in [('all','Все статусы')]+list(labels.items()):
   out+=f'<option value="{key}" {"selected" if key==state else ""}>{E(label)}</option>'
@@ -471,6 +473,20 @@ def editorial_video_context_html(item):
  page+=f'<nav><a class=button href="{href}">← К карточке</a><a class=button href="{export}">JSON подборки</a></nav><h1>Видеоматериалы по теме</h1><p class=meta>{E(item["event_id"])} · ревизия {item["revision"]}</p><h2>{E(item["title_as_source_label"])}</h2><section class=warning><b>Кандидаты, не подтверждение</b><p>Это подборка по названиям и датам публикаций, а не анализ видеоряда. Откройте оригинал и проверьте контекст. Ничего не прикрепляется автоматически.</p><p class=meta>Просканировано {item["scanned"]} записей в окне ±14 дней · 0 внешних запросов.</p></section>'
  if item.get('truncated_scan'):page+='<p class=meta>Выборка ограничена 4 000 записей.</p>'
  messages={'event_conflict_or_unavailable':'Карточка содержит расхождение или недоступна. Сначала проверьте основания.','no_gameplay_topic':'Недостаточно конкретной игровой тематики для строгого автоматического поиска.','event_date_unknown':'Неизвестна дата источника события. Автоматический поиск по датам пропущен.','ambiguous_server':'Серверные метки расходятся. Сначала уточните сервер.','no_strict_match':'Ни одного достаточно точного совпадения. Попробуйте обычный поиск видео.'}
+ if 'exact_references' in item:
+  page+='<section><h2>Прямые ссылки в описаниях YouTube</h2><p class=meta>В уже проверенном публичном описании была ссылка на ту же форумную тему или известный пост. Это не просмотр видео, не независимое подтверждение. Текст описания не хранится.</p>'
+  if not item['exact_references']:page+='<p class=meta>В актуальной выборке пока нет прямых ссылок; проверка описаний идёт при штатном опросе.</p>'
+  for row in item['exact_references']:
+   vid=row['id'];url=row['url']
+   if not re.fullmatch('[A-Za-z0-9_-]{11}',vid) or url!='https://www.youtube.com/watch?v='+vid:continue
+   text='Ссылка на известный пост' if row['known_post_ids'] else 'Ссылка на ту же тему'
+   link=E('/?'+urllib.parse.urlencode(dict(page='video',q=vid)))
+   page+=f'<article><p class=meta>YouTube · {E(text)} · {E(row["publication_date"])}</p><a target="_blank" rel="noopener noreferrer" href="{E(url)}"><b>{E(row["title_as_source_label"])}</b></a>'
+   if row['known_post_ids']:page+='<p class=meta>Посты: '+E(', '.join(row['known_post_ids']))+'</p>'
+   stamp=datetime.datetime.fromtimestamp(row['checked'],datetime.timezone.utc).strftime('%d.%m.%Y %H:%M UTC')
+   page+='<p class=meta>Описание проверено: '+E(stamp)+'</p>'
+   page+=f'<p><a class=button href="{link}">В очередь видео →</a></p></article>'
+  page+='</section>'
  page+=f'<section><h2>Кандидаты · {len(item["candidates"])}</h2>'
  if item.get('reason'):page+='<p class=meta>'+E(messages.get(item['reason'],'Нет кандидатов.'))+'</p>'
  for row in item['candidates']:

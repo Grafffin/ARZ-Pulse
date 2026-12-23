@@ -11,7 +11,7 @@ class Scenario:
   self.now=int(time.time());self.latest={k:max(v,default=0) for k,v in self.messages.items()}
   with self.db() as c:
    c.executescript("""CREATE TABLE sources(name TEXT PRIMARY KEY,peer INTEGER,history INTEGER,cursor INTEGER,checked INTEGER,success INTEGER,interval INTEGER,next_due INTEGER,status TEXT);
-    CREATE TABLE channel_info(peer INTEGER PRIMARY KEY,title TEXT,username TEXT);
+    CREATE TABLE channel_info(peer INTEGER PRIMARY KEY,title TEXT,username TEXT,public_broadcast INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE messages(chat INTEGER,id INTEGER,ts INTEGER,media INTEGER);
     CREATE TABLE attachments(chat INTEGER,id INTEGER,kind TEXT,path TEXT,PRIMARY KEY(chat,id));""")
    c.executemany("INSERT INTO sources VALUES(?, ?,0,0,0,123,300,0,'initial')",[(str(k),k) for k in fixture])

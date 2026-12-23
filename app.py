@@ -115,6 +115,9 @@ def editorial_init():
   c.execute("CREATE TABLE IF NOT EXISTS editorial_history(event_id TEXT,revision INTEGER,verification TEXT NOT NULL,evidence TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(event_id,revision))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_review(event_id TEXT PRIMARY KEY,revision INTEGER NOT NULL,state TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL)")
   # One migration pass for previously checked events. No raw content or review note migration.
+  c.execute("CREATE TABLE IF NOT EXISTS forum_scope_checks(thread_id TEXT PRIMARY KEY,state TEXT NOT NULL,node_id INTEGER,server TEXT NOT NULL DEFAULT '',checked INTEGER NOT NULL,next_due INTEGER NOT NULL)")
+  c.execute("CREATE TABLE IF NOT EXISTS forum_scope_policy(id INTEGER PRIMARY KEY CHECK(id=1),cooldown INTEGER NOT NULL DEFAULT 0)")
+  c.execute("INSERT OR IGNORE INTO forum_scope_policy VALUES(1,0)")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_migrations(name TEXT PRIMARY KEY)")
   if not c.execute("SELECT 1 FROM editorial_migrations WHERE name='evidence_v2'").fetchone():
    c.execute("""INSERT OR IGNORE INTO editorial_dirty(event_id,due)
@@ -209,6 +212,10 @@ def editorial_reconcile(now):
    if len(scopes)>1 or (auction and complaint):conflict=True
    if len(scopes)<=1:
     for item in evidence:item.pop('source_scopes',None)
+   elif eid.startswith('forum:'):
+    scoped=c.execute('SELECT state,node_id,server,checked FROM forum_scope_checks WHERE thread_id=?',(eid.split(':',1)[1],)).fetchone()
+    if scoped and evidence:
+     evidence[0]['category_lookup']={'state':scoped[0],'node_id':scoped[1],'server':scoped[2] or None,'checked':scoped[3]}
    verification='conflict' if conflict else 'same_post_agreement' if agreement else 'needs_review' if kind in ('auction','complaint') else 'official_reference' if kind=='official_update' else 'secondary_reference'
    if kind=='complaint' and detail and not conflict:verification='reply_available'
    # Prefer title from actual thread metadata, not abbreviated search snippet.
@@ -302,6 +309,7 @@ def editorial_brief(event_id, revision):
    er=dict(provider=e['provider'],url=e['url'],revision=source[0],source_date=source[1] or None,check=e.get('check'),thread_status=e.get('status'),reply_status=e.get('reply_label'),reply_date=e.get('reply_date'))
    if isinstance(e.get('reply_url'),str) and re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+re.escape(event_id.split(':')[-1])+r'/post-[1-9][0-9]{0,19}',e['reply_url']):er['reply_url']=e['reply_url']
    if 'source_scopes' in e:er['discovered_sections']=e['source_scopes']
+   if 'category_lookup' in e:er['category_lookup']=e['category_lookup']
    # Only explicit outcome fields from the actual matching post, with clear limitations.
    if e['provider']=='forum_result' and e.get('check') in ('agreement','partial','conflict','body_missing'):
     direct=c.execute('SELECT state,amount,currency,closed,post_date FROM auction_checks WHERE post_id=? AND revision=?',(e['id'],source[0])).fetchone()
@@ -720,7 +728,7 @@ def external_forum_key():
   return key if re.fullmatch('[A-Za-z0-9_-]{20,128}',key) else ''
  except (OSError,ValueError):return ''
 def external_forum_request(url,key):
- if url not in {v[2] for k,v in EXTERNAL_SPECS.items() if k.startswith('forum.')} and not re.fullmatch(re.escape(EXT_FORUM_BASE)+r'forum/(?:thread/[1-9][0-9]{0,19}(?:/posts\?page=[1-9][0-9]{0,5})?|post/[1-9][0-9]{0,19})',url):raise ValueError('forum_endpoint')
+ if url not in {v[2] for k,v in EXTERNAL_SPECS.items() if k.startswith('forum.')} and not re.fullmatch(re.escape(EXT_FORUM_BASE)+r'forum/(?:thread/[1-9][0-9]{0,19}(?:/category|/posts\?page=[1-9][0-9]{0,5})?|post/[1-9][0-9]{0,19})',url):raise ValueError('forum_endpoint')
  if not re.fullmatch('[A-Za-z0-9_-]{20,128}',key):raise ValueError('forum_key')
  opener=urllib.request.build_opener(ExternalNoRedirect())
  try:
@@ -878,6 +886,63 @@ def external_auction_seed(now):
    if c.execute('SELECT 1 FROM auction_checks WHERE source_id=? LIMIT 1',(sid,)).fetchone():continue
    entries=c.execute("SELECT e.remote_id,e.title,e.url,e.published_label,e.flags FROM external_refs r JOIN external_entries e ON e.provider=r.provider AND e.remote_id=r.remote_id WHERE r.source_id=? ORDER BY e.published_label DESC LIMIT 1",(sid,)).fetchall()
    if entries:external_auction_enqueue(c,sid,entries,False,now)
+def external_forum_category_parse(raw):
+ # Documented thread/category endpoint lacks example response. Accept only bounded,
+ # unambiguous numeric IDs; unknown shape remains unknown, no raw payload stored.
+ p=json.loads(raw)
+ if not isinstance(p,dict) or p.get('status')!='success':raise ValueError('category_response')
+ d=p.get('data')
+ values=[d[k] for k in ('id','node_id','category_id') if k in d] if isinstance(d,dict) else [d]
+ if not values:raise ValueError('category_shape')
+ parsed=[]
+ for value in values:
+  if type(value) is int and 0<value<=2**31-1:parsed.append(value)
+  elif isinstance(value,str) and re.fullmatch('[1-9][0-9]{0,9}',value) and int(value)<=2**31-1:parsed.append(int(value))
+  else:raise ValueError('category_id')
+ if len(set(parsed))!=1:raise ValueError('category_ambiguous')
+ node=parsed[0]
+ servers=sorted({x['server'] for x in EXT_FORUM_CONFIG.values() if x['node']==node})
+ return ('mapped' if len(servers)==1 else 'unmapped' if not servers else 'ambiguous',node,servers[0] if len(servers)==1 else '')
+def external_forum_scope_tick(now):
+ if not capacity():return False
+ key=external_forum_key()
+ if not key:return False
+ with db() as c:
+  if c.execute('SELECT cooldown FROM forum_scope_policy WHERE id=1').fetchone()[0]>now:return False
+  row=c.execute("""SELECT e.event_id FROM editorial_events e LEFT JOIN forum_scope_checks f ON f.thread_id=substr(e.event_id,7)
+   WHERE e.event_id LIKE 'forum:%' AND e.verification='conflict' AND instr(e.scope,', ')>0 AND coalesce(f.next_due,0)<=?
+   AND EXISTS(SELECT 1 FROM editorial_members m JOIN external_refs r ON r.provider=m.provider AND r.remote_id=m.remote_id JOIN external_sources s ON s.id=r.source_id WHERE m.event_id=e.event_id AND s.enabled=1)
+   ORDER BY coalesce(f.next_due,0),e.event_id LIMIT 1""",(now,)).fetchone()
+ if not row:return False
+ eid=row[0];tid=eid.split(':',1)[1]
+ if not re.fullmatch('[1-9][0-9]{0,19}',tid):return False
+ if external_forum_reserve(now)[0]=='wait':return False
+ result=('schema_unknown',None,'');delay=7*86400
+ try:
+  code,headers,raw=external_forum_request(EXT_FORUM_BASE+'forum/thread/'+tid+'/category',key)
+  if code==429:
+   try:retry=max(60,min(86400,int(headers.get('Retry-After','60'))))
+   except (ValueError,TypeError):retry=3600
+   with db() as c:c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+retry,))
+   return True
+  if code in (401,403):
+   # Scope endpoint may be unavailable to this key: pause this optional lookup;
+   # existing verified collection is not disabled just because a new method denies.
+   result=('access_denied',None,'')
+  elif code==404:result=('unavailable',None,'')
+  elif code==200:result=external_forum_category_parse(raw)
+  else:result=('retry',None,'');delay=3600
+ except ValueError:pass
+ except Exception:result=('retry',None,'');delay=3600
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  if result[0] in ('access_denied','schema_unknown'):
+   c.execute('UPDATE forum_scope_policy SET cooldown=max(cooldown,?) WHERE id=1',(now+(7*86400 if result[0]=='access_denied' else 86400),))
+  if c.execute("SELECT 1 FROM editorial_events WHERE event_id=? AND verification='conflict' AND instr(scope,', ')>0",(eid,)).fetchone():
+   c.execute('INSERT INTO forum_scope_checks VALUES(?,?,?,?,?,?) ON CONFLICT(thread_id) DO UPDATE SET state=excluded.state,node_id=excluded.node_id,server=excluded.server,checked=excluded.checked,next_due=excluded.next_due',(tid,*result,now,now+delay))
+   c.execute('INSERT OR IGNORE INTO editorial_dirty VALUES(?,?)',(eid,now))
+ return True
+
 def external_auction_tick(now):
  if not capacity():return False
  key=external_forum_key()
@@ -1470,6 +1535,7 @@ async def external_worker():
    if turn%4==0:
     first,second=(external_auction_tick,external_forum_detail_tick) if turn%8==4 else (external_forum_detail_tick,external_auction_tick)
     worked=await asyncio.to_thread(first,now) or await asyncio.to_thread(second,now)
+   if not worked and turn%8==6:worked=await asyncio.to_thread(external_forum_scope_tick,now)
    if not worked and turn%6==1:worked=await asyncio.to_thread(external_yt_discovery_tick,now)
    if not worked:await asyncio.to_thread(external_tick,turn%3==0)
    if turn%2==0:await asyncio.to_thread(editorial_reconcile,int(time.time()))
@@ -1775,6 +1841,7 @@ class Panel(BaseHTTPRequestHandler):
     yt_intervals=[r[0] for r in c.execute("SELECT interval FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchall()]
     yt_projected=sum(2*((86400+max(1,v)-1)//max(1,v))+1 for v in yt_intervals)+len(EXT_YT_DISCOVERY)+2
     scope_conflicts=c.execute("SELECT count(*) FROM editorial_events WHERE verification='conflict' AND instr(scope,', ')>0").fetchone()[0]
+    scope_checks=dict(c.execute('SELECT state,count(*) FROM forum_scope_checks GROUP BY state'))
     tg=c.execute("SELECT count(*),sum(CASE WHEN status='Опрос OK' THEN 1 ELSE 0 END) FROM sources").fetchone()
     forum_used=c.execute('SELECT count(*) FROM forum_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
     lifetime=c.execute('SELECT coalesce(sum(CASE WHEN deleted=0 AND revision>1 THEN 1 ELSE 0 END),0),coalesce(sum(deleted),0) FROM message_lifecycle').fetchone()
@@ -1787,7 +1854,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.25','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.26','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':

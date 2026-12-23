@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory() as d:
  spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
  k=m.DATA/'youtube-api.key';k.write_text('a'*32);k.chmod(0o600);m.capacity=lambda:True
  now=int(time.time())
- assert len(m.EXT_YT_CHANNELS)==58
+ assert len(m.EXT_YT_CHANNELS)==62
  # Old sources enabled, untouched additions remain initial; a manually paused old source remains paused.
  active=list(m.EXT_YT_CHANNELS)[:23];paused='youtube.'+active[0]
  with m.db() as c:
@@ -44,4 +44,4 @@ with tempfile.TemporaryDirectory() as d:
  m.external_yt_enable(False);assert not m.external_yt_discovery_tick(now+1)
  m.external_yt_purge(now+m.EXT_YT_TTL+1)
  assert not any(x[2] for x in m.external_yt_discovery_rows())
- print('PASS 58 channels, expansion preserves pause, budget under reserve, exact handle lookup, one unit, TTL, invalid result and global pause')
+ print('PASS 62 channels, expansion preserves pause, budget under reserve, exact handle lookup, one unit, TTL, invalid result and global pause')

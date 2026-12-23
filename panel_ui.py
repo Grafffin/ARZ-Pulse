@@ -4,9 +4,9 @@ def header(page,n,a,disk,ram,cpu,ok,memory=None):
  memory=memory or {}
  def mb(value):return '—' if value is None else f'{value/1024**2:.0f} МБ'
  status={'normal':'Норма','heavy_paused':'Тяжёлые задачи на паузе','critical':'Критическая память','unknown':'Нет замера'}
- nav=''.join(f'<a class="{"selected" if page==k else ""}" href="/?page={k}">{v}</a>' for k,v in [('sources','Источники'),('feed','Лента'),('radar','Радар'),('external','Внешние'),('forum','Форум'),('video','Видео'),('catalog','Каталог')])
+ nav=''.join(f'<a class="{"selected" if page==k else ""}" href="/?page={k}">{v}</a>' for k,v in [('sources','Источники'),('feed','Лента'),('radar','Радар'),('external','Внешние'),('forum','Форум'),('editorial','Редакция'),('video','Видео'),('catalog','Каталог')])
  return f'''<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse</title><style>
- *{{box-sizing:border-box}}body{{margin:0;background:#10131a;color:#e8edf7;font:14px system-ui}}aside{{position:fixed;width:210px;height:100vh;background:#171c27;padding:24px 16px;border-right:1px solid #293142}}aside a{{display:block;padding:12px;margin:6px 0;border-radius:8px;color:#aab8cf;text-decoration:none}}aside a:hover,aside .selected{{background:#293751;color:white}}main{{margin-left:210px;padding:28px;max-width:1600px}}h1,h2{{margin:0 0 16px}}small,.muted{{color:#a1aec4}}a{{color:#9dbaff}}.metrics{{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:24px}}.metric,.panel,section,article{{background:#1a202c;border:1px solid #30394c;border-radius:12px;padding:16px;margin-bottom:12px}}.metric{{flex:1;min-width:120px}}.metric b{{display:block;font-size:21px}}table{{width:100%;border-collapse:collapse}}td,th{{text-align:left;padding:12px 8px;border-bottom:1px solid #30394c}}th{{color:#a1aec4;font-weight:500}}input,select,textarea,button,.action{{background:#222c40;color:#e8edf7;border:1px solid #43516c;border-radius:7px;padding:8px;text-decoration:none}}button{{cursor:pointer}}.danger{{color:#f3a5a5;border-color:#75474e}}textarea{{width:100%;margin:8px 0}}.toolbar{{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}}.good{{color:#7ed6aa}}.warn{{color:#f1c47b}}article{{white-space:pre-wrap;overflow-wrap:anywhere}}summary{{cursor:pointer}}.tablewrap{{overflow-x:auto}}@media(max-width:700px){{aside{{position:static;width:auto;height:auto}}aside a{{display:inline-block}}main{{margin:0;padding:12px}}}}</style><body><aside><h2>ARZ PULSE</h2><small>Редакционный центр · 0.13.12</small>{nav}</aside><main><div class="metrics">'''+''.join(f'<div class="metric"><small>{k}</small><b>{v}</b></div>' for k,v in [('Сообщения',n),('Архив',a),('Свободно',f'{disk:.1f} ГБ'),('RAM процесса',mb(memory.get('rss'))),('RAM сервиса',mb(memory.get('cgroup_used'))+' / '+mb(memory.get('cgroup_limit'))),('Свободная RAM VPS',mb(memory.get('host_available'))),('Ресурсы',status.get(memory.get('state'),'—')),('RAM пик',f'{ram:.0f} МБ'),('CPU load',f'{cpu:.2f}'),('Сбор','Активен' if ok else 'Пауза')])+'</div>'
+ *{{box-sizing:border-box}}body{{margin:0;background:#10131a;color:#e8edf7;font:14px system-ui}}aside{{position:fixed;width:210px;height:100vh;background:#171c27;padding:24px 16px;border-right:1px solid #293142}}aside a{{display:block;padding:12px;margin:6px 0;border-radius:8px;color:#aab8cf;text-decoration:none}}aside a:hover,aside .selected{{background:#293751;color:white}}main{{margin-left:210px;padding:28px;max-width:1600px}}h1,h2{{margin:0 0 16px}}small,.muted{{color:#a1aec4}}a{{color:#9dbaff}}.metrics{{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:24px}}.metric,.panel,section,article{{background:#1a202c;border:1px solid #30394c;border-radius:12px;padding:16px;margin-bottom:12px}}.metric{{flex:1;min-width:120px}}.metric b{{display:block;font-size:21px}}table{{width:100%;border-collapse:collapse}}td,th{{text-align:left;padding:12px 8px;border-bottom:1px solid #30394c}}th{{color:#a1aec4;font-weight:500}}input,select,textarea,button,.action{{background:#222c40;color:#e8edf7;border:1px solid #43516c;border-radius:7px;padding:8px;text-decoration:none}}button{{cursor:pointer}}.danger{{color:#f3a5a5;border-color:#75474e}}textarea{{width:100%;margin:8px 0}}.toolbar{{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}}.good{{color:#7ed6aa}}.warn{{color:#f1c47b}}article{{white-space:pre-wrap;overflow-wrap:anywhere}}summary{{cursor:pointer}}.tablewrap{{overflow-x:auto}}@media(max-width:700px){{aside{{position:static;width:auto;height:auto}}aside a{{display:inline-block}}main{{margin:0;padding:12px}}}}</style><body><aside><h2>ARZ PULSE</h2><small>Редакционный центр · 0.13.13</small>{nav}</aside><main><div class="metrics">'''+''.join(f'<div class="metric"><small>{k}</small><b>{v}</b></div>' for k,v in [('Сообщения',n),('Архив',a),('Свободно',f'{disk:.1f} ГБ'),('RAM процесса',mb(memory.get('rss'))),('RAM сервиса',mb(memory.get('cgroup_used'))+' / '+mb(memory.get('cgroup_limit'))),('Свободная RAM VPS',mb(memory.get('host_available'))),('Ресурсы',status.get(memory.get('state'),'—')),('RAM пик',f'{ram:.0f} МБ'),('CPU load',f'{cpu:.2f}'),('Сбор','Активен' if ok else 'Пауза')])+'</div>'
 def state(status,joined):
  if status=='Опрос OK':return ('public' if joined==0 else 'ok','Без подписки' if joined==0 else 'Сбор работает','good')
  if status in ('ChannelPrivateError','ChatAdminRequiredError') and joined!=1:return ('join','Требуется доступ','warn')
@@ -150,4 +150,37 @@ def forum_table(rows,total,page,filters,servers,coverage):
  out+='<div class=toolbar>'
  if page>1:out+=f'<a class=action href="{E(page_url(page-1))}">Назад</a>'
  if page*30<total:out+=f'<a class=action href="{E(page_url(page+1))}">Далее</a>'
+ return out+'</div>'
+
+def editorial_table(rows,total,page,filters,hidden):
+ kinds={'auction':'Аукцион','complaint':'Жалоба / пересмотр','official_update':'Официальное обновление','secondary_change':'Изменения предметов'}
+ verifications={'needs_review':'Нужна проверка первоисточника','reply_available':'Получен ответ — проверить решение','same_post_agreement':'Поля двух методов совпали; авторство проверить','conflict':'Расхождение — не публиковать','official_reference':'Официальная ссылка','secondary_reference':'Вторичный источник','unavailable':'Источник недоступен'}
+ states={'new':'Новый','review':'На проверке','dismissed':'Отложен'}
+ def choose(name,values):
+  return f'<select name="{name}">'+''.join(f'<option value="{E(k)}" {"selected" if filters[name]==k else ""}>{E(v)}</option>' for k,v in values)+'</select>'
+ def link(url):
+  if re.fullmatch(r'https://forum\.arizona-rp\.com/threads/[0-9]+/(?:post-[0-9]+)?',url) or re.fullmatch(r'https://chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]+-[A-Za-z0-9_-]+',url) or re.fullmatch(r'https://arzhub\.top/items/changes/\d{4}-\d{2}-\d{2}',url):
+   return f'<a target="_blank" rel="noopener noreferrer" href="{E(url)}">Оригинал</a>'
+  return 'Ссылка не проверена'
+ out='<h1>Редакция · карта событий</h1><p class=muted>Один инфоповод объединяет ссылки на одну тему. Это кандидаты на новости, не готовая публикация. Две ручки одного поста не считаются независимыми источниками.</p>'
+ out+='<div class=panel><form method=get class=toolbar><input type=hidden name=page value=editorial>'
+ out+=f'<input name=q value="{E(filters["q"])}" placeholder="Тема, сервер, ID события">'+choose('kind',[('all','Все типы')]+list(kinds.items()))+choose('state',[('all','Все статусы')]+list(states.items()))+'<button>Поиск</button><a class=action href="/?page=editorial">Сброс</a></form>'
+ out+=f'<small>Событий: {total} · Страница {page} из {max(1,(total+29)//30)}</small></div>'
+ for eid,kind,title,scope,verification,rev,updated,evidence,state,note,history in rows:
+  claims=json.loads(evidence)
+  out+=f'<article><small>{E(kinds.get(kind,kind))} · {E(scope or "Общее")} · Редакция {rev}</small><div style="font-size:16px;margin:6px 0">{E(title)}</div><b class=warn>{E(verifications.get(verification,verification))}</b> · <small>{len(claims)} ссылок-оснований</small>'
+  out+='<details><summary>Доказательства</summary>'
+  for claim in claims:
+   out+='<div><small>'+E(claim['provider'])+' · v'+E(claim['revision'])+' · '+E(claim.get('check') or claim.get('status') or 'исходная запись')+'</small> '+link(claim['url'])
+   if claim.get('reply_url'):out+=' · Ответ: '+link(claim['reply_url'])
+   out+='</div>'
+  out+='</details><details><summary>История проверки</summary>'
+  for historic_rev,historic_status,observed in history:
+   stamp=datetime.datetime.fromtimestamp(observed,datetime.timezone.utc).strftime('%d.%m %H:%M UTC')
+   out+=f'<small>v{historic_rev} · {E(stamp)} · {E(verifications.get(historic_status,historic_status))}</small><br>'
+  out+='</details><form method=post action="/editorial-review">'+hidden+f'<input type=hidden name=id value="{E(eid)}"><input type=hidden name=revision value="{rev}"><select name=state>'+''.join(f'<option value="{E(k)}" {"selected" if state==k else ""}>{E(v)}</option>' for k,v in states.items())+f'</select> <input name=note maxlength=500 value="{E(note)}" placeholder="Заметка редактора"><button>Сохранить</button></form></article>'
+ if not rows:out+='<section class=muted>Нет событий. Сборщик наполняет базу автоматически.</section>'
+ out+='<div class=toolbar>'
+ if page>1:out+=f'<a class=action href="{E("/?"+urllib.parse.urlencode(dict(page="editorial",p=page-1,**filters)))}">Назад</a>'
+ if page*30<total:out+=f'<a class=action href="{E("/?"+urllib.parse.urlencode(dict(page="editorial",p=page+1,**filters)))}">Далее</a>'
  return out+'</div>'

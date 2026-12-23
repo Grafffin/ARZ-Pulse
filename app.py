@@ -62,6 +62,7 @@ EXT_YT_WAVE2={
 
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
+EXT_YT_PLAYLIST_TTL=7*86400
 EXT_VK_HANDLES={'arizonastaterp': {'label': 'Arizona Role Play', 'interval': 3600, 'category': 'official'}, 'arizona_mob': {'label': 'Arizona Mobile', 'interval': 7200, 'category': 'official'}, 'az_free': {'label': 'Arizona RP — свободная группа', 'interval': 14400, 'category': 'community'}, 'ag_workshop': {'label': 'Мастерская Arizona Games', 'interval': 7200, 'category': 'official'}, 'agm_workshop': {'label': 'Мастерская Arizona Mobile', 'interval': 7200, 'category': 'official'}, 'games_arizona': {'label': 'Arizona Games — компания', 'interval': 7200, 'category': 'official'}, 'forumnick': {'label': 'Форумник GTA — VK', 'interval': 7200, 'category': 'news'}, 'arizonarphot': {'label': 'Arizona RP HOT — VK', 'interval': 7200, 'category': 'news'}, 'taynoe_logovo': {'label': 'Тайное Логово — VK', 'interval': 7200, 'category': 'news'}, 'azrpnovosti': {'label': 'ARIZONA INSIDE — VK', 'interval': 7200, 'category': 'news'}, 'arizona1phoenix': {'label': 'Arizona Phoenix', 'interval': 14400, 'category': 'server'}, 'ariztucson': {'label': 'Arizona Tucson', 'interval': 14400, 'category': 'server'}, 'azrpscottdale': {'label': 'Arizona Scottdale', 'interval': 14400, 'category': 'server'}, 'azrpchandler': {'label': 'Arizona Chandler', 'interval': 14400, 'category': 'server'}, 'brainburg_arizona': {'label': 'Arizona Brainburg', 'interval': 14400, 'category': 'server'}, 'saint_rose_official': {'label': 'Arizona Saint Rose', 'interval': 14400, 'category': 'server'}, 'arizonarpmesa7': {'label': 'Arizona Mesa', 'interval': 14400, 'category': 'server'}, 'arizonarpyuma': {'label': 'Arizona Yuma', 'interval': 14400, 'category': 'server'}, 'prescottazrp': {'label': 'Arizona Prescott — VK', 'interval': 14400, 'category': 'server'}, 'glendalearz': {'label': 'Arizona Glendale', 'interval': 14400, 'category': 'server'}, 'kingman13': {'label': 'Arizona Kingman', 'interval': 14400, 'category': 'server'}, 'showlowazrp': {'label': 'Arizona Show Low', 'interval': 14400, 'category': 'server'}, 'casagrandearizona': {'label': 'Arizona Casa Grande', 'interval': 14400, 'category': 'server'}, 'azrppage': {'label': 'Arizona Page', 'interval': 14400, 'category': 'server'}, 'arzsedona22': {'label': 'Arizona Sedona', 'interval': 14400, 'category': 'server'}, 'arzholiday23': {'label': 'Arizona Holiday', 'interval': 14400, 'category': 'server'}, 'arz24wednesday': {'label': 'Arizona Wednesday', 'interval': 14400, 'category': 'server'}, 'arzfaraway': {'label': 'Arizona Faraway — VK', 'interval': 14400, 'category': 'server'}, 'miragearz29': {'label': 'Arizona Mirage', 'interval': 14400, 'category': 'server'}, 'arizonalove30': {'label': 'Arizona Love', 'interval': 14400, 'category': 'server'}, 'arzdrake31': {'label': 'Arizona Drake', 'interval': 3600, 'category': 'server'}, 'azrpredrock': {'label': 'Arizona Red-Rock', 'interval': 14400, 'category': 'server'}, 'arizonapayson15': {'label': 'Arizona Payson', 'interval': 14400, 'category': 'server'}, 'arzspace32': {'label': 'Arizona Space', 'interval': 14400, 'category': 'server'}, 'arizonagilbert16': {'label': 'Arizona Gilbert', 'interval': 14400, 'category': 'server'}, 'arizonaqueen21': {'label': 'Arizona Queen Creek', 'interval': 14400, 'category': 'server'}, 'arizona_sun20': {'label': 'Arizona Sun City', 'interval': 14400, 'category': 'server'}, 'arzmobile1': {'label': 'Arizona Mobile 1 — VK', 'interval': 14400, 'category': 'server'}, 'arizonamob2': {'label': 'Arizona Mobile 2 — VK', 'interval': 14400, 'category': 'server'}}
 EXTERNAL_SPECS={
  **{"vk."+k:("vk_wall","VK · "+v["label"],"https://vk.com/"+k,v["interval"]) for k,v in EXT_VK_HANDLES.items()},
@@ -345,12 +346,14 @@ def external_yt_init():
   c.execute("CREATE TABLE IF NOT EXISTS external_refs(source_id TEXT,provider TEXT,remote_id TEXT,last_seen INTEGER,PRIMARY KEY(source_id,provider,remote_id))")
   c.execute("CREATE TABLE IF NOT EXISTS video_review(provider TEXT NOT NULL,remote_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'new',note TEXT NOT NULL DEFAULT '',manifest TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(provider,remote_id))")
   c.execute("CREATE TABLE IF NOT EXISTS channel_discovery(candidate TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'pending',channel_id TEXT NOT NULL DEFAULT '',title TEXT NOT NULL DEFAULT '',checked INTEGER DEFAULT 0,next_due INTEGER DEFAULT 0)")
+  c.execute("CREATE TABLE IF NOT EXISTS channel_uploads(channel_id TEXT PRIMARY KEY,playlist_id TEXT NOT NULL,checked INTEGER NOT NULL)")
   c.executemany('INSERT OR IGNORE INTO channel_discovery(candidate) VALUES(?)',[(x,) for x in (*EXT_YT_DISCOVERY,*EXT_YT_WAVE2)])
 external_yt_init()
 def external_yt_purge(now):
  with external_yt_db() as c:
   c.execute('BEGIN IMMEDIATE')
   c.execute('DELETE FROM external_entries WHERE last_seen<?',(now-EXT_YT_TTL,))
+  c.execute('DELETE FROM channel_uploads WHERE checked<=? OR checked>?',(now-EXT_YT_PLAYLIST_TTL,now))
   c.execute("UPDATE channel_discovery SET status='pending',channel_id='',title='',checked=0,next_due=0 WHERE checked>0 AND checked<?",(now-EXT_YT_TTL,))
   for table in ('external_refs','video_review','video_event_links'):
    c.execute('DELETE FROM '+table+' WHERE NOT EXISTS(SELECT 1 FROM external_entries e WHERE e.provider='+table+'.provider AND e.remote_id='+table+'.remote_id)')
@@ -1259,13 +1262,27 @@ def external_yt_discovery_tick(now):
   with external_yt_db() as c:c.execute("UPDATE channel_discovery SET status='retry',next_due=? WHERE candidate=?",(now+21600,name))
  return True
 
-def external_yt_collect(channel,key,get=None):
+def external_yt_playlist_cached(channel,now):
+ if channel not in EXT_YT_CHANNELS:return None
+ with external_yt_db() as c:
+  row=c.execute('SELECT playlist_id,checked FROM channel_uploads WHERE channel_id=?',(channel,)).fetchone()
+ return row[0] if row and now-EXT_YT_PLAYLIST_TTL<row[1]<=now and re.fullmatch('[A-Za-z0-9_-]{12,80}',row[0]) else None
+def external_yt_invalidate_playlist(channel):
+ with external_yt_db() as c:c.execute('DELETE FROM channel_uploads WHERE channel_id=?',(channel,))
+
+def external_yt_collect(channel,key,get=None,playlist=None,cache_at=None):
  if channel not in EXT_YT_CHANNELS:raise ValueError('yt_channel')
  get=get or external_yt_request
- rows=get('channels',{'part':'contentDetails','id':channel,'fields':'items(id,contentDetails/relatedPlaylists/uploads)'},key)
- if len(rows)!=1 or rows[0].get('id')!=channel:raise ValueError('yt_channel_not_found')
- pl=rows[0].get('contentDetails',{}).get('relatedPlaylists',{}).get('uploads','')
- if not isinstance(pl,str) or not re.fullmatch('[A-Za-z0-9_-]{12,80}',pl):raise ValueError('yt_playlist')
+ if playlist is None:
+  rows=get('channels',{'part':'contentDetails','id':channel,'fields':'items(id,contentDetails/relatedPlaylists/uploads)'},key)
+  if len(rows)!=1 or rows[0].get('id')!=channel:raise ValueError('yt_channel_not_found')
+  pl=rows[0].get('contentDetails',{}).get('relatedPlaylists',{}).get('uploads','')
+  if not isinstance(pl,str) or not re.fullmatch('[A-Za-z0-9_-]{12,80}',pl):raise ValueError('yt_playlist')
+  if cache_at is not None:
+   with external_yt_db() as c:c.execute('INSERT INTO channel_uploads VALUES(?,?,?) ON CONFLICT(channel_id) DO UPDATE SET playlist_id=excluded.playlist_id,checked=excluded.checked',(channel,pl,cache_at))
+ else:
+  if not isinstance(playlist,str) or not re.fullmatch('[A-Za-z0-9_-]{12,80}',playlist):raise ValueError('yt_playlist')
+  pl=playlist
  rows=get('playlistItems',{'part':'contentDetails','playlistId':pl,'maxResults':50,'fields':'items(contentDetails/videoId)'},key)
  ids=[]
  for row in rows:
@@ -1322,18 +1339,24 @@ def external_yt_save(sid,entries,ids,now):
 def external_yt_tick(sid,now):
  key=external_yt_key()
  if not key:external_fail(sid,'Нужен защищённый ключ',now,disable=True);return True
- due=external_yt_reserve(now)
+ channel=sid.split('.',1)[1]
+ playlist=external_yt_playlist_cached(channel,now)
+ due=external_yt_reserve(now,2 if playlist else 3)
  if due:
   external_forum_defer(sid,now,due,'Пауза бюджета');return True
  try:
-  entries,ids=external_yt_collect(sid.split('.',1)[1],key)
+  entries,ids=external_yt_collect(channel,key,playlist=playlist,cache_at=now)
   external_yt_save(sid,entries,ids,int(time.time()))
  except RuntimeError as e:
   if str(e) in ('HTTP 401','HTTP 403','HTTP 429'):
    with db() as c:c.execute('UPDATE youtube_budget SET cooldown=? WHERE id=1',(now+21600,))
    external_forum_defer(sid,now,now+21600,'API отказ / квота — пауза')
-  else:external_fail(sid,'YouTube API error',now,retry=3600)
- except Exception:external_fail(sid,'YouTube API/schema error',now,retry=3600)
+  else:
+   if str(e)=='HTTP 404':external_yt_invalidate_playlist(channel)
+   external_fail(sid,'YouTube API error',now,retry=3600)
+ except Exception:
+  external_yt_invalidate_playlist(channel)
+  external_fail(sid,'YouTube API/schema error',now,retry=3600)
  return True
 def external_provider_order(provider):
  if provider=='forum':return list(EXT_FORUM_CONFIG)
@@ -1749,6 +1772,8 @@ class Panel(BaseHTTPRequestHandler):
     auction_checks=dict(c.execute("SELECT state,count(*) FROM auction_checks GROUP BY state"))
     editorial_counts=dict(c.execute("SELECT verification,count(*) FROM editorial_events GROUP BY verification"))
     editorial_pending=c.execute('SELECT count(*) FROM editorial_dirty').fetchone()[0]
+    yt_intervals=[r[0] for r in c.execute("SELECT interval FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchall()]
+    yt_projected=sum(2*((86400+max(1,v)-1)//max(1,v))+1 for v in yt_intervals)+len(EXT_YT_DISCOVERY)+2
     scope_conflicts=c.execute("SELECT count(*) FROM editorial_events WHERE verification='conflict' AND instr(scope,', ')>0").fetchone()[0]
     tg=c.execute("SELECT count(*),sum(CASE WHEN status='Опрос OK' THEN 1 ELSE 0 END) FROM sources").fetchone()
     forum_used=c.execute('SELECT count(*) FROM forum_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
@@ -1762,7 +1787,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.24','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.25','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':

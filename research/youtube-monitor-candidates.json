@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "checked_utc": "2026-12-23T20:52:00Z",
+  "checked_utc": "2026-12-23T20:55:00Z",
   "source": "research/ARZ-Pulse-master.json",
   "total": 48,
   "canonical_ids": 48,
   "unresolved": 0,
-  "enabled": 37,
+  "enabled": 48,
   "notes": "Public metadata only, official YouTube Data API, TTL cache 28 days; identity-only discovery results not automatically activated. Prior Atom metadata retained for history.",
   "sources": [
     {
@@ -546,8 +546,8 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "identity_live_confirmed",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UC8NqK-GgyYdriDm54Q22z2A",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=mw1SFIMEm2I"
@@ -564,8 +564,8 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "identity_live_confirmed",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCLvgKUHaMpT8MwIkTzOiqjA",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=nL87ruidwCA"
@@ -582,8 +582,8 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "identity_live_confirmed",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCZYFR65RmDAIWayGpNniiGg",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=-oR5IpZ0Lyk"
@@ -600,8 +600,8 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "identity_live_confirmed",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCxZxrDMK46KHCVyyU_qPXqQ",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=A8JtvR3xwnk"
@@ -618,8 +618,8 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "identity_live_confirmed",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UC2GQyTb3Ptouvl4gPDiMFvA",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=Jf0aa93BBlQ"
@@ -636,8 +636,8 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "identity_live_confirmed",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCCIQh652C-6DZvhlg2VHXFA",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=ORhA6z0gJds"
@@ -654,8 +654,8 @@
       "priority": "P1",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "identity_live_confirmed",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCmEEWhM1gciGCzxXO3DALEg",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=W2WxSE3DZLI"
@@ -672,8 +672,8 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "identity_live_confirmed",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UClmq5FGTlXSeE_gs2xM_98g",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=p2RtDTAST24"
@@ -690,8 +690,8 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "identity_live_confirmed",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCvYG1_GqJjPLzRjL_CUTvFw",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=dX_szUV_mrk"
@@ -708,8 +708,8 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "identity_live_confirmed",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UC8IpWxh6J1XFWjbF4lh9lVw",
       "identity_evidence": [
         "https://socialdiscovery.app/ru/youtube/channel/mau-damiano"
@@ -726,8 +726,8 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "identity_live_confirmed",
-      "enabled": false,
+      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCYVrxVsN7ZHjIXUXlvvtqNQ",
       "identity_evidence": [
         "https://socialdiscovery.app/ru/youtube/channel/venni"
@@ -736,17 +736,16 @@
     }
   ],
   "rollout": {
-    "as_of_utc": "2026-12-23T20:52:00Z",
-    "version": "0.13.27",
-    "enabled": 37,
+    "version": "0.13.28",
+    "as_of_utc": "2026-12-23T20:55:00Z",
+    "enabled": 48,
     "successful_live_channels": 36,
-    "discovery_candidates": 18,
-    "resolved": 18,
     "unique_video_count": 1653,
-    "planned_units_24h": 1566,
+    "planned_units_24h": 1865,
     "budget_units_rolling_24h": 2500,
     "new_channel_identities": 11,
-    "activation_pending": 11
+    "activation_pending": 0,
+    "initial_poll_pending": 12
   },
   "rollout_history": [
     {
@@ -759,6 +758,19 @@
       "unique_video_count": 1415,
       "planned_units_24h": 2280,
       "budget_units_rolling_24h": 2500
+    },
+    {
+      "as_of_utc": "2026-12-23T20:52:00Z",
+      "version": "0.13.27",
+      "enabled": 37,
+      "successful_live_channels": 36,
+      "discovery_candidates": 18,
+      "resolved": 18,
+      "unique_video_count": 1653,
+      "planned_units_24h": 1566,
+      "budget_units_rolling_24h": 2500,
+      "new_channel_identities": 11,
+      "activation_pending": 11
     }
   ]
 }

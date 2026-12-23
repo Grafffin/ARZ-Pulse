@@ -20,7 +20,7 @@ class Scenario:
   refresh=next(n for n in main.body if isinstance(n,ast.AsyncFunctionDef) and n.name=='refresh')
   env=dict(db=self.db,client=self,active=set(),capacity=lambda:True,store=self.store,
    utils=types.SimpleNamespace(get_peer_id=lambda x:x.peer),
-   errors=types.SimpleNamespace(FloodWaitError=FloodWaitError),asyncio=types.SimpleNamespace(sleep=self.sleep),time=time)
+   errors=types.SimpleNamespace(FloodWaitError=FloodWaitError),asyncio=types.SimpleNamespace(sleep=self.sleep),time=time,wait_provider=self.wait_provider,pause_provider=lambda s:None)
   exec(compile(ast.Module(body=[refresh],type_ignores=[]),source,'exec'),env)
   self.refresh=env['refresh']
  def db(self):
@@ -38,6 +38,7 @@ class Scenario:
  async def store(self,peer,m):
   if self.fail==(peer,m.id):return False
   self.stored.append((peer,m.id));return True
+ async def wait_provider(self):pass
  async def sleep(self,s):
   self.sleeps.append(s)
   if s==15:raise StopPass()

@@ -156,7 +156,7 @@ def forum_details_table(rows):
   out+=f'<article><small>{E(source)} · {E(status)} · {E(label or ("В очереди" if phase!="manual" else "Ручная проверка"))} · {E(date)}</small>{E(title)} {link}</article>'
  return out
 
-def forum_table(rows,total,page,filters,servers,coverage):
+def forum_table(rows,total,page,filters,servers,coverage,matrix=None):
  def opt(name,options):
   return f'<select name="{name}">' + ''.join(f'<option value="{E(k)}" {"selected" if filters[name]==k else ""}>{E(v)}</option>' for k,v in options)+'</select>'
  def link(url,label):
@@ -167,6 +167,18 @@ def forum_table(rows,total,page,filters,servers,coverage):
   return '/?'+urllib.parse.urlencode(dict(page='forum',p=n,**filters))
  out='<h1>Форум</h1><p class=muted>Жалобы, аукционы и последние ответы. Данные заявлений и поисковых фрагментов не равны подтверждённым решениям. Сервер фильтра — раздел обнаружения, не всегда подтверждённый сервер события.</p>'
  out+=f'<section><small>Расписания в выбранных разделах</small><p><b>{coverage[2]} / {coverage[0]}</b> уже опрошено · {coverage[1]} включено</p><small>Первый проход выполняется постепенно; неизвестные серверы не считаются покрытыми.</small></section>'
+ if matrix:
+  configured=sum(x['configured'] for x in matrix);seen=sum(x['ever_ok'] for x in matrix);fresh=sum(x['fresh_ok'] for x in matrix)
+  out+=f'<details class=panel><summary>Покрытие форума по серверам · {seen}/{configured} опрошено</summary><p class=muted>{fresh} расписаний с недавним успешным статусом; это не количество собранных жалоб и не гарантия покрытия всего форума. Числа: хотя бы один успешный опрос / настроено. Свежий статус: включён, OK, ответ не старше двух интервалов.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:8px">'
+  captions={'complaint':'Жалобы','auction':'Аукционы','result':'Итоги','start':'Поиск начала'}
+  for group in matrix:
+   server=group['server'];href=E('/?'+urllib.parse.urlencode(dict(page='forum',server=server)))
+   out+=f'<article style="padding:10px;border:1px solid #30394c;border-radius:10px;margin:0"><a href="{href}"><b>{E(server)}</b></a><p style="margin:5px 0"><b>{group["ever_ok"]}/{group["configured"]}</b> · {group["fresh_ok"]} свежих · {group["enabled"]} включено</p><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'
+   for k,label in captions.items():
+    v=group['kinds'][k];sub=E('/?'+urllib.parse.urlencode(dict(page='forum',server=server,kind=k)))
+    out+=f'<small><a href="{sub}">{E(label)}</a> · {v["ever_ok"]}/{v["configured"]}</small>' if v['configured'] else f'<small class=muted>{E(label)} · нет расписания</small>'
+   out+='</div></article>'
+  out+='</div><p class=muted>Home, Vice City и Mobile 2/3: подтверждённые корни для этого мониторинга пока отсутствуют. Не добавлены автоматически.</p></details>'
  out+='<div class="panel"><form method=get class=toolbar><input type=hidden name=page value=forum>'
  out+=f'<input name=q value="{E(filters["q"])}" placeholder="Название темы, ID, префикс">'
  out+=opt('server',[('','Все серверы')]+[(s,s) for s in servers])

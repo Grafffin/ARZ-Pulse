@@ -11,6 +11,8 @@ def classify(s,media):
 def run(db):
  now=int(time.time())
  with db() as c:
+  c.execute('CREATE TABLE IF NOT EXISTS counters(name TEXT PRIMARY KEY,value INTEGER)')
+  c.execute("INSERT OR IGNORE INTO counters VALUES('radar_epoch',0)")
   c.execute('CREATE TABLE IF NOT EXISTS radar(chat INTEGER,id INTEGER,score INTEGER,category TEXT,spam INTEGER,PRIMARY KEY(chat,id))')
   c.execute('CREATE TABLE IF NOT EXISTS radar_events(key TEXT PRIMARY KEY,score INTEGER,category TEXT,summary TEXT,members TEXT,updated INTEGER)')
   rows=c.execute('SELECT m.chat,m.id,m.ts,coalesce(m.text,\'\') || char(10) || coalesce(o.text,\'\'),m.media FROM messages m LEFT JOIN attachments a ON a.chat=m.chat AND a.id=m.id LEFT JOIN image_ocr o ON o.path=a.path LEFT JOIN radar r ON r.chat=m.chat AND r.id=m.id WHERE r.id IS NULL ORDER BY m.ts DESC LIMIT 1000').fetchall()
@@ -18,6 +20,7 @@ def run(db):
    score,cats,spam=classify(s or '',media);c.execute('INSERT OR IGNORE INTO radar VALUES(?,?,?,?,?)',(chat,mid,score,', '.join(cats) or 'Другое',int(spam)))
   c.execute('DELETE FROM radar WHERE NOT EXISTS (SELECT 1 FROM messages m WHERE m.chat=radar.chat AND m.id=radar.id)')
   candidates=c.execute('SELECT m.chat,m.id,m.ts,coalesce(m.text,\'\') || char(10) || coalesce(o.text,\'\'),r.score,r.category FROM messages m LEFT JOIN attachments a ON a.chat=m.chat AND a.id=m.id LEFT JOIN image_ocr o ON o.path=a.path JOIN radar r ON r.chat=m.chat AND r.id=m.id WHERE m.ts>? AND r.score>=40 AND length(coalesce(m.text,\'\') || coalesce(o.text,\'\'))>=20 ORDER BY m.ts DESC LIMIT 800',(now-86400,)).fetchall()
+  epoch=c.execute("SELECT value FROM counters WHERE name='radar_epoch'").fetchone()[0]
   # Release SQLite write lock before CPU inference.
   c.commit()
   vectors=semantic.vectors(candidates,db)
@@ -40,6 +43,8 @@ def run(db):
     for w in words:index[w].add(best)
    else:groups[best][1].append(row)
   import json
+  c.execute('BEGIN IMMEDIATE')
+  if c.execute("SELECT value FROM counters WHERE name='radar_epoch'").fetchone()[0]!=epoch:return
   c.execute('DELETE FROM radar_events')
   for words,rs in groups:
    lead=max(rs,key=lambda r:r[4]); peers=len(set(r[0] for r in rs)); score=min(100,lead[4]+min(20,5*(peers-1))); key=hashlib.sha256(str((lead[0],lead[1])).encode()).hexdigest()[:20]

@@ -319,6 +319,46 @@ def video_worker_controls(tokens,hidden):
   out+='</article>'
  return out+'</details>'
 
+def manual_auction_observation_html(row):
+ labels={'result':'Редактор увидел финальный итог','cancelled':'Редактор увидел отмену','not_final':'Не итоговый пост','unavailable':'Оригинал не удалось прочитать'}
+ currencies={'SA$':'SA$','VC$':'VC$','AZ':'AZ','BTC':'BTC','game_dollar_unspecified':'$ (тип игрового доллара не указан)','unknown':'Валюта неизвестна'}
+ url=row['post_url'];safe=re.fullmatch(r'https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-[1-9][0-9]{0,19}',url)
+ link=f'<a target="_blank" rel="noopener noreferrer" href="{E(url)}">Исходный пост #{E(row["post_id"])}</a>' if safe else 'Ссылка недоступна'
+ out='<b>'+E(labels.get(row['outcome'],'Ручное наблюдение'))+'</b> · '+link
+ if row['outcome']=='result':
+  amount=row.get('amount') or '—'
+  if re.fullmatch(r'[1-9][0-9]{0,17}',amount):amount=f'{int(amount):,}'.replace(',',' ')
+  out+='<p>Игровой псевдоним в посте: <b>'+E(row.get('public_game_alias') or '—')+'</b> · Сумма: <b>'+E(amount)+' '+E(currencies.get(row.get('currency'),'—'))+'</b></p>'
+ out+='<p class=meta>Дата с оригинала: '+E(row.get('observed_post_date') or 'не указана')+' · '+('Редактор отметил проверку полномочий' if row.get('authority_checked_manually') else 'Полномочия не отмечены')+' · ручное наблюдение, не независимое подтверждение.</p>'
+ return out
+
+def editorial_manual_auction_html(brief,csrf):
+ if brief.get('kind')!='auction':return ''
+ choices=brief.get('manual_auction_choices',{});observations=brief.get('manual_auction_observations',[]);stale=brief.get('manual_auction_stale',[])
+ out='<section id=manual-auction><h2>Проверка итогового поста вручную</h2><p class=meta>Когда API вернул подпись или не разобрал результат, откройте оригинал и внесите только явно указанные игровые поля. Результат не становится автоматически подтверждённым и не меняет статус карточки.</p>'
+ def remove(pid):
+  return f'<form method=post action="/editorial-manual-auction"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}"><input type=hidden name=post_id value="{E(pid)}"><button name=action value=remove>Удалить наблюдение</button></form>' if csrf else ''
+ for row in observations:out+='<article>'+manual_auction_observation_html(row)+remove(row['post_id'])+'</article>'
+ for row in stale:out+='<article><b>Устаревшее наблюдение</b> · Пост #'+E(row['post_id'])+' · ревизия '+E(row['event_revision'])+'<div class=meta>Поля не экспортируются. Перепроверьте оригинал или удалите.</div>'+remove(row['post_id'])+'</article>'
+ if not observations and not stale:out+='<p class=meta>Ручных наблюдений пока нет.</p>'
+ if not choices:out+='<p class=meta>Нет актуального прямого поста в основаниях. Сначала дождитесь получения ссылки на ответ.</p>'
+ elif csrf:
+  out+='<details><summary>Записать наблюдение из оригинала</summary><p class=meta>Доступные оригиналы (в новой вкладке):</p>'
+  for pid,url in choices.items():
+   if re.fullmatch(r'https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-[1-9][0-9]{0,19}',url):out+=f' <a class=jump target="_blank" rel="noopener noreferrer" href="{E(url)}">#{E(pid)}</a> '
+  out+=f'<form method=post action="/editorial-manual-auction" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;align-items:end"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}">'
+  style='style="display:block;width:100%;margin-top:5px;padding:8px;border:1px solid #465b7b;border-radius:6px;background:#111720;color:#e8edf7"'
+  out+='<label>Оригинальный пост <select name=post_id '+style+'>'
+  out+=''.join(f'<option value="{E(pid)}">Пост #{E(pid)}</option>' for pid in choices)+'</select></label>'
+  out+='<label>Что увидели <select name=outcome '+style+'><option value=result>Финальный итог</option><option value=cancelled>Отмена</option><option value=not_final>Это не итог</option><option value=unavailable>Не удалось прочитать</option></select></label>'
+  out+='<label>Публичный игровой псевдоним <input name=game_alias maxlength=36 placeholder="Nickname_Game" '+style+'></label>'
+  out+='<label>Сумма — только цифры <input name=amount maxlength=18 inputmode=numeric placeholder="29000000000" '+style+'></label>'
+  out+='<label>Валюта <select name=currency '+style+'><option value="">Не заполнять для не-итога</option><option value="SA$">SA$</option><option value="VC$">VC$</option><option value=AZ>AZ</option><option value=BTC>BTC</option><option value=game_dollar_unspecified>$ без указания типа</option><option value=unknown>Неизвестна</option></select></label>'
+  out+='<label>Дата с оригинала (если указана) <input name=source_date type=date '+style+'></label>'
+  out+='<p class=meta style="grid-column:1/-1">Ник, сумма, валюта — только для финального итога. Для «не удалось прочитать» оставьте поля и дату пустыми.</p>'
+  out+='<label style="grid-column:1/-1"><input type=checkbox name=confirmed value=1 required> Лично проверил оригинал или попытался открыть именно этот пост</label><label style="grid-column:1/-1"><input type=checkbox name=authority value=1> Проверил полномочия автора (обязательно для итога или отмены)</label><button name=action value=save style="grid-column:1/-1">Сохранить наблюдение</button></form></details>'
+ return out+'</section>'
+
 def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  # Standalone responsive page; JSON export is an explicit human action.
  types={'auction':'Аукцион','complaint':'Жалоба / пересмотр','official_update':'Официальное обновление','secondary_change':'Изменения предметов'}
@@ -364,7 +404,7 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
   if r.get('category_lookup'):
    c=r['category_lookup'];page+='<div class=meta>Прямая категория API: '+E(c.get('server') or 'не определена')+' · ID '+E(c.get('node_id') or '—')+'; это дополнительная проверка, не решение по событию.</div>'
   page+='</article>'
- page+='</section>'
+ page+='</section>'+editorial_manual_auction_html(brief,csrf)
  context=E('/editorial-video-context?'+urllib.parse.urlencode(dict(id=brief['event_id'],revision=brief['revision'])))
  page+=f'<section id=video-context><h2>Видео по теме</h2><p class=meta>Поиск в уже собранных названиях YouTube и RUTUBE по игровым темам, серверным меткам и датам. Не просмотр содержимого и не фактчек.</p><a class=button href="{context}">Найти видеоматериалы</a></section>'
  page+='<section id=telegram-pointers><h2>Публикации Telegram</h2><p class=meta>Добавляйте только известную публикацию из подключённого публичного канала. Ссылка не подтверждает событие. Текст, вложения и авторы не экспортируются.</p>'
@@ -493,7 +533,10 @@ def editorial_packet_html(packet,selected):
   href=E('/editorial-brief?'+urllib.parse.urlencode(dict(id=card['event_id'],revision=card['revision'])))
   relations=[lookup.get(r['relation'],r['relation']) for r in packet['relationships'] if r['other_event_id']==card['event_id']]
   page+=f'<section><p class=meta>{E("Основная карточка" if anchor else ", ".join(relations))} · {E(card["event_id"])} · ревизия {card["revision"]}</p><h2><a href="{href}">{E(card["headline_as_source_label"])}</a></h2><p>{E(states.get(card["verification"],card["verification"]))} · {E(card["server_labels_not_verified"] or "Общее")}</p>'
-  page+='<p>Основания: '+''.join(f'<a class=ref href="#ref-{rid}">#{rid}</a>' for rid in card['source_references'])+'</p><ul>'+''.join('<li>'+E(x)+'</li>' for x in card['must_verify'])+'</ul></section>'
+  page+='<p>Основания: '+''.join(f'<a class=ref href="#ref-{rid}">#{rid}</a>' for rid in card['source_references'])+'</p><ul>'+''.join('<li>'+E(x)+'</li>' for x in card['must_verify'])+'</ul>'
+  if card.get('manual_auction_observations'):
+   page+='<h3>Ручные наблюдения — не независимое подтверждение</h3>'+''.join('<article>'+manual_auction_observation_html(row)+'</article>' for row in card['manual_auction_observations'])
+  page+='</section>'
  page+='<section id=video-pointers><h2>Связанные видеофрагменты</h2><p class=meta>Только вручную связанные актуальные фрагменты разрешённых исходников. Таймкод — указатель для просмотра, не доказательство события.</p>'
  if packet.get('video_pointers_truncated'):page+='<p>Показана ограниченная подборка до 25 фрагментов; возможны другие связи.</p>'
  if not packet.get('video_pointers'):page+='<p class=meta>Пока нет актуальных связанных фрагментов.</p>'

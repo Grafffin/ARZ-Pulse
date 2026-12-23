@@ -22,7 +22,7 @@ class Fixture:
   main=next(n for n in tree.body if isinstance(n,ast.AsyncFunctionDef) and n.name=='main')
   schema=next(n for n in tree.body if isinstance(n,ast.With) and 'CREATE TABLE IF NOT EXISTS media_jobs' in ast.unparse(n))
   names={'store','media_active','media_retry','media_finish','media_tick'}
-  parts=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {'media_kind','encode_image','archive'}]
+  parts=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {'media_kind','media_identity','invalidate_message','lifecycle_deleted','media_generation','encode_image','archive'}]
   parts += [n for n in main.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
   self.env=dict(globals(),db=self.db,time=self.clock,MEDIA=self.MEDIA,DATA=self.root,client=self,capacity=lambda:self.capacity,heavy_ok=lambda:self.heavy,
       wait_provider=self.wait,pause_provider=self.pauses.append,errors=types.SimpleNamespace(FloodWaitError=FloodWaitError))
@@ -49,7 +49,7 @@ class Fixture:
   if self.on_download:self.on_download()
   if self.mode=='empty':return b''
   return self.png
- def store(self,peer,m):return asyncio.run(self.env['store'](peer,m))
+ def store(self,peer,m,edited=False):return asyncio.run(self.env['store'](peer,m,edited))
  def tick(self):return asyncio.run(self.env['media_tick']())
  def state(self,peer,mid):return self.sql('SELECT status,attempts,next_due,last_error FROM media_jobs WHERE chat=? AND id=?',(peer,mid))[0]
  def reset_due(self):self.clock.now+=1000
@@ -108,4 +108,39 @@ def run():
  f.env['archive']();assert not f.sql('SELECT * FROM messages WHERE id=18') and not f.sql('SELECT * FROM media_jobs WHERE id=18') and f.sql('SELECT * FROM seen WHERE id=18')
  assert len(list(f.root.glob('archive-*.jsonl.gz')))==1
  print('PASS archival removes old pending job, retains seen and archive')
-if __name__=='__main__':run()
+def lifecycle():
+ f=Fixture();m=f.msg(101,1,text='original');m.photo=types.SimpleNamespace(id=1);assert f.store(101,m);f.tick()
+ saved=f.sql('SELECT path FROM attachments WHERE chat=101 AND id=1')[0][0]
+ f.sql('CREATE TABLE radar(chat INTEGER,id INTEGER,PRIMARY KEY(chat,id))')
+ f.sql('CREATE TABLE embeddings(chat INTEGER,id INTEGER,PRIMARY KEY(chat,id))')
+ f.sql('CREATE TABLE radar_events(key TEXT PRIMARY KEY,members TEXT)')
+ f.sql("INSERT INTO radar VALUES(101,1)");f.sql("INSERT INTO embeddings VALUES(101,1)")
+ f.sql("INSERT INTO radar_events VALUES('a','[[101,1]]')");f.sql("INSERT INTO radar_events VALUES('b','[[102,1]]')")
+ m.raw_text='edited';m.edit_date=datetime.datetime.fromtimestamp(f.clock.now+1,datetime.timezone.utc)
+ assert f.store(101,m,True);assert f.sql('SELECT text FROM messages')==[('edited',)]
+ assert f.sql('SELECT revision,media_gen FROM message_lifecycle')==[(2,0)]
+ assert f.sql('SELECT path FROM attachments')==[(saved,)] and f.state(101,1)[0]=='done'
+ assert not f.sql('SELECT * FROM radar') and not f.sql('SELECT * FROM embeddings') and f.sql('SELECT key FROM radar_events')==[('b',)]
+ assert f.store(101,m,True) and f.sql('SELECT revision FROM message_lifecycle')==[(2,)]
+ stale=f.msg(101,1,text='stale');stale.edit_date=datetime.datetime.fromtimestamp(f.clock.now,datetime.timezone.utc)
+ assert f.store(101,stale,True) and f.sql('SELECT text FROM messages')==[('edited',)]
+ m.photo=types.SimpleNamespace(id=2);m.edit_date=datetime.datetime.fromtimestamp(f.clock.now+3,datetime.timezone.utc)
+ assert f.store(101,m,True) and f.state(101,1)[0]=='pending' and not f.sql('SELECT * FROM attachments')
+ # While old fetch is in progress, change the image again; old generation cannot promote.
+ def during():
+  m.photo=types.SimpleNamespace(id=3);m.edit_date=datetime.datetime.fromtimestamp(f.clock.now+4,datetime.timezone.utc)
+  # A separate event callback updates the same SQLite database before promotion.
+  import threading
+  t=threading.Thread(target=lambda:f.store(101,m,True));t.start();t.join()
+ f.messages[(101,1)]=m;f.on_download=during
+ assert f.tick() and f.state(101,1)[0]=='pending' and not f.sql('SELECT * FROM attachments')
+ f.on_download=None;f.tick();assert f.state(101,1)[0]=='done'
+ delete=f.env['lifecycle_deleted']
+ assert delete(None,[1])==0 and delete(999,[1])==0
+ assert delete(101,[1,1])==1 and delete(101,[1])==0
+ assert not f.sql('SELECT * FROM messages') and not f.sql('SELECT * FROM attachments') and not f.sql('SELECT * FROM media_jobs')
+ assert f.store(101,m) and not f.sql('SELECT * FROM messages')
+ assert delete(101,[99])==1
+ assert f.store(101,f.msg(101,99)) and not f.sql('SELECT * FROM messages')
+ print('PASS edit dedup, stale edit, caption preserves image, generation rejects stale download, delete tombstone, unknown peer ignored, no resurrection')
+if __name__=='__main__':run();lifecycle()

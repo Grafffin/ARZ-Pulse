@@ -1,0 +1,145 @@
+{
+  "schema_version": "1.0",
+  "provider": "ArizonaAI Forum API",
+  "checked_date": "2026-12-23",
+  "access": "authenticated_read_only_pilot",
+  "enabled": false,
+  "limits": {
+    "advertised_per_day": 50,
+    "advertised_per_minute": 5,
+    "remaining_day_after_pilot": 49,
+    "remaining_minute_after_pilot": 5,
+    "forum_specific_limits_verified": false
+  },
+  "nodes": [
+    {
+      "id": 3542,
+      "server_id": 31,
+      "server": "Drake",
+      "kind": "parent",
+      "name": "Жалобы",
+      "live_list_verified": false
+    },
+    {
+      "id": 3630,
+      "server_id": 31,
+      "server": "Drake",
+      "kind": "complaints",
+      "name": "Жалобы на администрацию",
+      "live_list_verified": true
+    },
+    {
+      "id": 3544,
+      "server_id": 31,
+      "server": "Drake",
+      "kind": "complaints",
+      "name": "Жалобы на игроков не сост. в организациях",
+      "live_list_verified": false
+    },
+    {
+      "id": 3545,
+      "server_id": 31,
+      "server": "Drake",
+      "kind": "complaints",
+      "name": "Жалобы на лидеров",
+      "live_list_verified": false
+    },
+    {
+      "id": 3546,
+      "server_id": 31,
+      "server": "Drake",
+      "kind": "complaints",
+      "name": "Жалобы на бандитов",
+      "live_list_verified": false
+    },
+    {
+      "id": 3547,
+      "server_id": 31,
+      "server": "Drake",
+      "kind": "complaints",
+      "name": "Жалобы на мафии",
+      "live_list_verified": false
+    },
+    {
+      "id": 3548,
+      "server_id": 31,
+      "server": "Drake",
+      "kind": "complaints",
+      "name": "Жалоба на игроков состоящих в гос.организациях",
+      "live_list_verified": false
+    },
+    {
+      "id": 3549,
+      "server_id": 31,
+      "server": "Drake",
+      "kind": "complaints",
+      "name": "Жалобы на НРП разводы",
+      "live_list_verified": false
+    },
+    {
+      "id": 3550,
+      "server_id": 31,
+      "server": "Drake",
+      "kind": "complaints",
+      "name": "Опровержения со слётов",
+      "live_list_verified": false
+    },
+    {
+      "id": 3551,
+      "server_id": 31,
+      "server": "Drake",
+      "kind": "complaints",
+      "name": "Жалобы на серверные мероприятия",
+      "live_list_verified": false
+    },
+    {
+      "id": 2374,
+      "server_id": 19,
+      "server": "Page",
+      "kind": "forum_auction",
+      "name": "Аукционы",
+      "live_list_verified": false
+    },
+    {
+      "id": 2622,
+      "server_id": 24,
+      "server": "Wednesday",
+      "kind": "forum_auction",
+      "name": "Аукционы от администрации",
+      "live_list_verified": false
+    },
+    {
+      "id": 2913,
+      "server_id": 26,
+      "server": "Faraway",
+      "kind": "forum_auction",
+      "name": "Аукционы/Магазин от администрации",
+      "live_list_verified": false
+    },
+    {
+      "id": 3012,
+      "server_id": 27,
+      "server": "Bumble Bee",
+      "kind": "forum_auction",
+      "name": "Аукционы от администрации",
+      "live_list_verified": false
+    },
+    {
+      "id": 3373,
+      "server_id": 28,
+      "server": "Christmas",
+      "kind": "forum_auction",
+      "name": "Аукционы от администрации",
+      "live_list_verified": false
+    },
+    {
+      "id": 1012,
+      "server_id": 9,
+      "server": "Yuma",
+      "kind": "forum_auction",
+      "name": "Аукционы от администрации",
+      "live_list_verified": true
+    }
+  ],
+  "notes": "Catalog results from a limited live test; list verification only for stated nodes, not all. No automatic polling until limits and usage rights confirmed. No secret."
+}

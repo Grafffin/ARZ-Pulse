@@ -75,6 +75,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
+APP_VERSION='0.13.37'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -275,28 +276,7 @@ def editorial_priority(kind,verification,source_ts,baseline,now):
  elif age>7*86400:score=min(score,20)
  if verification in ('conflict','unavailable'):score=min(score,20)
  return min(score,100)
-def editorial_rows(query):
- kind=query.get('kind',['all'])[0];kind=kind if kind in ('auction','complaint','official_update','secondary_change') else 'all'
- state=query.get('state',['all'])[0];state=state if state in ('new','review','dismissed') else 'all'
- sort=query.get('sort',['priority'])[0];sort=sort if sort in ('priority','updated') else 'priority'
- fresh=query.get('fresh',['all'])[0];fresh=fresh if fresh in ('day','week','archive','unknown') else 'all'
- verification=query.get('verification',['all'])[0]
- if verification not in ('all','needs_review','reply_available','same_post_agreement','conflict','official_reference','secondary_reference','unavailable'):verification='all'
- server=query.get('server',[''])[0]
- if server not in {x['server'] for x in EXT_FORUM_CONFIG.values()}:server=''
-
- text=query.get('q',[''])[0][:200];raw=query.get('p',['1'])[0];page=max(1,min(100000,int(raw) if re.fullmatch('[0-9]{1,6}',raw) else 1))
- where=['1=1'];args=[];now=int(time.time())
- if kind!='all':where.append('e.kind=?');args.append(kind)
- if verification!='all':where.append('e.verification=?');args.append(verification)
- if server:where.append("instr(', '||e.scope||', ', ', '||?||', ')>0");args.append(server)
- review_state="CASE WHEN e.revision=r.revision THEN r.state ELSE 'new' END"
- if state!='all':where.append(review_state+'=?');args.append(state)
- if text:where.append('(instr(casefold(e.title),?)>0 OR instr(casefold(e.scope),?)>0 OR instr(casefold(e.event_id),?)>0)');args.extend([text.casefold()]*3)
- if fresh in ('day','week'):where.append('coalesce(m.source_ts,0)>=?');args.append(now-(86400 if fresh=='day' else 7*86400))
- elif fresh=='archive':where.append('coalesce(m.source_ts,0)>0 AND m.source_ts<?');args.append(now-7*86400)
- elif fresh=='unknown':where.append('coalesce(m.source_ts,0)=0')
- cte="""WITH sources AS (SELECT m.event_id, max(max(
+EDITORIAL_SOURCE_CTE="""WITH sources AS (SELECT m.event_id, max(max(
  editorial_stamp(x.published_label),
  CASE WHEN d.phase='done' AND d.post_id<>'' AND d.post_id<>d.original_id
   AND d.reply_url='https://forum.arizona-rp.com/threads/'||d.thread_id||'/post-'||d.post_id
@@ -309,6 +289,48 @@ def editorial_rows(query):
  LEFT JOIN forum_details d ON d.provider=x.provider AND d.thread_id=x.remote_id AND d.revision=x.revision
  LEFT JOIN auction_checks a ON x.provider='forum_result' AND a.post_id=x.remote_id AND a.revision=x.revision
  GROUP BY m.event_id)"""
+EDITORIAL_REVIEW_STATE="CASE WHEN e.revision=r.revision THEN r.state ELSE 'new' END"
+EDITORIAL_FOCUS={
+ 'signals':"e.verification IN ('reply_available','same_post_agreement','official_reference') AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)",
+ 'unchecked':"e.verification='needs_review' AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)",
+ 'conflicts':"e.verification='conflict'",
+ 'related':"EXISTS(SELECT 1 FROM editorial_relations l WHERE l.source_id=e.event_id OR l.target_id=e.event_id)",
+ 'dirty':"EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)"
+}
+def editorial_desk_counts(now=None):
+ # Global desk counts, evidence triage only; no extra API, content processing or writes.
+ now=int(time.time()) if now is None else now
+ src=" FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id"
+ counts=[("total","count(*)"),("signals_today","sum(CASE WHEN ("+EDITORIAL_FOCUS['signals']+") AND coalesce(m.source_ts,0)>=? THEN 1 ELSE 0 END)")]
+ counts.extend((k,"sum(CASE WHEN ("+v+") THEN 1 ELSE 0 END)") for k,v in EDITORIAL_FOCUS.items() if k!='signals')
+ with db() as c:
+  c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
+  row=c.execute(EDITORIAL_SOURCE_CTE+' SELECT '+','.join(v for _,v in counts)+src,(now-86400,)).fetchone()
+ return {k:int(n or 0) for (k,_),n in zip(counts,row)}
+def editorial_rows(query):
+ kind=query.get('kind',['all'])[0];kind=kind if kind in ('auction','complaint','official_update','secondary_change') else 'all'
+ state=query.get('state',['all'])[0];state=state if state in ('new','review','dismissed') else 'all'
+ sort=query.get('sort',['priority'])[0];sort=sort if sort in ('priority','updated') else 'priority'
+ fresh=query.get('fresh',['all'])[0];fresh=fresh if fresh in ('day','week','archive','unknown') else 'all'
+ verification=query.get('verification',['all'])[0]
+ if verification not in ('all','needs_review','reply_available','same_post_agreement','conflict','official_reference','secondary_reference','unavailable'):verification='all'
+ server=query.get('server',[''])[0]
+ if server not in {x['server'] for x in EXT_FORUM_CONFIG.values()}:server=''
+ focus=query.get('focus',['all'])[0];focus=focus if focus in EDITORIAL_FOCUS else 'all'
+
+ text=query.get('q',[''])[0][:200];raw=query.get('p',['1'])[0];page=max(1,min(100000,int(raw) if re.fullmatch('[0-9]{1,6}',raw) else 1))
+ where=['1=1'];args=[];now=int(time.time())
+ if kind!='all':where.append('e.kind=?');args.append(kind)
+ if verification!='all':where.append('e.verification=?');args.append(verification)
+ if server:where.append("instr(', '||e.scope||', ', ', '||?||', ')>0");args.append(server)
+ review_state=EDITORIAL_REVIEW_STATE
+ if focus!='all':where.append('('+EDITORIAL_FOCUS[focus]+')')
+ if state!='all':where.append(review_state+'=?');args.append(state)
+ if text:where.append('(instr(casefold(e.title),?)>0 OR instr(casefold(e.scope),?)>0 OR instr(casefold(e.event_id),?)>0)');args.extend([text.casefold()]*3)
+ if fresh in ('day','week'):where.append('coalesce(m.source_ts,0)>=?');args.append(now-(86400 if fresh=='day' else 7*86400))
+ elif fresh=='archive':where.append('coalesce(m.source_ts,0)>0 AND m.source_ts<?');args.append(now-7*86400)
+ elif fresh=='unknown':where.append('coalesce(m.source_ts,0)=0')
+ cte=EDITORIAL_SOURCE_CTE
  src=' FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id WHERE '+' AND '.join(where)
  score='editorial_score(e.kind,e.verification,coalesce(m.source_ts,0),coalesce(m.baseline,1))'
  ordering='score DESC,coalesce(m.source_ts,0) DESC,e.updated DESC,e.event_id' if sort=='priority' else 'e.updated DESC,e.event_id'
@@ -319,7 +341,7 @@ def editorial_rows(query):
   total=c.execute(cte+' SELECT count(*)'+src,args).fetchone()[0];page=min(page,max(1,(total+29)//30))
   data=c.execute(cte+" SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,"+review_state+",CASE WHEN e.revision=r.revision THEN r.note ELSE '' END,coalesce(m.source_ts,0),coalesce(m.baseline,1),"+score+' AS score'+src+' ORDER BY '+ordering+' LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
   data=[(*row,c.execute('SELECT revision,verification,observed FROM editorial_history WHERE event_id=? ORDER BY revision DESC LIMIT 5',(row[0],)).fetchall()) for row in data]
- return data,total,page,dict(kind=kind,state=state,q=text,sort=sort,fresh=fresh,verification=verification,server=server)
+ return data,total,page,dict(kind=kind,state=state,q=text,sort=sort,fresh=fresh,verification=verification,server=server,focus=focus)
 EDITORIAL_CHECKS={
  'auction':(
   ('scope','Проверить реальный сервер и предмет аукциона по оригинальной теме.'),
@@ -398,6 +420,19 @@ def editorial_relation_remove(eid,revision,link_id):
   c.execute('BEGIN IMMEDIATE')
   if not c.execute('SELECT 1 FROM editorial_events WHERE event_id=? AND revision=?',(eid,revision)).fetchone():raise ValueError('stale event')
   if c.execute('DELETE FROM editorial_relations WHERE id=? AND (source_id=? OR target_id=?)',(link_id,eid,eid)).rowcount!=1:raise ValueError('unknown relation')
+def editorial_find_related(eid,revision,text):
+ if not isinstance(text,str) or not 3<=len(text.strip())<=120 or not editorial_event_id_valid(eid) or type(revision) is not int:return []
+ needle=text.strip().casefold()
+ with db() as c:
+  c.create_function('casefold',1,lambda v:(v or '').casefold(),deterministic=True)
+  current=editorial_current_for_relation(c,eid,revision)
+  rows=c.execute("""SELECT e.event_id,e.revision,e.kind,e.title,e.scope,e.verification FROM editorial_events e
+   WHERE e.event_id<>? AND e.verification<>'unavailable'
+   AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)
+   AND (instr(casefold(e.title),?)>0 OR instr(casefold(e.event_id),?)>0)
+   ORDER BY (casefold(e.event_id)=?) DESC,(e.scope=? AND e.scope<>'') DESC,e.updated DESC,e.event_id LIMIT 10""",(eid,needle,needle,needle,current[1])).fetchall()
+ return [dict(id=r[0],revision=r[1],kind=r[2],title_as_source_label=r[3],scope=r[4],verification=r[5]) for r in rows]
+
 def editorial_relation_rows(c,eid):
  rows=c.execute("""SELECT r.id,r.source_id,r.target_id,r.source_revision,r.target_revision,r.relation,r.updated,
   a.revision,b.revision,a.title,b.title,a.verification,b.verification,
@@ -2094,7 +2129,7 @@ class Panel(BaseHTTPRequestHandler):
    external_location='/?'+urllib.parse.urlencode(dict(page='external',**{k:f[k][0][:200] for k in ('platform','state','view','q','p') if k in f}))
   editorial_location='/?page=editorial'
   if self.path=='/editorial-review':
-   editorial_location='/?'+urllib.parse.urlencode(dict(page='editorial',**{('state' if k=='state_filter' else k):f[k][0][:200] for k in ('kind','state_filter','q','sort','fresh','verification','server','p') if k in f}))
+   editorial_location='/?'+urllib.parse.urlencode(dict(page='editorial',**{('state' if k=='state_filter' else k):f[k][0][:200] for k in ('kind','state_filter','q','sort','fresh','verification','server','focus','p') if k in f}))
   self.send_response(303);self.send_header('Location',external_location if self.path in ('/external-toggle','/forum-enable','/youtube-enable','/vk-enable') else editorial_location if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token','/video-link','/manual-video-add','/manual-video-change') else '/');self.end_headers()
  def worker_import(self):
   try:
@@ -2143,7 +2178,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.36','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':
@@ -2159,7 +2194,10 @@ class Panel(BaseHTTPRequestHandler):
     payload=json.dumps(brief,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
    else:
     from panel_ui import editorial_brief_html
-    payload=editorial_brief_html(brief,CSRF).encode();mime='text/html; charset=utf-8'
+    find=q.get('find',[''])[0][:120].strip()
+    try:related_options=editorial_find_related(brief['event_id'],brief['revision'],find) if find else []
+    except ValueError:related_options=[]
+    payload=editorial_brief_html(brief,CSRF,related_options,find).encode();mime='text/html; charset=utf-8'
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if self.path.startswith('/media/'):
    name=self.path[7:]
@@ -2183,17 +2221,17 @@ class Panel(BaseHTTPRequestHandler):
    timing={r[0]:r[1:] for r in c.execute("SELECT name,success,interval FROM sources")} if page=='sources' else {}
   hidden=f'<input type=hidden name=csrf value="{CSRF}">'
   from panel_ui import header, source_table, external_table, video_table
-  body=header(page,n,a[0] if a else 0,shutil.disk_usage(DATA).free/1024**3,resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,os.getloadavg()[0],capacity(),resource_snapshot())
+  body=header(page,n,a[0] if a else 0,shutil.disk_usage(DATA).free/1024**3,resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,os.getloadavg()[0],capacity(),resource_snapshot(),version=APP_VERSION)
   if page=='sources':
    body+=source_table(sources,catalog,joined,managed,timing,hidden,query,titles)
    body+=f'<details class="panel"><summary>Добавить источник / импорт каталога</summary><form method=post action=/import>{hidden}<textarea name=catalog placeholder="JSON каталога"></textarea><button>Импорт</button></form><form method=post action=/add>{hidden}<textarea name=sources placeholder="@канал или ссылка"></textarea><input type=number name=history min=0 max=1000 value=20><button>Добавить</button></form></details>'
   elif page=='external':
    ext,links,total,pageno,filters,stats,used=external_panel_rows(query)
-   body+=external_table(ext,links,hidden,bool(external_forum_key()),used[0],bool(external_yt_key()),used[1],bool(external_vk_key()),used[2],filters=filters,total=total,pageno=pageno,stats=stats)
+   body+=external_table(ext,links,hidden,bool(external_forum_key()),used[0],bool(external_yt_key()),used[1],bool(external_vk_key()),used[2],filters=filters,total=total,pageno=pageno,stats=stats,youtube_count=len(EXT_YT_CHANNELS))
   elif page=='editorial':
    from panel_ui import editorial_table
    rows,total,pageno,filters=editorial_rows(query)
-   body+=editorial_table(rows,total,pageno,filters,hidden,video_event_rows_batch(event_ids=[row[0] for row in rows]),servers=sorted({x['server'] for x in EXT_FORUM_CONFIG.values()},key=str.casefold))
+   body+=editorial_table(rows,total,pageno,filters,hidden,video_event_rows_batch(event_ids=[row[0] for row in rows]),servers=sorted({x['server'] for x in EXT_FORUM_CONFIG.values()},key=str.casefold),desk=editorial_desk_counts())
   elif page=='forum':
    from panel_ui import forum_table
    rows,total,pageno,filters,servers,coverage=forum_rows(query)

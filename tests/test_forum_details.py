@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as d:
  assert m.external_save('forum.3767',[old,ent],{},now)
  with m.db() as c:
   assert c.execute('SELECT thread_id,phase FROM forum_details').fetchall()==[('111','thread')]
- replies=[raw(dict(id=111,pages_count=2,thread_post_id=1,prefix='Завершено',is_closed=True)),raw(['7','8']),raw(dict(url='https://forum.arizona-rp.com/threads/111/post-8',create_date=now,text_content='Аукцион завершен. Победитель: TEST_PLAYER'))]
+ replies=[raw(dict(id=111,pages_count=2,thread_post_id=1,prefix='Завершено',is_closed=True)),raw(['7','8']),raw(dict(id=8,thread=dict(id=111),url='https://forum.arizona-rp.com/posts/8/',create_date=now,text_content='Аукцион завершен. Победитель: TEST_PLAYER'))]
  urls=[]
  def req(url,key):
   urls.append(url);return replies.pop(0)

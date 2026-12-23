@@ -334,6 +334,51 @@ def editorial_change(event_id,revision,state,note):
   c.execute('INSERT INTO editorial_review VALUES(?,?,?,?,?) ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision,state=excluded.state,note=excluded.note,updated=excluded.updated',(event_id,revision,state,note,int(time.time())))
 
 editorial_init()
+TIKTOK_HANDLE=re.compile(r'[A-Za-z0-9_.]{2,24}')
+TIKTOK_VIDEO=re.compile(r'[1-9][0-9]{14,21}')
+TIKTOK_TRACKING_KEYS={'_t','_r','is_from_webapp','sender_device','share_app_id','share_link_id','share_item_id','timestamp','u_code','sec_user_id','utm_source','utm_medium','utm_campaign','tt_from'}
+
+def manual_tiktok_normalize(value):
+ if not isinstance(value,str) or not 1<=len(value)<=2048 or any(ord(x)<32 for x in value):raise ValueError('invalid link')
+ p=urllib.parse.urlsplit(value.strip())
+ if p.scheme!='https' or p.netloc not in ('www.tiktok.com','tiktok.com') or p.fragment:raise ValueError('canonical https tiktok URL required')
+ m=re.fullmatch(r'/@([A-Za-z0-9_.]{2,24})(?:/video/([1-9][0-9]{14,21}))?/?',p.path)
+ if not m:raise ValueError('unsupported path; open shortened link manually')
+ handle,ident=m.groups()
+ if p.query:
+  args=urllib.parse.parse_qsl(p.query,keep_blank_values=True,max_num_fields=20)
+  if any(k not in TIKTOK_TRACKING_KEYS for k,v in args):raise ValueError('unexpected query')
+ canonical='https://www.tiktok.com/@'+handle
+ if ident:
+  canonical+='/video/'+ident
+  return {'provider':'tiktok','kind':'video','remote_id':ident,'public_handle':handle,'url':canonical,'embed_url':'https://www.tiktok.com/player/v1/'+ident+'?'+urllib.parse.urlencode({'autoplay':0,'controls':1}),'status':'unverified_manual','automatic_fetch':False}
+ return {'provider':'tiktok','kind':'creator','remote_id':handle.casefold(),'public_handle':handle,'url':canonical,'embed_url':None,'status':'unverified_manual','automatic_fetch':False}
+
+def manual_video_init():
+ with db() as c:
+  c.execute("CREATE TABLE IF NOT EXISTS manual_video_links(provider TEXT NOT NULL,remote_id TEXT NOT NULL,handle TEXT NOT NULL,url TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL,updated INTEGER NOT NULL,note TEXT NOT NULL DEFAULT '',PRIMARY KEY(provider,remote_id))")
+manual_video_init()
+def manual_video_add(value,note):
+ row=manual_tiktok_normalize(value)
+ if row['kind']!='video' or not isinstance(note,str) or len(note)>300:raise ValueError('manual video')
+ now=int(time.time())
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  old=c.execute("SELECT handle FROM manual_video_links WHERE provider='tiktok' AND remote_id=?",(row['remote_id'],)).fetchone()
+  # A conflicting pasted handle for the same ID is not a new identity.
+  if old:return False
+  if c.execute('SELECT count(*) FROM manual_video_links').fetchone()[0]>=200:raise ValueError('manual inbox full')
+  c.execute("INSERT INTO manual_video_links VALUES('tiktok',?,?,?,'new',?,?,?)",(row['remote_id'],row['public_handle'],row['url'],now,now,' '.join(note.split())))
+ return True
+def manual_video_change(remote,state,note):
+ if not isinstance(remote,str) or not re.fullmatch('[1-9][0-9]{14,21}',remote) or state not in ('new','review','dismissed','remove') or not isinstance(note,str) or len(note)>300:raise ValueError('manual state')
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  if state=='remove':c.execute("DELETE FROM manual_video_links WHERE provider='tiktok' AND remote_id=?",(remote,))
+  else:c.execute("UPDATE manual_video_links SET state=?,note=?,updated=? WHERE provider='tiktok' AND remote_id=?",(state,' '.join(note.split()),int(time.time()),remote))
+def manual_video_rows():
+ with db() as c:return c.execute("SELECT remote_id,handle,url,state,note,updated FROM manual_video_links WHERE provider='tiktok' ORDER BY CASE state WHEN 'new' THEN 0 WHEN 'review' THEN 1 ELSE 2 END,updated DESC LIMIT 200").fetchall()
+
 VIDEO_STATES={'new','review','await_media','reviewed','discarded'}
 VIDEO_PROVIDERS={'rutube','youtube'}
 def video_init():
@@ -1774,6 +1819,8 @@ class Panel(BaseHTTPRequestHandler):
    elif self.path=='/vk-enable':external_vk_enable(f['enabled'][0]=='1')
    elif self.path=='/editorial-review':
     editorial_change(f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0])
+   elif self.path=='/manual-video-add':manual_video_add(f['url'][0],f.get('note',[''])[0])
+   elif self.path=='/manual-video-change':manual_video_change(f['id'][0],f['state'][0],f.get('note',[''])[0])
    elif self.path=='/video-review':
     video_change(f['provider'][0],f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0],clear=f.get('clear',[''])[0]=='1')
    elif self.path=='/video-link':
@@ -1808,7 +1855,7 @@ class Panel(BaseHTTPRequestHandler):
   editorial_location='/?page=editorial'
   if self.path=='/editorial-review':
    editorial_location='/?'+urllib.parse.urlencode(dict(page='editorial',**{('state' if k=='state_filter' else k):f[k][0][:200] for k in ('kind','state_filter','q','sort','fresh','verification','server','p') if k in f}))
-  self.send_response(303);self.send_header('Location',external_location if self.path in ('/external-toggle','/forum-enable','/youtube-enable','/vk-enable') else editorial_location if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token','/video-link') else '/');self.end_headers()
+  self.send_response(303);self.send_header('Location',external_location if self.path in ('/external-toggle','/forum-enable','/youtube-enable','/vk-enable') else editorial_location if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token','/video-link','/manual-video-add','/manual-video-change') else '/');self.end_headers()
  def worker_import(self):
   try:
    auth=self.headers.get('Authorization','')
@@ -1842,6 +1889,7 @@ class Panel(BaseHTTPRequestHandler):
     yt_projected=sum(2*((86400+max(1,v)-1)//max(1,v))+1 for v in yt_intervals)+len(EXT_YT_DISCOVERY)+2
     scope_conflicts=c.execute("SELECT count(*) FROM editorial_events WHERE verification='conflict' AND instr(scope,', ')>0").fetchone()[0]
     scope_checks=dict(c.execute('SELECT state,count(*) FROM forum_scope_checks GROUP BY state'))
+    manual_video_counts=dict(c.execute('SELECT state,count(*) FROM manual_video_links GROUP BY state'))
     tg=c.execute("SELECT count(*),sum(CASE WHEN status='Опрос OK' THEN 1 ELSE 0 END) FROM sources").fetchone()
     forum_used=c.execute('SELECT count(*) FROM forum_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
     lifetime=c.execute('SELECT coalesce(sum(CASE WHEN deleted=0 AND revision>1 THEN 1 ELSE 0 END),0),coalesce(sum(deleted),0) FROM message_lifecycle').fetchone()
@@ -1854,7 +1902,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.26','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.27','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':
@@ -1910,13 +1958,13 @@ class Panel(BaseHTTPRequestHandler):
    rows,total,pageno,filters,servers,coverage=forum_rows(query)
    body+=forum_table(rows,total,pageno,filters,servers,coverage)
   elif page=='video':
-   from panel_ui import youtube_discovery_table,video_worker_controls
+   from panel_ui import youtube_discovery_table,video_worker_controls,manual_video_table
    videos,total,pageno=video_rows(query)
    suggestions={}
    sp=query.get('suggest_provider',[''])[0];sv=query.get('suggest_video',[''])[0];ss=query.get('suggest_segment',[''])[0]
    if re.fullmatch('[0-9]{1,6}',ss) and any(x[0]==sp and x[1]==sv and x[10] for x in videos):
     suggestions[(sp,sv,int(ss))]=editorial_video_suggestions(sp,sv,int(ss))
-   body+=video_worker_controls(video_worker_list(),hidden)+video_table(videos,total,pageno,query,hidden,video_event_rows_batch(pairs=[(row[0],row[1]) for row in videos if row[10]]),suggestions,[(k,v[1]) for k,v in sorted(EXTERNAL_SPECS.items(),key=lambda x:x[1][1].casefold()) if v[0] in VIDEO_PROVIDERS])+youtube_discovery_table(external_yt_discovery_rows())
+   body+=manual_video_table(manual_video_rows(),hidden)+video_worker_controls(video_worker_list(),hidden)+video_table(videos,total,pageno,query,hidden,video_event_rows_batch(pairs=[(row[0],row[1]) for row in videos if row[10]]),suggestions,[(k,v[1]) for k,v in sorted(EXTERNAL_SPECS.items(),key=lambda x:x[1][1].casefold()) if v[0] in VIDEO_PROVIDERS])+youtube_discovery_table(external_yt_discovery_rows())
   elif page=='catalog':body+=catalog_html(catalog)
   elif page=='radar':body+='<h2>Радар инфоповодов</h2><p>Предварительная оценка, не проверка фактов.</p>'
   with db() as c:

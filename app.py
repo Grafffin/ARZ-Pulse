@@ -86,7 +86,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.57'
+APP_VERSION='0.13.58'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1916,6 +1916,32 @@ def forum_detail_triage(c,now):
   classes['auction' if category in ('auction','start') else 'complaint' if category=='complaint' else 'other']+=1
   aged+=int(now-due>=7*3600)
  return dict(due_thread_count=sum(bands.values()),source_date_bands=bands,exact_date_bands=exact,category_counts=classes,waiting_7h_or_more=aged,truncated=len(rows)>512,method='freshness_age_v2')
+def forum_recent_detail_candidates(c,now,limit=1):
+ # No historical or ambiguous clock guessing. Use exactly dated recent public
+ # complaint/auction topics already discovered from an enabled configured source.
+ c.create_function('forum_exact_stamp',1,lambda v:editorial_source_stamp(v,now) if forum_detail_exact_band(v,now)!='not_exact' else 0,deterministic=True)
+ c.create_function('detail_source_valid',2,lambda sid,p:int(sid in EXT_FORUM_CONFIG and EXT_FORUM_CONFIG[sid]['kind'] in ('complaint','auction','start') and EXTERNAL_SPECS[sid][0]==p),deterministic=True)
+ c.create_function('detail_identity_valid',2,lambda tid,url:int(isinstance(tid,str) and bool(re.fullmatch(r'[1-9][0-9]{0,19}',tid)) and url=='https://forum.arizona-rp.com/threads/'+tid+'/'),deterministic=True)
+ base='''SELECT e.provider,e.remote_id,e.title,e.revision,min(s.id) AS source,forum_exact_stamp(e.published_label) AS stamp
+ FROM external_entries e JOIN external_refs r ON r.provider=e.provider AND r.remote_id=e.remote_id
+ JOIN external_sources s ON s.id=r.source_id AND s.enabled=1 AND detail_source_valid(s.id,e.provider)
+ LEFT JOIN forum_details d ON d.thread_id=e.remote_id
+ WHERE e.provider IN ('forum_thread','forum_candidate') AND detail_identity_valid(e.remote_id,e.url)
+ AND (d.thread_id IS NULL OR (d.provider=e.provider AND d.revision<>e.revision AND d.phase NOT IN ('thread','posts','post')))
+ AND forum_exact_stamp(e.published_label) BETWEEN ? AND ?
+ GROUP BY e.provider,e.remote_id'''
+ if limit is None:return c.execute('SELECT count(DISTINCT remote_id) FROM ('+base+')',(now-48*3600,now)).fetchone()[0]
+ return c.execute(base+' ORDER BY stamp DESC,e.remote_id,e.provider LIMIT ?',(now-48*3600,now,max(1,min(32,int(limit))))).fetchall()
+def external_forum_detail_backfill(c,now):
+ if c.execute("SELECT count(*) FROM forum_details WHERE phase IN ('thread','posts','post')").fetchone()[0]>=512:return False
+ rows=forum_recent_detail_candidates(c,now,1)
+ if not rows:return False
+ provider,tid,title,rev,sid,_=rows[0]
+ c.execute('''INSERT INTO forum_details(thread_id,source_id,provider,revision,title,phase,due,updated)
+ VALUES(?,?,?,?,?,'thread',?,?) ON CONFLICT(thread_id) DO UPDATE SET source_id=excluded.source_id,provider=excluded.provider,revision=excluded.revision,title=excluded.title,
+ phase='thread',due=excluded.due,updated=excluded.updated,failures=0,pages=0,original_id='',post_id='',status='',reply_date='',reply_url='',reply_label='' ''',(tid,sid,provider,rev,title,now,now))
+ return True
+
 def forum_queue_dashboard(c=None,now=None):
  now=int(time.time()) if now is None else now
  if c is None:
@@ -1948,14 +1974,19 @@ def forum_queue_dashboard(c=None,now=None):
  completed_hour=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN d.reply_url<>'' THEN 1 ELSE 0 END),0)
   FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
   WHERE d.phase='done' AND d.updated BETWEEN ? AND ?""",(now-3600,now)).fetchone()
- return dict(states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
+ return dict(recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
 
-def external_forum_detail_tick(now):
+def external_forum_detail_primary_tick(now):return external_forum_detail_tick(now,allow_backfill=True)
+def external_forum_detail_tick(now,allow_backfill=False):
  if not capacity():return False
  key=external_forum_key()
  if not key:return False
  with db() as c:
   row=forum_detail_select(c,now)
+  if not row and allow_backfill:
+   c.execute('BEGIN IMMEDIATE')
+   row=forum_detail_select(c,now)
+   if not row and external_forum_detail_backfill(c,now):row=forum_detail_select(c,now)
  if not row:return False
  tid,sid,provider,rev,phase,pages,orig,pid,failures,thread_status=row
  mode,due=external_forum_reserve(now)
@@ -2552,6 +2583,22 @@ def external_worker_delay(now):
    LIMIT 1""",(now,now,now)).fetchone()
  return 15 if due else 30
 
+def external_worker_slot(turn,now):
+ # Exactly one external-work function may report work per iteration. Existing
+ # reserved turns and provider-specific pacing/cooldowns remain unchanged.
+ worked=False
+ if turn%4==0:
+  first,second=(external_auction_primary_tick,external_forum_detail_tick) if turn%8==4 else (external_forum_detail_primary_tick,external_auction_tick)
+  worked=first(now) or second(now)
+ if not worked and turn%8==6:worked=external_forum_scope_tick(now)
+ if not worked and turn%6==1:worked=external_yt_discovery_tick(now)
+ if not worked:worked=external_tick(turn%3==0)
+ # Once initial source listings don't need the slot, use it for an already-known
+ # due thread. Historical auction backfill remains in its reserved turns only.
+ if not worked and resource_snapshot()['state']=='normal':
+  worked=external_forum_detail_primary_tick(now) or external_auction_tick(now)
+ return worked
+
 async def external_worker():
  last_purge=0;turn=0
  while True:
@@ -2561,13 +2608,7 @@ async def external_worker():
    if now-last_purge>=3600:
     await asyncio.to_thread(external_yt_purge,now);await asyncio.to_thread(external_forum_seed,now);await asyncio.to_thread(external_auction_seed,now);last_purge=now
    turn+=1
-   worked=False
-   if turn%4==0:
-    first,second=(external_auction_primary_tick,external_forum_detail_tick) if turn%8==4 else (external_forum_detail_tick,external_auction_tick)
-    worked=await asyncio.to_thread(first,now) or await asyncio.to_thread(second,now)
-   if not worked and turn%8==6:worked=await asyncio.to_thread(external_forum_scope_tick,now)
-   if not worked and turn%6==1:worked=await asyncio.to_thread(external_yt_discovery_tick,now)
-   if not worked:await asyncio.to_thread(external_tick,turn%3==0)
+   await asyncio.to_thread(external_worker_slot,turn,now)
    if turn%2==0:await asyncio.to_thread(editorial_reconcile,int(time.time()))
   except Exception as e:print('External:',type(e).__name__,flush=True)
   try:delay=await asyncio.to_thread(external_worker_delay,int(time.time()))

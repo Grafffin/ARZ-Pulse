@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory() as d:
  for title,expected in [('RUSSIA ONLINE! My first day','other'),('Россия Онлайн новый путь','other'),('Rob Run марафон','other'),('ROBLOX','other'),('Arizona RP против Russia Online','arizona'),('Arz vs Roblox','other'),('Фарм 10кк','unknown')]:
   assert m.video_game_scope(title)==expected,(title,m.video_game_scope(title))
  key=m.DATA/'youtube-api.key';key.write_text('a'*32);key.chmod(0o600);m.external_yt_enable(True)
- assert len(m.EXT_YT_CHANNELS)==54 and len(m.EXT_YT_WAVE4)==4
+ assert len(m.EXT_YT_CHANNELS)==58 and len(m.EXT_YT_WAVE4)==4
  with m.external_yt_db() as c:c.executemany("UPDATE channel_discovery SET next_due=? WHERE candidate=?",[(now+86400,n) for n in (*m.EXT_YT_DISCOVERY,*m.EXT_YT_WAVE2,*m.EXT_YT_WAVE3)])
  wave=m.EXT_YT_WAVE4;vc=['UC'+'a'*22,'UC'+'b'*22];existing=next(iter(m.EXT_YT_CHANNELS));calls=[]
  def req(method,params,key):
@@ -21,10 +21,10 @@ with tempfile.TemporaryDirectory() as d:
   return [dict(id=i,snippet=dict(title='Fixture'),contentDetails=dict(relatedPlaylists=dict(uploads='UU'+'a'*22))) for i in params['id'].split(',')]
  m.external_yt_request=req;assert m.external_yt_discovery_tick(now) and calls==['videos','channels']
  states={x[0]:x[1] for x in m.external_yt_discovery_rows()}
- assert {n:states[n] for n in wave}=={'Dapo Show':'resolved','Revazz':'resolved','Мунжиро':'resolved','Фэлдан':'already_monitored'}
+ assert {n:states[n] for n in wave}=={'Dapo Show':'already_monitored','Revazz':'already_monitored','Мунжиро':'resolved','Фэлдан':'already_monitored'}
  with m.db() as c:
   assert c.execute('SELECT count(*) FROM youtube_calls').fetchone()==(2,)
-  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(54,)
+  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(len(m.EXT_YT_CHANNELS),)
  # Matrix covers configured schedules, not forum-wide completeness.
  k=m.DATA/'forum-api.key';k.write_text('a'*32);k.chmod(0o600);m.external_forum_enable(True)
  drake=[sid for sid,x in m.EXT_FORUM_CONFIG.items() if x['server']=='Drake' and x['kind']=='complaint']

@@ -1,6 +1,6 @@
 # Collector stability — разработка, 23.12.2026
 
-Первая итерация 21:09–21:13 UTC+4, ветка dot/collector-stability, база 436 (139 TG не excluded).
+Первая итерация 21:09–21:11 UTC+4, ветка dot/collector-stability, база 436 (139 TG не excluded).
 Исходная версия app.py blob 7153745f0cc54499d69aec219ea0961e75d41b34. Ветка создана от e908085489f934c245534fd8c6f7e92c00475e67; не изменяет main.
 
 ## Исправлено

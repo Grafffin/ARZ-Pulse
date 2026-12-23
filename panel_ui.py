@@ -170,6 +170,7 @@ def forum_queue_card(queue):
  out+='</div>'
  out+=f'<p class=muted>Отложены: <b>{states.get("deferred",0)}</b> · На паузе: <b>{states.get("paused",0)}</b> · Ручная проверка: <b>{states.get("manual",0)}</b> · Устаревшие ревизии: <b>{states.get("stale",0)}</b> · Прочие / неопределённые: <b>{states.get("done_unknown",0)+states.get("other",0)}</b></p>'
  out+=f'<p><b>За час:</b> завершено {queue.get("completed_hour",0)} проверок, найдено {queue.get("replies_hour",0)} ссылок на ответы (актуальные ревизии).</p>'
+ out+=f'<p class=muted>Ещё {queue.get("recent_detail_backfill_eligible",0)} точно датированных недавних тем (до 48 часов от последней активности) без актуальной детализации. Догружаются в свободных штатных слотах после уже ожидающих задач.</p>'
  out+='<details><summary>Свежесть источников и отдельная очередь аукционов</summary><p class=muted>Только дата источника, не время игрового события. Часовые интервалы учитываются лишь при явно указанном часовом поясе.</p>'
  bands=triage.get('source_date_bands',{});exact=triage.get('exact_date_bands',{});total=max(1,triage.get('due_thread_count',0))
  labels={'day':'За сутки','three_days':'1–3 дня','week':'3–7 дней','older':'Старше недели','unknown':'Неизвестна'}

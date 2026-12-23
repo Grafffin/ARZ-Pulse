@@ -180,7 +180,9 @@
       "priority": "P1",
       "proposed_role": "structured_data_candidate",
       "probe": null,
-      "enabled": false
+      "enabled": false,
+      "paused_by_owner": true,
+      "pause_reason": "User 2026-12-23 17:29 UTC+4 — ARZDATA on hold"
     },
     {
       "source_id": "web:https://www.arzdata.com/changelog.rss",
@@ -199,7 +201,9 @@
         "conditional_304": true,
         "interval_minutes": 60
       },
-      "enabled": false
+      "enabled": false,
+      "paused_by_owner": true,
+      "pause_reason": "User 2026-12-23 17:29 UTC+4 — ARZDATA on hold"
     },
     {
       "source_id": "web:https://arz-wiki.com/arz-rp/articles/",
@@ -421,7 +425,9 @@
       "etag": true,
       "conditional_304": null,
       "interval_minutes": 60,
-      "enabled": false
+      "enabled": false,
+      "paused_by_owner": true,
+      "pause_reason": "User 2026-12-23 17:29 UTC+4 — ARZDATA on hold"
     },
     {
       "source_id": "web:https://www.arzdata.com/",
@@ -434,6 +440,31 @@
       "etag": true,
       "conditional_304": null,
       "interval_minutes": 60,
+      "enabled": false,
+      "paused_by_owner": true,
+      "pause_reason": "User 2026-12-23 17:29 UTC+4 — ARZDATA on hold"
+    }
+  ],
+  "additional_category_endpoints": [
+    {
+      "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/updates",
+      "category": "official_game_updates",
+      "visible_articles": 18,
+      "web_fetch_verified": true,
+      "enabled": false
+    },
+    {
+      "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/Rules",
+      "category": "official_rules",
+      "visible_articles": 3,
+      "web_fetch_verified": true,
+      "enabled": false
+    },
+    {
+      "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/ivents",
+      "category": "official_events",
+      "visible_articles": 3,
+      "web_fetch_verified": true,
       "enabled": false
     }
   ]

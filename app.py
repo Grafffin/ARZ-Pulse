@@ -76,6 +76,8 @@ def external_init():
   c.execute('CREATE INDEX IF NOT EXISTS forum_calls_ts ON forum_calls(ts)')
   c.execute("CREATE TABLE IF NOT EXISTS forum_budget(id INTEGER PRIMARY KEY CHECK(id=1),checked INTEGER DEFAULT 0,remaining INTEGER DEFAULT 0,cooldown INTEGER DEFAULT 0)")
   c.execute('INSERT OR IGNORE INTO forum_budget(id) VALUES(1)')
+  c.execute("CREATE TABLE IF NOT EXISTS forum_details(thread_id TEXT PRIMARY KEY,source_id TEXT NOT NULL,provider TEXT NOT NULL,revision INTEGER NOT NULL,title TEXT NOT NULL,phase TEXT NOT NULL,due INTEGER NOT NULL,updated INTEGER NOT NULL,failures INTEGER DEFAULT 0,pages INTEGER DEFAULT 0,original_id TEXT DEFAULT '',post_id TEXT DEFAULT '',status TEXT DEFAULT '',reply_date TEXT DEFAULT '',reply_url TEXT DEFAULT '',reply_label TEXT DEFAULT '')")
+  c.execute('CREATE INDEX IF NOT EXISTS forum_details_due ON forum_details(phase,due)')
   c.execute('CREATE TABLE IF NOT EXISTS youtube_calls(seq INTEGER PRIMARY KEY,ts INTEGER NOT NULL)')
   c.execute('CREATE INDEX IF NOT EXISTS youtube_calls_ts ON youtube_calls(ts)')
   c.execute('CREATE TABLE IF NOT EXISTS youtube_budget(id INTEGER PRIMARY KEY CHECK(id=1),cooldown INTEGER DEFAULT 0)')
@@ -279,7 +281,7 @@ def external_forum_key():
   return key if re.fullmatch('[A-Za-z0-9_-]{20,128}',key) else ''
  except (OSError,ValueError):return ''
 def external_forum_request(url,key):
- if url not in {v[2] for k,v in EXTERNAL_SPECS.items() if k.startswith('forum.')}:raise ValueError('forum_endpoint')
+ if url not in {v[2] for k,v in EXTERNAL_SPECS.items() if k.startswith('forum.')} and not re.fullmatch(re.escape(EXT_FORUM_BASE)+r'forum/(?:thread/[1-9][0-9]{0,19}(?:/posts\?page=[1-9][0-9]{0,5})?|post/[1-9][0-9]{0,19})',url):raise ValueError('forum_endpoint')
  if not re.fullmatch('[A-Za-z0-9_-]{20,128}',key):raise ValueError('forum_key')
  opener=urllib.request.build_opener(ExternalNoRedirect())
  try:
@@ -346,6 +348,95 @@ def external_forum_start(raw,server):
   stamp=datetime.datetime.fromtimestamp(date,datetime.timezone.utc).isoformat() if date else ''
   items[str(ident)]=(str(ident),' '.join(title.split())[:250],f'https://forum.arizona-rp.com/threads/{ident}/',stamp,server+' · Поисковый кандидат аукциона, статус не подтверждён')
  return list(items.values())
+def external_forum_enqueue(c,sid,entries,baseline,now,changed=()):
+ if EXT_FORUM_CONFIG[sid]['kind'] not in ('complaint','auction','start'):return
+ provider=EXTERNAL_SPECS[sid][0]
+ # Baseline: one freshest topic per section. Subsequent scans: newly seen or revised topics.
+ candidates=sorted(entries,key=lambda e:e[3],reverse=True)
+ for e in candidates:
+  tid=e[0]
+  r=c.execute('SELECT revision,first_seen,title FROM external_entries WHERE provider=? AND remote_id=?',(provider,tid)).fetchone()
+  if not r:continue
+  old=c.execute('SELECT revision,phase FROM forum_details WHERE thread_id=?',(tid,)).fetchone()
+  if old and old[0]==r[0]:continue
+  if not old and not (baseline and (tid in changed or r[1]==now)) and e!=candidates[0]:continue
+  if c.execute("SELECT count(*) FROM forum_details WHERE phase IN ('thread','posts','post')").fetchone()[0]>=512:break
+  c.execute("""INSERT INTO forum_details(thread_id,source_id,provider,revision,title,phase,due,updated) VALUES(?,?,?,?,?,'thread',?,?)
+   ON CONFLICT(thread_id) DO UPDATE SET source_id=excluded.source_id,provider=excluded.provider,revision=excluded.revision,title=excluded.title,phase='thread',due=excluded.due,updated=excluded.updated,failures=0,pages=0,original_id='',post_id='',status='',reply_date='',reply_url='',reply_label=''""",(tid,sid,provider,r[0],r[2],now,now))
+  if not baseline:break
+def external_forum_seed(now):
+ with db() as c:
+  c.execute("UPDATE forum_details SET phase='stale' WHERE phase IN ('thread','posts','post') AND NOT EXISTS(SELECT 1 FROM external_entries e WHERE e.provider=forum_details.provider AND e.remote_id=forum_details.thread_id AND e.revision=forum_details.revision)")
+  # Recover the top topic of already completed first-pass sections during upgrade.
+  for sid,provider in c.execute("SELECT id,provider FROM external_sources WHERE enabled=1 AND baseline=1 AND provider IN ('forum_thread','forum_candidate')").fetchall():
+   if c.execute("SELECT 1 FROM forum_details WHERE source_id=? LIMIT 1",(sid,)).fetchone():continue
+   rows=c.execute("SELECT e.remote_id,e.title,e.url,e.published_label,e.flags FROM external_refs r JOIN external_entries e ON e.provider=r.provider AND e.remote_id=r.remote_id WHERE r.source_id=? ORDER BY e.published_label DESC LIMIT 1",(sid,)).fetchall()
+   if rows:external_forum_enqueue(c,sid,rows,False,now)
+def external_forum_detail_label(body):
+ if not isinstance(body,str):return 'Тело ответа недоступно'
+ # Do not keep verbatim bodies or infer guilt from complaint text/signature.
+ text=' '.join(html.unescape(re.sub(r'<[^>]{0,256}>',' ',body[:8000])).split())
+ if not text or len(text)<8:return 'Тело ответа недоступно или слишком короткое'
+ for pattern,label in ((r'^аукцион\s+заверш[её]н\b','В тексте: аукцион завершён'),(r'^жалоба\s+(?:одобрена|принята)\b','В тексте: жалоба принята'),(r'^жалоба\s+(?:отклонена|отказана)\b','В тексте: жалоба отклонена'),(r'^отказано\b','В тексте: отказано'),(r'^одобрено\b','В тексте: одобрено')):
+  if re.search(pattern,text,re.I):return label+' · требует проверки полномочий автора'
+ return 'Решение не распознано · читать оригинал'
+def external_forum_detail_tick(now):
+ if not capacity():return False
+ key=external_forum_key()
+ if not key:return False
+ with db() as c:
+  row=c.execute("""SELECT d.thread_id,d.source_id,d.provider,d.revision,d.phase,d.pages,d.original_id,d.post_id,d.failures,d.status
+   FROM forum_details d JOIN external_sources s ON s.id=d.source_id JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+   WHERE s.enabled=1 AND d.phase IN ('thread','posts','post') AND d.due<=? ORDER BY d.due,d.thread_id LIMIT 1""",(now,)).fetchone()
+ if not row:return False
+ tid,sid,provider,rev,phase,pages,orig,pid,failures,thread_status=row
+ mode,due=external_forum_reserve(now)
+ if mode=='wait':return False
+ uri=f'forum/thread/{tid}' if phase=='thread' else f'forum/thread/{tid}/posts?page={pages}' if phase=='posts' else f'forum/post/{pid}'
+ try:
+  code,headers,raw=external_forum_request(EXT_FORUM_BASE+uri,key)
+  now=int(time.time())
+  if code==429:
+   try:delay=max(60,min(86400,int(headers.get('Retry-After','60'))))
+   except ValueError:delay=3600
+   with db() as c:c.execute('UPDATE forum_budget SET cooldown=? WHERE id=1',(now+delay,))
+   return True
+  if code in (401,403):
+   with db() as c:c.execute("UPDATE external_sources SET enabled=0,status=? WHERE id LIKE 'forum.%'",(f'HTTP {code} — проверьте доступ',))
+   return True
+  if code!=200:raise ValueError('detail_http')
+  obj=json.loads(raw)
+  if not isinstance(obj,dict) or obj.get('status')!='success':raise ValueError('detail_response')
+  data=obj.get('data')
+  patch={}
+  if phase=='thread':
+   if not isinstance(data,dict) or str(data.get('id'))!=tid or type(data.get('pages_count')) is not int or not 1<=data['pages_count']<=100000 or type(data.get('is_closed')) is not bool or not re.fullmatch(r'[1-9][0-9]{0,19}',str(data.get('thread_post_id'))):raise ValueError('thread_shape')
+   prefix=data.get('prefix') or ''
+   if not isinstance(prefix,str):raise ValueError('thread_prefix')
+   patch={'phase':'posts','pages':data['pages_count'],'original_id':str(data['thread_post_id']),'status':('Закрыта' if data['is_closed'] else 'Открыта')+(' · '+' '.join(prefix.split())[:80] if prefix else '')}
+  elif phase=='posts':
+   if not isinstance(data,list) or not data or len(data)>100 or not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in data):raise ValueError('posts_shape')
+   post=data[-1]
+   patch={'phase':'done','reply_label':'Ответов пока нет'} if post==orig else {'phase':'post','post_id':post}
+  else:
+   if not isinstance(data,dict):raise ValueError('post_shape')
+   u=urllib.parse.urlsplit(data.get('url',''))
+   if u.scheme!='https' or u.netloc!='forum.arizona-rp.com' or u.query or u.fragment or not re.fullmatch(r'/threads/'+tid+r'/post-'+pid+r'/?',u.path):raise ValueError('post_link')
+   date=data.get('create_date')
+   if type(date) is not int or not 0<=date<=4102444800:raise ValueError('post_date')
+   patch={'phase':'done','reply_url':f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}','reply_date':datetime.datetime.fromtimestamp(date,datetime.timezone.utc).isoformat(),'reply_label':external_forum_detail_label(data.get('text_content'))}
+  with db() as c:
+   c.execute('BEGIN IMMEDIATE')
+   valid=c.execute("SELECT 1 FROM external_entries e JOIN external_sources s ON s.id=? WHERE e.provider=? AND e.remote_id=? AND e.revision=? AND s.enabled=1",(sid,provider,tid,rev)).fetchone()
+   if valid:
+    c.execute('UPDATE forum_details SET '+','.join(k+'=?' for k in patch)+',failures=0,due=?,updated=? WHERE thread_id=? AND revision=? AND phase=?',(*patch.values(),now+15,now,tid,rev,phase))
+  return True
+ except Exception:
+  with db() as c:
+   c.execute("UPDATE forum_details SET failures=failures+1,phase=CASE WHEN failures>=2 THEN 'manual' ELSE phase END,due=?,updated=?,reply_label='Не удалось проверить ответ' WHERE thread_id=? AND revision=? AND phase=?",(now+min(3600,300*2**failures),now,tid,rev,phase))
+   c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+60,))
+  return True
+
 def external_forum_reserve(now):
  # /user/limits applies to AI; forum is a separate API per owner.
  # Pace requests and obey provider 429 without using AI allowance as a stop.
@@ -523,12 +614,17 @@ def external_save(sid,entries,headers,now):
   row=c.execute('SELECT provider,baseline,enabled,interval FROM external_sources WHERE id=?',(sid,)).fetchone()
   if not row or not row[2]:return False
   provider,baseline,_,interval=row
+  changed=set()
   for entry in entries:
    remote,title,url=entry[:3];pub,flags=entry[3:5] if len(entry)==5 else ('','')
+   if sid.startswith('forum.'):
+    before=c.execute('SELECT title,url,published_label,flags FROM external_entries WHERE provider=? AND remote_id=?',(provider,remote)).fetchone()
+    if before!=(title,url,pub,flags):changed.add(remote)
    c.execute("""INSERT INTO external_entries(provider,remote_id,title,url,first_seen,last_seen,baseline,published_label,flags) VALUES(?,?,?,?,?,?,?,?,?)
     ON CONFLICT(provider,remote_id) DO UPDATE SET revision=revision+CASE WHEN title<>excluded.title OR url<>excluded.url OR published_label<>excluded.published_label OR flags<>excluded.flags THEN 1 ELSE 0 END,
     title=excluded.title,url=excluded.url,last_seen=excluded.last_seen,published_label=excluded.published_label,flags=excluded.flags""",(provider,remote,title,url,now,now,0 if baseline else 1,pub,flags))
    c.execute('INSERT INTO external_refs VALUES(?,?,?,?) ON CONFLICT(source_id,provider,remote_id) DO UPDATE SET last_seen=excluded.last_seen',(sid,provider,remote,now))
+  if sid.startswith('forum.'):external_forum_enqueue(c,sid,entries,baseline,now,changed)
   c.execute("UPDATE external_sources SET baseline=1,status='OK',last_attempt=?,last_success=?,next_due=?,etag=?,modified=?,failures=0 WHERE id=?",(now,now,now+interval,headers.get('ETag','')[:1024],headers.get('Last-Modified','')[:256],sid))
  return True
 def external_tick():
@@ -563,14 +659,15 @@ def external_tick():
  except Exception as e:external_fail(sid,type(e).__name__+(':'+str(e)[:80] if isinstance(e,ValueError) else ''),now)
  return True
 async def external_worker():
- last_purge=0
+ last_purge=0;turn=0
  while True:
   try:
    now=int(time.time())
    await asyncio.to_thread(external_auto_activate,now)
    if now-last_purge>=3600:
-    await asyncio.to_thread(external_yt_purge,now);last_purge=now
-   await asyncio.to_thread(external_tick)
+    await asyncio.to_thread(external_yt_purge,now);await asyncio.to_thread(external_forum_seed,now);last_purge=now
+   turn+=1
+   if turn%4!=0 or not await asyncio.to_thread(external_forum_detail_tick,now):await asyncio.to_thread(external_tick)
   except Exception as e:print('External:',type(e).__name__,flush=True)
   await asyncio.sleep(30)
 def external_forum_enable(enabled):
@@ -779,6 +876,7 @@ class Panel(BaseHTTPRequestHandler):
    with db() as c:
     ext=c.execute("SELECT id,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY id").fetchall()
     counts=dict(c.execute("SELECT status,count(*) FROM media_jobs GROUP BY status"))
+    forum_details=dict(c.execute("SELECT phase,count(*) FROM forum_details GROUP BY phase"))
     tg=c.execute("SELECT count(*),sum(CASE WHEN status='Опрос OK' THEN 1 ELSE 0 END) FROM sources").fetchone()
     forum_used=c.execute('SELECT count(*) FROM forum_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
     lifetime=c.execute('SELECT coalesce(sum(CASE WHEN deleted=0 AND revision>1 THEN 1 ELSE 0 END),0),coalesce(sum(deleted),0) FROM message_lifecycle').fetchone()
@@ -789,7 +887,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.9','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.10','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -824,6 +922,10 @@ class Panel(BaseHTTPRequestHandler):
     youtube_used=c.execute('SELECT count(*) FROM youtube_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
     forum_used=c.execute('SELECT count(*) FROM forum_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
    yc=external_yt_counts();ext=[(*r[:7],yc.get(r[0],r[7])) for r in ext]
+   from panel_ui import forum_details_table
+   with db() as c:
+    details=c.execute("SELECT d.title,s.label,d.phase,d.status,d.reply_url,d.reply_date,d.reply_label FROM forum_details d JOIN external_sources s ON s.id=d.source_id JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision ORDER BY d.updated DESC LIMIT 100").fetchall()
+   body+=forum_details_table(details)
    body+=external_table(ext,links,hidden,bool(external_forum_key()),forum_used,bool(external_yt_key()),youtube_used)
   elif page=='video':
    videos,total,pageno=video_rows(query);body+=video_table(videos,total,pageno,query,hidden)

@@ -1040,10 +1040,15 @@ def external_save(sid,entries,headers,now):
    external_auction_enqueue(c,sid,entries,baseline,now,changed)
   c.execute("UPDATE external_sources SET baseline=1,status='OK',last_attempt=?,last_success=?,next_due=?,etag=?,modified=?,failures=0 WHERE id=?",(now,now,now+interval,headers.get('ETag','')[:1024],headers.get('Last-Modified','')[:256],sid))
  return True
-def external_tick():
+def external_tick(prefer_youtube=False):
  now=int(time.time())
  with db() as c:
-  row=c.execute('SELECT id,url,etag,modified,baseline,interval FROM external_sources WHERE enabled=1 AND next_due<=? AND (id NOT LIKE \'forum.%\' OR (SELECT cooldown FROM forum_budget WHERE id=1)<=?) AND (id NOT LIKE \'youtube.%\' OR (SELECT cooldown FROM youtube_budget WHERE id=1)<=?) ORDER BY next_due,id LIMIT 1',(now,now,now)).fetchone()
+  select="SELECT id,url,etag,modified,baseline,interval FROM external_sources WHERE enabled=1 AND next_due<=? AND (id NOT LIKE 'forum.%' OR (SELECT cooldown FROM forum_budget WHERE id=1)<=?) AND (id NOT LIKE 'youtube.%' OR (SELECT cooldown FROM youtube_budget WHERE id=1)<=?)"
+  row=None
+  if prefer_youtube:
+   row=c.execute(select+" AND id LIKE 'youtube.%' ORDER BY next_due,id LIMIT 1",(now,now,now)).fetchone()
+  # Default keeps cross-provider fairness; a reserved YouTube turn avoids starvation during initial forum scan.
+  if not row:row=c.execute(select+' ORDER BY next_due,id LIMIT 1',(now,now,now)).fetchone()
  if not row or not capacity():return False
  sid,url,etag,modified,baseline,interval=row
  if sid not in EXTERNAL_SPECS or url!=EXTERNAL_SPECS[sid][2]:external_fail(sid,'endpoint_not_approved',now,disable=True);return True
@@ -1085,7 +1090,7 @@ async def external_worker():
     first,second=(external_auction_tick,external_forum_detail_tick) if turn%8==4 else (external_forum_detail_tick,external_auction_tick)
     worked=await asyncio.to_thread(first,now) or await asyncio.to_thread(second,now)
    if not worked and turn%6==1:worked=await asyncio.to_thread(external_yt_discovery_tick,now)
-   if not worked:await asyncio.to_thread(external_tick)
+   if not worked:await asyncio.to_thread(external_tick,turn%3==0)
    if turn%2==0:await asyncio.to_thread(editorial_reconcile,int(time.time()))
   except Exception as e:print('External:',type(e).__name__,flush=True)
   await asyncio.sleep(30)

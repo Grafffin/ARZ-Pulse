@@ -340,6 +340,18 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
   if r.get('category_lookup'):
    c=r['category_lookup'];page+='<div class=meta>Прямая категория API: '+E(c.get('server') or 'не определена')+' · ID '+E(c.get('node_id') or '—')+'; это дополнительная проверка, не решение по событию.</div>'
   page+='</article>'
+ page+='</section><section id=telegram-pointers><h2>Публикации Telegram</h2><p class=meta>Добавляйте только известную публикацию из подключённого публичного канала. Ссылка не подтверждает событие. Текст, вложения и авторы не экспортируются.</p>'
+ for row in brief.get('telegram_pointers',[]):
+  url=row['url'];current=row['current']
+  page+='<article><b>'+('Актуальная ручная ссылка' if current else 'Устарела — перепроверить или убрать')+'</b><br>'
+  if current and re.fullmatch(r'https://t\.me/[a-z][a-z0-9_]{3,31}/[1-9][0-9]{0,9}',url):page+=f'<a target="_blank" rel="noopener noreferrer" href="{E(url)}">{E(url)}</a><div class=meta>Публикация: {E(row["publication_date"])} · ревизия {row["message_revision"]}</div>'
+  else:page+='<span class=meta>'+E(url)+'</span>'
+  if csrf:page+=f'<form method=post action="/editorial-tg"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}"><input type=hidden name=url value="{E(url)}"><button name=action value=remove>Убрать ссылку</button></form>'
+  page+='</article>'
+ if not brief.get('telegram_pointers'):page+='<p class=meta>Пока нет вручную добавленных публикаций.</p>'
+ if csrf:
+  page+='<details><summary>Добавить ссылку на публикацию</summary>'
+  page+=f'<form method=post action="/editorial-tg" style="display:block"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}"><label>Ссылка <input name=url type=url maxlength=80 placeholder="https://t.me/channel/123" required style="width:100%;margin:8px 0;padding:9px;border-radius:6px;border:1px solid #465b7b;background:#111720;color:#e8edf7"></label><label style="display:block;margin-bottom:8px"><input type=checkbox name=confirmed value=1 required> Проверил оригинал и связь с этой карточкой</label><button name=action value=add>Добавить</button></form><p class=meta>Если сообщение изменено, удалено или вышло из локальной горячей истории, связь перестаёт считаться актуальной. Закрытые группы и ссылки-приглашения не принимаются.</p></details>'
  page+='</section><section id=related><h2>Связанные события</h2><p class=meta>Ручные связи между отдельными публичными игровыми событиями. Не объединяют утверждения, не являются независимым подтверждением и не снимают конфликт.</p>'
  relations={'context':'Контекст','followup':'Продолжение истории','discrepancy':'Расхождение'}
  for r in brief.get('related_events',[]):
@@ -387,10 +399,11 @@ def editorial_packet_html(packet,selected):
  timeline=packet.get('source_chronology',{});dated=timeline.get('dated',[]);undated=timeline.get('undated',[])
  page+=f'<section id=chronology><h2>Хронология источников · {timeline.get("dated_count",0)}</h2><p class=meta>Даты публикаций, активности и ответов, а не время игровых событий. Даты без времени не определяют порядок внутри дня. UTC для точных отметок.</p>'
  if timeline.get('truncated'):page+='<p>Показана ограниченная подборка отметок.</p>'
- datekind={'thread_last_activity':'Последняя активность темы','search_thread_date':'Дата темы по поиску','search_post_date':'Дата сообщения по поиску','direct_reply_date':'Дата прямого ответа','direct_result_date':'Дата проверяемого итогового поста','official_source_date':'Дата официального материала','secondary_source_date':'Дата вторичного материала','video_publication_date':'Публикация видео','source_date':'Дата источника'}
+ datekind={'thread_last_activity':'Последняя активность темы','search_thread_date':'Дата темы по поиску','search_post_date':'Дата сообщения по поиску','direct_reply_date':'Дата прямого ответа','direct_result_date':'Дата проверяемого итогового поста','official_source_date':'Дата официального материала','secondary_source_date':'Дата вторичного материала','video_publication_date':'Публикация видео','telegram_publication_date':'Публикация Telegram','source_date':'Дата источника'}
  def anchors(item):
   ref=item.get('reference_id');links=f'<a class=ref href="#ref-{ref}">#{ref}</a>' if ref else ''
   links+=''.join(f'<a class=ref href="#video-{i}">Видео {i}</a>' for i in item.get('video_pointer_ids',[]))
+  links+=''.join(f'<a class=ref href="#tg-{i}">Telegram {i}</a>' for i in item.get('telegram_pointer_ids',[]))
   return links
  if dated:
   page+='<details'+(' open' if len(dated)<=6 else '')+'><summary>Отметки с датой · '+E(dated[0]['date']['day'])+' — '+E(dated[-1]['date']['day'])+'</summary>'
@@ -428,6 +441,14 @@ def editorial_packet_html(packet,selected):
   name=E(item['title_as_source_label']);badge='YouTube' if provider=='youtube' else 'RUTUBE'
   page+=f'<article id=video-{vid_index}><p class=meta>{badge} · фрагмент {item["segment_id"]} · ревизия видео {item["video_revision"]}</p><a target="_blank" rel="noopener noreferrer" href="{E(url)}">{name}</a><p><b>{E(stamp(item["start_seconds"]))} – {E(stamp(item["end_seconds"]))}</b>'+(' · низкая уверенность, проверить' if item['low_confidence'] else '')+'</p>'
   page+='<p class=meta>Связано с: '+', '.join(E(x['event_id'])+' (v'+E(x['revision'])+')' for x in item['events'])+'</p></article>'
+ page+='</section>'
+ page+='<section id=telegram-references><h2>Связанные публикации Telegram</h2><p class=meta>Ручные ссылки на актуальные публичные публикации, не доказательства. Дата относится к публикации.</p>'
+ if packet.get('telegram_pointers_truncated'):page+='<p>Показана ограниченная подборка до 30 публикаций.</p>'
+ if not packet.get('telegram_pointers'):page+='<p class=meta>Нет актуальных связанных публикаций.</p>'
+ for index,item in enumerate(packet.get('telegram_pointers',[]),1):
+  url=item['url']
+  if not re.fullmatch(r'https://t\.me/[a-z][a-z0-9_]{3,31}/[1-9][0-9]{0,9}',url):continue
+  page+=f'<article id=tg-{index}><a target="_blank" rel="noopener noreferrer" href="{E(url)}">{E(url)}</a><p class=meta>Публикация: {E(item["publication_date"])} · ревизия {item["message_revision"]}</p><p class=meta>Связано с: '+', '.join(E(x['event_id'])+' (v'+E(x['revision'])+')' for x in item['events'])+'</p></article>'
  page+='</section>'
  page+='<section><h2>Общий перечень ссылок</h2><p class=meta>Одна строка на одинаковый URL; способы получения сохранены отдельно.</p>'
  for ref in packet['references']:

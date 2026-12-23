@@ -69,9 +69,9 @@
       "status": "identity_verified_game_topic",
       "priority": "P1",
       "editorial_value": 8,
-      "method": "pending_enable",
-      "live_test": "identity_verified_only",
-      "enabled": false,
+      "method": "youtube_data_api",
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UC5hQyIjhY8o7Vqxni791log",
       "identity_evidence": [
         "https://www.youtube.com/channel/UC5hQyIjhY8o7Vqxni791log"
@@ -365,14 +365,17 @@
       "status": "identity_verified_game_topic",
       "priority": "P2",
       "editorial_value": 7,
-      "method": "pending_enable",
-      "live_test": "identity_verified_only",
-      "enabled": false,
+      "method": "youtube_data_api",
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCHRXXDaRmrD-l5Q6pSyfTCg",
       "identity_evidence": [
         "https://www.youtube.com/channel/UCHRXXDaRmrD-l5Q6pSyfTCg"
       ],
-      "interval_seconds": 3600
+      "interval_seconds": 3600,
+      "source_role": "highlights/derivative",
+      "related_source": "Maras Shakur — YouTube",
+      "independent_evidence": false
     },
     {
       "source_id": "youtube:https://www.youtube.com/@smoke_rivero",
@@ -535,13 +538,14 @@
     }
   ],
   "rollout": {
-    "as_of_utc": "2026-12-24T00:07:00+04:00",
-    "version": "0.13.17",
-    "enabled": 35,
-    "success": 29,
+    "as_of_utc": "2026-12-24T00:11:00+04:00",
+    "version": "0.13.18",
+    "enabled": 37,
+    "successful_live_channels": 31,
     "discovery_candidates": 7,
     "resolved": 7,
-    "remaining_verified_candidates": 2,
+    "unique_video_count": 1415,
+    "planned_units_24h": 2280,
     "budget_units_rolling_24h": 2500
   }
 }

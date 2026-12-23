@@ -21,19 +21,16 @@ with tempfile.TemporaryDirectory() as d:
  key=m.DATA/'forum-api.key';key.write_text('a'*32);key.chmod(0o644);assert m.external_forum_key()==''
  key.chmod(0o600);assert m.external_forum_key()=='a'*32
  m.external_forum_enable(True)
- with m.db() as c:assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'forum.%' AND enabled=1").fetchone()[0]==11
- now=int(time.time());mode,due=m.external_forum_reserve(now);assert mode=='quota'
+ with m.db() as c:assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'forum.%' AND enabled=1").fetchone()[0]==len(m.EXT_FORUM_CONFIG)
+ now=int(time.time());mode,due=m.external_forum_reserve(now);assert mode=='fetch'
  assert m.external_forum_reserve(now+1)==('wait',now+15)
  with m.db() as c:
   c.execute("UPDATE forum_budget SET checked=?,remaining=50 WHERE id=1",(now,))
- for i in range(1,40):assert m.external_forum_reserve(now+i*15)[0]=='fetch'
- assert m.external_forum_reserve(now+600)==('wait',now+86400)
- print('PASS 40 rolling request ceiling, 15s spacing, quota first, minimum metadata and public links')
+ for i in range(1,51):assert m.external_forum_reserve(now+i*15)[0]=='fetch'
+ assert m.external_forum_reserve(now+765)==('fetch',0)
+ print('PASS no AI quota gate, 15s spacing, minimum metadata and public links')
  with m.db() as c:
   c.execute('DELETE FROM forum_calls');c.execute('UPDATE forum_budget SET checked=0,remaining=0,cooldown=0')
- m.external_forum_request=lambda url,key:(200,{},json.dumps(dict(status='success',data=dict(remaining=dict(day=49,minute=5)))).encode())
- assert m.external_forum_tick('forum.3767',m.EXTERNAL_SPECS['forum.3767'][2],now)
- with m.db() as c:assert c.execute('SELECT remaining FROM forum_budget').fetchone()==(40,)
  # Advance fake global reserve clock without waiting; simulate a live list response.
  m.external_forum_request=lambda url,key:(200,{},lst)
  assert m.external_forum_tick('forum.3767',m.EXTERNAL_SPECS['forum.3767'][2],now+30)
@@ -44,12 +41,12 @@ with tempfile.TemporaryDirectory() as d:
  m.external_forum_request=lambda url,key:(403,{},b'')
  m.external_forum_tick('forum.results',m.EXTERNAL_SPECS['forum.results'][2],now+300)
  with m.db() as c:assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'forum.%' AND enabled=1").fetchone()==(0,)
- print('PASS quota response, saved baseline, 429 global cooldown, 403 disables only forum')
+ print('PASS saved baseline, 429 global cooldown, 403 disables only forum')
  server=m.ThreadingHTTPServer(('127.0.0.1',0),m.Panel);th=threading.Thread(target=server.serve_forever,daemon=True);th.start()
  base='http://127.0.0.1:'+str(server.server_port);auth={'Authorization':'Basic '+base64.b64encode(b'admin:fixture-password').decode()}
  try:
   r=urllib.request.urlopen(urllib.request.Request(base+'/?page=external',headers=auth));body=r.read().decode()
-  assert 'Включить Drake' in body and 'Ключ настроен' in body and 'https://forum.arizona-rp.com/threads/111111/' in body and 'a'*32 not in body
+  assert 'Включить форум' in body and 'Ключ настроен' in body and 'https://forum.arizona-rp.com/threads/111111/' in body and 'a'*32 not in body
   r=urllib.request.urlopen(urllib.request.Request(base+'/forum-enable',headers=auth,data=urllib.parse.urlencode(dict(csrf=m.CSRF,enabled=1)).encode()))
   assert r.status==200
   try:urllib.request.urlopen(urllib.request.Request(base+'/forum-enable',headers=auth,data=b'csrf=bad&enabled=0'));assert False

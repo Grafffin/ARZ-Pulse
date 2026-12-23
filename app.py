@@ -86,7 +86,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.50'
+APP_VERSION='0.13.51'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1619,11 +1619,20 @@ def forum_detail_date_band(source_date,now):
  if not ts or ts>now:return 'unknown'
  age=now-ts
  return 'day' if age<=86400 else 'three_days' if age<=3*86400 else 'week' if age<=7*86400 else 'older'
+def forum_detail_exact_band(source_date,now):
+ # Clock-level freshness requires an explicit timezone. A date-only or
+ # zone-unknown record may have day-level context but never hour precision.
+ if not isinstance(source_date,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})',source_date):return 'not_exact'
+ ts=editorial_source_stamp(source_date,now)
+ if not ts or ts>now:return 'not_exact'
+ age=now-ts
+ return 'two_hours' if age<=7200 else 'six_hours' if age<=21600 else 'day' if age<=86400 else 'older'
 def forum_detail_priority(source_date,source_id,due,now):
  # Only the first phase is ranked. Age of a due job (not article age) eventually
  # outranks any new job; unknown dates never acquire freshness from collection time.
  band=forum_detail_date_band(source_date,now)
  fresh={'day':24,'three_days':16,'week':8,'older':0,'unknown':0}[band]
+ fresh+= {'two_hours':8,'six_hours':4}.get(forum_detail_exact_band(source_date,now),0)
  category=EXT_FORUM_CONFIG.get(source_id,{}).get('kind')
  auction=4 if fresh and category in ('auction','start') else 0
  waiting=max(0,now-due)//900 if type(due) is int else 0
@@ -1640,16 +1649,48 @@ def forum_detail_select(c,now):
 def forum_detail_triage(c,now):
  # Bounded by existing queue cap. Aggregates only, never raw bodies or thread IDs.
  bands={k:0 for k in ('day','three_days','week','older','unknown')}
+ exact={k:0 for k in ('two_hours','six_hours','day','older','not_exact')}
  classes={'auction':0,'complaint':0,'other':0};aged=0
  rows=c.execute("""SELECT e.published_label,d.source_id,d.due FROM forum_details d JOIN external_sources s ON s.id=d.source_id
    JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
    WHERE s.enabled=1 AND d.phase='thread' AND d.due<=? ORDER BY d.due LIMIT 513""",(now,)).fetchall()
  for date,sid,due in rows[:512]:
   bands[forum_detail_date_band(date,now)]+=1
+  exact[forum_detail_exact_band(date,now)]+=1
   category=EXT_FORUM_CONFIG.get(sid,{}).get('kind')
   classes['auction' if category in ('auction','start') else 'complaint' if category=='complaint' else 'other']+=1
   aged+=int(now-due>=7*3600)
- return dict(due_thread_count=sum(bands.values()),source_date_bands=bands,category_counts=classes,waiting_7h_or_more=aged,truncated=len(rows)>512,method='freshness_age_v1')
+ return dict(due_thread_count=sum(bands.values()),source_date_bands=bands,exact_date_bands=exact,category_counts=classes,waiting_7h_or_more=aged,truncated=len(rows)>512,method='freshness_age_v2')
+def forum_queue_dashboard(c=None,now=None):
+ now=int(time.time()) if now is None else now
+ if c is None:
+  with db() as conn:return forum_queue_dashboard(conn,now)
+ # All counts are local snapshots. Current revision only: no raw post body,
+ # actor, or outcome assertion. Separate direct-result queue from topic details.
+ rows=c.execute("""SELECT CASE WHEN e.remote_id IS NULL OR d.phase='stale' THEN 'stale'
+   WHEN d.phase IN ('thread','posts','post') AND coalesce(s.enabled,0)=0 THEN 'paused'
+   WHEN d.phase IN ('thread','posts','post') AND d.due>? THEN 'deferred'
+   WHEN d.phase IN ('thread','posts','post') THEN d.phase
+   WHEN d.phase='done' AND d.reply_url<>'' THEN 'done_reply'
+   WHEN d.phase='done' AND d.reply_label='Ответов пока нет' THEN 'done_no_reply'
+   WHEN d.phase='done' THEN 'done_unknown'
+   WHEN d.phase='manual' THEN 'manual' ELSE 'other' END AS band,count(*)
+  FROM forum_details d LEFT JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+  LEFT JOIN external_sources s ON s.id=d.source_id GROUP BY band""",(now,)).fetchall()
+ states=dict(rows)
+ auction=dict(c.execute("""SELECT CASE WHEN e.remote_id IS NULL OR a.state='stale' THEN 'stale'
+   WHEN a.state='queued' AND coalesce(s.enabled,0)=0 THEN 'paused'
+   WHEN a.state='queued' AND a.due>? THEN 'deferred'
+   ELSE a.state END AS band,count(*) FROM auction_checks a
+  LEFT JOIN external_entries e ON e.provider='forum_result' AND e.remote_id=a.post_id AND e.revision=a.revision
+  LEFT JOIN external_sources s ON s.id=a.source_id GROUP BY band""",(now,)).fetchall())
+ missing_auction=c.execute("""SELECT count(*) FROM external_entries e LEFT JOIN auction_checks a
+  ON a.post_id=e.remote_id AND a.revision=e.revision WHERE e.provider='forum_result' AND a.post_id IS NULL""").fetchone()[0]
+ completed_hour=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN d.reply_url<>'' THEN 1 ELSE 0 END),0)
+  FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+  WHERE d.phase='done' AND d.updated BETWEEN ? AND ?""",(now-3600,now)).fetchone()
+ return dict(states=states,auction_states=auction,auction_without_check=missing_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
+
 def external_forum_detail_tick(now):
  if not capacity():return False
  key=external_forum_key()
@@ -2567,7 +2608,7 @@ class Panel(BaseHTTPRequestHandler):
     ext=c.execute("SELECT id,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY id").fetchall()
     counts=dict(c.execute("SELECT status,count(*) FROM media_jobs GROUP BY status"))
     forum_details=dict(c.execute("SELECT phase,count(*) FROM forum_details GROUP BY phase"))
-    forum_triage=forum_detail_triage(c,int(time.time()))
+    forum_queue=forum_queue_dashboard(c,int(time.time()));forum_triage=forum_queue['triage']
     forum_errors=[dict(stage=x[0],reason=x[1],count=x[2],last_seen=x[3]) for x in c.execute('SELECT stage,reason,count,last_seen FROM forum_error_counts ORDER BY last_seen DESC,stage,reason').fetchall()]
     auction_checks=dict(c.execute("SELECT state,count(*) FROM auction_checks GROUP BY state"))
     editorial_counts=dict(c.execute("SELECT verification,count(*) FROM editorial_events GROUP BY verification"))
@@ -2592,7 +2633,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_coverage':forum_coverage,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-video-context':
@@ -2686,7 +2727,7 @@ class Panel(BaseHTTPRequestHandler):
   elif page=='forum':
    from panel_ui import forum_table
    rows,total,pageno,filters,servers,coverage=forum_rows(query)
-   body+=forum_table(rows,total,pageno,filters,servers,coverage,forum_coverage_matrix())
+   body+=forum_table(rows,total,pageno,filters,servers,coverage,forum_coverage_matrix(),queue=forum_queue_dashboard())
   elif page=='video':
    from panel_ui import youtube_discovery_table,video_worker_controls,manual_video_table
    videos,total,pageno=video_rows(query)

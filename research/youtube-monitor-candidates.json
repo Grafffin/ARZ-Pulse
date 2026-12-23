@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "checked_utc": "2026-12-23T22:26:00Z",
+  "checked_utc": "2026-12-23T22:33:00Z",
   "source": "research/ARZ-Pulse-master.json",
   "total": 58,
   "canonical_ids": 58,
   "unresolved": 0,
-  "enabled": 54,
+  "enabled": 58,
   "notes": "Public metadata only, official YouTube Data API, TTL cache 28 days; identity-only discovery results not automatically activated. Prior Atom metadata retained for history.",
   "sources": [
     {
@@ -912,14 +912,15 @@
       "priority": "P1",
       "editorial_value": 9,
       "method": "youtube_data_api",
-      "live_test": "identity_resolved",
-      "enabled": false,
+      "live_test": "production_success",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCiJdH5T5QkawTXbkY6iUybA",
       "identity_evidence": [
         "https://www.youtube.com/channel/UCiJdH5T5QkawTXbkY6iUybA"
       ],
       "interval_seconds": 3600,
-      "live_check_utc": "2026-12-23T22:24:00Z"
+      "live_check_utc": "2026-12-23T22:33:00Z",
+      "cached_video_count": 50
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucalh_r_ombbnge1dqk7rwtw",
@@ -931,14 +932,15 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "identity_resolved",
-      "enabled": false,
+      "live_test": "production_success",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCAlh_R_OMBbNGE1Dqk7RWtw",
       "identity_evidence": [
         "https://www.youtube.com/channel/UCAlh_R_OMBbNGE1Dqk7RWtw"
       ],
       "interval_seconds": 3600,
-      "live_check_utc": "2026-12-23T22:24:00Z"
+      "live_check_utc": "2026-12-23T22:33:00Z",
+      "cached_video_count": 27
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uckbya-csu8nltn8if3yko4g",
@@ -950,15 +952,16 @@
       "priority": "P2",
       "editorial_value": 7,
       "method": "youtube_data_api",
-      "live_test": "identity_resolved",
-      "enabled": false,
+      "live_test": "production_success",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCKByA-CSu8NlTn8If3Yko4g",
       "identity_evidence": [
         "https://t.me/s/moonjirosamp",
         "https://www.youtube.com/watch?v=ZOlHBojL_no"
       ],
       "interval_seconds": 3600,
-      "live_check_utc": "2026-12-23T22:24:00Z"
+      "live_check_utc": "2026-12-23T22:33:00Z",
+      "cached_video_count": 50
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucdoelvdo_3mbvxdxrtl5mza",
@@ -970,27 +973,28 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "identity_resolved",
-      "enabled": false,
+      "live_test": "production_success",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCdOeLVdo_3mBVxdxRTL5MZA",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=ISptfEmHgjE"
       ],
       "interval_seconds": 3600,
-      "live_check_utc": "2026-12-23T22:24:00Z"
+      "live_check_utc": "2026-12-23T22:33:00Z",
+      "cached_video_count": 50
     }
   ],
   "rollout": {
-    "version": "0.13.28",
-    "as_of_utc": "2026-12-23T20:55:00Z",
-    "enabled": 48,
-    "successful_live_channels": 36,
-    "unique_video_count": 1653,
-    "planned_units_24h": 1865,
+    "version": "0.13.43",
+    "as_of_utc": "2026-12-23T22:33:00Z",
+    "enabled": 58,
+    "successful_live_channels": 57,
+    "unique_video_count": 2478,
+    "planned_units_24h": 2171,
     "budget_units_rolling_24h": 2500,
-    "new_channel_identities": 11,
+    "new_channel_identities": 4,
     "activation_pending": 0,
-    "initial_poll_pending": 12
+    "initial_poll_pending": 0
   },
   "rollout_history": [
     {
@@ -1068,9 +1072,21 @@
       "wave4_resolved": 4,
       "new_pending": 0,
       "note": "Four channel identities verified; staged hourly activation not yet live."
+    },
+    {
+      "utc": "2026-12-23T22:33:00Z",
+      "version": "0.13.43",
+      "configured": 58,
+      "production_ok": 57,
+      "wave4_initial_success": 4,
+      "wave4_cached_records": 177,
+      "error": 1,
+      "video_count": 2478,
+      "quota_units_24h": 380,
+      "note": "All four natural first polls successful; old Smoke Rivero playlistNotFound remains separate."
     }
   ],
-  "production_ok": 53,
+  "production_ok": 57,
   "production_error": 1,
-  "production_video_count": 2354
+  "production_video_count": 2478
 }

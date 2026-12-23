@@ -11,7 +11,7 @@ class Clock:
 class Fixture:
  def __init__(self):
   self.tmp=tempfile.TemporaryDirectory(); self.root=pathlib.Path(self.tmp.name);self.MEDIA=self.root/'media';self.MEDIA.mkdir()
-  self.clock=Clock();self.capacity=True;self.messages={};self.downloads=[];self.fetches=[];self.pauses=[];self.mode='ok';self.on_download=None
+  self.clock=Clock();self.capacity=True;self.heavy=True;self.messages={};self.downloads=[];self.fetches=[];self.pauses=[];self.mode='ok';self.on_download=None
   pic=io.BytesIO();Image.new('RGB',(8,8),'red').save(pic,'PNG');self.png=pic.getvalue()
   with self.db() as c:
    c.executescript("""CREATE TABLE sources(peer INTEGER PRIMARY KEY); INSERT INTO sources VALUES(101); INSERT INTO sources VALUES(102);
@@ -24,7 +24,7 @@ class Fixture:
   names={'store','media_active','media_retry','media_finish','media_tick'}
   parts=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {'media_kind','encode_image','archive'}]
   parts += [n for n in main.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
-  self.env=dict(globals(),db=self.db,time=self.clock,MEDIA=self.MEDIA,DATA=self.root,client=self,capacity=lambda:self.capacity,
+  self.env=dict(globals(),db=self.db,time=self.clock,MEDIA=self.MEDIA,DATA=self.root,client=self,capacity=lambda:self.capacity,heavy_ok=lambda:self.heavy,
       wait_provider=self.wait,pause_provider=self.pauses.append,errors=types.SimpleNamespace(FloodWaitError=FloodWaitError))
   self.schema=compile(ast.Module(body=[schema],type_ignores=[]),'app.py','exec')
   exec(self.schema,self.env)
@@ -82,6 +82,10 @@ def run():
  f=Fixture();f.store(101,f.msg(101,7));f.capacity=False;assert not f.tick() and f.state(101,7)[:2]==('pending',0) and not f.fetches
  f.capacity=True;f.on_download=lambda:setattr(f,'capacity',False);assert f.tick();assert f.state(101,7)[:2]==('retry',0) and not list(f.MEDIA.iterdir())
  print('PASS capacity before and during download; no write or retry penalty')
+ f=Fixture();f.store(101,f.msg(101,77));f.on_download=lambda:setattr(f,'heavy',False)
+ assert f.tick() and f.state(101,77)[:2]==('retry',0) and f.state(101,77)[3]=='memory_pressure' and not list(f.MEDIA.iterdir())
+ f.heavy=True;f.on_download=None;f.clock.now+=30;assert f.tick() and f.state(101,77)[0]=='done'
+ print('PASS memory pause before image decode retains retry budget and resumes')
  f=Fixture();f.store(101,f.msg(101,8,size=13*1024**2));assert f.tick() and f.state(101,8)[0]=='too_large' and not f.downloads
  f.store(101,f.msg(101,9,size=None));assert f.tick() and f.state(101,9)[0]=='size_unknown' and not f.downloads
  f.store(101,f.msg(101,10,kind='video'));assert not f.tick() and f.sql('SELECT kind FROM attachments WHERE id=10')==[('video',)]

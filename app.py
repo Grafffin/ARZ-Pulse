@@ -1,7 +1,7 @@
 import hmac, base64, secrets, resource, urllib.parse, os, sqlite3, json, asyncio, time, shutil, gzip, html, threading
 from pathlib import Path
 from PIL import Image, ImageOps
-import hashlib, io, datetime, re
+import hashlib, io, datetime, re, urllib.request, urllib.error, urllib.robotparser, html.parser, email.utils
 import radar, semantic, ocr
 Image.MAX_IMAGE_PIXELS=25_000_000
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,6 +35,121 @@ with db() as c:
  WHERE m.media=1 AND (a.id IS NULL OR (a.kind='photo' AND a.path IS NULL))
  AND EXISTS(SELECT 1 FROM sources s WHERE s.peer=m.chat)""")
 ocr.init(db)
+# External public metadata adapters. Keep separate from Telegram AI/radar.
+EXTERNAL_SPECS={
+ 'official.patchnotes':('official_help','Официальные патчноуты','https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/patchnotes',1800),
+ 'official.updates':('official_help','Новости обновлений Arizona','https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/updates',1800),
+}
+EXT_ROBOTS='https://chatwoot.arizona-rp.com/robots.txt'
+EXT_UA='ARZPulse/0.1 (public link metadata)'
+EXT_LIMIT=1024*1024
+def external_init():
+ with db() as c:
+  c.execute("CREATE TABLE IF NOT EXISTS external_sources(id TEXT PRIMARY KEY,provider TEXT,label TEXT,url TEXT,interval INTEGER,enabled INTEGER DEFAULT 1,status TEXT DEFAULT 'pending',last_attempt INTEGER DEFAULT 0,last_success INTEGER DEFAULT 0,next_due INTEGER DEFAULT 0,etag TEXT DEFAULT '',modified TEXT DEFAULT '',baseline INTEGER DEFAULT 0,failures INTEGER DEFAULT 0)")
+  c.execute("CREATE TABLE IF NOT EXISTS external_entries(provider TEXT,remote_id TEXT,title TEXT,url TEXT,first_seen INTEGER,last_seen INTEGER,revision INTEGER DEFAULT 1,baseline INTEGER DEFAULT 1,PRIMARY KEY(provider,remote_id))")
+  c.execute("CREATE TABLE IF NOT EXISTS external_refs(source_id TEXT,provider TEXT,remote_id TEXT,last_seen INTEGER,PRIMARY KEY(source_id,provider,remote_id))")
+  c.executemany("INSERT OR IGNORE INTO external_sources(id,provider,label,url,interval) VALUES(?,?,?,?,?)",[(k,*v) for k,v in EXTERNAL_SPECS.items()])
+external_init()
+def external_parse_help(raw):
+ class Parser(html.parser.HTMLParser):
+  def __init__(self):super().__init__(convert_charrefs=True);self.candidate=None;self.heading=False;self.parts=[];self.items={}
+  def handle_starttag(self,tag,attrs):
+   if tag=='a':
+    attrs=dict(attrs);url=urllib.parse.urljoin(EXT_ROBOTS,attrs.get('href',''));u=urllib.parse.urlsplit(url)
+    m=re.fullmatch(r'/hc/arizona-rp/articles/([0-9]{6,20})-[A-Za-z0-9_-]+',u.path)
+    self.candidate=(m[1],urllib.parse.urlunsplit(('https',u.netloc,u.path,'',''))) if m and u.scheme=='https' and u.netloc=='chatwoot.arizona-rp.com' else None
+    self.heading=False;self.parts=[]
+   elif self.candidate and tag in ('h2','h3','h4'):self.heading=True
+  def handle_data(self,data):
+   if self.heading and len(self.parts)<64:self.parts.append(data[:500])
+  def handle_endtag(self,tag):
+   if tag in ('h2','h3','h4') and self.candidate:self.heading=False
+   if tag=='a' and self.candidate:
+    title=' '.join(' '.join(self.parts).split())[:250]
+    if title:self.items.setdefault(self.candidate[0],(title,self.candidate[1]))
+    self.candidate=None;self.heading=False;self.parts=[]
+ p=Parser();p.feed(raw.decode('utf-8','strict'));p.close()
+ if not p.items or len(p.items)>500:raise ValueError('unexpected_listing')
+ return [(key,title,url) for key,(title,url) in p.items.items()]
+class ExternalNoRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,*args,**kwargs):return None
+def external_get(url,etag='',modified=''):
+ if url!=EXT_ROBOTS and url not in {v[2] for v in EXTERNAL_SPECS.values()}:raise ValueError('unapproved_endpoint')
+ headers={'User-Agent':EXT_UA,'Accept':'text/html,text/plain'}
+ if etag and '\n' not in etag and '\r' not in etag:headers['If-None-Match']=etag
+ if modified and '\n' not in modified and '\r' not in modified:headers['If-Modified-Since']=modified
+ opener=urllib.request.build_opener(ExternalNoRedirect())
+ try:
+  with opener.open(urllib.request.Request(url,headers=headers),timeout=15) as response:
+   raw=response.read(EXT_LIMIT+1)
+   if len(raw)>EXT_LIMIT:raise ValueError('response_too_large')
+   return response.status,response.headers,raw
+ except urllib.error.HTTPError as e:return e.code,e.headers,b''
+_ext_robots_cache=(0,None)
+def external_allowed(url,now):
+ global _ext_robots_cache
+ deadline,parser=_ext_robots_cache
+ if deadline<=now:
+  status,_,raw=external_get(EXT_ROBOTS)
+  if status not in (200,404):return None
+  parser=urllib.robotparser.RobotFileParser()
+  if status==200:parser.parse(raw.decode('utf-8','replace').splitlines())
+  else:parser.allow_all=True
+  _ext_robots_cache=(now+86400,parser)
+ return parser.can_fetch('ARZPulse',url)
+def external_fail(sid,status,now,retry=0,disable=False):
+ with db() as c:
+  row=c.execute('SELECT failures,enabled FROM external_sources WHERE id=?',(sid,)).fetchone()
+  if not row or not row[1]:return
+  failures=row[0]+1;delay=max(retry,min(21600,60*2**min(failures,8)))
+  c.execute('UPDATE external_sources SET status=?,last_attempt=?,next_due=?,failures=?,enabled=? WHERE id=?',(status,now,now+delay,failures,0 if disable else 1,sid))
+def external_save(sid,entries,headers,now):
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  row=c.execute('SELECT provider,baseline,enabled,interval FROM external_sources WHERE id=?',(sid,)).fetchone()
+  if not row or not row[2]:return False
+  provider,baseline,_,interval=row
+  for remote,title,url in entries:
+   c.execute("""INSERT INTO external_entries(provider,remote_id,title,url,first_seen,last_seen,baseline) VALUES(?,?,?,?,?,?,?)
+    ON CONFLICT(provider,remote_id) DO UPDATE SET revision=revision+CASE WHEN title<>excluded.title OR url<>excluded.url THEN 1 ELSE 0 END,
+    title=excluded.title,url=excluded.url,last_seen=excluded.last_seen""",(provider,remote,title,url,now,now,0 if baseline else 1))
+   c.execute('INSERT INTO external_refs VALUES(?,?,?,?) ON CONFLICT(source_id,provider,remote_id) DO UPDATE SET last_seen=excluded.last_seen',(sid,provider,remote,now))
+  c.execute("UPDATE external_sources SET baseline=1,status='OK',last_attempt=?,last_success=?,next_due=?,etag=?,modified=?,failures=0 WHERE id=?",(now,now,now+interval,headers.get('ETag','')[:1024],headers.get('Last-Modified','')[:256],sid))
+ return True
+def external_tick():
+ now=int(time.time())
+ with db() as c:
+  row=c.execute('SELECT id,url,etag,modified,baseline,interval FROM external_sources WHERE enabled=1 AND next_due<=? ORDER BY next_due,id LIMIT 1',(now,)).fetchone()
+ if not row or not capacity():return False
+ sid,url,etag,modified,baseline,interval=row
+ if sid not in EXTERNAL_SPECS or url!=EXTERNAL_SPECS[sid][2]:external_fail(sid,'endpoint_not_approved',now,disable=True);return True
+ try:
+  permitted=external_allowed(url,now)
+  if permitted is False:external_fail(sid,'robots_denied',now,disable=True);return True
+  if permitted is None:external_fail(sid,'robots_unavailable',now,retry=3600);return True
+  status,headers,raw=external_get(url,etag if baseline else '',modified if baseline else '')
+  now=int(time.time())
+  if status==304 and baseline:
+   with db() as c:c.execute("UPDATE external_sources SET status='304 unchanged',last_attempt=?,last_success=?,next_due=?,failures=0 WHERE id=? AND enabled=1",(now,now,now+interval,sid))
+  elif status==200:external_save(sid,external_parse_help(raw),headers,now)
+  elif status in (401,403,404,410):external_fail(sid,f'HTTP {status}',now,disable=True)
+  else:
+   retry=0
+   try:retry=max(0,min(86400,int(headers.get('Retry-After','0'))))
+   except ValueError:
+    try:retry=max(0,min(86400,int(email.utils.parsedate_to_datetime(headers.get('Retry-After','')).timestamp())-now))
+    except (ValueError,TypeError,OverflowError):pass
+   external_fail(sid,f'HTTP {status}',now,retry)
+ except Exception as e:external_fail(sid,type(e).__name__+(':'+str(e)[:80] if isinstance(e,ValueError) else ''),now)
+ return True
+async def external_worker():
+ while True:
+  try:await asyncio.to_thread(external_tick)
+  except Exception as e:print('External:',type(e).__name__,flush=True)
+  await asyncio.sleep(30)
+def external_toggle(sid,enabled):
+ if sid not in EXTERNAL_SPECS:raise ValueError('unknown source')
+ with db() as c:c.execute("UPDATE external_sources SET enabled=?,status=?,next_due=0 WHERE id=?",(int(enabled),'pending' if enabled else 'paused',sid))
 def media_kind(m):
  if m.sticker or m.gif:return 'ignored'
  if m.photo:return 'photo'
@@ -118,6 +233,7 @@ class Panel(BaseHTTPRequestHandler):
    if f.get('csrf',[''])[0]!=CSRF:raise ValueError()
    if self.path=='/add':add_sources(f.get('sources',[''])[0].replace(',','\n').splitlines(),max(0,min(1000,int(f.get('history',['0'])[0]))))
    elif self.path=='/import':import_catalog(f['catalog'][0])
+   elif self.path=='/external-toggle':external_toggle(f['id'][0],f['enabled'][0]=='1')
    elif self.path=='/interval':
     with db() as c:c.execute('UPDATE sources SET interval=? WHERE name=?',(max(120,min(3600,int(f['interval'][0]))),f['name'][0]))
    elif self.path=='/remove':
@@ -130,7 +246,7 @@ class Panel(BaseHTTPRequestHandler):
       c.execute('DELETE FROM subscriptions WHERE lower(name)=lower(?)',(name,))
    else:raise ValueError()
   except (ValueError,KeyError,TypeError):self.send_error(400);return
-  self.send_response(303);self.send_header('Location','/');self.end_headers()
+  self.send_response(303);self.send_header('Location','/?page=external' if self.path=='/external-toggle' else '/');self.end_headers()
  def do_GET(self):
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -149,13 +265,18 @@ class Panel(BaseHTTPRequestHandler):
    titles=dict(c.execute('SELECT peer,title FROM channel_info'))
    timing={r[0]:r[1:] for r in c.execute("SELECT name,success,interval FROM sources")}
   hidden=f'<input type=hidden name=csrf value="{CSRF}">'
-  from panel_ui import header, source_table
+  from panel_ui import header, source_table, external_table
   query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
   page=query.get('page',['sources'])[0]
   body=header(page,n,a[0] if a else 0,shutil.disk_usage(DATA).free/1024**3,resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,os.getloadavg()[0],capacity())
   if page=='sources':
    body+=source_table(sources,catalog,joined,managed,timing,hidden,query,titles)
    body+=f'<details class="panel"><summary>Добавить источник / импорт каталога</summary><form method=post action=/import>{hidden}<textarea name=catalog placeholder="JSON каталога"></textarea><button>Импорт</button></form><form method=post action=/add>{hidden}<textarea name=sources placeholder="@канал или ссылка"></textarea><input type=number name=history min=0 max=1000 value=20><button>Добавить</button></form></details>'
+  elif page=='external':
+   with db() as c:
+    ext=c.execute("SELECT id,label,url,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY label").fetchall()
+    links=c.execute('SELECT title,url,first_seen,last_seen,revision,baseline FROM external_entries ORDER BY baseline,first_seen DESC,remote_id DESC LIMIT 100').fetchall()
+   body+=external_table(ext,links,hidden)
   elif page=='catalog':body+=catalog_html(catalog)
   elif page=='radar':body+='<h2>Радар инфоповодов</h2><p>Предварительная оценка, не проверка фактов.</p>'
   with db() as c:
@@ -371,7 +492,7 @@ async def main():
     if capacity():await asyncio.to_thread(ocr.run,db,MEDIA)
    except Exception as e:print('Radar:',type(e).__name__,flush=True)
    await asyncio.sleep(60)
- tasks=[asyncio.create_task(refresh()),asyncio.create_task(subscriptions()),asyncio.create_task(maintenance()),asyncio.create_task(analyze()),asyncio.create_task(media_worker())]
+ tasks=[asyncio.create_task(refresh()),asyncio.create_task(subscriptions()),asyncio.create_task(maintenance()),asyncio.create_task(analyze()),asyncio.create_task(media_worker()),asyncio.create_task(external_worker())]
  try:await client.run_until_disconnected()
  finally:
   for task in tasks:task.cancel()

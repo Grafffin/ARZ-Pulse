@@ -75,7 +75,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.37'
+APP_VERSION='0.13.38'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -944,7 +944,7 @@ def external_forum_request(url,key):
    return resp.status,resp.headers,raw
  except urllib.error.HTTPError as e:return e.code,e.headers,b''
 FORUM_ERROR_STAGES={'listing','search_result','search_start','detail_thread','detail_posts','detail_post','auction','scope'}
-FORUM_ERROR_REASONS={'forum_endpoint','forum_key','forum_response_too_large','forum_schema','forum_response_top','forum_response_status','forum_response_data','forum_response_count','forum_row','forum_metadata','forum_thread_id','forum_title','forum_prefix','forum_closed_flag','forum_date','forum_result_schema','forum_search_row','forum_search_meta','thread_shape','thread_prefix','posts_shape','post_shape','post_identity','post_link','post_date','detail_http','detail_response','auction_http','auction_identity','auction_url','auction_metadata','category_response','category_shape','category_id','category_ambiguous','json_decode','network','timeout','schema_unknown','internal','http_401','http_403','http_404','http_429','http_other'}
+FORUM_ERROR_REASONS={'forum_endpoint','forum_key','forum_response_too_large','forum_schema','forum_response_top','forum_response_status','forum_response_data','forum_response_count','forum_row','forum_metadata','forum_thread_id','forum_title','forum_prefix','forum_closed_flag','forum_date','forum_date_missing','forum_date_type','forum_date_range','forum_date_numeric_string','forum_result_schema','forum_search_row','forum_search_meta','thread_shape','thread_prefix','posts_shape','post_shape','post_identity','post_link','post_date','detail_http','detail_response','auction_http','auction_identity','auction_url','auction_metadata','category_response','category_shape','category_id','category_ambiguous','json_decode','network','timeout','schema_unknown','internal','http_401','http_403','http_404','http_429','http_other'}
 def forum_error_reason(exc):
  if isinstance(exc,json.JSONDecodeError):return 'json_decode'
  if isinstance(exc,TimeoutError):return 'timeout'
@@ -954,10 +954,10 @@ def forum_error_reason(exc):
   reason=str(exc)
   return reason if reason in FORUM_ERROR_REASONS else 'schema_unknown'
  return 'internal'
-def forum_record_error(c,stage,reason,now):
- if stage not in FORUM_ERROR_STAGES or reason not in FORUM_ERROR_REASONS:return
- c.execute("""INSERT INTO forum_error_counts VALUES(?,?,1,?) ON CONFLICT(stage,reason)
- DO UPDATE SET count=count+1,last_seen=excluded.last_seen""",(stage,reason,now))
+def forum_record_error(c,stage,reason,now,count=1):
+ if stage not in FORUM_ERROR_STAGES or reason not in FORUM_ERROR_REASONS or type(count) is not int or not 1<=count<=50:return
+ c.execute("""INSERT INTO forum_error_counts VALUES(?,?,?,?) ON CONFLICT(stage,reason)
+ DO UPDATE SET count=count+excluded.count,last_seen=excluded.last_seen""",(stage,reason,count,now))
 def external_forum_data(raw):
  v=json.loads(raw)
  if not isinstance(v,dict):raise ValueError('forum_response_top')
@@ -965,7 +965,20 @@ def external_forum_data(raw):
  if not isinstance(v.get('data'),list):raise ValueError('forum_response_data')
  if len(v['data'])>50:raise ValueError('forum_response_count')
  return v['data']
-def external_forum_list(raw,auction=False,server='Drake'):
+def forum_listing_stamp(value,issues):
+ # A date is optional metadata, not identity. Preserve valid rows without inventing freshness.
+ # Only exact integer seconds (or their lossless decimal representation) are accepted.
+ reason=None
+ if value is None or value=='':reason='forum_date_missing'
+ elif type(value) is str and re.fullmatch(r'0|[1-9][0-9]{0,9}',value):
+  value=int(value)
+  if 0<=value<=4102444800:reason='forum_date_numeric_string'
+  else:reason='forum_date_range';value=None
+ elif type(value) is not int:reason='forum_date_type';value=None
+ elif not 0<=value<=4102444800:reason='forum_date_range';value=None
+ if reason and issues is not None:issues[reason]=issues.get(reason,0)+1
+ return datetime.datetime.fromtimestamp(value,datetime.timezone.utc).isoformat() if type(value) is int and value>0 else ''
+def external_forum_list(raw,auction=False,server='Drake',issues=None):
  items={}
  for row in external_forum_data(raw):
   if not isinstance(row,dict):raise ValueError('forum_row')
@@ -978,12 +991,11 @@ def external_forum_list(raw,auction=False,server='Drake'):
   if not title or prefix.lower() in ('правила','важно') and re.search(r'правил|информаци|оформлен',title,re.I):continue
   if auction and not re.search(r'аукцион',title,re.I):continue
   date=row.get('last_message_date')
-  if type(date) is not int or not 0<=date<=4102444800:raise ValueError('forum_date')
-  stamp=datetime.datetime.fromtimestamp(date,datetime.timezone.utc).isoformat() if date else ''
+  stamp=forum_listing_stamp(date,issues)
   flags=server+' · '+('Аукционная тема' if auction else 'Жалоба: заявление, не доказанный факт')+' · '+('Закрыта' if row['is_closed'] else 'Открыта')+(' · '+prefix if prefix else '')
   items[str(ident)]=(str(ident),title,'https://forum.arizona-rp.com/threads/'+str(ident)+'/',stamp,flags)
  return list(items.values())
-def external_forum_results(raw,server='Drake'):
+def external_forum_results(raw,server='Drake',issues=None):
  items={}
  for row in external_forum_data(raw):
   if not isinstance(row,dict):raise ValueError('forum_row')
@@ -1004,11 +1016,10 @@ def external_forum_results(raw,server='Drake'):
    value=re.sub(r'[^0-9]','',price[1])
    if value:flags+=' · Сумма: '+value+(' '+price[2].strip() if price[2] else ' (валюта не указана)')
   date=row.get('create_date')
-  if type(date) is not int or not 0<=date<=4102444800:raise ValueError('forum_date')
-  stamp=datetime.datetime.fromtimestamp(date,datetime.timezone.utc).isoformat() if date else ''
+  stamp=forum_listing_stamp(date,issues)
   items[m[2]]=(m[2],' '.join(title.split())[:250],f'https://forum.arizona-rp.com/threads/{ident}/post-{m[2]}',stamp,flags)
  return list(items.values())
-def external_forum_start(raw,server):
+def external_forum_start(raw,server,issues=None):
  items={}
  for row in external_forum_data(raw):
   if not isinstance(row,dict):raise ValueError('forum_search_row')
@@ -1018,8 +1029,7 @@ def external_forum_start(raw,server):
   if u.scheme!='https' or u.netloc!='forum.arizona-rp.com' or not re.fullmatch(r'/threads/'+str(ident)+r'/?',u.path) or u.query or u.fragment:continue
   if not re.search(r'аукцион',title,re.I) or re.search(r'правила|информация',title,re.I):continue
   date=row.get('create_date')
-  if type(date) is not int or not 0<=date<=4102444800:raise ValueError('forum_date')
-  stamp=datetime.datetime.fromtimestamp(date,datetime.timezone.utc).isoformat() if date else ''
+  stamp=forum_listing_stamp(date,issues)
   items[str(ident)]=(str(ident),' '.join(title.split())[:250],f'https://forum.arizona-rp.com/threads/{ident}/',stamp,server+' · Поисковый кандидат аукциона, статус не подтверждён')
  return list(items.values())
 def forum_rows(query):
@@ -1344,9 +1354,9 @@ def external_forum_tick(sid,url,now):
   elif status!=200:
    external_forum_defer(sid,now,now+3600,f'HTTP {status}')
   else:
-   meta=EXT_FORUM_CONFIG[sid]
-   entries=external_forum_results(raw,meta['server']) if meta['kind']=='result' else external_forum_start(raw,meta['server']) if meta['kind']=='start' else external_forum_list(raw,meta['kind']=='auction',meta['server'])
-   external_save(sid,entries,{},now)
+   meta=EXT_FORUM_CONFIG[sid];issues={}
+   entries=external_forum_results(raw,meta['server'],issues) if meta['kind']=='result' else external_forum_start(raw,meta['server'],issues) if meta['kind']=='start' else external_forum_list(raw,meta['kind']=='auction',meta['server'],issues)
+   external_save(sid,entries,{},now,issues=issues)
  except Exception as exc:
   reason=forum_error_reason(exc)
   kind=EXT_FORUM_CONFIG.get(sid,{}).get('kind')
@@ -1757,7 +1767,7 @@ def external_fail(sid,status,now,retry=0,disable=False):
   if not row or not row[1]:return
   failures=row[0]+1;delay=max(retry,min(21600,60*2**min(failures,8)))
   c.execute('UPDATE external_sources SET status=?,last_attempt=?,next_due=?,failures=?,enabled=? WHERE id=?',(status,now,now+delay,failures,0 if disable else 1,sid))
-def external_save(sid,entries,headers,now):
+def external_save(sid,entries,headers,now,issues=None):
  with db() as c:
   c.execute('BEGIN IMMEDIATE')
   row=c.execute('SELECT provider,baseline,enabled,interval FROM external_sources WHERE id=?',(sid,)).fetchone()
@@ -1779,7 +1789,14 @@ def external_save(sid,entries,headers,now):
   if sid.startswith('forum.'):
    external_forum_enqueue(c,sid,entries,baseline,now,changed)
    external_auction_enqueue(c,sid,entries,baseline,now,changed)
-  c.execute("UPDATE external_sources SET baseline=1,status='OK',last_attempt=?,last_success=?,next_due=?,etag=?,modified=?,failures=0 WHERE id=?",(now,now,now+interval,headers.get('ETag','')[:1024],headers.get('Last-Modified','')[:256],sid))
+  source_status='OK'
+  if sid.startswith('forum.') and issues:
+   kind=EXT_FORUM_CONFIG[sid]['kind'];stage='search_result' if kind=='result' else 'search_start' if kind=='start' else 'listing'
+   for reason,count in issues.items():forum_record_error(c,stage,reason,now,count)
+   missing=sum(issues.get(k,0) for k in ('forum_date_missing','forum_date_type','forum_date_range'))
+   normalized=issues.get('forum_date_numeric_string',0)
+   source_status=f'OK · даты: {missing} неизвестно, {normalized} преобразовано'
+  c.execute("UPDATE external_sources SET baseline=1,status=?,last_attempt=?,last_success=?,next_due=?,etag=?,modified=?,failures=0 WHERE id=?",(source_status,now,now,now+interval,headers.get('ETag','')[:1024],headers.get('Last-Modified','')[:256],sid))
  return True
 def external_tick(prefer_youtube=False):
  now=int(time.time())
@@ -1879,9 +1896,9 @@ def external_panel_rows(query):
    if q:where.append('(instr(casefold(label),?)>0 OR instr(casefold(id),?)>0 OR instr(casefold(url),?)>0)');args.extend([q.casefold()]*3)
    if state=='enabled':where.append('enabled=1')
    elif state=='paused':where.append('enabled=0')
-   elif state=='ok':where.append("enabled=1 AND status IN ('OK','304 unchanged')")
+   elif state=='ok':where.append("enabled=1 AND (status IN ('OK','304 unchanged') OR status LIKE 'OK · даты:%')")
    elif state=='pending':where.append("enabled=1 AND last_success=0 AND status='pending'")
-   elif state=='error':where.append("status NOT IN ('OK','304 unchanged','pending','paused','Нужен ключ / включение')")
+   elif state=='error':where.append("status NOT IN ('OK','304 unchanged','pending','paused','Нужен ключ / включение') AND status NOT LIKE 'OK · даты:%'")
    predicate=' WHERE '+' AND '.join(where)
    total=c.execute('SELECT count(*) FROM external_sources'+predicate,args).fetchone()[0]
    page=min(page,max(1,(total+39)//40))

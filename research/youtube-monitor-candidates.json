@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "checked_utc": "2026-12-23T22:33:00Z",
+  "checked_utc": "2026-12-23T23:03:45Z",
   "source": "research/ARZ-Pulse-master.json",
-  "total": 58,
-  "canonical_ids": 58,
+  "total": 62,
+  "canonical_ids": 62,
   "unresolved": 0,
-  "enabled": 58,
+  "enabled": 62,
   "notes": "Public metadata only, official YouTube Data API, TTL cache 28 days; identity-only discovery results not automatically activated. Prior Atom metadata retained for history.",
   "sources": [
     {
@@ -982,6 +982,62 @@
       "interval_seconds": 3600,
       "live_check_utc": "2026-12-23T22:33:00Z",
       "cached_video_count": 50
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucmue2xrld21o5arh7rayqzg",
+      "name": "Arizona RP Christmas — YouTube",
+      "url": "https://www.youtube.com/channel/UCMue2XRlD21o5ARH7rAYQzg",
+      "channel_id": "UCMue2XRlD21o5ARH7rAYQzg",
+      "feed_url": "https://www.youtube.com/xml/feeds/videos.xml?channel_id=UCMue2XRlD21o5ARH7rAYQzg",
+      "status": "recent_signal",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "production_success",
+      "enabled": true,
+      "live_check_utc": "2026-12-23T23:03:45Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucswo5e0-qscagnouzvdjknw",
+      "name": "Fasty — YouTube",
+      "url": "https://www.youtube.com/channel/UCSWO5e0-qSCagNoUZVdjKnw",
+      "channel_id": "UCSWO5e0-qSCagNoUZVdjKnw",
+      "feed_url": "https://www.youtube.com/xml/feeds/videos.xml?channel_id=UCSWO5e0-qSCagNoUZVdjKnw",
+      "status": "recent_signal",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "enabled_pending_first_poll",
+      "enabled": true,
+      "live_check_utc": "2026-12-23T23:03:45Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/uceuku0o5xb_iu0ly7p5mheq",
+      "name": "Jeezly — YouTube",
+      "url": "https://www.youtube.com/channel/UCEUKU0O5xb_iU0lY7p5mhEQ",
+      "channel_id": "UCEUKU0O5xb_iU0lY7p5mhEQ",
+      "feed_url": "https://www.youtube.com/xml/feeds/videos.xml?channel_id=UCEUKU0O5xb_iU0lY7p5mhEQ",
+      "status": "recent_signal",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "enabled_pending_first_poll",
+      "enabled": true,
+      "live_check_utc": "2026-12-23T23:03:45Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucax49n0md3_zlndyuykgekq",
+      "name": "Дядя Ярик — YouTube",
+      "url": "https://www.youtube.com/channel/UCAX49n0MD3_zlNdyUykGEkQ",
+      "channel_id": "UCAX49n0MD3_zlNdyUykGEkQ",
+      "feed_url": "https://www.youtube.com/xml/feeds/videos.xml?channel_id=UCAX49n0MD3_zlNdyUykGEkQ",
+      "status": "recent_signal",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "enabled_pending_first_poll",
+      "enabled": true,
+      "live_check_utc": "2026-12-23T23:03:45Z"
     }
   ],
   "rollout": {
@@ -1084,9 +1140,17 @@
       "video_count": 2478,
       "quota_units_24h": 380,
       "note": "All four natural first polls successful; old Smoke Rivero playlistNotFound remains separate."
+    },
+    {
+      "wave": 5,
+      "channels": 4,
+      "version": "0.13.49",
+      "interval": 3600,
+      "forecast": 2367,
+      "status": "enabled, first 1 of 4 successful at check"
     }
   ],
-  "production_ok": 57,
+  "production_ok": 58,
   "production_error": 1,
-  "production_video_count": 2478
+  "production_video_count": 2528
 }

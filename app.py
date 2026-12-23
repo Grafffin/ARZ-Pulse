@@ -39,14 +39,19 @@ ocr.init(db)
 EXTERNAL_SPECS={
  'official.patchnotes':('official_help','Официальные патчноуты','https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/patchnotes',1800),
  'official.updates':('official_help','Новости обновлений Arizona','https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/updates',1800),
+ 'rutube.51080761':('rutube','Ernesto Show · RUTUBE','https://rutube.ru/api/video/person/51080761/?format=json&page=1',3600),
+ 'rutube.21714835':('rutube','Маквин · RUTUBE','https://rutube.ru/api/video/person/21714835/?format=json&page=1',3600),
 }
 EXT_ROBOTS='https://chatwoot.arizona-rp.com/robots.txt'
+EXT_ROBOTS_BY_HOST={'chatwoot.arizona-rp.com':EXT_ROBOTS,'rutube.ru':'https://rutube.ru/robots.txt'}
 EXT_UA='ARZPulse/0.1 (public link metadata)'
 EXT_LIMIT=1024*1024
 def external_init():
  with db() as c:
   c.execute("CREATE TABLE IF NOT EXISTS external_sources(id TEXT PRIMARY KEY,provider TEXT,label TEXT,url TEXT,interval INTEGER,enabled INTEGER DEFAULT 1,status TEXT DEFAULT 'pending',last_attempt INTEGER DEFAULT 0,last_success INTEGER DEFAULT 0,next_due INTEGER DEFAULT 0,etag TEXT DEFAULT '',modified TEXT DEFAULT '',baseline INTEGER DEFAULT 0,failures INTEGER DEFAULT 0)")
   c.execute("CREATE TABLE IF NOT EXISTS external_entries(provider TEXT,remote_id TEXT,title TEXT,url TEXT,first_seen INTEGER,last_seen INTEGER,revision INTEGER DEFAULT 1,baseline INTEGER DEFAULT 1,PRIMARY KEY(provider,remote_id))")
+  for col in ('published_label','flags'):
+   if col not in {r[1] for r in c.execute('PRAGMA table_info(external_entries)')}:c.execute(f"ALTER TABLE external_entries ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
   c.execute("CREATE TABLE IF NOT EXISTS external_refs(source_id TEXT,provider TEXT,remote_id TEXT,last_seen INTEGER,PRIMARY KEY(source_id,provider,remote_id))")
   c.executemany("INSERT OR IGNORE INTO external_sources(id,provider,label,url,interval) VALUES(?,?,?,?,?)",[(k,*v) for k,v in EXTERNAL_SPECS.items()])
 external_init()
@@ -71,11 +76,29 @@ def external_parse_help(raw):
  p=Parser();p.feed(raw.decode('utf-8','strict'));p.close()
  if not p.items or len(p.items)>500:raise ValueError('unexpected_listing')
  return [(key,title,url) for key,(title,url) in p.items.items()]
+def external_parse_rutube(raw,cid):
+ data=json.loads(raw)
+ if not isinstance(data,dict) or not isinstance(data.get('results'),list) or len(data['results'])>50:raise ValueError('unexpected_rutube_listing')
+ items={}
+ for x in data['results']:
+  if not isinstance(x,dict) or str((x.get('author') or {}).get('id'))!=cid:raise ValueError('unexpected_rutube_author')
+  if any(x.get(k) for k in ('is_hidden','is_deleted','is_paid','is_club','is_adult','is_audio')):continue
+  ident=x.get('id');title=x.get('title')
+  if not isinstance(ident,str) or not re.fullmatch(r'[0-9a-f]{32}',ident) or not isinstance(title,str):raise ValueError('invalid_rutube_item')
+  title=' '.join(title.split())[:250]
+  if not title:continue
+  az=bool(re.search(r'arizona|аризон',title,re.I))
+  if not az and re.search(r'родин|rodina',title,re.I):continue
+  flags='Аризона' if az else 'Нужна проверка игры'
+  pub=x.get('publication_ts','')
+  if not isinstance(pub,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?',pub):pub=''
+  items.setdefault(ident,(ident,title,'https://rutube.ru/video/'+ident+'/',pub,flags))
+ return list(items.values())
 class ExternalNoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*args,**kwargs):return None
 def external_get(url,etag='',modified=''):
- if url!=EXT_ROBOTS and url not in {v[2] for v in EXTERNAL_SPECS.values()}:raise ValueError('unapproved_endpoint')
- headers={'User-Agent':EXT_UA,'Accept':'text/html,text/plain'}
+ if url not in set(EXT_ROBOTS_BY_HOST.values()) and url not in {v[2] for v in EXTERNAL_SPECS.values()}:raise ValueError('unapproved_endpoint')
+ headers={'User-Agent':EXT_UA,'Accept':'text/html,text/plain,application/json'}
  if etag and '\n' not in etag and '\r' not in etag:headers['If-None-Match']=etag
  if modified and '\n' not in modified and '\r' not in modified:headers['If-Modified-Since']=modified
  opener=urllib.request.build_opener(ExternalNoRedirect())
@@ -85,17 +108,18 @@ def external_get(url,etag='',modified=''):
    if len(raw)>EXT_LIMIT:raise ValueError('response_too_large')
    return response.status,response.headers,raw
  except urllib.error.HTTPError as e:return e.code,e.headers,b''
-_ext_robots_cache=(0,None)
+_ext_robots_cache={}
 def external_allowed(url,now):
- global _ext_robots_cache
- deadline,parser=_ext_robots_cache
+ host=urllib.parse.urlsplit(url).netloc
+ if host not in EXT_ROBOTS_BY_HOST:return False
+ deadline,parser=_ext_robots_cache.get(host,(0,None))
  if deadline<=now:
-  status,_,raw=external_get(EXT_ROBOTS)
+  status,_,raw=external_get(EXT_ROBOTS_BY_HOST[host])
   if status not in (200,404):return None
   parser=urllib.robotparser.RobotFileParser()
   if status==200:parser.parse(raw.decode('utf-8','replace').splitlines())
   else:parser.allow_all=True
-  _ext_robots_cache=(now+86400,parser)
+  _ext_robots_cache[host]=(now+86400,parser)
  return parser.can_fetch('ARZPulse',url)
 def external_fail(sid,status,now,retry=0,disable=False):
  with db() as c:
@@ -109,10 +133,11 @@ def external_save(sid,entries,headers,now):
   row=c.execute('SELECT provider,baseline,enabled,interval FROM external_sources WHERE id=?',(sid,)).fetchone()
   if not row or not row[2]:return False
   provider,baseline,_,interval=row
-  for remote,title,url in entries:
-   c.execute("""INSERT INTO external_entries(provider,remote_id,title,url,first_seen,last_seen,baseline) VALUES(?,?,?,?,?,?,?)
-    ON CONFLICT(provider,remote_id) DO UPDATE SET revision=revision+CASE WHEN title<>excluded.title OR url<>excluded.url THEN 1 ELSE 0 END,
-    title=excluded.title,url=excluded.url,last_seen=excluded.last_seen""",(provider,remote,title,url,now,now,0 if baseline else 1))
+  for entry in entries:
+   remote,title,url=entry[:3];pub,flags=entry[3:5] if len(entry)==5 else ('','')
+   c.execute("""INSERT INTO external_entries(provider,remote_id,title,url,first_seen,last_seen,baseline,published_label,flags) VALUES(?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(provider,remote_id) DO UPDATE SET revision=revision+CASE WHEN title<>excluded.title OR url<>excluded.url OR published_label<>excluded.published_label OR flags<>excluded.flags THEN 1 ELSE 0 END,
+    title=excluded.title,url=excluded.url,last_seen=excluded.last_seen,published_label=excluded.published_label,flags=excluded.flags""",(provider,remote,title,url,now,now,0 if baseline else 1,pub,flags))
    c.execute('INSERT INTO external_refs VALUES(?,?,?,?) ON CONFLICT(source_id,provider,remote_id) DO UPDATE SET last_seen=excluded.last_seen',(sid,provider,remote,now))
   c.execute("UPDATE external_sources SET baseline=1,status='OK',last_attempt=?,last_success=?,next_due=?,etag=?,modified=?,failures=0 WHERE id=?",(now,now,now+interval,headers.get('ETag','')[:1024],headers.get('Last-Modified','')[:256],sid))
  return True
@@ -131,7 +156,9 @@ def external_tick():
   now=int(time.time())
   if status==304 and baseline:
    with db() as c:c.execute("UPDATE external_sources SET status='304 unchanged',last_attempt=?,last_success=?,next_due=?,failures=0 WHERE id=? AND enabled=1",(now,now,now+interval,sid))
-  elif status==200:external_save(sid,external_parse_help(raw),headers,now)
+  elif status==200:
+   entries=external_parse_rutube(raw,sid.split('.')[1]) if EXTERNAL_SPECS[sid][0]=='rutube' else external_parse_help(raw)
+   external_save(sid,entries,headers,now)
   elif status in (401,403,404,410):external_fail(sid,f'HTTP {status}',now,disable=True)
   else:
    retry=0
@@ -248,6 +275,16 @@ class Panel(BaseHTTPRequestHandler):
   except (ValueError,KeyError,TypeError):self.send_error(400);return
   self.send_response(303);self.send_header('Location','/?page=external' if self.path=='/external-toggle' else '/');self.end_headers()
  def do_GET(self):
+  if self.path=='/healthz':
+   # Local operational counters ONLY. No credentials, names/IDs of Telegram chats, content or paths.
+   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:8788' or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+    self.send_error(403);return
+   with db() as c:
+    ext=c.execute("SELECT id,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY id").fetchall()
+    counts=dict(c.execute("SELECT status,count(*) FROM media_jobs GROUP BY status"))
+    tg=c.execute("SELECT count(*),sum(CASE WHEN status='Опрос OK' THEN 1 ELSE 0 END) FROM sources").fetchone()
+   payload=json.dumps({'version':'0.13.1','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
    name=self.path[7:]
@@ -275,7 +312,7 @@ class Panel(BaseHTTPRequestHandler):
   elif page=='external':
    with db() as c:
     ext=c.execute("SELECT id,label,url,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY label").fetchall()
-    links=c.execute('SELECT title,url,first_seen,last_seen,revision,baseline FROM external_entries ORDER BY baseline,first_seen DESC,remote_id DESC LIMIT 100').fetchall()
+    links=c.execute('SELECT title,url,first_seen,last_seen,revision,baseline,published_label,flags FROM external_entries ORDER BY baseline,first_seen DESC,remote_id DESC LIMIT 100').fetchall()
    body+=external_table(ext,links,hidden)
   elif page=='catalog':body+=catalog_html(catalog)
   elif page=='radar':body+='<h2>Радар инфоповодов</h2><p>Предварительная оценка, не проверка фактов.</p>'

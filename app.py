@@ -251,6 +251,69 @@ def video_manifest(raw):
   # Minimal manifest only: no transcript/context, paths, media or secrets.
   out.append(dict(id=r['id'],start=start,end=end,topics=tags,low_confidence=r['low_confidence']))
  return json.dumps(dict(version='0.1',rights=v['rights'],input_sha256=v['input_sha256'],duration=duration,candidates=out),ensure_ascii=False)
+def video_worker_init():
+ with db() as c:
+  c.execute("CREATE TABLE IF NOT EXISTS video_worker_tokens(id TEXT PRIMARY KEY,digest TEXT NOT NULL,created INTEGER NOT NULL,expires INTEGER NOT NULL,revoked INTEGER DEFAULT 0,last_used INTEGER DEFAULT 0)")
+  c.execute("CREATE TABLE IF NOT EXISTS video_worker_calls(token_id TEXT NOT NULL,ts INTEGER NOT NULL)")
+  c.execute('CREATE INDEX IF NOT EXISTS video_worker_calls_ts ON video_worker_calls(ts)')
+video_worker_init()
+def video_worker_issue(now=None):
+ now=int(time.time()) if now is None else now
+ ident=secrets.token_hex(8);token=ident+'.'+secrets.token_urlsafe(32)
+ digest=hashlib.sha256(token.encode()).hexdigest()
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  c.execute('DELETE FROM video_worker_tokens WHERE expires<? OR revoked=1',(now-7*86400,))
+  if c.execute('SELECT count(*) FROM video_worker_tokens WHERE expires>? AND revoked=0',(now,)).fetchone()[0]>=4:raise ValueError('worker token limit')
+  c.execute('INSERT INTO video_worker_tokens(id,digest,created,expires) VALUES(?,?,?,?)',(ident,digest,now,now+7*86400))
+ return token
+def video_worker_revoke(ident):
+ if not re.fullmatch('[a-f0-9]{16}',ident):raise ValueError('token id')
+ with db() as c:c.execute('UPDATE video_worker_tokens SET revoked=1 WHERE id=?',(ident,))
+def video_worker_list():
+ with db() as c:return c.execute('SELECT id,created,expires,revoked,last_used FROM video_worker_tokens ORDER BY created DESC LIMIT 20').fetchall()
+def video_worker_valid(c,token,now):
+ if not isinstance(token,str) or not re.fullmatch(r'[a-f0-9]{16}\.[A-Za-z0-9_-]{43}',token):return None
+ ident=token.split('.',1)[0]
+ row=c.execute('SELECT digest,expires,revoked FROM video_worker_tokens WHERE id=?',(ident,)).fetchone()
+ if not row or row[1]<=now or row[2] or not hmac.compare_digest(row[0],hashlib.sha256(token.encode()).hexdigest()):return None
+ return ident
+def video_worker_apply(c,provider,remote,rev,manifest,now):
+ row=c.execute("SELECT revision FROM external_entries WHERE provider=? AND remote_id=? AND (provider<>'youtube' OR last_seen>=?)",(provider,remote,now-EXT_YT_TTL)).fetchone()
+ if not row or row[0]!=rev:raise LookupError('stale or unknown source')
+ old=c.execute('SELECT revision,state,note,manifest FROM video_review WHERE provider=? AND remote_id=?',(provider,remote)).fetchone()
+ if old and old[0]==rev:
+  if old[3]==manifest:return 'already_imported'
+  if old[1] in ('reviewed','discarded') or old[3]:raise LookupError('editorial review exists')
+ note=old[2] if old and old[0]==rev else ''
+ c.execute("""INSERT INTO video_review VALUES(?,?,?,?,?,?,?) ON CONFLICT(provider,remote_id) DO UPDATE SET revision=excluded.revision,
+ state=excluded.state,note=excluded.note,manifest=excluded.manifest,updated=excluded.updated""",(provider,remote,rev,'review',note,manifest,now))
+ return 'imported'
+def video_worker_import(token,payload,now=None):
+ now=int(time.time()) if now is None else now
+ if not isinstance(payload,dict) or set(payload)!= {'provider','id','revision','confirmed','manifest'} or payload['confirmed'] is not True:raise ValueError('rights confirmation required')
+ provider,remote,rev=payload['provider'],payload['id'],payload['revision']
+ if provider not in VIDEO_PROVIDERS or not isinstance(remote,str) or not re.fullmatch(r'[A-Za-z0-9_-]{11}' if provider=='youtube' else r'[a-f0-9]{32}',remote) or type(rev) is not int or not 1<=rev<=1000000000:raise ValueError('invalid source')
+ manifest=video_manifest(json.dumps(payload['manifest'],ensure_ascii=False))
+ # Count authenticated attempts even if a stale revision is rejected.
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  ident=video_worker_valid(c,token,now)
+  if not ident:raise PermissionError('worker auth')
+  c.execute('DELETE FROM video_worker_calls WHERE ts<=?',(now-3600,))
+  if c.execute('SELECT count(*) FROM video_worker_calls WHERE token_id=?',(ident,)).fetchone()[0]>=60:raise BlockingIOError('worker rate')
+  c.execute('INSERT INTO video_worker_calls VALUES(?,?)',(ident,now))
+ # Serialize revocation with applying; lock ordering matches external_yt_save.
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  if video_worker_valid(c,token,now)!=ident:raise PermissionError('worker auth')
+  if provider=='youtube':
+   with external_yt_db() as y:
+    y.execute('BEGIN IMMEDIATE');result=video_worker_apply(y,provider,remote,rev,manifest,now)
+  else:result=video_worker_apply(c,provider,remote,rev,manifest,now)
+  c.execute('UPDATE video_worker_tokens SET last_used=? WHERE id=?',(now,ident))
+ return result
+
 def video_change(provider,remote,rev,state,note='',manifest=None,clear=False):
  if provider not in VIDEO_PROVIDERS or state not in VIDEO_STATES or not isinstance(note,str) or len(note)>500:raise ValueError('invalid review')
  if manifest is not None:manifest=video_manifest(manifest)
@@ -1133,6 +1196,8 @@ class Panel(BaseHTTPRequestHandler):
   if TOKEN and hmac.compare_digest(self.headers.get('Authorization',''),expected):return True
   self.send_response(401);self.send_header('WWW-Authenticate','Basic realm="ARZ Pulse"');self.end_headers();return False
  def do_POST(self):
+  if self.path=='/api/video-worker/import':
+   self.worker_import();return
   if not self.auth():return
   try:
    size=int(self.headers.get('Content-Length','0'))
@@ -1148,6 +1213,13 @@ class Panel(BaseHTTPRequestHandler):
     editorial_change(f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0])
    elif self.path=='/video-review':
     video_change(f['provider'][0],f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0],clear=f.get('clear',[''])[0]=='1')
+   elif self.path=='/video-worker-token':
+    if f.get('action',[''])[0]=='issue':
+     token=video_worker_issue()
+     page=('<!doctype html><meta charset=utf-8><title>Ключ видеоработника</title><h1>Ключ на 7 дней</h1><p>Скопируйте сейчас в защищённый файл. Повторно ключ не показывается.</p><pre>'+html.escape(token)+'</pre><a href="/?page=video">Вернуться к видео</a>').encode()
+     self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Referrer-Policy','no-referrer');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'");self.end_headers();self.wfile.write(page);return
+    if f.get('action',[''])[0]=='revoke':video_worker_revoke(f['id'][0])
+    else:raise ValueError('token action')
    elif self.path=='/video-import':
     if f.get('confirmed',[''])[0]!='1':raise ValueError('confirmation required')
     video_change(f['provider'][0],f['id'][0],int(f['revision'][0]),'review',f.get('note',[''])[0],manifest=f['manifest'][0])
@@ -1163,7 +1235,24 @@ class Panel(BaseHTTPRequestHandler):
       c.execute('DELETE FROM subscriptions WHERE lower(name)=lower(?)',(name,))
    else:raise ValueError()
   except (ValueError,KeyError,TypeError,OverflowError,IndexError):self.send_error(400);return
-  self.send_response(303);self.send_header('Location','/?page=external' if self.path in ('/external-toggle','/forum-enable','/youtube-enable') else '/?page=editorial' if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import') else '/');self.end_headers()
+  self.send_response(303);self.send_header('Location','/?page=external' if self.path in ('/external-toggle','/forum-enable','/youtube-enable') else '/?page=editorial' if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token') else '/');self.end_headers()
+ def worker_import(self):
+  try:
+   auth=self.headers.get('Authorization','')
+   token=auth[7:] if auth.startswith('Bearer ') else ''
+   if not re.fullmatch(r'[a-f0-9]{16}\.[A-Za-z0-9_-]{43}',token):
+    self.send_error(401);return
+   if self.headers.get('Content-Type','').split(';',1)[0].strip().lower()!='application/json':raise ValueError('content type')
+   size=int(self.headers.get('Content-Length','0'))
+   if not 0<size<=65536:raise ValueError('body size')
+   payload=json.loads(self.rfile.read(size).decode())
+   result=video_worker_import(token,payload)
+  except PermissionError:self.send_error(401);return
+  except BlockingIOError:self.send_error(429);return
+  except (ValueError,TypeError,KeyError,OverflowError,UnicodeError):self.send_error(400);return
+  except LookupError:self.send_error(409);return
+  data=json.dumps(dict(status=result)).encode()
+  self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
  def do_GET(self):
   if self.path=='/healthz':
    # Local operational counters ONLY. No credentials, names/IDs of Telegram chats, content or paths.
@@ -1187,7 +1276,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.14','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.15','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -1236,8 +1325,8 @@ class Panel(BaseHTTPRequestHandler):
    rows,total,pageno,filters,servers,coverage=forum_rows(query)
    body+=forum_table(rows,total,pageno,filters,servers,coverage)
   elif page=='video':
-   from panel_ui import youtube_discovery_table
-   videos,total,pageno=video_rows(query);body+=video_table(videos,total,pageno,query,hidden)+youtube_discovery_table(external_yt_discovery_rows())
+   from panel_ui import youtube_discovery_table,video_worker_controls
+   videos,total,pageno=video_rows(query);body+=video_worker_controls(video_worker_list(),hidden)+video_table(videos,total,pageno,query,hidden)+youtube_discovery_table(external_yt_discovery_rows())
   elif page=='catalog':body+=catalog_html(catalog)
   elif page=='radar':body+='<h2>Радар инфоповодов</h2><p>Предварительная оценка, не проверка фактов.</p>'
   with db() as c:

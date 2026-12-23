@@ -1,0 +1,14 @@
+# YouTube: дополнительная волна, 24.12.2026 00:33–00:36 UTC+4
+Текущая конфигурация: 37 каналов, из них 36 успешно опрошено. Список по GitHub сравнен по названиям; канонические ID новых кандидатов пока не подтверждены API, поэтому не прибавлять к уникальным действующим источникам до дедупликации.
+
+11 кандидатов, 9 обнаружены через оригинальные ссылки на ролики, 2 — ссылки на ID каналов из каталога. Приоритеты: локальные серверные события, экономика и аукционы, обзоры, трансляции. Даты — образец активности, не гарантированная последняя публикация. 
+- Space: [OSTAP](https://www.youtube.com/watch?v=mw1SFIMEm2I) 17.12.2026, [Katsu Babetape](https://www.youtube.com/watch?v=nL87ruidwCA) 13.12.2026, [KATANA](https://www.youtube.com/watch?v=Jf0aa93BBlQ) 28.01.2026.
+- Yava: [Baron Koron](https://www.youtube.com/watch?v=-oR5IpZ0Lyk) 15.12.2026, [Jellex](https://www.youtube.com/watch?v=dX_szUV_mrk) архив 12.06.2024 (новая активность требует проверки).
+- Home: [Itachi](https://www.youtube.com/watch?v=A8JtvR3xwnk) 27.08.2026, [LMIKE](https://www.youtube.com/watch?v=W2WxSE3DZLI) 27.08.2026 (Home/Sedona); [Mau Damiano](https://www.youtube.com/channel/UC8IpWxh6J1XFWjbF4lh9lVw), активность из [вторичного каталога](https://socialdiscovery.app/ru/youtube/channel/mau-damiano) 13.12.2026, нужен API.
+- Christmas/VC: [Барри](https://www.youtube.com/watch?v=ORhA6z0gJds) 02.08.2026; [Venni](https://www.youtube.com/channel/UCYVrxVsN7ZHjIXUXlvvtqNQ), активность по [каталогу](https://socialdiscovery.app/ru/youtube/channel/venni) 21.12.2026, нужен API.
+- Show Low: [ШТОРМ](https://www.youtube.com/watch?v=p2RtDTAST24) архив 04.01.2024, новая активность требует проверки.
+- Дубликаты существующих авторов Рекс?, Чикардо и Айдана не добавлены. Рекламные перезаливы RUTUBE не используются как подтверждение свежих YouTube-источников.
+ 
+Файл research/youtube-candidates-wave2.json: 11 кандидатов, все выключены. 
+Следующий проверяемый способ: 9 videoId одним вызовом [videos.list](https://developers.google.com/youtube/data/reference/rest/v3/videos/list), fields=items(id,snippet(channelId,channelTitle,title,publishedAt)), затем объединить с двумя channelId и одним [channels.list](https://developers.google.com/youtube/data/reference/rest/v3/channels/list) подтвердить идентичности и uploads playlist. Сравнить case-sensitive canonical IDs с нынешним списком (ID не приводить к lower()). Не делать 11 вызовов search.list. Максимум 2 единицы обычной квоты при успешных ответах; сохранять только минимальное в отдельный 28-дневный кэш. После проверки допустить мониторинг активных, архивным 6–24ч, пересчитать общий лимит 2500 ед/24ч до активации. Если обязательная частота не помещается — фильтровать и реже обновлять архивные источники, не превышать лимит. 
+Платных запросов ноль, живой API на этой волне ещё не запускался.

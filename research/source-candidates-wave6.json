@@ -1,0 +1,124 @@
+{
+  "checked_at_utc": "2026-12-23T23:54:00Z",
+  "status": "research_only_not_enabled",
+  "master_unique": 461,
+  "verified_new_master": 0,
+  "records": [
+    {
+      "source_id": "tg:neforumnick",
+      "platform": "tg",
+      "name": "Не Форумник, а Форумный",
+      "url": "https://t.me/neforumnick",
+      "evidence": [
+        "https://telemoon.app/channel/neforumnick",
+        "https://www.tmaks.ru/c/tg/neforumnick"
+      ],
+      "category": "forum_development",
+      "topics": "Обновления интерфейса и модерирование форума Arizona/Rodina, публичные игровые разработки; личные записи не интересуют",
+      "server": "Общий форум",
+      "status": "third_party_candidate_primary_unavailable",
+      "subscribers_approx": 1420,
+      "average_views_7d": 264,
+      "last_activity_date": "2026-12-23",
+      "metrics_as_of": "2026-12-23",
+      "metrics_source": "Telemoon, third-party",
+      "access_category": "E",
+      "editorial_value": 8,
+      "editorial_value_basis": "Потенциально первичная информация о форумной разработке; полномочия и открытость не подтверждены напрямую",
+      "initial_enabled": false,
+      "ingest_mode": "manual_only_until_public_game_posts_verified"
+    },
+    {
+      "source_id": "youtube:UCBhr4pvjzmiUv1JtKB2ixQg",
+      "platform": "youtube",
+      "name": "IRINA PLAY",
+      "url": "https://www.youtube.com/channel/UCBhr4pvjzmiUv1JtKB2ixQg",
+      "evidence": [
+        "https://www.youtube.com/channel/UCBhr4pvjzmiUv1JtKB2ixQg",
+        "https://t.me/s/arizona_rpcom?before=466"
+      ],
+      "category": "creator_project_host",
+      "topics": "Публичные игровые обновления, влоги о презентациях; канал смешанный, не собирать личное",
+      "server": "Все / Scottdale (исторический образец)",
+      "status": "identity_verified_current_gameplay_activity_unconfirmed",
+      "subscribers_approx": 40100,
+      "metrics_source": "YouTube public channel page, indexed 3 weeks ago",
+      "last_activity_date": null,
+      "access_category": "A",
+      "editorial_value": 6,
+      "editorial_value_basis": "Официальный проект ссылался на канал; активность игровой тематики на текущий момент не подтверждена",
+      "initial_enabled": false,
+      "proposed_interval_seconds": 21600
+    },
+    {
+      "source_id": "youtube:sample:I37Ss5yVtws",
+      "platform": "youtube",
+      "name": "Фейкез",
+      "url": "https://www.youtube.com/watch?v=I37Ss5yVtws",
+      "evidence": [
+        "https://www.youtube.com/watch?v=I37Ss5yVtws",
+        "https://www.youtube.com/watch?v=0yxE0gmc7NQ"
+      ],
+      "category": "creator",
+      "topics": "Игровые будни администрирования и RP; игровой контекст, не личные данные",
+      "server": "Space (по примерам)",
+      "status": "public_game_video_verified_channel_id_pending",
+      "subscribers_approx": 9690,
+      "metrics_source": "YouTube public video author metadata; dated sample 2025-09-07",
+      "last_activity_date": null,
+      "access_category": "A",
+      "editorial_value": 7,
+      "initial_enabled": false,
+      "proposed_interval_seconds": 7200
+    },
+    {
+      "source_id": "tg:ostapens",
+      "platform": "tg",
+      "name": "OSTAP (переход)",
+      "url": "https://t.me/s/ostapens/1808",
+      "evidence": [
+        "https://t.me/s/ostapens/1808",
+        "https://telemetr.io/en/channels/1822013904-ostapens"
+      ],
+      "category": "creator_redirect",
+      "topics": "Старый публичный канал-переход; настоящий канал по приглашению",
+      "server": "Space",
+      "status": "redirect_only_no_auto_join",
+      "subscribers_approx": 713,
+      "metrics_source": "Telegram indexed public transition page, last month; third-party title conflicts",
+      "access_category": "C",
+      "editorial_value": 2,
+      "initial_enabled": false,
+      "ingest_mode": "none"
+    }
+  ],
+  "unresolved": [
+    {
+      "name": "ARIZONA RP | CHRISTMAS | RASIRICH",
+      "evidence": "https://telemetr.me/content/sammasonarz",
+      "reason": "Упоминание 9 декабря; точный публичный handle/ID не установлен, не включать в число источников."
+    },
+    {
+      "name": "Arizona || Space",
+      "evidence": "https://t.me/s/forumnick?before=17504",
+      "reason": "Перепост с названием без подтверждённого публичного handle, не включать."
+    },
+    {
+      "name": "Короли Трех Лавок",
+      "evidence": "https://telemetr.io/uz/channels/1196117642-sammasonarz",
+      "reason": "Название по упоминанию; точной ссылки нет."
+    }
+  ],
+  "excluded": [
+    {
+      "name": "Arizona RP • SWAG",
+      "url": "https://t.me/arz_swag",
+      "reason": "Отдельный проект, не основной Arizona RP."
+    },
+    {
+      "name": "Arizona DeathMatch (BETA)",
+      "url": "https://t.me/arizona_dm",
+      "reason": "Канал тестового стороннего сервера на базе SWAG, не официальный сервер Arizona."
+    }
+  ]
+}

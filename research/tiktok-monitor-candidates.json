@@ -1,0 +1,645 @@
+{
+  "schema_version": 1,
+  "checked_utc": "2026-12-23T14:40:12.223Z",
+  "source": "research/ARZ-Pulse-master.json",
+  "source_sha": "50eb2b84118d6df0df07fce925de0d44068e314b",
+  "total": 24,
+  "excluded": 2,
+  "eligible_for_manual_review": 22,
+  "same_network_alternatives": 10,
+  "no_same_network_alternatives": 12,
+  "automatic_list_verified": 0,
+  "polling_enabled": false,
+  "scope": "Public official oEmbed read-only sample; no media, no authenticated API, no profile scraping. Same network = existing editorial source mapping, not proof of cross-posting.",
+  "live_probes": [
+    {
+      "url": "https://www.tiktok.com/@arizonadrakerp",
+      "http": 400,
+      "error": "HTTPError"
+    },
+    {
+      "url": "https://www.tiktok.com/@scout2015",
+      "http": 200,
+      "json_keys": [
+        "author_name",
+        "author_url",
+        "embed_product_id",
+        "embed_type",
+        "height",
+        "html",
+        "provider_name",
+        "provider_url",
+        "title",
+        "type",
+        "version",
+        "width"
+      ],
+      "video_links_count": 0,
+      "html_length": 386
+    },
+    {
+      "url": "https://www.tiktok.com/@arizona_online",
+      "http": 200,
+      "json_keys": [
+        "author_name",
+        "author_url",
+        "embed_product_id",
+        "embed_type",
+        "height",
+        "html",
+        "provider_name",
+        "provider_url",
+        "title",
+        "type",
+        "version",
+        "width"
+      ],
+      "video_links_count": 0,
+      "html_length": 406
+    },
+    {
+      "url": "https://www.tiktok.com/@lilghoularz",
+      "http": 200,
+      "json_keys": [
+        "author_name",
+        "author_url",
+        "embed_product_id",
+        "embed_type",
+        "height",
+        "html",
+        "provider_name",
+        "provider_url",
+        "title",
+        "type",
+        "version",
+        "width"
+      ],
+      "video_links_count": 0,
+      "html_length": 394
+    },
+    {
+      "url": "https://www.tiktok.com/@lilghoularz/video/7716648761728027911",
+      "http": 200,
+      "json_keys": [
+        "embed_product_id",
+        "embed_type",
+        "height",
+        "html",
+        "provider_name",
+        "provider_url",
+        "type",
+        "version",
+        "width"
+      ],
+      "video_links_count": 0,
+      "html_length": 332
+    }
+  ],
+  "sources": [
+    {
+      "source_id": "tiktok:https://www.tiktok.com/@forumnick.gta",
+      "name": "Форумник GTA — TikTok",
+      "url": "https://www.tiktok.com/@forumnick.gta",
+      "handle": "@forumnick.gta",
+      "network": "forumnick",
+      "status": "recent_signal",
+      "priority": "P2",
+      "server": "Все",
+      "alternatives": [
+        {
+          "id": "tg:forumnick",
+          "platform": "tg",
+          "url": "https://t.me/forumnick",
+          "status": "active_verified"
+        },
+        {
+          "id": "vk:forumnick",
+          "platform": "vk",
+          "url": "https://vk.com/forumnick",
+          "status": "identity_verified_activity_pending"
+        },
+        {
+          "id": "tg:arzmarket_vice",
+          "platform": "tg",
+          "url": "https://t.me/arzmarket_vice",
+          "status": "identity_verified_activity_pending"
+        },
+        {
+          "id": "tg:farm_arz",
+          "platform": "tg",
+          "url": "https://t.me/farm_arz",
+          "status": "recent_signal"
+        }
+      ],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "track_permitted_alternative_and_manual_tiktok",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@luigi_west",
+      "name": "Luigi West — TikTok",
+      "url": "https://www.tiktok.com/@luigi_west",
+      "handle": "@luigi_west",
+      "network": "luigiwest",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Mesa; Sedona",
+      "alternatives": [
+        {
+          "id": "tg:luigi_west",
+          "platform": "tg",
+          "url": "https://t.me/luigi_West",
+          "status": "identity_verified_activity_pending"
+        },
+        {
+          "id": "vk:logovo_west",
+          "platform": "vk",
+          "url": "https://vk.com/logovo_west",
+          "status": "identity_verified_activity_pending"
+        }
+      ],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "track_permitted_alternative_and_manual_tiktok",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@arizona_online",
+      "name": "Arizona Online — официальный TikTok",
+      "url": "https://www.tiktok.com/@arizona_online",
+      "handle": "@arizona_online",
+      "network": "arizona-official",
+      "status": "identity_verified_activity_pending",
+      "priority": "P1",
+      "server": "Все",
+      "alternatives": [
+        {
+          "id": "tg:arizona_rpcom",
+          "platform": "tg",
+          "url": "https://t.me/arizona_rpcom",
+          "status": "active_verified"
+        },
+        {
+          "id": "vk:arizonastaterp",
+          "platform": "vk",
+          "url": "https://vk.com/arizonastaterp",
+          "status": "identity_verified_activity_pending"
+        },
+        {
+          "id": "vk:az_free",
+          "platform": "vk",
+          "url": "https://vk.com/az_free",
+          "status": "identity_verified_activity_pending"
+        },
+        {
+          "id": "vk:games_arizona",
+          "platform": "vk",
+          "url": "https://vk.com/games_arizona",
+          "status": "identity_verified_activity_pending"
+        },
+        {
+          "id": "youtube:https://www.youtube.com/channel/ucxotyezbideut6nfbryo1uw",
+          "platform": "youtube",
+          "url": "https://www.youtube.com/channel/UCXotYezBideUT6nfBryO1uw",
+          "status": "recent_signal"
+        },
+        {
+          "id": "twitch:https://www.twitch.tv/arz_online",
+          "platform": "twitch",
+          "url": "https://www.twitch.tv/arz_online",
+          "status": "active_verified"
+        }
+      ],
+      "enabled": false,
+      "profile_embed_probe": {
+        "url": "https://www.tiktok.com/@arizona_online",
+        "http": 200,
+        "json_keys": [
+          "author_name",
+          "author_url",
+          "embed_product_id",
+          "embed_type",
+          "height",
+          "html",
+          "provider_name",
+          "provider_url",
+          "title",
+          "type",
+          "version",
+          "width"
+        ],
+        "video_links_count": 0,
+        "html_length": 406
+      },
+      "discovery_mode": "track_permitted_alternative_and_manual_tiktok",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@arizonadrakerp",
+      "name": "Drake RP — юмор и игровые ситуации",
+      "url": "https://www.tiktok.com/@arizonadrakerp",
+      "handle": "@arizonadrakerp",
+      "network": "arizonadrakerp",
+      "status": "identity_verified_activity_pending",
+      "priority": "P1",
+      "server": "Drake",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": {
+        "url": "https://www.tiktok.com/@arizonadrakerp",
+        "http": 400,
+        "error": "HTTPError"
+      },
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@xivlen",
+      "name": "Xivlen — TikTok",
+      "url": "https://www.tiktok.com/@xivlen",
+      "handle": "@xivlen",
+      "network": "xivlen",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Sedona",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@oleggriff25",
+      "name": "Олег Грифф — TikTok",
+      "url": "https://www.tiktok.com/@oleggriff25",
+      "handle": "@oleggriff25",
+      "network": "oleggriff",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Mobile",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@merchikspub",
+      "name": "Merchiks Pub — TikTok",
+      "url": "https://www.tiktok.com/@merchikspub",
+      "handle": "@merchikspub",
+      "network": "merchiks",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Все",
+      "alternatives": [
+        {
+          "id": "tg:merchikspub",
+          "platform": "tg",
+          "url": "https://t.me/MerchiksPub",
+          "status": "identity_verified_activity_pending"
+        }
+      ],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "track_permitted_alternative_and_manual_tiktok",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@waises",
+      "name": "Waises — Sun City",
+      "url": "https://www.tiktok.com/@waises",
+      "handle": "@waises",
+      "network": "waises",
+      "status": "identity_verified_activity_pending",
+      "priority": "P1",
+      "server": "Sun City",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@lilghoularz",
+      "name": "Lil Ghoul — Casa Grande",
+      "url": "https://www.tiktok.com/@lilghoularz",
+      "handle": "@lilghoularz",
+      "network": "lilghoularz",
+      "status": "active_verified",
+      "priority": "P1",
+      "server": "Casa Grande",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": {
+        "url": "https://www.tiktok.com/@lilghoularz",
+        "http": 200,
+        "json_keys": [
+          "author_name",
+          "author_url",
+          "embed_product_id",
+          "embed_type",
+          "height",
+          "html",
+          "provider_name",
+          "provider_url",
+          "title",
+          "type",
+          "version",
+          "width"
+        ],
+        "video_links_count": 0,
+        "html_length": 394
+      },
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@patrick_us",
+      "name": "Patrick — Surprise",
+      "url": "https://www.tiktok.com/@patrick_us",
+      "handle": "@patrick_us",
+      "network": "patrick_us",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Surprise",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@maras.cuts",
+      "name": "Maras Cuts — игровой клип-канал",
+      "url": "https://www.tiktok.com/@maras.cuts",
+      "handle": "@maras.cuts",
+      "network": "maras_cuts",
+      "status": "active_verified",
+      "priority": "P1",
+      "server": "Все",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@leonard_first",
+      "name": "LennyFirst — TikTok",
+      "url": "https://www.tiktok.com/@leonard_first",
+      "handle": "@leonard_first",
+      "network": "firstfamily",
+      "status": "recent_signal",
+      "priority": "P1",
+      "server": "Mesa",
+      "alternatives": [
+        {
+          "id": "youtube:https://www.youtube.com/user/lennyfirst",
+          "platform": "youtube",
+          "url": "https://www.youtube.com/user/LennyFirst",
+          "status": "identity_verified_activity_pending"
+        }
+      ],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "track_permitted_alternative_and_manual_tiktok",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@romero_rofls",
+      "name": "Romero — Casa Grande",
+      "url": "https://www.tiktok.com/@romero_rofls",
+      "handle": "@romero_rofls",
+      "network": "romero",
+      "status": "recent_signal",
+      "priority": "P1",
+      "server": "Casa Grande",
+      "alternatives": [
+        {
+          "id": "tg:romerolive",
+          "platform": "tg",
+          "url": "https://t.me/romerolive",
+          "status": "identity_verified_activity_pending"
+        },
+        {
+          "id": "vk:hugoromero",
+          "platform": "vk",
+          "url": "https://vk.com/hugoromero",
+          "status": "identity_verified_activity_pending"
+        }
+      ],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "track_permitted_alternative_and_manual_tiktok",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@thebarryyyy",
+      "name": "Barry — TikTok",
+      "url": "https://www.tiktok.com/@thebarryyyy",
+      "handle": "@thebarryyyy",
+      "network": "barry",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Casa Grande; Christmas",
+      "alternatives": [
+        {
+          "id": "tg:barrytg",
+          "platform": "tg",
+          "url": "https://t.me/barrytg",
+          "status": "identity_verified_activity_pending"
+        }
+      ],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "track_permitted_alternative_and_manual_tiktok",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@verteich",
+      "name": "Вертеич — TikTok (архив)",
+      "url": "https://www.tiktok.com/@verteich",
+      "handle": "@verteich",
+      "network": "verteich",
+      "status": "excluded",
+      "priority": "P2",
+      "server": "Все",
+      "alternatives": [
+        {
+          "id": "tg:nverteich",
+          "platform": "tg",
+          "url": "https://t.me/nverteich",
+          "status": "identity_verified_activity_pending"
+        }
+      ],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "excluded",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@delorenzylive",
+      "name": "Delorenzy — TikTok (смешанный архив)",
+      "url": "https://www.tiktok.com/@delorenzylive",
+      "handle": "@delorenzylive",
+      "network": "delorenzy",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Все",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@vryktoviy_sok",
+      "name": "Samper — Prescott (архив)",
+      "url": "https://www.tiktok.com/@vryktoviy_sok",
+      "handle": "@vryktoviy_sok",
+      "network": "vryktoviy_sok",
+      "status": "excluded",
+      "priority": "P2",
+      "server": "Prescott",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "excluded",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@sampovich_",
+      "name": "Sampovich — архив SAMP",
+      "url": "https://www.tiktok.com/@sampovich_",
+      "handle": "@sampovich_",
+      "network": "sampovich",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Все",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@ettoregta",
+      "name": "Ettore — TikTok",
+      "url": "https://www.tiktok.com/@ettoregta",
+      "handle": "@ettoregta",
+      "network": "ettore",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Surprise; Vice City",
+      "alternatives": [
+        {
+          "id": "tg:ettoregta",
+          "platform": "tg",
+          "url": "https://t.me/ettoregta",
+          "status": "identity_verified_activity_pending"
+        },
+        {
+          "id": "vk:public175622120",
+          "platform": "vk",
+          "url": "https://vk.com/public175622120",
+          "status": "identity_verified_activity_pending"
+        }
+      ],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "track_permitted_alternative_and_manual_tiktok",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@danboboss",
+      "name": "HOG Rider — TikTok",
+      "url": "https://www.tiktok.com/@danboboss",
+      "handle": "@danboboss",
+      "network": "hog",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Wednesday",
+      "alternatives": [
+        {
+          "id": "tg:hoggta",
+          "platform": "tg",
+          "url": "https://t.me/hoggta",
+          "status": "identity_verified_activity_pending"
+        }
+      ],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "track_permitted_alternative_and_manual_tiktok",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@charodeyxxx",
+      "name": "Charodey — игровой видеоавтор",
+      "url": "https://www.tiktok.com/@charodeyxxx",
+      "handle": "@charodeyxxx",
+      "network": "charodey",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Не определён",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@carterch1k",
+      "name": "Carter — игровой видеоавтор",
+      "url": "https://www.tiktok.com/@carterch1k",
+      "handle": "@carterch1k",
+      "network": "carter",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Не определён",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@bayrovich",
+      "name": "Bayrovich — нарезки",
+      "url": "https://www.tiktok.com/@bayrovich",
+      "handle": "@bayrovich",
+      "network": "bayrovich",
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "server": "Все",
+      "alternatives": [],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "manual_or_creator_authorized",
+      "audio_access": "not_confirmed"
+    },
+    {
+      "source_id": "tiktok:@arzonline09",
+      "name": "Arizona Yuma — TikTok",
+      "url": "https://www.tiktok.com/@arzonline09",
+      "handle": "@arzonline09",
+      "network": "yuma",
+      "status": "identity_verified_activity_pending",
+      "priority": "P1",
+      "server": "Yuma",
+      "alternatives": [
+        {
+          "id": "vk:arizonarpyuma",
+          "platform": "vk",
+          "url": "https://vk.com/arizonarpyuma",
+          "status": "recent_signal"
+        }
+      ],
+      "enabled": false,
+      "profile_embed_probe": null,
+      "discovery_mode": "track_permitted_alternative_and_manual_tiktok",
+      "audio_access": "not_confirmed"
+    }
+  ]
+}

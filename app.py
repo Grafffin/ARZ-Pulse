@@ -29,6 +29,10 @@ MEDIA=DATA/'media'; MEDIA.mkdir(exist_ok=True)
 with db() as c:
  c.execute("CREATE TABLE IF NOT EXISTS media_jobs(chat INTEGER,id INTEGER,status TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,next_due INTEGER NOT NULL DEFAULT 0,last_error TEXT NOT NULL DEFAULT '',PRIMARY KEY(chat,id))")
  c.execute('CREATE INDEX IF NOT EXISTS media_jobs_due ON media_jobs(status,next_due)')
+ c.execute("""CREATE TABLE IF NOT EXISTS message_lifecycle(chat INTEGER,id INTEGER,revision INTEGER NOT NULL DEFAULT 1,
+  edit_ts INTEGER NOT NULL DEFAULT 0,media_ref TEXT NOT NULL DEFAULT '',media_gen INTEGER NOT NULL DEFAULT 0,
+  deleted INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(chat,id))""")
+ c.execute("INSERT OR IGNORE INTO counters VALUES('radar_epoch',0)")
  # Recover incomplete old hot media, including the old NULL placeholder bug.
  c.execute("""INSERT OR IGNORE INTO media_jobs(chat,id)
  SELECT m.chat,m.id FROM messages m LEFT JOIN attachments a ON a.chat=m.chat AND a.id=m.id
@@ -245,6 +249,39 @@ def media_kind(m):
  if m.document and (m.document.mime_type or '').startswith('image/') and m.document.mime_type!='image/gif':return 'photo'
  if m.video:return 'video'
  return 'other' if m.media else 'none'
+def media_identity(m,kind):
+ if kind not in ('photo','video','other'):return kind
+ obj=m.photo or getattr(m,'document',None)
+ ident=getattr(obj,'id',None)
+ return kind+':'+str(ident) if isinstance(ident,int) else kind+':unknown'
+def invalidate_message(c,peer,mid):
+ tables={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+ for table in ('radar','embeddings'):
+  if table in tables:c.execute('DELETE FROM '+table+' WHERE chat=? AND id=?',(peer,mid))
+ if 'radar_events' in tables:
+  c.execute("""DELETE FROM radar_events WHERE EXISTS(SELECT 1 FROM json_each(radar_events.members)
+    WHERE json_extract(value,'$[0]')=? AND json_extract(value,'$[1]')=?)""",(peer,mid))
+ c.execute("INSERT INTO counters VALUES('radar_epoch',1) ON CONFLICT(name) DO UPDATE SET value=value+1")
+def lifecycle_deleted(peer,ids):
+ if peer is None:return 0
+ count=0
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  if not c.execute('SELECT 1 FROM sources WHERE peer=?',(peer,)).fetchone():return 0
+  for mid in list(dict.fromkeys(i for i in ids if type(i) is int and i>0))[:1000]:
+   old=c.execute('SELECT deleted FROM message_lifecycle WHERE chat=? AND id=?',(peer,mid)).fetchone()
+   if old and old[0]:continue
+   c.execute('INSERT OR IGNORE INTO seen VALUES(?,?)',(peer,mid))
+   c.execute("""INSERT INTO message_lifecycle(chat,id,deleted,media_gen) VALUES(?,?,1,1)
+    ON CONFLICT(chat,id) DO UPDATE SET deleted=1,revision=revision+1,media_gen=media_gen+1""",(peer,mid))
+   c.execute('DELETE FROM messages WHERE chat=? AND id=?',(peer,mid))
+   c.execute('DELETE FROM attachments WHERE chat=? AND id=?',(peer,mid))
+   c.execute('DELETE FROM media_jobs WHERE chat=? AND id=?',(peer,mid))
+   invalidate_message(c,peer,mid);count+=1
+ return count
+def media_generation(c,peer,mid):
+ row=c.execute('SELECT media_gen FROM message_lifecycle WHERE chat=? AND id=?',(peer,mid)).fetchone()
+ return row[0] if row else 0
 def encode_image(raw):
  with Image.open(io.BytesIO(raw)) as im:
   if im.width*im.height>25_000_000 or getattr(im,'is_animated',False):return None
@@ -281,6 +318,7 @@ def archive():
   tmp.rename(p)
   c.executemany('DELETE FROM messages WHERE chat=? AND id=?',[(r[0],r[1]) for r in rows])
   c.execute('DELETE FROM media_jobs WHERE NOT EXISTS(SELECT 1 FROM messages m WHERE m.chat=media_jobs.chat AND m.id=media_jobs.id)')
+  c.execute('DELETE FROM message_lifecycle WHERE deleted=0 AND edit_ts=0 AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.chat=message_lifecycle.chat AND m.id=message_lifecycle.id)')
   c.execute("INSERT INTO counters VALUES('archived',?) ON CONFLICT(name) DO UPDATE SET value=value+excluded.value",(len(rows),))
 MIB=1024**2
 _resource_lock=threading.Lock()
@@ -401,21 +439,23 @@ class Panel(BaseHTTPRequestHandler):
     ext=c.execute("SELECT id,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY id").fetchall()
     counts=dict(c.execute("SELECT status,count(*) FROM media_jobs GROUP BY status"))
     tg=c.execute("SELECT count(*),sum(CASE WHEN status='Опрос OK' THEN 1 ELSE 0 END) FROM sources").fetchone()
+    lifetime=c.execute('SELECT coalesce(sum(CASE WHEN deleted=0 AND revision>1 THEN 1 ELSE 0 END),0),coalesce(sum(deleted),0) FROM message_lifecycle').fetchone()
     video=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN r.revision=e.revision AND r.state='reviewed' THEN 1 ELSE 0 END),0),
      coalesce(sum(CASE WHEN r.revision=e.revision AND r.manifest<>'' THEN 1 ELSE 0 END),0)
      FROM external_entries e LEFT JOIN video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube')""").fetchone()
-   payload=json.dumps({'version':'0.13.3','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.4','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
    name=self.path[7:]
    if not re.fullmatch(r'[a-f0-9]{64}\.webp',name):self.send_error(404);return
    path=MEDIA/name
-   if not path.is_file():self.send_error(404);return
+   with db() as c:linked=c.execute('SELECT 1 FROM attachments a JOIN messages m ON m.chat=a.chat AND m.id=a.id WHERE a.path=? LIMIT 1',(name,)).fetchone()
+   if not path.is_file() or not linked:self.send_error(404);return
    self.send_response(200);self.send_header('Content-Type','image/webp');self.send_header('Cache-Control','private, max-age=3600');self.end_headers();self.wfile.write(path.read_bytes());return
   with db() as c:
-   catalog_count=c.execute('SELECT count(*) FROM catalog').fetchone()[0]; n=c.execute('SELECT count(*) FROM messages').fetchone()[0]; a=c.execute("SELECT value FROM counters WHERE name='archived'").fetchone(); rows=c.execute('SELECT m.chat,m.id,m.text,m.ts,coalesce(i.title,cast(m.chat as text)),i.username,a.path,a.kind FROM messages m LEFT JOIN channel_info i ON i.peer=m.chat LEFT JOIN attachments a ON a.chat=m.chat AND a.id=m.id ORDER BY m.ts DESC LIMIT 50').fetchall(); sources=c.execute('SELECT name,status,peer,(SELECT count(*) FROM seen WHERE chat=sources.peer) FROM sources ORDER BY name').fetchall()
+   catalog_count=c.execute('SELECT count(*) FROM catalog').fetchone()[0]; n=c.execute('SELECT count(*) FROM messages').fetchone()[0]; a=c.execute("SELECT value FROM counters WHERE name='archived'").fetchone(); rows=c.execute('SELECT m.chat,m.id,m.text,m.ts,coalesce(i.title,cast(m.chat as text)),i.username,a.path,a.kind,coalesce(l.revision,1) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id LEFT JOIN channel_info i ON i.peer=m.chat LEFT JOIN attachments a ON a.chat=m.chat AND a.id=m.id ORDER BY m.ts DESC LIMIT 50').fetchall(); sources=c.execute('SELECT name,status,peer,(SELECT count(*) FROM seen WHERE chat=sources.peer) FROM sources ORDER BY name').fetchall()
   esc=html.escape
   with db() as c:
    catalog=[json.loads(r[0]) for r in c.execute('SELECT payload FROM catalog ORDER BY platform,id')]
@@ -454,10 +494,10 @@ class Panel(BaseHTTPRequestHandler):
      if info and info[0] and re.fullmatch(r'[A-Za-z0-9_]+',info[0]):body+=f'<div><a style="color:#9dbaff" href="https://t.me/{info[0]}/{mid}" target="_blank" rel="noopener noreferrer">{esc(info[1] or info[0])} · {mid}</a></div>'
    body+='</article>'
   if page=='feed':body+='<h2>Последние сообщения</h2>' 
-  for chat,mid,text,ts,title,user,path,kind in (rows if page=='feed' else []):
+  for chat,mid,text,ts,title,user,path,kind,revision in (rows if page=='feed' else []):
    link=f'https://t.me/{user}/{mid}' if user and re.fullmatch(r'[A-Za-z0-9_]+',user) else ''
    stamp=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).strftime('%d.%m.%Y %H:%M UTC')
-   body+=f'<article><small>{esc(title)} · {stamp}</small>\n{esc(text or ("" if path else "[вложение]"))}'
+   body+=f'<article><small>{esc(title)} · {stamp}{f" · Исправлено (версия {revision})" if revision>1 else ""}</small>\n{esc(text or ("" if path else "[вложение]"))}'
    if link:body+=f' <a style="color:#9dbaff" href="{link}" target="_blank" rel="noopener noreferrer">Оригинал</a>'
    if path:body+=f'<div><a href="/media/{esc(path)}"><img loading="lazy" style="max-width:100%;max-height:420px;border-radius:8px" src="/media/{esc(path)}"></a></div>'
    if path:
@@ -505,15 +545,40 @@ async def main():
    except Exception as e:print('Subscriptions:',type(e).__name__,flush=True)
    await asyncio.sleep(120)
 
- async def store(peer,m):
+ async def store(peer,m,edited=False):
   kind=media_kind(m)
   if not capacity():return False
+  edit_date=getattr(m,'edit_date',None);edit_ts=int(edit_date.timestamp()) if edit_date else 0
+  ref=media_identity(m,kind)
   with db() as c:
    c.execute('BEGIN IMMEDIATE')
    if not c.execute('SELECT 1 FROM sources WHERE peer=?',(peer,)).fetchone():return False
-   if c.execute('INSERT OR IGNORE INTO seen VALUES(?,?)',(peer,m.id)).rowcount:
+   life=c.execute('SELECT revision,edit_ts,media_ref,media_gen,deleted FROM message_lifecycle WHERE chat=? AND id=?',(peer,m.id)).fetchone()
+   if life and life[4]:return True
+   inserted=c.execute('INSERT OR IGNORE INTO seen VALUES(?,?)',(peer,m.id)).rowcount
+   if inserted:
     if kind=='ignored' and not m.raw_text:return True
     c.execute('INSERT OR IGNORE INTO messages VALUES(?,?,?,?,?)',(peer,m.id,int(m.date.timestamp()),m.raw_text,int(kind not in ('ignored','none'))))
+    c.execute('INSERT OR IGNORE INTO message_lifecycle(chat,id,edit_ts,media_ref) VALUES(?,?,?,?)',(peer,m.id,edit_ts,ref))
+   elif edit_ts or edited:
+    old=c.execute('SELECT text,media FROM messages WHERE chat=? AND id=?',(peer,m.id)).fetchone()
+    if not old:return True # Do not recreate archived messages.
+    if not edit_ts or (life and edit_ts<life[1]):return True
+    media_changed=(not life and bool(old[1] or kind not in ('ignored','none'))) or (life and life[2]!=ref)
+    if life and edit_ts==life[1]:
+     return True # duplicate or ambiguous same-second version; never regress.
+    changed=(old[0] or '')!=(m.raw_text or '') or media_changed or old[1]!=int(kind not in ('ignored','none'))
+    if changed:
+     c.execute('UPDATE messages SET text=?,media=? WHERE chat=? AND id=?',(m.raw_text,int(kind not in ('ignored','none')),peer,m.id))
+     if media_changed:
+      c.execute('DELETE FROM attachments WHERE chat=? AND id=?',(peer,m.id))
+      c.execute('DELETE FROM media_jobs WHERE chat=? AND id=?',(peer,m.id))
+     invalidate_message(c,peer,m.id)
+    c.execute("""INSERT INTO message_lifecycle(chat,id,revision,edit_ts,media_ref,media_gen) VALUES(?,?,?, ?,?,?)
+     ON CONFLICT(chat,id) DO UPDATE SET revision=excluded.revision,edit_ts=excluded.edit_ts,media_ref=excluded.media_ref,media_gen=excluded.media_gen""",
+     (peer,m.id,(life[0] if life else 1)+int(changed),edit_ts,ref,(life[3] if life else 0)+int(media_changed)))
+   elif life and life[1]:
+    return True # A delayed original cannot change an edited media job.
    if kind=='photo':
     c.execute("""INSERT OR IGNORE INTO media_jobs(chat,id)
       SELECT ?,? WHERE EXISTS(SELECT 1 FROM messages WHERE chat=? AND id=?)
@@ -523,16 +588,20 @@ async def main():
   return True
  def media_active(c,peer,mid):
   return bool(c.execute("SELECT 1 FROM messages m WHERE m.chat=? AND m.id=? AND EXISTS(SELECT 1 FROM sources s WHERE s.peer=m.chat)",(peer,mid)).fetchone())
- def media_retry(peer,mid,attempts,reason,delay=None):
+ def media_retry(peer,mid,attempts,reason,delay=None,generation=None):
   # No penalty for an account-wide FloodWait or local capacity pause.
   if delay is None:
    attempts+=1;delay=min(600,30*2**(attempts-1))
   status='failed' if attempts>=5 else 'retry'
-  with db() as c:c.execute("UPDATE media_jobs SET status=?,attempts=?,next_due=?,last_error=? WHERE chat=? AND id=? AND status IN ('pending','retry')",(status,attempts,int(time.time())+delay,reason,peer,mid))
- def media_finish(peer,mid,status,kind=None,path=None,encoded=None):
+  with db() as c:
+   c.execute('BEGIN IMMEDIATE')
+   if generation is not None and media_generation(c,peer,mid)!=generation:return
+   c.execute("UPDATE media_jobs SET status=?,attempts=?,next_due=?,last_error=? WHERE chat=? AND id=? AND status IN ('pending','retry')",(status,attempts,int(time.time())+delay,reason,peer,mid))
+ def media_finish(peer,mid,status,kind=None,path=None,encoded=None,generation=None):
   with db() as c:
    # Recheck under the same transaction before promoting file/row.
    c.execute('BEGIN IMMEDIATE')
+   if generation is not None and media_generation(c,peer,mid)!=generation:return
    if not media_active(c,peer,mid):
     c.execute("UPDATE media_jobs SET status='cancelled',last_error='source_or_message_removed' WHERE chat=? AND id=?",(peer,mid));return
    if path and encoded is not None:
@@ -548,42 +617,46 @@ async def main():
  async def media_tick():
   if not capacity():return False
   with db() as c:
-   row=c.execute("""SELECT j.chat,j.id,j.attempts FROM media_jobs j JOIN messages m ON m.chat=j.chat AND m.id=j.id
+   row=c.execute("""SELECT j.chat,j.id,j.attempts,coalesce(l.media_gen,0) FROM media_jobs j JOIN messages m ON m.chat=j.chat AND m.id=j.id LEFT JOIN message_lifecycle l ON l.chat=j.chat AND l.id=j.id
     WHERE j.status IN ('pending','retry') AND j.next_due<=? AND EXISTS(SELECT 1 FROM sources s WHERE s.peer=j.chat)
     ORDER BY CASE WHEN j.next_due>0 THEN 0 ELSE 1 END,j.next_due,m.ts DESC,j.chat,j.id LIMIT 1""",(int(time.time()),)).fetchone()
   if not row:return False
-  peer,mid,attempts=row
+  peer,mid,attempts,generation=row
   try:
    await wait_provider()
    with db() as c:
-    if not media_active(c,peer,mid):return False
+    if not media_active(c,peer,mid) or media_generation(c,peer,mid)!=generation:return False
    m=await asyncio.wait_for(client.get_messages(peer,ids=mid),timeout=90)
-   if m is None:media_finish(peer,mid,'unavailable');return True
+   if m is None:media_finish(peer,mid,'unavailable',generation=generation);return True
+   if getattr(m,'edit_date',None):
+    if not await store(peer,m):return False
+    with db() as c:
+     if media_generation(c,peer,mid)!=generation:return True
    kind=media_kind(m)
-   if kind!='photo':media_finish(peer,mid,'skipped',kind if kind not in ('ignored','none') else None);return True
+   if kind!='photo':media_finish(peer,mid,'skipped',kind if kind not in ('ignored','none') else None,generation=generation);return True
    size=getattr(m.file,'size',None)
-   if not size or size<0:media_finish(peer,mid,'size_unknown');return True
-   if size>12*1024**2:media_finish(peer,mid,'too_large');return True
-   if not capacity():media_retry(peer,mid,attempts,'capacity',30);return True
+   if not size or size<0:media_finish(peer,mid,'size_unknown',generation=generation);return True
+   if size>12*1024**2:media_finish(peer,mid,'too_large',generation=generation);return True
+   if not capacity():media_retry(peer,mid,attempts,'capacity',30,generation=generation);return True
    await wait_provider()
    with db() as c:
-    if not media_active(c,peer,mid):return False
+    if not media_active(c,peer,mid) or media_generation(c,peer,mid)!=generation:return False
    raw=await asyncio.wait_for(client.download_media(m,file=bytes),timeout=120)
-   if not raw:media_retry(peer,mid,attempts,'empty_download');return True
-   if len(raw)>12*1024**2:media_finish(peer,mid,'too_large');return True
-   if not heavy_ok():media_retry(peer,mid,attempts,'memory_pressure',30);return True
+   if not raw:media_retry(peer,mid,attempts,'empty_download',generation=generation);return True
+   if len(raw)>12*1024**2:media_finish(peer,mid,'too_large',generation=generation);return True
+   if not heavy_ok():media_retry(peer,mid,attempts,'memory_pressure',30,generation=generation);return True
    encoded=await asyncio.to_thread(encode_image,raw)
-   if not encoded:media_finish(peer,mid,'unsupported');return True
-   if not capacity():media_retry(peer,mid,attempts,'capacity',30);return True
+   if not encoded:media_finish(peer,mid,'unsupported',generation=generation);return True
+   if not capacity():media_retry(peer,mid,attempts,'capacity',30,generation=generation);return True
    name=hashlib.sha256(encoded).hexdigest()+'.webp'
-   media_finish(peer,mid,'done','photo',name,encoded)
+   media_finish(peer,mid,'done','photo',name,encoded,generation=generation)
   except errors.FloodWaitError as e:
-   pause_provider(e.seconds+5);media_retry(peer,mid,attempts,'FloodWait',e.seconds+5)
+   pause_provider(e.seconds+5);media_retry(peer,mid,attempts,'FloodWait',e.seconds+5,generation=generation)
   except Exception as e:
    reason=type(e).__name__
    if reason in ('ChannelPrivateError','ChatAdminRequiredError','UserBannedInChannelError','ChannelInvalidError'):
-    media_finish(peer,mid,'access_denied')
-   else:media_retry(peer,mid,attempts,reason)
+    media_finish(peer,mid,'access_denied',generation=generation)
+   else:media_retry(peer,mid,attempts,reason,generation=generation)
    print('Media:',reason,flush=True)
   return True
  async def media_worker():
@@ -596,6 +669,15 @@ async def main():
  @client.on(events.NewMessage())
  async def receive(e):
   if e.chat_id in active:await store(e.chat_id,e.message)
+ @client.on(events.MessageEdited())
+ async def receive_edit(e):
+  if type(e.chat_id) is int:
+   with db() as c:tracked=c.execute('SELECT 1 FROM sources WHERE peer=?',(e.chat_id,)).fetchone()
+   if tracked:await store(e.chat_id,e.message,edited=True)
+ @client.on(events.MessageDeleted())
+ async def receive_delete(e):
+  # Telegram may omit chat ID. Never guess based on a message ID alone.
+  if type(e.chat_id) is int:lifecycle_deleted(e.chat_id,e.deleted_ids)
  async def refresh():
   entities={}
   while True:

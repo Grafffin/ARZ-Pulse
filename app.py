@@ -75,7 +75,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.40'
+APP_VERSION='0.13.41'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1300,16 +1300,18 @@ def external_auction_tick(now):
   if not isinstance(d,dict) or str(d.get('id'))!=pid or not isinstance(d.get('thread'),dict) or str(d['thread'].get('id'))!=tid:raise ValueError('auction_identity')
   u=urllib.parse.urlsplit(d.get('url',''))
   if u.scheme!='https' or u.netloc!='forum.arizona-rp.com' or u.query or u.fragment or not (re.fullmatch(r'/posts/'+pid+r'/?',u.path) or re.fullmatch(r'/threads/'+tid+r'/post-'+pid+r'/?',u.path)):raise ValueError('auction_url')
-  date=d.get('create_date');closed=d['thread'].get('is_closed')
-  if type(date) is not int or not 0<=date<=4102444800 or type(closed) is not bool:raise ValueError('auction_metadata')
+  date=d.get('create_date');closed=d['thread'].get('is_closed');issues={}
+  if type(closed) is not bool:raise ValueError('auction_metadata')
   direct=external_auction_fields(d.get('text_content'))
   state=external_auction_verdict(external_auction_candidate_fields(flags),direct,closed)
-  stamp=datetime.datetime.fromtimestamp(date,datetime.timezone.utc).isoformat()
+  stamp=forum_listing_stamp(date,issues)
   with db() as c:
    c.execute('BEGIN IMMEDIATE')
    valid=c.execute("SELECT 1 FROM external_sources s JOIN external_entries e ON e.provider='forum_result' WHERE s.id=? AND s.enabled=1 AND e.remote_id=? AND e.revision=?",(sid,pid,rev)).fetchone()
    if valid:c.execute('UPDATE auction_checks SET state=?,winner=?,amount=?,currency=?,closed=?,post_date=?,updated=?,failures=0 WHERE post_id=? AND revision=? AND state=\'queued\'',(state,*direct,int(closed),stamp,now,pid,rev))
-   if valid:editorial_mark_post(c,'forum_result',pid,now)
+   if valid:
+    for reason,count in issues.items():forum_record_error(c,'auction',reason,now,count)
+    editorial_mark_post(c,'forum_result',pid,now)
   return True
  except Exception as exc:
   with db() as c:
@@ -1357,7 +1359,8 @@ def external_forum_detail_tick(now):
  with db() as c:
   row=c.execute("""SELECT d.thread_id,d.source_id,d.provider,d.revision,d.phase,d.pages,d.original_id,d.post_id,d.failures,d.status
    FROM forum_details d JOIN external_sources s ON s.id=d.source_id JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
-   WHERE s.enabled=1 AND d.phase IN ('thread','posts','post') AND d.due<=? ORDER BY d.due,d.thread_id LIMIT 1""",(now,)).fetchone()
+   WHERE s.enabled=1 AND d.phase IN ('thread','posts','post') AND d.due<=?
+   ORDER BY CASE d.phase WHEN 'post' THEN 0 WHEN 'posts' THEN 1 ELSE 2 END,d.due,d.thread_id LIMIT 1""",(now,)).fetchone()
  if not row:return False
  tid,sid,provider,rev,phase,pages,orig,pid,failures,thread_status=row
  mode,due=external_forum_reserve(now)
@@ -1378,7 +1381,7 @@ def external_forum_detail_tick(now):
   obj=json.loads(raw)
   if not isinstance(obj,dict) or obj.get('status')!='success':raise ValueError('detail_response')
   data=obj.get('data')
-  patch={}
+  patch={};issues={}
   if phase=='thread':
    if not isinstance(data,dict) or str(data.get('id'))!=tid or type(data.get('pages_count')) is not int or not 1<=data['pages_count']<=100000 or type(data.get('is_closed')) is not bool or not re.fullmatch(r'[1-9][0-9]{0,19}',str(data.get('thread_post_id'))):raise ValueError('thread_shape')
    prefix=data.get('prefix') or ''
@@ -1394,13 +1397,13 @@ def external_forum_detail_tick(now):
    if str(data.get('id'))!=pid or not isinstance(data.get('thread'),dict) or str(data['thread'].get('id'))!=tid:raise ValueError('post_identity')
    if u.scheme!='https' or u.netloc!='forum.arizona-rp.com' or u.query or u.fragment or not (re.fullmatch(r'/threads/'+tid+r'/post-'+pid+r'/?',u.path) or re.fullmatch(r'/posts/'+pid+r'/?',u.path)):raise ValueError('post_link')
    date=data.get('create_date')
-   if type(date) is not int or not 0<=date<=4102444800:raise ValueError('post_date')
-   patch={'phase':'done','reply_url':f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}','reply_date':datetime.datetime.fromtimestamp(date,datetime.timezone.utc).isoformat(),'reply_label':external_forum_detail_label(data.get('text_content'))}
+   patch={'phase':'done','reply_url':f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}','reply_date':forum_listing_stamp(date,issues),'reply_label':external_forum_detail_label(data.get('text_content'))}
   with db() as c:
    c.execute('BEGIN IMMEDIATE')
    valid=c.execute("SELECT 1 FROM external_entries e JOIN external_sources s ON s.id=? WHERE e.provider=? AND e.remote_id=? AND e.revision=? AND s.enabled=1",(sid,provider,tid,rev)).fetchone()
    if valid:
     c.execute('UPDATE forum_details SET '+','.join(k+'=?' for k in patch)+',failures=0,due=?,updated=? WHERE thread_id=? AND revision=? AND phase=?',(*patch.values(),now+15,now,tid,rev,phase))
+    for reason,count in issues.items():forum_record_error(c,'detail_'+phase,reason,now,count)
     editorial_mark_post(c,provider,tid,now)
   return True
  except Exception as exc:

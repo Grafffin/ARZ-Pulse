@@ -421,7 +421,8 @@ def external_forum_detail_tick(now):
   else:
    if not isinstance(data,dict):raise ValueError('post_shape')
    u=urllib.parse.urlsplit(data.get('url',''))
-   if u.scheme!='https' or u.netloc!='forum.arizona-rp.com' or u.query or u.fragment or not re.fullmatch(r'/threads/'+tid+r'/post-'+pid+r'/?',u.path):raise ValueError('post_link')
+   if str(data.get('id'))!=pid or not isinstance(data.get('thread'),dict) or str(data['thread'].get('id'))!=tid:raise ValueError('post_identity')
+   if u.scheme!='https' or u.netloc!='forum.arizona-rp.com' or u.query or u.fragment or not (re.fullmatch(r'/threads/'+tid+r'/post-'+pid+r'/?',u.path) or re.fullmatch(r'/posts/'+pid+r'/?',u.path)):raise ValueError('post_link')
    date=data.get('create_date')
    if type(date) is not int or not 0<=date<=4102444800:raise ValueError('post_date')
    patch={'phase':'done','reply_url':f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}','reply_date':datetime.datetime.fromtimestamp(date,datetime.timezone.utc).isoformat(),'reply_label':external_forum_detail_label(data.get('text_content'))}

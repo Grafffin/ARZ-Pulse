@@ -114,6 +114,7 @@ def editorial_init():
   c.execute("CREATE TABLE IF NOT EXISTS editorial_events(event_id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,scope TEXT NOT NULL,verification TEXT NOT NULL,revision INTEGER NOT NULL,first_seen INTEGER NOT NULL,updated INTEGER NOT NULL,fingerprint TEXT NOT NULL,evidence TEXT NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_history(event_id TEXT,revision INTEGER,verification TEXT NOT NULL,evidence TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(event_id,revision))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_review(event_id TEXT PRIMARY KEY,revision INTEGER NOT NULL,state TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL)")
+  c.execute("CREATE TABLE IF NOT EXISTS editorial_checklist(event_id TEXT NOT NULL,revision INTEGER NOT NULL,check_id TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(event_id,revision,check_id))")
   # One migration pass for previously checked events. No raw content or review note migration.
   c.execute("CREATE TABLE IF NOT EXISTS forum_scope_checks(thread_id TEXT PRIMARY KEY,state TEXT NOT NULL,node_id INTEGER,server TEXT NOT NULL DEFAULT '',checked INTEGER NOT NULL,next_due INTEGER NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_scope_policy(id INTEGER PRIMARY KEY CHECK(id=1),cooldown INTEGER NOT NULL DEFAULT 0)")
@@ -233,6 +234,7 @@ def editorial_reconcile(now):
    c.execute('DELETE FROM editorial_dirty WHERE event_id=?',(eid,))
   # Retain short evidence revision history; original source records have independent lifecycles.
   c.execute("DELETE FROM editorial_history WHERE observed<? AND NOT EXISTS(SELECT 1 FROM editorial_events e WHERE e.event_id=editorial_history.event_id AND e.revision=editorial_history.revision)",(now-30*86400,))
+  c.execute("DELETE FROM editorial_checklist WHERE updated<? AND NOT EXISTS(SELECT 1 FROM editorial_events e WHERE e.event_id=editorial_checklist.event_id AND e.revision=editorial_checklist.revision)",(now-30*86400,))
  return len(jobids)
 def editorial_source_stamp(value,now):
  if not isinstance(value,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})?)?',value):return 0
@@ -299,6 +301,52 @@ def editorial_rows(query):
   data=c.execute(cte+" SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,"+review_state+",CASE WHEN e.revision=r.revision THEN r.note ELSE '' END,coalesce(m.source_ts,0),coalesce(m.baseline,1),"+score+' AS score'+src+' ORDER BY '+ordering+' LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
   data=[(*row,c.execute('SELECT revision,verification,observed FROM editorial_history WHERE event_id=? ORDER BY revision DESC LIMIT 5',(row[0],)).fetchall()) for row in data]
  return data,total,page,dict(kind=kind,state=state,q=text,sort=sort,fresh=fresh,verification=verification,server=server)
+EDITORIAL_CHECKS={
+ 'auction':(
+  ('scope','Проверить реальный сервер и предмет аукциона по оригинальной теме.'),
+  ('authority','Проверить полномочия автора итога и статус объявления.'),
+  ('outcome','Сверить победную ставку, игровое имя, валюту и закрытие торгов.'),
+  ('provenance','Проверить, что повтор одного сообщения не принят за независимое подтверждение.')),
+ 'complaint':(
+  ('allegation','Отделить исходное заявление от доказанных фактов.'),
+  ('authority','Проверить полномочия ответившего и оригинальный ответ.'),
+  ('outcome','Проверить решение, наличие пересмотра и отсутствие вывода о наказании только по закрытию.'),
+  ('provenance','Не считать повтор публикации независимым подтверждением; проверить контекст.')),
+ 'official_update':(
+  ('original','Прочитать оригинальное объявление.'),
+  ('date','Проверить дату публикации и вступления изменений в силу.')),
+ 'secondary_change':(
+  ('original','Проверить первичную ссылку на изменение.'),
+  ('corroboration','Сверить изменение с официальным патчноутом или доступной проверкой в игре.'))
+}
+def editorial_checklist_state(c,event_id,revision,kind,verification,has_sources):
+ checks=dict(EDITORIAL_CHECKS.get(kind,(('original','Проверить первоисточник.'),)))
+ if verification=='conflict':checks={'conflict':'Расхождение: сверить сервер и оригиналы, не публиковать.',**checks}
+ if not has_sources:checks={'source_missing':'Восстановить доступ к источнику.',**checks}
+ saved=dict(c.execute('SELECT check_id,state FROM editorial_checklist WHERE event_id=? AND revision=?',(event_id,revision)).fetchall())
+ return [dict(id=k,label=v,state=saved.get(k,'pending') if saved.get(k) in ('checked','blocked') else 'pending') for k,v in checks.items()]
+
+def editorial_check(event_id,revision,check_id,state):
+ # Manual marks only: checkboxes never certify claims or authorize publication.
+ if not isinstance(event_id,str) or not re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|arzhub:[0-9]{4}-[0-9]{2}-[0-9]{2})',event_id) or type(revision) is not int or not 1<=revision<=2**31-1 or state not in ('pending','checked','blocked'):
+  raise ValueError('bad checklist request')
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  row=c.execute('SELECT kind,verification,evidence,revision FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
+  if not row or row[3]!=revision or c.execute('SELECT 1 FROM editorial_dirty WHERE event_id=?',(event_id,)).fetchone():raise ValueError('event stale or awaiting verification')
+  evidence=json.loads(row[2]);records=[]
+  for e in evidence[:50]:
+   if not isinstance(e,dict) or any(not isinstance(e.get(k),str) for k in ('provider','id','url')) or editorial_identity(e['provider'],e['id'],e['url'])!=event_id:continue
+   source=c.execute('SELECT revision FROM external_entries WHERE provider=? AND remote_id=?',(e['provider'],e['id'])).fetchone()
+   if not source or source[0]!=e.get('revision'):raise ValueError('source changed')
+   records.append(e)
+  checks=editorial_checklist_state(c,event_id,revision,row[0],row[1],bool(records))
+  if check_id not in {x['id'] for x in checks}:raise ValueError('unknown checklist item')
+  # A human cannot clear a machine-recorded conflict or a missing original just by ticking.
+  if check_id in ('conflict','source_missing') and state=='checked':raise ValueError('source recheck required')
+  if state=='pending':
+   c.execute('DELETE FROM editorial_checklist WHERE event_id=? AND revision=? AND check_id=?',(event_id,revision,check_id))
+  else:c.execute('INSERT INTO editorial_checklist VALUES(?,?,?,?,?) ON CONFLICT(event_id,revision,check_id) DO UPDATE SET state=excluded.state,updated=excluded.updated',(event_id,revision,check_id,state,int(time.time())))
 def editorial_brief(event_id, revision):
  # On-demand, local fact-check packet for an authenticated human. Not a publication,
  # not an LLM prompt, never reads raw messages or video/stream transcripts.
@@ -335,7 +383,9 @@ def editorial_brief(event_id, revision):
   }.get(kind,['Проверить первоисточник.'])
   if verification=='conflict':required.insert(0,'Не публиковать: источники расходятся.')
   if not records:required.insert(0,'Нет доступных источников.')
-  return {'schema':'arzpulse.editorial_brief.v1','event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
+  checklist=editorial_checklist_state(c,event_id,rev,kind,verification,bool(records))
+  complete=bool(records) and len(evidence)<=50 and verification not in ('conflict','unavailable') and all(x['state']=='checked' for x in checklist)
+  return {'schema':'arzpulse.editorial_brief.v1','checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
 
 def editorial_change(event_id,revision,state,note):
  if state not in ('new','review','dismissed') or not isinstance(note,str) or len(note)>500:raise ValueError('review')
@@ -1830,6 +1880,8 @@ class Panel(BaseHTTPRequestHandler):
    elif self.path=='/vk-enable':external_vk_enable(f['enabled'][0]=='1')
    elif self.path=='/editorial-review':
     editorial_change(f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0])
+   elif self.path=='/editorial-check':
+    editorial_check(f['id'][0],int(f['revision'][0]),f['check_id'][0],f['state'][0])
    elif self.path=='/manual-video-add':manual_video_add(f['url'][0],f.get('note',[''])[0])
    elif self.path=='/manual-video-change':manual_video_change(f['id'][0],f['state'][0],f.get('note',[''])[0])
    elif self.path=='/video-review':
@@ -1860,6 +1912,8 @@ class Panel(BaseHTTPRequestHandler):
       c.execute('DELETE FROM subscriptions WHERE lower(name)=lower(?)',(name,))
    else:raise ValueError()
   except (ValueError,KeyError,TypeError,OverflowError,IndexError):self.send_error(400);return
+  if self.path=='/editorial-check':
+   self.send_response(303);self.send_header('Location','/editorial-brief?'+urllib.parse.urlencode(dict(id=f['id'][0],revision=int(f['revision'][0]))));self.end_headers();return
   external_location='/?page=external'
   if self.path=='/external-toggle':
    external_location='/?'+urllib.parse.urlencode(dict(page='external',**{k:f[k][0][:200] for k in ('platform','state','view','q','p') if k in f}))
@@ -1913,7 +1967,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.29','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.30','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':
@@ -1929,8 +1983,8 @@ class Panel(BaseHTTPRequestHandler):
     payload=json.dumps(brief,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
    else:
     from panel_ui import editorial_brief_html
-    payload=editorial_brief_html(brief).encode();mime='text/html; charset=utf-8'
-   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+    payload=editorial_brief_html(brief,CSRF).encode();mime='text/html; charset=utf-8'
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if self.path.startswith('/media/'):
    name=self.path[7:]
    if not re.fullmatch(r'[a-f0-9]{64}\.webp',name):self.send_error(404);return

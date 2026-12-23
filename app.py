@@ -86,7 +86,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.53'
+APP_VERSION='0.13.54'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1446,7 +1446,7 @@ def forum_rows(query):
  servers=sorted({x['server'] for x in EXT_FORUM_CONFIG.values()},key=str.casefold)
  server=query.get('server',[''])[0];server=server if server in servers else ''
  kind=query.get('kind',['all'])[0];kind=kind if kind in ('complaint','auction','result','start') else 'all'
- state=query.get('state',['all'])[0];state=state if state in ('open','closed','unknown','answered','queued','manual','agreement','conflict','body_missing') else 'all'
+ state=query.get('state',['all'])[0];state=state if state in ('open','closed','unknown','answered','queued','manual','agreement','conflict','body_missing','partial','unchecked_result','review_result') else 'all'
  q=query.get('q',[''])[0][:200].strip()
  page_raw=query.get('p',['1'])[0]
  page=max(1,min(100000,int(page_raw) if re.fullmatch('[0-9]{1,6}',page_raw) else 1))
@@ -1477,7 +1477,9 @@ def forum_rows(query):
  elif state=='answered':where.append("phase='done' AND reply_url<>''")
  elif state=='queued':where.append("phase IN ('thread','posts','post')")
  elif state=='manual':where.append("(phase='manual' OR check_state='manual')")
- elif state in ('agreement','conflict','body_missing'):where.append('check_state=?');args.append(state)
+ elif state in ('agreement','conflict','body_missing','partial'):where.append('check_state=?');args.append(state)
+ elif state=='unchecked_result':where.append("provider='forum_result' AND check_state IN ('','stale')")
+ elif state=='review_result':where.append("provider='forum_result' AND check_state IN ('partial','conflict','body_missing','manual')")
  predicate=' WHERE '+' AND '.join(where)
  with db() as c:
   c.create_function('casefold',1,lambda text:(text or '').casefold(),deterministic=True)
@@ -1488,6 +1490,31 @@ def forum_rows(query):
   data=[(*row[:6],external_forum_canonical_flags(c,row[0],row[1],row[6]),*row[7:]) for row in data]
   coverage=c.execute(f"SELECT count(*),coalesce(sum(enabled),0),coalesce(sum(last_success>0),0) FROM external_sources WHERE id IN ({marks})",params).fetchone()
  return data,total,page,dict(server=server,kind=kind,state=state,q=q),servers,coverage
+
+def forum_result_editorial_links(rows):
+ # Render at most one current exact post link per result on this page. No API,
+ # no raw text, never join an event if its current evidence is being rebuilt.
+ requested={row[1]:row[3] for row in rows[:30] if row[0]=='forum_result' and forum_auction_identity_valid(row[1],row[3])}
+ if not requested:return {}
+ marks=','.join('?' for _ in requested)
+ with db() as c:
+  found=c.execute(f'''SELECT m.remote_id,e.event_id,e.revision,e.evidence,a.event_revision,x.revision
+   FROM editorial_members m JOIN editorial_events e ON e.event_id=m.event_id
+   JOIN external_entries x ON x.provider=m.provider AND x.remote_id=m.remote_id
+   LEFT JOIN editorial_manual_auction a ON a.event_id=e.event_id AND a.post_id=m.remote_id
+   WHERE m.provider='forum_result' AND m.remote_id IN ({marks}) AND e.kind='auction'
+   AND e.verification<>'unavailable' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)''',tuple(requested)).fetchall()
+ out={}
+ for pid,eid,rev,raw,manual_rev,source_rev in found:
+  url=requested[pid]
+  if editorial_identity('forum_result',pid,url)!=eid:continue
+  # The brief exports at most 50 source records, same bounded selection.
+  try:records=json.loads(raw)
+  except (ValueError,TypeError):continue
+  if not isinstance(records,list) or len(records)>500:continue
+  if not any(isinstance(r,dict) and r.get('provider')=='forum_result' and r.get('id')==pid and r.get('url')==url and r.get('revision')==source_rev for r in records[:50]):continue
+  out[pid]={'href':'/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev))+'#manual-auction','observation':'current' if manual_rev==rev else 'stale' if manual_rev is not None else 'none'}
+ return out
 
 def external_auction_fields(body):
  # Explicit in-game outcome only, no raw post text, no unrelated author/profile data.
@@ -2831,7 +2858,7 @@ class Panel(BaseHTTPRequestHandler):
   elif page=='forum':
    from panel_ui import forum_table
    rows,total,pageno,filters,servers,coverage=forum_rows(query)
-   body+=forum_table(rows,total,pageno,filters,servers,coverage,forum_coverage_matrix(),queue=forum_queue_dashboard())
+   body+=forum_table(rows,total,pageno,filters,servers,coverage,forum_coverage_matrix(),queue=forum_queue_dashboard(),result_links=forum_result_editorial_links(rows))
   elif page=='video':
    from panel_ui import youtube_discovery_table,video_worker_controls,manual_video_table
    videos,total,pageno=video_rows(query)

@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory() as d:
  spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
  k=m.DATA/'youtube-api.key';k.write_text('a'*32);k.chmod(0o600);m.capacity=lambda:True
  now=int(time.time())
- assert len(m.EXT_YT_CHANNELS)==32
+ assert len(m.EXT_YT_CHANNELS)==33
  # Old sources enabled, untouched additions remain initial; a manually paused old source remains paused.
  active=list(m.EXT_YT_CHANNELS)[:23];paused='youtube.'+active[0]
  with m.db() as c:
@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as d:
   c.execute("UPDATE external_sources SET enabled=0,status='paused' WHERE id=?",(paused,))
  assert m.external_auto_activate(now)==['youtube']
  with m.db() as c:
-  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(31,)
+  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(32,)
   assert c.execute('SELECT status FROM external_sources WHERE id=?',(paused,)).fetchone()==('paused',)
  assert 3*sum(86400//m.EXTERNAL_SPECS['youtube.'+x][3] for x in m.EXT_YT_CHANNELS)+len(m.EXT_YT_DISCOVERY)<2500
  cid='UC'+'a'*22;calls=[]
@@ -44,4 +44,4 @@ with tempfile.TemporaryDirectory() as d:
  m.external_yt_enable(False);assert not m.external_yt_discovery_tick(now+1)
  m.external_yt_purge(now+m.EXT_YT_TTL+1)
  assert not any(x[2] for x in m.external_yt_discovery_rows())
- print('PASS 32 channels, expansion preserves pause, budget under reserve, exact handle lookup, one unit, TTL, invalid result and global pause')
+ print('PASS 33 channels, expansion preserves pause, budget under reserve, exact handle lookup, one unit, TTL, invalid result and global pause')

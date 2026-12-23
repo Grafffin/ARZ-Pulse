@@ -1,7 +1,7 @@
-#!/usr/bin/python3
+#!/usr/bin/python3 -I
 """Narrow ARZ Pulse deployment gateway. Root-owned, invoked via exact sudo rule.
 Input: bounded JSON; action=status or deploy. No shell, no arbitrary paths."""
-import base64, fcntl, hashlib, io, json, os, pathlib, shutil, sqlite3, stat, subprocess, sys, tempfile, time, urllib.request, urllib.error
+import base64, fcntl, hashlib, json, os, pathlib, shutil, sqlite3, stat, subprocess, sys, tempfile, time, urllib.request, urllib.error
 ROOT=pathlib.Path('/opt/arzpulse')
 BACKUPS=pathlib.Path('/var/backups/arzpulse-deploy')
 SERVICE='arzpulse.service'
@@ -17,7 +17,7 @@ def service_ok():
     if not ROOT.is_dir() or ROOT.is_symlink(): raise RuntimeError('Unsafe application directory')
 def panel():
     try:
-        with urllib.request.urlopen('http://127.0.0.1:8788/',timeout=3) as r: return r.status
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open('http://127.0.0.1:8788/',timeout=3) as r: return r.status
     except urllib.error.HTTPError as e:
         return (401 if 'ARZ Pulse' in e.headers.get('WWW-Authenticate','') else 0) if e.code==401 else e.code
     except (OSError,urllib.error.URLError): return 0

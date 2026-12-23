@@ -46,8 +46,8 @@ def external_forum_url(spec):
  if spec['kind'] in ('result','start'):
   return EXT_FORUM_BASE+'forum/search/threads?'+urllib.parse.urlencode(dict(query='Аукцион завершен' if spec['kind']=='result' else 'Аукцион',nodes=spec['node'],include_children=str(spec.get('include_children',False)).lower(),search_type='post' if spec['kind']=='result' else 'thread',sort='date'))
  return EXT_FORUM_BASE+f"forum/category/{spec['node']}/threads/details?page=1"
-EXT_YT_CHANNELS={'UCXotYezBideUT6nfBryO1uw': 'Arizona Games — видео', 'UCilTeYSLWrLaXuE8CNNPeAg': 'Чикардо', 'UCdjP12lbrkYBniQ8HzFZR-A': 'Sanchezics', 'UCuWNmdHbXJ0fUMvfCUC7vdg': 'ХОМЕР', 'UCdm4DqOP4GyHcMl1_SihbJQ': 'хБим.', 'UCBvmDtemcjIGaRET5FZXPBg': 'MONTA', 'UC7WXK9o6Ji0mff2ZPln7jDw': 'treyz!', 'UC9ErqoQCk1ViLjLiBCCb9iA': 'Jayscore', 'UCUnegYVRTamiOhBJxN0I7rw': 'Bobylew', 'UCdkwPZqJGBBH4Ko3kuHHEmA': 'Рина', 'UCBgO4VWzJZhTArw0yAUOm_Q': 'Ernesto Show', 'UC6sLZEmljKETj2E45WCCPKA': 'Waldemar', 'UC5127mnNnKh3tJ_8hNaUaAA': 'Zlappy', 'UCQviKmxQcQexeHHkqH7kBOA': 'DEVDSTVX — Каратель Госки', 'UCYIopnTTpzWoFOFf9vX45Zw': 'Грозная Гантеля — YouTube', 'UChJEc_0Kpbu8Fhqo0zT-E1g': 'Стью — YouTube', 'UCsfJWA_lsGfFUklldG9-m0Q': 'Sergey Lance — YouTube', 'UCPaY06ykUqN5aQ3Z2vj9UVg': 'Vanilka — YouTube', 'UCiHPH2wnHA21DhYT7MBHJXA': 'Маструм — YouTube', 'UCkFDQjKYMsb7mQvpspTV6_A': 'Ринжи — YouTube', 'UCI5WIvTzOMlMpDN3VgUjt7w': 'Black Jesus — YouTube', 'UC91Qqy0dNsW5Fcj0eNgZWdg': 'Денказор — YouTube', 'UCCH5tjTkezWxLdSPQbIVPtg': 'Айдана — YouTube', 'UCarrYQ4limkwZPE4rAdIZcQ': 'Roy Shelby — архив администратора', 'UCv5LkQONbUy9IJqE_rw75Tg': 'Arizona Wednesday — видео сервера', 'UCW8HpBUhdPkHnX_b-3bYQbw': 'Arizona Role Play Gilbert — видео', 'UCrbJ_RQzunNb3DX8HtQShxw': 'Кристмас — автор', 'UCss3UptDIg_Ic-D7SX-WeeA': 'Мексу — YouTube', 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 'Maras Shakur — YouTube', 'UCJ-eZEmBBYde0Te7r2_A5Hg': 'LennyFirst', 'UCJZNOM92mCHO3xrjR7g4Izg': 'Leonardo Toren', 'UCysClhuhaYIbgxsEgAR-zOg': 'Pakemaker'}
-EXT_YT_INTERVALS={'UCarrYQ4limkwZPE4rAdIZcQ': 21600, 'UCv5LkQONbUy9IJqE_rw75Tg': 7200, 'UCW8HpBUhdPkHnX_b-3bYQbw': 7200, 'UCrbJ_RQzunNb3DX8HtQShxw': 3600, 'UCss3UptDIg_Ic-D7SX-WeeA': 3600, 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 3600, 'UCJ-eZEmBBYde0Te7r2_A5Hg': 7200, 'UCJZNOM92mCHO3xrjR7g4Izg': 21600, 'UCysClhuhaYIbgxsEgAR-zOg': 21600}
+EXT_YT_CHANNELS={'UCXotYezBideUT6nfBryO1uw': 'Arizona Games — видео', 'UCilTeYSLWrLaXuE8CNNPeAg': 'Чикардо', 'UCdjP12lbrkYBniQ8HzFZR-A': 'Sanchezics', 'UCuWNmdHbXJ0fUMvfCUC7vdg': 'ХОМЕР', 'UCdm4DqOP4GyHcMl1_SihbJQ': 'хБим.', 'UCBvmDtemcjIGaRET5FZXPBg': 'MONTA', 'UC7WXK9o6Ji0mff2ZPln7jDw': 'treyz!', 'UC9ErqoQCk1ViLjLiBCCb9iA': 'Jayscore', 'UCUnegYVRTamiOhBJxN0I7rw': 'Bobylew', 'UCdkwPZqJGBBH4Ko3kuHHEmA': 'Рина', 'UCBgO4VWzJZhTArw0yAUOm_Q': 'Ernesto Show', 'UC6sLZEmljKETj2E45WCCPKA': 'Waldemar', 'UC5127mnNnKh3tJ_8hNaUaAA': 'Zlappy', 'UCQviKmxQcQexeHHkqH7kBOA': 'DEVDSTVX — Каратель Госки', 'UCYIopnTTpzWoFOFf9vX45Zw': 'Грозная Гантеля — YouTube', 'UChJEc_0Kpbu8Fhqo0zT-E1g': 'Стью — YouTube', 'UCsfJWA_lsGfFUklldG9-m0Q': 'Sergey Lance — YouTube', 'UCPaY06ykUqN5aQ3Z2vj9UVg': 'Vanilka — YouTube', 'UCiHPH2wnHA21DhYT7MBHJXA': 'Маструм — YouTube', 'UCkFDQjKYMsb7mQvpspTV6_A': 'Ринжи — YouTube', 'UCI5WIvTzOMlMpDN3VgUjt7w': 'Black Jesus — YouTube', 'UC91Qqy0dNsW5Fcj0eNgZWdg': 'Денказор — YouTube', 'UCCH5tjTkezWxLdSPQbIVPtg': 'Айдана — YouTube', 'UCarrYQ4limkwZPE4rAdIZcQ': 'Roy Shelby — архив администратора', 'UCv5LkQONbUy9IJqE_rw75Tg': 'Arizona Wednesday — видео сервера', 'UCW8HpBUhdPkHnX_b-3bYQbw': 'Arizona Role Play Gilbert — видео', 'UCrbJ_RQzunNb3DX8HtQShxw': 'Кристмас — автор', 'UCss3UptDIg_Ic-D7SX-WeeA': 'Мексу — YouTube', 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 'Maras Shakur — YouTube', 'UCJ-eZEmBBYde0Te7r2_A5Hg': 'LennyFirst', 'UCJZNOM92mCHO3xrjR7g4Izg': 'Leonardo Toren', 'UCysClhuhaYIbgxsEgAR-zOg': 'Pakemaker', 'UCblhOXdqbl59oDR_-HEDCLw': 'Смоук Риверо'}
+EXT_YT_INTERVALS={'UCarrYQ4limkwZPE4rAdIZcQ': 21600, 'UCv5LkQONbUy9IJqE_rw75Tg': 7200, 'UCW8HpBUhdPkHnX_b-3bYQbw': 7200, 'UCrbJ_RQzunNb3DX8HtQShxw': 3600, 'UCss3UptDIg_Ic-D7SX-WeeA': 3600, 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 3600, 'UCJ-eZEmBBYde0Te7r2_A5Hg': 7200, 'UCJZNOM92mCHO3xrjR7g4Izg': 21600, 'UCysClhuhaYIbgxsEgAR-zOg': 21600, 'UCblhOXdqbl59oDR_-HEDCLw': 7200}
 EXT_YT_DISCOVERY={'Pakemaker': ('forHandle', 'pakemakergamechannel'), 'LennyFirst': ('forUsername', 'LennyFirst'), 'Young Seller': ('forHandle', 'YoungSellerSAMP'), 'Smoke Rivero': ('forHandle', 'Smoke_Rivero'), 'Leonardo Toren': ('forHandle', 'yumatoren'), 'Алик Лезгин': ('forHandle', 'alik.lezgin'), 'Рекс?': ('id', 'UC5hQyIjhY8o7Vqxni791log')}
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
@@ -169,22 +169,53 @@ def editorial_reconcile(now):
   # Retain short evidence revision history; original source records have independent lifecycles.
   c.execute("DELETE FROM editorial_history WHERE observed<? AND NOT EXISTS(SELECT 1 FROM editorial_events e WHERE e.event_id=editorial_history.event_id AND e.revision=editorial_history.revision)",(now-30*86400,))
  return len(jobids)
+def editorial_source_stamp(value,now):
+ if not isinstance(value,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})?)?',value):return 0
+ try:
+  d=datetime.datetime.fromisoformat(value.replace('Z','+00:00'))
+  if d.tzinfo is None:d=d.replace(tzinfo=datetime.timezone.utc)
+  ts=int(d.timestamp())
+  return ts if 0<ts<=now+3600 else 0
+ except (ValueError,OverflowError,OSError):return 0
+def editorial_priority(kind,verification,source_ts,baseline,now):
+ # Triage, not truth/virality: score based only on event metadata; no person tracking.
+ age=max(0,now-source_ts) if source_ts else None
+ fresh=40 if age is not None and age<=86400 else 25 if age is not None and age<=3*86400 else 12 if age is not None and age<=7*86400 else 0
+ type_bonus={'official_update':18,'auction':16,'secondary_change':7,'complaint':3}.get(kind,0)
+ evidence_bonus={'official_reference':15,'same_post_agreement':15,'reply_available':8,'secondary_reference':4,'needs_review':0,'conflict':-25,'unavailable':-100}.get(verification,0)
+ new_bonus=5 if baseline==0 and age is not None and age<=7*86400 else 0
+ score=max(0,fresh+type_bonus+evidence_bonus+new_bonus)
+ if age is None:score=min(score,35)
+ elif age>7*86400:score=min(score,20)
+ if verification in ('conflict','unavailable'):score=min(score,20)
+ return min(score,100)
 def editorial_rows(query):
  kind=query.get('kind',['all'])[0];kind=kind if kind in ('auction','complaint','official_update','secondary_change') else 'all'
  state=query.get('state',['all'])[0];state=state if state in ('new','review','dismissed') else 'all'
+ sort=query.get('sort',['priority'])[0];sort=sort if sort in ('priority','updated') else 'priority'
+ fresh=query.get('fresh',['all'])[0];fresh=fresh if fresh in ('day','week','archive','unknown') else 'all'
  text=query.get('q',[''])[0][:200];raw=query.get('p',['1'])[0];page=max(1,min(100000,int(raw) if re.fullmatch('[0-9]{1,6}',raw) else 1))
- where=['1=1'];args=[]
+ where=['1=1'];args=[];now=int(time.time())
  if kind!='all':where.append('e.kind=?');args.append(kind)
- freshness="CASE WHEN e.revision=r.revision THEN r.state ELSE 'new' END"
- if state!='all':where.append(freshness+'=?');args.append(state)
+ review_state="CASE WHEN e.revision=r.revision THEN r.state ELSE 'new' END"
+ if state!='all':where.append(review_state+'=?');args.append(state)
  if text:where.append('(instr(casefold(e.title),?)>0 OR instr(casefold(e.scope),?)>0 OR instr(casefold(e.event_id),?)>0)');args.extend([text.casefold()]*3)
- src=' FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id WHERE '+' AND '.join(where)
+ if fresh in ('day','week'):where.append('coalesce(m.source_ts,0)>=?');args.append(now-(86400 if fresh=='day' else 7*86400))
+ elif fresh=='archive':where.append('coalesce(m.source_ts,0)>0 AND m.source_ts<?');args.append(now-7*86400)
+ elif fresh=='unknown':where.append('coalesce(m.source_ts,0)=0')
+ cte="""WITH sources AS (SELECT m.event_id, max(editorial_stamp(x.published_label)) AS source_ts,min(x.baseline) AS baseline
+ FROM editorial_members m JOIN external_entries x ON x.provider=m.provider AND x.remote_id=m.remote_id GROUP BY m.event_id)"""
+ src=' FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id WHERE '+' AND '.join(where)
+ score='editorial_score(e.kind,e.verification,coalesce(m.source_ts,0),coalesce(m.baseline,1))'
+ ordering='score DESC,coalesce(m.source_ts,0) DESC,e.updated DESC,e.event_id' if sort=='priority' else 'e.updated DESC,e.event_id'
  with db() as c:
   c.create_function('casefold',1,lambda v:(v or '').casefold(),deterministic=True)
-  total=c.execute('SELECT count(*)'+src,args).fetchone()[0];page=min(page,max(1,(total+29)//30))
-  data=c.execute('SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,'+freshness+',CASE WHEN e.revision=r.revision THEN r.note ELSE \'\' END'+src+' ORDER BY e.updated DESC,e.event_id LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
+  c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
+  c.create_function('editorial_score',4,lambda kind,verification,ts,baseline:editorial_priority(kind,verification,ts,baseline,now),deterministic=True)
+  total=c.execute(cte+' SELECT count(*)'+src,args).fetchone()[0];page=min(page,max(1,(total+29)//30))
+  data=c.execute(cte+" SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,"+review_state+",CASE WHEN e.revision=r.revision THEN r.note ELSE '' END,coalesce(m.source_ts,0),coalesce(m.baseline,1),"+score+' AS score'+src+' ORDER BY '+ordering+' LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
   data=[(*row,c.execute('SELECT revision,verification,observed FROM editorial_history WHERE event_id=? ORDER BY revision DESC LIMIT 5',(row[0],)).fetchall()) for row in data]
- return data,total,page,dict(kind=kind,state=state,q=text)
+ return data,total,page,dict(kind=kind,state=state,q=text,sort=sort,fresh=fresh)
 def editorial_change(event_id,revision,state,note):
  if state not in ('new','review','dismissed') or not isinstance(note,str) or len(note)>500:raise ValueError('review')
  with db() as c:
@@ -280,6 +311,57 @@ def video_event_rows_batch(event_ids=None,pairs=None):
     key=eid if event_ids is not None else (p,vid)
     if len(results[key])<30:results[key].append(dict(provider=p,id=vid,segment=seg,event_id=eid,start=start,end=end,note=note,title=title,url=url,event_title=event_title,current=fresh))
  return results
+EDITORIAL_TOPIC_TERMS={
+ 'auction':('аукцион','торги','ставк','выиграл лот'),
+ 'complaint':('жалоб','наказан','вердикт','бан','опровержен'),
+ 'official_update':('обновлен','патчноут','патч','новый батл','баланс'),
+ 'secondary_change':('предмет','крафт','характеристик','свойств'),
+}
+EDITORIAL_GAME_TERMS={
+ 'отель':('отель','гостиниц'),'бизнес':('бизнес','азс','нефт','магазин'),'недвижимость':('недвижим','дом','особняк'),
+ 'семьи':('семейн','семья','захват'),'транспорт':('транспорт','машин','автомобил'),'экономика':('экономик','зарплат','фарм','заработ'),
+ 'премиум':('премиум','батл пасс','battle pass'),'инвентарь':('инвентар','предмет','крафт'),'торги':('аукцион','торги','ставк'),
+ 'правила':('правил','жалоб','наказан','вердикт','опровержен')
+}
+def editorial_topic_tags(text):
+ t=text.casefold()
+ return {tag for tag,words in EDITORIAL_GAME_TERMS.items() if any(re.search(r'(?<![а-яёa-z0-9])'+re.escape(word),t) for word in words)}
+def editorial_video_suggestions(provider,remote,segment):
+ if provider not in VIDEO_PROVIDERS or not isinstance(remote,str) or not re.fullmatch(r'[A-Za-z0-9_-]{11}' if provider=='youtube' else r'[a-f0-9]{32}',remote) or type(segment) is not int:return []
+ now=int(time.time())
+ with (external_yt_db() if provider=='youtube' else db()) as c:
+  row=c.execute("""SELECT e.title,r.manifest,e.published_label FROM external_entries e JOIN video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id AND r.revision=e.revision
+   WHERE e.provider=? AND e.remote_id=? AND r.state<>'discarded' AND (e.provider<>'youtube' OR e.last_seen>=?)""",(provider,remote,now-EXT_YT_TTL)).fetchone()
+ if not row or not row[1]:return []
+ manifest=json.loads(video_manifest(row[1]))
+ candidate=next((x for x in manifest['candidates'] if x['id']==segment),None)
+ if not candidate:return []
+ # Only curated gameplay concepts and explicit server names; no nickname matching.
+ text=' '.join((row[0],*candidate['topics'])).casefold()
+ tags=editorial_topic_tags(text)
+ kinds={k for k,words in EDITORIAL_TOPIC_TERMS.items() if any(re.search(r'(?<![а-яёa-z0-9])'+re.escape(w),text) for w in words)}
+ servers={v['server'] for v in EXT_FORUM_CONFIG.values() if re.search(r'(?<![a-z0-9])'+re.escape(v['server'].casefold())+r'(?![a-z0-9])',text)}
+ if not tags and not servers:return []
+ with db() as c:
+  c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
+  video_ts=editorial_source_stamp(row[2],now)
+  candidates=c.execute("""SELECT e.event_id,e.title,e.scope,e.kind,e.verification,coalesce(max(editorial_stamp(x.published_label)),0) AS source_ts
+   FROM editorial_events e LEFT JOIN editorial_members m ON m.event_id=e.event_id LEFT JOIN external_entries x ON x.provider=m.provider AND x.remote_id=m.remote_id
+   WHERE e.verification NOT IN ('conflict','unavailable') GROUP BY e.event_id ORDER BY e.updated DESC LIMIT 1000""").fetchall()
+ out=[]
+ for eid,title,scope,kind,verification,event_ts in candidates:
+  if video_ts and event_ts and abs(video_ts-event_ts)>30*86400:continue
+  scopes=set(scope.split(', ')) if scope else set()
+  if servers and scopes and not servers&scopes:continue
+  same_server=bool(servers&scopes)
+  shared=tags&editorial_topic_tags(title)
+  same_kind=kind in kinds
+  if not shared or not (same_server and same_kind or len(shared)>=2):continue
+  score=4*same_server+3*same_kind+2*len(shared)
+  reason=('тот же явно указанный сервер; ' if same_server else '')+('тип события; ' if same_kind else '')+', '.join(sorted(shared))
+  out.append((score,eid,title,scope,reason))
+ return sorted(out,key=lambda r:(-r[0],r[1]))[:5]
+
 def video_event_rows(event_id=None,provider=None,remote=None):
  if event_id is not None:return video_event_rows_batch(event_ids=[event_id]).get(event_id,[])
  if provider not in VIDEO_PROVIDERS or not isinstance(remote,str):raise ValueError('filter')
@@ -1347,7 +1429,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.16','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.17','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -1397,7 +1479,12 @@ class Panel(BaseHTTPRequestHandler):
    body+=forum_table(rows,total,pageno,filters,servers,coverage)
   elif page=='video':
    from panel_ui import youtube_discovery_table,video_worker_controls
-   videos,total,pageno=video_rows(query);body+=video_worker_controls(video_worker_list(),hidden)+video_table(videos,total,pageno,query,hidden,video_event_rows_batch(pairs=[(row[0],row[1]) for row in videos if row[10]]))+youtube_discovery_table(external_yt_discovery_rows())
+   videos,total,pageno=video_rows(query)
+   suggestions={}
+   sp=query.get('suggest_provider',[''])[0];sv=query.get('suggest_video',[''])[0];ss=query.get('suggest_segment',[''])[0]
+   if re.fullmatch('[0-9]{1,6}',ss) and any(x[0]==sp and x[1]==sv and x[10] for x in videos):
+    suggestions[(sp,sv,int(ss))]=editorial_video_suggestions(sp,sv,int(ss))
+   body+=video_worker_controls(video_worker_list(),hidden)+video_table(videos,total,pageno,query,hidden,video_event_rows_batch(pairs=[(row[0],row[1]) for row in videos if row[10]]),suggestions)+youtube_discovery_table(external_yt_discovery_rows())
   elif page=='catalog':body+=catalog_html(catalog)
   elif page=='radar':body+='<h2>Радар инфоповодов</h2><p>Предварительная оценка, не проверка фактов.</p>'
   with db() as c:

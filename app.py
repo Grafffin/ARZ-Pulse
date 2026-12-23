@@ -1302,6 +1302,53 @@ def external_forum_enable(enabled):
  if enabled and not external_forum_key():raise ValueError('forum key required')
  with db() as c:
   c.execute('BEGIN IMMEDIATE');external_provider_enable(c,'forum',enabled,int(time.time()))
+def external_panel_rows(query):
+ providers={'all':(), 'forum':('forum_thread','forum_result','forum_candidate'), 'youtube':('youtube',), 'vk':('vk_wall',), 'official':('official_help',), 'arzhub':('arzhub_changes',), 'rutube':('rutube',)}
+ platform=query.get('platform',['all'])[0]
+ if platform not in providers:platform='all'
+ state=query.get('state',['all'])[0]
+ if state not in ('all','enabled','paused','ok','pending','error'):state='all'
+ view=query.get('view',['sources'])[0]
+ if view not in ('sources','publications'):view='sources'
+ q=query.get('q',[''])[0][:200].strip()
+ raw=query.get('p',['1'])[0]
+ page=int(raw) if re.fullmatch('[0-9]{1,6}',raw) else 1
+ page=max(1,page); filters=dict(platform=platform,state=state,view=view,q=q)
+ now=int(time.time())
+ with db() as c:
+  summary=c.execute("SELECT provider,count(*),sum(enabled),sum(CASE WHEN last_success>0 THEN 1 ELSE 0 END) FROM external_sources GROUP BY provider").fetchall()
+  stats={key:(sum(r[1] for r in summary if not kinds or r[0] in kinds),sum(r[2] for r in summary if not kinds or r[0] in kinds),sum(r[3] for r in summary if not kinds or r[0] in kinds)) for key,kinds in providers.items()}
+  c.create_function('casefold',1,lambda text:(text or '').casefold(),deterministic=True)
+  where=['1=1'];args=[]
+  kinds=providers[platform]
+  if kinds:where.append('provider IN ('+','.join('?' for _ in kinds)+')');args.extend(kinds)
+  if view=='sources':
+   if q:where.append('(instr(casefold(label),?)>0 OR instr(casefold(id),?)>0 OR instr(casefold(url),?)>0)');args.extend([q.casefold()]*3)
+   if state=='enabled':where.append('enabled=1')
+   elif state=='paused':where.append('enabled=0')
+   elif state=='ok':where.append("enabled=1 AND status IN ('OK','304 unchanged')")
+   elif state=='pending':where.append("enabled=1 AND last_success=0 AND status='pending'")
+   elif state=='error':where.append("status NOT IN ('OK','304 unchanged','pending','paused','Нужен ключ / включение')")
+   predicate=' WHERE '+' AND '.join(where)
+   total=c.execute('SELECT count(*) FROM external_sources'+predicate,args).fetchone()[0]
+   page=min(page,max(1,(total+39)//40))
+   ext=c.execute("SELECT id,label,url,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources"+predicate+" ORDER BY CASE provider WHEN 'official_help' THEN 0 WHEN 'arzhub_changes' THEN 1 WHEN 'youtube' THEN 2 WHEN 'rutube' THEN 3 WHEN 'vk_wall' THEN 4 ELSE 5 END, label,id LIMIT 40 OFFSET ?",[*args,(page-1)*40]).fetchall()
+   links=[]
+  else:
+   external_yt_attach(c)
+   where.append("(provider<>'youtube' OR last_seen>=?)");args.append(now-EXT_YT_TTL)
+   if q:where.append('(instr(casefold(title),?)>0 OR instr(casefold(remote_id),?)>0 OR instr(casefold(flags),?)>0)');args.extend([q.casefold()]*3)
+   predicate=' WHERE '+' AND '.join(where)
+   origin=' FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries)'
+   total=c.execute('SELECT count(*)'+origin+predicate,args).fetchone()[0]
+   page=min(page,max(1,(total+39)//40))
+   links=c.execute('SELECT title,url,first_seen,last_seen,revision,baseline,published_label,flags'+origin+predicate+' ORDER BY baseline,first_seen DESC,provider,remote_id DESC LIMIT 40 OFFSET ?',[*args,(page-1)*40]).fetchall()
+   ext=[]
+  used=[c.execute('SELECT count(*) FROM '+table+' WHERE ts>?',(now-86400,)).fetchone()[0] for table in ('forum_calls','youtube_calls','vk_calls')]
+ if any(r[0].startswith('youtube.') for r in ext):
+  yc=external_yt_counts();ext=[(*r[:7],yc.get(r[0],r[7])) for r in ext]
+ return ext,links,total,page,filters,stats,used
+
 def external_toggle(sid,enabled):
  if enabled and sid.startswith('vk.') and not external_vk_key():raise ValueError('vk key required')
  if sid not in EXTERNAL_SPECS:raise ValueError('unknown source')
@@ -1512,7 +1559,10 @@ class Panel(BaseHTTPRequestHandler):
       c.execute('DELETE FROM subscriptions WHERE lower(name)=lower(?)',(name,))
    else:raise ValueError()
   except (ValueError,KeyError,TypeError,OverflowError,IndexError):self.send_error(400);return
-  self.send_response(303);self.send_header('Location','/?page=external' if self.path in ('/external-toggle','/forum-enable','/youtube-enable','/vk-enable') else '/?page=editorial' if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token','/video-link') else '/');self.end_headers()
+  external_location='/?page=external'
+  if self.path=='/external-toggle':
+   external_location='/?'+urllib.parse.urlencode(dict(page='external',**{k:f[k][0][:200] for k in ('platform','state','view','q','p') if k in f}))
+  self.send_response(303);self.send_header('Location',external_location if self.path in ('/external-toggle','/forum-enable','/youtube-enable','/vk-enable') else '/?page=editorial' if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token','/video-link') else '/');self.end_headers()
  def worker_import(self):
   try:
    auth=self.headers.get('Authorization','')
@@ -1554,7 +1604,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.19','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.20','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -1564,37 +1614,28 @@ class Panel(BaseHTTPRequestHandler):
    with db() as c:linked=c.execute('SELECT 1 FROM attachments a JOIN messages m ON m.chat=a.chat AND m.id=a.id WHERE a.path=? LIMIT 1',(name,)).fetchone()
    if not path.is_file() or not linked:self.send_error(404);return
    self.send_response(200);self.send_header('Content-Type','image/webp');self.send_header('Cache-Control','private, max-age=3600');self.end_headers();self.wfile.write(path.read_bytes());return
-  with db() as c:
-   catalog_count=c.execute('SELECT count(*) FROM catalog').fetchone()[0]; n=c.execute('SELECT count(*) FROM messages').fetchone()[0]; a=c.execute("SELECT value FROM counters WHERE name='archived'").fetchone(); rows=c.execute('SELECT m.chat,m.id,m.text,m.ts,coalesce(i.title,cast(m.chat as text)),i.username,a.path,a.kind,coalesce(l.revision,1) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id LEFT JOIN channel_info i ON i.peer=m.chat LEFT JOIN attachments a ON a.chat=m.chat AND a.id=m.id ORDER BY m.ts DESC LIMIT 50').fetchall(); sources=c.execute('SELECT name,status,peer,(SELECT count(*) FROM seen WHERE chat=sources.peer) FROM sources ORDER BY name').fetchall()
-  esc=html.escape
-  with db() as c:
-   catalog=[json.loads(r[0]) for r in c.execute('SELECT payload FROM catalog ORDER BY platform,id')]
-   managed={r[0] for r in c.execute('SELECT peer FROM managed_chats')}
-   joined=dict(c.execute('SELECT name,joined FROM subscriptions'))
-   titles=dict(c.execute('SELECT peer,title FROM channel_info'))
-   timing={r[0]:r[1:] for r in c.execute("SELECT name,success,interval FROM sources")}
-  hidden=f'<input type=hidden name=csrf value="{CSRF}">'
-  from panel_ui import header, source_table, external_table, video_table
   query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
   page=query.get('page',['sources'])[0]
+  with db() as c:
+   catalog_count=c.execute('SELECT count(*) FROM catalog').fetchone()[0]; n=c.execute('SELECT count(*) FROM messages').fetchone()[0]; a=c.execute("SELECT value FROM counters WHERE name='archived'").fetchone()
+   rows=c.execute('SELECT m.chat,m.id,m.text,m.ts,coalesce(i.title,cast(m.chat as text)),i.username,a.path,a.kind,coalesce(l.revision,1) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id LEFT JOIN channel_info i ON i.peer=m.chat LEFT JOIN attachments a ON a.chat=m.chat AND a.id=m.id ORDER BY m.ts DESC LIMIT 50').fetchall() if page=='feed' else []
+   sources=c.execute('SELECT name,status,peer,(SELECT count(*) FROM seen WHERE chat=sources.peer) FROM sources ORDER BY name').fetchall() if page=='sources' else []
+  esc=html.escape
+  with db() as c:
+   catalog=[json.loads(r[0]) for r in c.execute('SELECT payload FROM catalog ORDER BY platform,id')] if page in ('sources','catalog') else []
+   managed={r[0] for r in c.execute('SELECT peer FROM managed_chats')} if page=='sources' else set()
+   joined=dict(c.execute('SELECT name,joined FROM subscriptions')) if page=='sources' else {}
+   titles=dict(c.execute('SELECT peer,title FROM channel_info')) if page=='sources' else {}
+   timing={r[0]:r[1:] for r in c.execute("SELECT name,success,interval FROM sources")} if page=='sources' else {}
+  hidden=f'<input type=hidden name=csrf value="{CSRF}">'
+  from panel_ui import header, source_table, external_table, video_table
   body=header(page,n,a[0] if a else 0,shutil.disk_usage(DATA).free/1024**3,resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,os.getloadavg()[0],capacity(),resource_snapshot())
   if page=='sources':
    body+=source_table(sources,catalog,joined,managed,timing,hidden,query,titles)
    body+=f'<details class="panel"><summary>Добавить источник / импорт каталога</summary><form method=post action=/import>{hidden}<textarea name=catalog placeholder="JSON каталога"></textarea><button>Импорт</button></form><form method=post action=/add>{hidden}<textarea name=sources placeholder="@канал или ссылка"></textarea><input type=number name=history min=0 max=1000 value=20><button>Добавить</button></form></details>'
   elif page=='external':
-   with db() as c:
-    ext=c.execute("SELECT id,label,url,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY label").fetchall()
-    external_yt_attach(c)
-    links=c.execute("SELECT title,url,first_seen,last_seen,revision,baseline,published_label,flags FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) WHERE provider<>'youtube' OR last_seen>=? ORDER BY baseline,first_seen DESC,remote_id DESC LIMIT 100",(int(time.time())-EXT_YT_TTL,)).fetchall()
-    youtube_used=c.execute('SELECT count(*) FROM youtube_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
-    vk_used=c.execute('SELECT count(*) FROM vk_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
-    forum_used=c.execute('SELECT count(*) FROM forum_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
-   yc=external_yt_counts();ext=[(*r[:7],yc.get(r[0],r[7])) for r in ext]
-   from panel_ui import forum_details_table
-   with db() as c:
-    details=c.execute("SELECT d.title,s.label,d.phase,d.status,d.reply_url,d.reply_date,d.reply_label FROM forum_details d JOIN external_sources s ON s.id=d.source_id JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision ORDER BY d.updated DESC LIMIT 100").fetchall()
-   body+=forum_details_table(details)
-   body+=external_table(ext,links,hidden,bool(external_forum_key()),forum_used,bool(external_yt_key()),youtube_used,bool(external_vk_key()),vk_used)
+   ext,links,total,pageno,filters,stats,used=external_panel_rows(query)
+   body+=external_table(ext,links,hidden,bool(external_forum_key()),used[0],bool(external_yt_key()),used[1],bool(external_vk_key()),used[2],filters=filters,total=total,pageno=pageno,stats=stats)
   elif page=='editorial':
    from panel_ui import editorial_table
    rows,total,pageno,filters=editorial_rows(query)
@@ -1615,7 +1656,7 @@ class Panel(BaseHTTPRequestHandler):
   elif page=='radar':body+='<h2>Радар инфоповодов</h2><p>Предварительная оценка, не проверка фактов.</p>'
   with db() as c:
    exists=c.execute("SELECT 1 FROM sqlite_master WHERE name='radar_events'").fetchone()
-   events_rows=c.execute('SELECT score,category,summary,members FROM radar_events ORDER BY score DESC LIMIT 30').fetchall() if exists else []
+   events_rows=c.execute('SELECT score,category,summary,members FROM radar_events ORDER BY score DESC LIMIT 30').fetchall() if exists and page=='radar' else []
    stats=c.execute('SELECT count(*),coalesce(sum(spam),0) FROM radar').fetchone() if exists else (0,0)
    media_counts=dict(c.execute('SELECT status,count(*) FROM media_jobs GROUP BY status'))
   body+=f'<section>Модель: {esc(semantic.status)} · Обработано: {stats[0]} · Возможная реклама: {stats[1]} · OCR: {esc(ocr.status)} · Медиа: очередь {media_counts.get("pending",0)+media_counts.get("retry",0)}, ошибок {media_counts.get("failed",0)}, недоступно {media_counts.get("access_denied",0)+media_counts.get("unavailable",0)}</section>'

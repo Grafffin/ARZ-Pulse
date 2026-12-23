@@ -86,7 +86,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.56'
+APP_VERSION='0.13.57'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -491,6 +491,10 @@ def editorial_tg_public_peer(c,handle):
  except (ValueError,TypeError):return None
  if not editorial_tg_policy(item,handle):return None
  return sources[0][0]
+def editorial_public_tg_peers(c):
+ # Same exact allowlist policy used for editorial pointers and reverse lookup.
+ handles=[name for name, in c.execute("SELECT DISTINCT lower(s.name) FROM sources s JOIN channel_info i ON i.peer=s.peer WHERE i.public_broadcast=1 AND lower(i.username)=lower(s.name) AND s.success>0 ORDER BY lower(s.name) LIMIT 512")]
+ return {peer for handle in handles if (peer:=editorial_tg_public_peer(c,handle)) is not None}
 def editorial_tg_current(c,handle,peer,mid,now):
  if editorial_tg_public_peer(c,handle)!=peer:return None
  row=c.execute("""SELECT m.ts,coalesce(l.revision,1) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
@@ -3029,15 +3033,34 @@ class Panel(BaseHTTPRequestHandler):
     suggestions[(sp,sv,int(ss))]=editorial_video_suggestions(sp,sv,int(ss))
    body+=manual_video_table(manual_video_rows(),hidden)+video_worker_controls(video_worker_list(),hidden)+video_table(videos,total,pageno,query,hidden,video_event_rows_batch(pairs=[(row[0],row[1]) for row in videos if row[10]]),suggestions,[(k,v[1]) for k,v in sorted(EXTERNAL_SPECS.items(),key=lambda x:x[1][1].casefold()) if v[0] in VIDEO_PROVIDERS],citation_stats=youtube_citation_stats())+youtube_discovery_table(external_yt_discovery_rows())
   elif page=='catalog':body+=catalog_html(catalog)
-  elif page=='radar':body+='<h2>Радар инфоповодов</h2><p>Предварительная оценка, не проверка фактов.</p>'
+  elif page=='radar':body+='<h2>Радар инфоповодов</h2><p>Только наблюдённые публичные каналы. Копии одной формулировки не увеличивают оценку; разные тексты не доказывают независимость. Предварительная оценка, не проверка фактов.</p>'
   with db() as c:
    exists=c.execute("SELECT 1 FROM sqlite_master WHERE name='radar_events'").fetchone()
-   events_rows=c.execute('SELECT score,category,summary,members FROM radar_events ORDER BY score DESC LIMIT 30').fetchall() if exists and page=='radar' else []
+   events_rows=[];radar_peers=set()
+   if exists and page=='radar':
+    radar_peers=editorial_public_tg_peers(c)
+    cols={r[1] for r in c.execute('PRAGMA table_info(radar_events)')}
+    extra=',distinct_texts,copy_count,channel_count' if {'distinct_texts','copy_count','channel_count'}<=cols else ',0,0,0'
+    events_rows=c.execute('SELECT score,category,summary,members'+extra+' FROM radar_events ORDER BY score DESC,updated DESC LIMIT 100').fetchall()
+    # Do not show any group (including prior summary) with a now-ineligible or
+    # deleted member. Rebuild will restore current groups from allowed sources.
+    clean=[]
+    for row in events_rows:
+     try:members=json.loads(row[3])
+     except (ValueError,TypeError):continue
+     if not isinstance(members,list) or not members or len(members)>800 or any(not isinstance(x,list) or len(x)!=2 or type(x[0]) is not int or type(x[1]) is not int or x[0] not in radar_peers for x in members):continue
+     # Verify live message membership, not only the cached group.
+     if any(not c.execute("SELECT 1 FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=? AND coalesce(l.deleted,0)=0",(peer,mid)).fetchone() for peer,mid in members):continue
+     clean.append(row)
+     if len(clean)>=30:break
+    events_rows=clean
    stats=c.execute('SELECT count(*),coalesce(sum(spam),0) FROM radar').fetchone() if exists else (0,0)
    media_counts=dict(c.execute('SELECT status,count(*) FROM media_jobs GROUP BY status'))
   body+=f'<section>Модель: {esc(semantic.status)} · Обработано: {stats[0]} · Возможная реклама: {stats[1]} · OCR: {esc(ocr.status)} · Медиа: очередь {media_counts.get("pending",0)+media_counts.get("retry",0)}, ошибок {media_counts.get("failed",0)}, недоступно {media_counts.get("access_denied",0)+media_counts.get("unavailable",0)}</section>'
-  for score,cat,summary,members in (events_rows if page=='radar' else []):
-   ids=json.loads(members); body+=f'<article><small>{esc(cat)} · Приоритет {score}/100 · Сообщений {len(ids)} · Каналов {len(set(x[0] for x in ids))}</small>\n{esc(summary)}'
+  for score,cat,summary,members,texts,copies,channels in (events_rows if page=='radar' else []):
+   ids=json.loads(members); body+=f'<article><small>{esc(cat)} · Приоритет {score}/100 · Сообщений {len(ids)} · Каналов {len(set(x[0] for x in ids))}</small>'
+   body+=f'<p class=meta>Разных формулировок {texts} · совпадающих копий {copies} · независимость не проверена</p>' if texts else '<p class=meta>Старая группа, расчёт совпадающих копий ожидается.</p>'
+   body+='\n'+esc(summary)
    with db() as c:
     refs=[]
     for peer,mid in ids[:10]:
@@ -3297,7 +3320,7 @@ async def main():
    try:
     async with heavy_lock:
      if heavy_ok():
-      await asyncio.to_thread(radar.run,db)
+      await asyncio.to_thread(radar.run,db,editorial_public_tg_peers,tuple({s['server'] for s in EXT_FORUM_CONFIG.values()}))
       if capacity() and heavy_ok():await asyncio.to_thread(ocr.run,db,MEDIA)
      else:
       # Release only the idle optional model; keep database and collectors intact.

@@ -3,9 +3,9 @@ from panel_ui import external_table,header
 root=tempfile.TemporaryDirectory()
 def db():return sqlite3.connect(pathlib.Path(root.name)/'db.sqlite')
 tree=ast.parse(pathlib.Path('app.py').read_text())
-parts=[n for n in tree.body if (isinstance(n,(ast.FunctionDef,ast.ClassDef,ast.AsyncFunctionDef)) and n.name.startswith(('external_','ExternalNoRedirect'))) or (isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and (t.id.startswith('EXT') or t.id=='_ext_robots_cache') for t in n.targets))]
+parts=[n for n in tree.body if (isinstance(n,(ast.FunctionDef,ast.ClassDef,ast.AsyncFunctionDef)) and n.name.startswith(('external_','ExternalNoRedirect','editorial_'))) or (isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and (t.id.startswith('EXT') or t.id=='_ext_robots_cache') for t in n.targets))]
 env=dict(globals(),capacity=lambda:True);exec(compile(ast.Module(body=parts,type_ignores=[]),'app.py','exec'),env)
-init=env['external_init'];parse=env['external_parse_help'];save=env['external_save'];tick=env['external_tick'];toggle=env['external_toggle'];init();init();toggle('arzhub.changes',False)
+init=env['external_init'];parse=env['external_parse_help'];save=env['external_save'];tick=env['external_tick'];toggle=env['external_toggle'];init();init();env['editorial_init']();toggle('arzhub.changes',False)
 def q(sql,args=()):
  with db() as c:return c.execute(sql,args).fetchall()
 p=pathlib.Path('patchnotes.txt');u=pathlib.Path('updates.txt')
@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as d:
   print('PASS actual HTTP Panel 401, authenticated new page, pause POST and CSRF rejection')
   health={'Host':'127.0.0.1:8788'}
   r=urllib.request.urlopen(urllib.request.Request(base+'/healthz',headers=health));j=json.loads(r.read())
-  assert r.status==200 and j['version']=='0.13.12' and 'memory' in j and len(j['external'])==len(mod.EXTERNAL_SPECS) and sum(1 for x in j['external'] if x['enabled'])==4 and 'fixture-password' not in repr(j)
+  assert r.status==200 and j['version']=='0.13.13' and 'memory' in j and len(j['external'])==len(mod.EXTERNAL_SPECS) and sum(1 for x in j['external'] if x['enabled'])==4 and 'fixture-password' not in repr(j)
   for bad in ({'Host':'example.org'},{'Host':'127.0.0.1:8788','X-Forwarded-For':'203.0.113.1'}):
    try:urllib.request.urlopen(urllib.request.Request(base+'/healthz',headers=bad));assert False
    except urllib.error.HTTPError as e:assert e.code==403

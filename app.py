@@ -47,6 +47,7 @@ EXT_FORUM_RESULTS=EXT_FORUM_BASE+'forum/search/threads?'+urllib.parse.urlencode(
 EXTERNAL_SPECS={
  **{f'forum.{k}':('forum_thread','Drake · '+v,EXT_FORUM_BASE+f'forum/category/{k}/threads/details?page=1',28800) for k,v in EXT_FORUM_NODES.items()},
  'forum.3767':('forum_thread','Drake · Форумные аукционы',EXT_FORUM_BASE+'forum/category/3767/threads/details?page=1',28800),
+ 'arzhub.changes':('arzhub_changes','ArzHub · Изменения предметов','https://arzhub.top/items/changes',21600),
  'forum.results':('forum_result','Drake · Итоги аукционов',EXT_FORUM_RESULTS,28800),
  'official.patchnotes':('official_help','Официальные патчноуты','https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/patchnotes',1800),
  'official.updates':('official_help','Новости обновлений Arizona','https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/updates',1800),
@@ -54,7 +55,7 @@ EXTERNAL_SPECS={
  'rutube.21714835':('rutube','Маквин · RUTUBE','https://rutube.ru/api/video/person/21714835/?format=json&page=1',3600),
 }
 EXT_ROBOTS='https://chatwoot.arizona-rp.com/robots.txt'
-EXT_ROBOTS_BY_HOST={'chatwoot.arizona-rp.com':EXT_ROBOTS,'rutube.ru':'https://rutube.ru/robots.txt'}
+EXT_ROBOTS_BY_HOST={'chatwoot.arizona-rp.com':EXT_ROBOTS,'rutube.ru':'https://rutube.ru/robots.txt','arzhub.top':'https://arzhub.top/robots.txt'}
 EXT_UA='ARZPulse/0.1 (public link metadata)'
 EXT_LIMIT=1024*1024
 def external_init():
@@ -171,6 +172,41 @@ def external_parse_rutube(raw,cid):
   if not isinstance(pub,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})?',pub):pub=''
   items.setdefault(ident,(ident,title,'https://rutube.ru/video/'+ident+'/',pub,flags))
  return list(items.values())
+def external_parse_arzhub(raw):
+ class Parser(html.parser.HTMLParser):
+  def __init__(self):super().__init__(convert_charrefs=True);self.candidate=None;self.summary=False;self.parts=[];self.items={}
+  def handle_starttag(self,tag,attrs):
+   attrs=dict(attrs)
+   if tag=='a':
+    u=urllib.parse.urlsplit(urllib.parse.urljoin('https://arzhub.top/items/changes',attrs.get('href','')))
+    m=re.fullmatch(r'/items/changes/(\d{4}-\d{2}-\d{2})',u.path)
+    if m and u.scheme=='https' and u.netloc=='arzhub.top' and not u.query and not u.fragment:
+     try:datetime.date.fromisoformat(m[1])
+     except ValueError:return
+     self.candidate=m[1];self.parts=[];self.summary=False
+   elif tag=='span' and self.candidate and {'text-sm','text-neutral-400'}<=set(attrs.get('class','').split()):
+    self.summary=True;self.parts=[]
+  def handle_data(self,data):
+   if self.summary and len(self.parts)<20:self.parts.append(data[:500])
+  def handle_endtag(self,tag):
+   if tag=='span' and self.summary:
+    raw=' '.join(' '.join(self.parts).split())
+    patterns=[('Новые',r'(\d+) нов(?:ых|ый|ые|ого) предмет'),('Переименованы',r'(\d+) переименован'),
+      ('Выведены',r'(\d+) вывед(?:ен|ены|ено) из игры'),('Статы/свойства',r'(\d+) прав(?:ка|ки|ок) статов и свойств'),
+      ('Описания',r'(\d+) прав(?:ка|ки|ок) описани')]
+    values=[]
+    for label,pat in patterns:
+     m=re.search(pat,raw,re.I)
+     if m and int(m[1])<=100000:values.append(f'{label}: {int(m[1])}')
+    if values:
+     date=self.candidate
+     self.items[date]=(date,'Предметы · '+date+' · '+'; '.join(values),'https://arzhub.top/items/changes/'+date,date,
+      'ArzHub — неофициальная сверка; дата обнаружения/выгрузки, не подтверждённая дата релиза')
+    self.candidate=None;self.summary=False;self.parts=[]
+   elif tag=='div' and self.candidate and not self.summary:self.candidate=None
+ p=Parser();p.feed(raw.decode('utf-8','strict'));p.close()
+ if not 1<=len(p.items)<=100:raise ValueError('unexpected_arzhub_listing')
+ return list(p.items.values())
 class ExternalNoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*args,**kwargs):return None
 def external_get(url,etag='',modified=''):
@@ -351,7 +387,8 @@ def external_tick():
   if status==304 and baseline:
    with db() as c:c.execute("UPDATE external_sources SET status='304 unchanged',last_attempt=?,last_success=?,next_due=?,failures=0 WHERE id=? AND enabled=1",(now,now,now+interval,sid))
   elif status==200:
-   entries=external_parse_rutube(raw,sid.split('.')[1]) if EXTERNAL_SPECS[sid][0]=='rutube' else external_parse_help(raw)
+   provider=EXTERNAL_SPECS[sid][0]
+   entries=external_parse_rutube(raw,sid.split('.')[1]) if provider=='rutube' else external_parse_arzhub(raw) if provider=='arzhub_changes' else external_parse_help(raw)
    external_save(sid,entries,headers,now)
   elif status in (401,403,404,410):external_fail(sid,f'HTTP {status}',now,disable=True)
   else:
@@ -578,7 +615,7 @@ class Panel(BaseHTTPRequestHandler):
      coalesce(sum(CASE WHEN r.revision=e.revision AND r.manifest<>'' THEN 1 ELSE 0 END),0)
      FROM external_entries e LEFT JOIN video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube')""").fetchone()
-   payload=json.dumps({'version':'0.13.5','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'forum_calls_24h':forum_used,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.6','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'forum_calls_24h':forum_used,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):

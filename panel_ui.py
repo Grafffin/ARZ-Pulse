@@ -340,7 +340,10 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
   if r.get('category_lookup'):
    c=r['category_lookup'];page+='<div class=meta>Прямая категория API: '+E(c.get('server') or 'не определена')+' · ID '+E(c.get('node_id') or '—')+'; это дополнительная проверка, не решение по событию.</div>'
   page+='</article>'
- page+='</section><section id=telegram-pointers><h2>Публикации Telegram</h2><p class=meta>Добавляйте только известную публикацию из подключённого публичного канала. Ссылка не подтверждает событие. Текст, вложения и авторы не экспортируются.</p>'
+ page+='</section>'
+ context=E('/editorial-video-context?'+urllib.parse.urlencode(dict(id=brief['event_id'],revision=brief['revision'])))
+ page+=f'<section id=video-context><h2>Видео по теме</h2><p class=meta>Поиск в уже собранных названиях YouTube и RUTUBE по игровым темам, серверным меткам и датам. Не просмотр содержимого и не фактчек.</p><a class=button href="{context}">Найти видеоматериалы</a></section>'
+ page+='<section id=telegram-pointers><h2>Публикации Telegram</h2><p class=meta>Добавляйте только известную публикацию из подключённого публичного канала. Ссылка не подтверждает событие. Текст, вложения и авторы не экспортируются.</p>'
  for row in brief.get('telegram_pointers',[]):
   url=row['url'];current=row['current']
   page+='<article><b>'+('Актуальная ручная ссылка' if current else 'Устарела — перепроверить или убрать')+'</b><br>'
@@ -386,6 +389,28 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
   page+=f'<form method=post action="/editorial-relation"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}"><label> ID другой карточки <input name=target_id placeholder="forum:123" required maxlength=36></label><label> Ревизия <input name=target_revision type=number min=1 max=2147483647 required></label><label> Тип <select name=relation>'
   page+=''.join(f'<option value="{k}">{E(v)}</option>' for k,v in relations.items())+'</select></label><label><input type=checkbox name=confirmed value=1 required> Сверил обе карточки и оригиналы</label><button name=action value=add>Связать</button></form></details>'
  page+='</section><footer>Бриф сформирован локально, без моделей и отправки данных сторонним службам. Отметки подтверждения источников относятся к этой ревизии.</footer></main></body></html>'
+ return page
+
+def editorial_video_context_html(item):
+ href=E('/editorial-brief?'+urllib.parse.urlencode(dict(id=item['event_id'],revision=item['revision'])))
+ export=E('/editorial-video-context?'+urllib.parse.urlencode(dict(id=item['event_id'],revision=item['revision'],format='json')))
+ page="""<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Видеоматериалы</title><style>
+ *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.55}main{max-width:900px;padding:24px;margin:auto}a{color:#a7c5ff}a.button{display:inline-block;text-decoration:none;background:#27344e;border:1px solid #465b7b;border-radius:8px;padding:9px 14px}nav{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between}h1{font-size:clamp(23px,4vw,36px)}h2{font-size:20px}section{border:1px solid #30394c;background:#1a202c;border-radius:13px;padding:18px;margin:14px 0;overflow-wrap:anywhere}.meta{color:#a1aec4;font-size:13px}.warning{border-left:4px solid #f1c47b}article{padding:14px 0;border-bottom:1px solid #30394c}article:last-child{border:0}.tag{display:inline-block;border:1px solid #42536c;color:#b9c9e2;border-radius:20px;padding:3px 9px;margin:3px 4px 3px 0;font-size:12px}@media(max-width:600px){main{padding:14px}section{padding:14px}}</style><body><main>"""
+ page+=f'<nav><a class=button href="{href}">← К карточке</a><a class=button href="{export}">JSON подборки</a></nav><h1>Видеоматериалы по теме</h1><p class=meta>{E(item["event_id"])} · ревизия {item["revision"]}</p><h2>{E(item["title_as_source_label"])}</h2><section class=warning><b>Кандидаты, не подтверждение</b><p>Это подборка по названиям и датам публикаций, а не анализ видеоряда. Откройте оригинал и проверьте контекст. Ничего не прикрепляется автоматически.</p><p class=meta>Просканировано {item["scanned"]} записей в окне ±14 дней · 0 внешних запросов.</p></section>'
+ if item.get('truncated_scan'):page+='<p class=meta>Выборка ограничена 4 000 записей.</p>'
+ messages={'event_conflict_or_unavailable':'Карточка содержит расхождение или недоступна. Сначала проверьте основания.','no_gameplay_topic':'Недостаточно конкретной игровой тематики для строгого автоматического поиска.','event_date_unknown':'Неизвестна дата источника события. Автоматический поиск по датам пропущен.','ambiguous_server':'Серверные метки расходятся. Сначала уточните сервер.','no_strict_match':'Ни одного достаточно точного совпадения. Попробуйте обычный поиск видео.'}
+ page+=f'<section><h2>Кандидаты · {len(item["candidates"])}</h2>'
+ if item.get('reason'):page+='<p class=meta>'+E(messages.get(item['reason'],'Нет кандидатов.'))+'</p>'
+ for row in item['candidates']:
+  provider,remote,url=row['provider'],row['id'],row['url'];safe=(provider=='youtube' and re.fullmatch(r'[A-Za-z0-9_-]{11}',remote) and url=='https://www.youtube.com/watch?v='+remote) or (provider=='rutube' and re.fullmatch(r'[a-f0-9]{32}',remote) and url=='https://rutube.ru/video/'+remote+'/')
+  if not safe:continue
+  link=E('/?'+urllib.parse.urlencode(dict(page='video',q=remote)))
+  page+=f'<article><p class=meta>{E("YouTube" if provider=="youtube" else "RUTUBE")} · публикация {E(row["publication_date"])}</p><a target="_blank" rel="noopener noreferrer" href="{E(url)}"><b>{E(row["title_as_source_label"])}</b></a><p>'
+  page+=''.join('<span class=tag>'+E(t)+'</span>' for t in row['topics'])
+  if row['server_label_match']:page+='<span class=tag>Совпадение серверной метки</span>'
+  if row['kind_match']:page+='<span class=tag>Тип события</span>'
+  page+=f'</p><p class=meta>Расстояние между датами источников: около {row["date_distance_days"]} дн.</p><a class=button href="{link}">В очередь видео →</a></article>'
+ page+='</section><a class=button href="/?page=video">Обычный поиск видео</a></main></body></html>'
  return page
 
 def editorial_tg_choose_html(item,csrf):

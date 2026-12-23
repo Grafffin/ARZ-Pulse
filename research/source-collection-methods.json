@@ -193,7 +193,7 @@
         "multipliers",
         "updated_at only"
       ],
-      "evidence": "Official docs; not live verified",
+      "evidence": "Official docs; one cloud GET for Drake returned URLError before any HTTP status; no live validation",
       "docs": [
         "https://auth.szx.su/api/docs"
       ]
@@ -8560,7 +8560,7 @@
       "external_id": null,
       "method_profile": "vp_status",
       "operational_state": "candidate",
-      "technical_evidence": "documented_not_live_verified",
+      "technical_evidence": "documented_public_route_network_error",
       "access_category_original": "A",
       "rights_status": "not_confirmed_for_automated_editorial_reuse",
       "enabled": false,

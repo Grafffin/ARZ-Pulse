@@ -86,7 +86,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.52'
+APP_VERSION='0.13.53'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -146,6 +146,9 @@ def editorial_init():
   c.execute("CREATE TABLE IF NOT EXISTS editorial_checklist(event_id TEXT NOT NULL,revision INTEGER NOT NULL,check_id TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(event_id,revision,check_id))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_relations(id INTEGER PRIMARY KEY AUTOINCREMENT,source_id TEXT NOT NULL,target_id TEXT NOT NULL,source_revision INTEGER NOT NULL,target_revision INTEGER NOT NULL,relation TEXT NOT NULL,updated INTEGER NOT NULL,UNIQUE(source_id,target_id,relation))")
   c.execute("CREATE INDEX IF NOT EXISTS editorial_relations_target ON editorial_relations(target_id)")
+  c.execute("""CREATE TABLE IF NOT EXISTS editorial_manual_auction(event_id TEXT NOT NULL,post_id TEXT NOT NULL,event_revision INTEGER NOT NULL,
+   outcome TEXT NOT NULL,public_game_alias TEXT NOT NULL,amount TEXT NOT NULL,currency TEXT NOT NULL,observed_date TEXT NOT NULL,
+   authority_checked INTEGER NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(event_id,post_id))""")
   c.execute("""CREATE TABLE IF NOT EXISTS editorial_tg_pointers(event_id TEXT NOT NULL,peer INTEGER NOT NULL,message_id INTEGER NOT NULL,
    event_revision INTEGER NOT NULL,message_revision INTEGER NOT NULL,handle TEXT NOT NULL,created INTEGER NOT NULL,
    PRIMARY KEY(event_id,peer,message_id))""")
@@ -577,6 +580,58 @@ def editorial_tg_packet(cards):
   card.pop('telegram_stale_count',None)
  return list(groups.values()),truncated
 
+MANUAL_AUCTION_OUTCOMES=('result','cancelled','not_final','unavailable')
+MANUAL_AUCTION_CURRENCIES=('SA$','VC$','AZ','BTC','game_dollar_unspecified','unknown')
+def editorial_manual_auction_choices(eid,records):
+ if not isinstance(eid,str) or not re.fullmatch(r'forum:[1-9][0-9]{0,19}',eid):return {}
+ choices={}
+ for record in records:
+  for url in (record.get('url') if record.get('provider')=='forum_result' else None,record.get('reply_url')):
+   match=re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+eid.split(':')[1]+r'/post-([1-9][0-9]{0,19})',url) if isinstance(url,str) else None
+   if match:choices[match[1]]=url
+ return choices
+def editorial_manual_auction_validate(outcome,alias,amount,currency,date,confirmed,authority,now):
+ if confirmed is not True or type(authority) is not bool or outcome not in MANUAL_AUCTION_OUTCOMES or any(not isinstance(x,str) for x in (alias,amount,currency,date)):raise ValueError('manual check fields')
+ if outcome in ('result','cancelled') and not authority:raise ValueError('authority check required')
+ if outcome=='result':
+  # Only the public in-game pseudonym and exact numeric game amount. No profile,
+  # contact details, real identity, body, screenshot or free text fields.
+  if not re.fullmatch(r'[A-Za-z0-9]{1,24}_[A-Za-z0-9_]{1,24}',alias) or len(alias)>36 or not re.fullmatch(r'[1-9][0-9]{0,17}',amount) or currency not in MANUAL_AUCTION_CURRENCIES:raise ValueError('final result fields')
+ elif alias or amount or currency:raise ValueError('no outcome fields for non-result')
+ if date:
+  if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',date):raise ValueError('date only')
+  try:d=datetime.date.fromisoformat(date)
+  except ValueError:raise ValueError('invalid date')
+  if not datetime.date(2000,1,1)<=d<=datetime.datetime.fromtimestamp(now,datetime.timezone.utc).date()+datetime.timedelta(days=1):raise ValueError('date range')
+ if outcome=='unavailable' and (authority or date):raise ValueError('unavailable cannot prove role or date')
+def editorial_manual_auction_rows(c,eid,revision,choices):
+ current=[];stale=[]
+ for pid,er,outcome,alias,amount,currency,date,authority in c.execute("""SELECT post_id,event_revision,outcome,public_game_alias,amount,currency,observed_date,authority_checked FROM editorial_manual_auction
+  WHERE event_id=? ORDER BY created DESC,post_id LIMIT 10""",(eid,)):
+  if er!=revision or pid not in choices:
+   stale.append(dict(post_id=pid,event_revision=er));continue
+  current.append(dict(post_id=pid,post_url=choices[pid],event_revision=er,outcome=outcome,public_game_alias=alias or None,amount=amount or None,currency=currency or None,observed_post_date=date or None,authority_checked_manually=bool(authority),status='manual_observation_not_confirmation'))
+ return current,stale
+def editorial_manual_auction_set(eid,revision,pid,outcome,alias,amount,currency,date,confirmed,authority):
+ if not editorial_event_id_valid(eid) or type(revision) is not int or not 1<=revision<=2**31-1 or not isinstance(pid,str) or not re.fullmatch(r'[1-9][0-9]{0,19}',pid):raise ValueError('event/post')
+ now=int(time.time())
+ editorial_manual_auction_validate(outcome,alias,amount,currency,date,confirmed,authority,now)
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  editorial_current_for_relation(c,eid,revision)
+  brief=editorial_brief_read(c,eid,revision)
+  if brief['kind']!='auction' or pid not in brief['manual_auction_choices']:raise ValueError('post not in current auction evidence')
+  old=c.execute('SELECT 1 FROM editorial_manual_auction WHERE event_id=? AND post_id=?',(eid,pid)).fetchone()
+  if not old and c.execute('SELECT count(*) FROM editorial_manual_auction WHERE event_id=?',(eid,)).fetchone()[0]>=10:raise ValueError('observation cap')
+  c.execute("""INSERT INTO editorial_manual_auction VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(event_id,post_id) DO UPDATE SET
+   event_revision=excluded.event_revision,outcome=excluded.outcome,public_game_alias=excluded.public_game_alias,amount=excluded.amount,
+   currency=excluded.currency,observed_date=excluded.observed_date,authority_checked=excluded.authority_checked,created=excluded.created""",(eid,pid,revision,outcome,alias,amount,currency,date,int(authority),now))
+def editorial_manual_auction_remove(eid,revision,pid):
+ if not editorial_event_id_valid(eid) or type(revision) is not int or not 1<=revision<=2**31-1 or not isinstance(pid,str) or not re.fullmatch(r'[1-9][0-9]{0,19}',pid):raise ValueError('event/post')
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  if not c.execute('SELECT 1 FROM editorial_events WHERE event_id=? AND revision=?',(eid,revision)).fetchone():raise ValueError('stale event')
+  if not c.execute('DELETE FROM editorial_manual_auction WHERE event_id=? AND post_id=?',(eid,pid)).rowcount:raise ValueError('unknown observation')
 def editorial_brief(event_id, revision):
  # On-demand, local fact-check packet for an authenticated human. Not a publication,
  # not an LLM prompt, never reads raw messages or video/stream transcripts.
@@ -618,7 +673,9 @@ def editorial_brief_read(c,event_id,revision):
  checklist=editorial_checklist_state(c,event_id,rev,kind,verification,bool(records))
  complete=bool(records) and len(evidence)<=50 and verification not in ('conflict','unavailable') and all(x['state']=='checked' for x in checklist)
  tg=editorial_tg_rows(c,event_id,rev,int(time.time())) if verification!='unavailable' else []
- return {'schema':'arzpulse.editorial_brief.v1','telegram_pointers':tg,'telegram_stale_count':sum(not x['current'] for x in tg),'related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
+ choices=editorial_manual_auction_choices(event_id,records) if kind=='auction' and verification!='unavailable' else {}
+ manual,stale=editorial_manual_auction_rows(c,event_id,rev,choices) if kind=='auction' else ([],[])
+ return {'schema':'arzpulse.editorial_brief.v1','manual_auction_choices':choices,'manual_auction_observations':manual,'manual_auction_stale':stale,'telegram_pointers':tg,'telegram_stale_count':sum(not x['current'] for x in tg),'related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
 
 def editorial_packet_date(raw,now):
  # Preserve precision and date semantics; never substitute fetch/update time.
@@ -691,6 +748,7 @@ def editorial_packet(event_id,revision,selected):
   references={};now=int(time.time())
   for card in cards:
    card.pop('related_events',None)
+   card.pop('manual_auction_choices',None);card.pop('manual_auction_stale',None)
    card['source_references']=[]
    for record in card.pop('source_records'):
     # Deduplicate identical URL strings, retain each route's metadata and provenance.
@@ -2579,6 +2637,10 @@ class Panel(BaseHTTPRequestHandler):
     elif f.get('action',[''])[0]=='remove':
      editorial_relation_remove(f['id'][0],int(f['revision'][0]),int(f['link_id'][0]))
     else:raise ValueError('relation action')
+   elif self.path=='/editorial-manual-auction':
+    if f.get('action',[''])[0]=='save':editorial_manual_auction_set(f['id'][0],int(f['revision'][0]),f['post_id'][0],f['outcome'][0],f.get('game_alias',[''])[0],f.get('amount',[''])[0],f.get('currency',[''])[0],f.get('source_date',[''])[0],f.get('confirmed',[''])[0]=='1',f.get('authority',[''])[0]=='1')
+    elif f.get('action',[''])[0]=='remove':editorial_manual_auction_remove(f['id'][0],int(f['revision'][0]),f['post_id'][0])
+    else:raise ValueError('observation action')
    elif self.path=='/editorial-tg':
     if f.get('action',[''])[0]=='add':editorial_tg_add(f['id'][0],int(f['revision'][0]),f['url'][0],f.get('confirmed',[''])[0]=='1',int(f['message_revision'][0]) if 'message_revision' in f else None)
     elif f.get('action',[''])[0]=='remove':editorial_tg_remove(f['id'][0],int(f['revision'][0]),f['url'][0])
@@ -2614,8 +2676,8 @@ class Panel(BaseHTTPRequestHandler):
    else:raise ValueError()
   except (ValueError,KeyError,TypeError,OverflowError,IndexError):
    self.send_error(400,'Public post, current revisions and manual confirmation required' if self.path=='/editorial-tg' else 'Bad Request');return
-  if self.path in ('/editorial-check','/editorial-relation','/editorial-tg'):
-   self.send_response(303);self.send_header('Location','/editorial-brief?'+urllib.parse.urlencode(dict(id=f['id'][0],revision=int(f['revision'][0])))+('#telegram-pointers' if self.path=='/editorial-tg' else ''));self.end_headers();return
+  if self.path in ('/editorial-check','/editorial-relation','/editorial-tg','/editorial-manual-auction'):
+   self.send_response(303);self.send_header('Location','/editorial-brief?'+urllib.parse.urlencode(dict(id=f['id'][0],revision=int(f['revision'][0])))+('#telegram-pointers' if self.path=='/editorial-tg' else '#manual-auction' if self.path=='/editorial-manual-auction' else ''));self.end_headers();return
   external_location='/?page=external'
   if self.path=='/external-toggle':
    external_location='/?'+urllib.parse.urlencode(dict(page='external',**{k:f[k][0][:200] for k in ('platform','state','view','q','p') if k in f}))
@@ -2723,6 +2785,7 @@ class Panel(BaseHTTPRequestHandler):
    except RuntimeError:self.send_error(409,'Evidence changed or recheck pending');return
    if q.get('format',['html'])[0]=='json':
     brief['telegram_pointers']=[row for row in brief.get('telegram_pointers',[]) if row['current']]
+    brief.pop('manual_auction_choices',None);brief.pop('manual_auction_stale',None)
     payload=json.dumps(brief,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
    else:
     from panel_ui import editorial_brief_html

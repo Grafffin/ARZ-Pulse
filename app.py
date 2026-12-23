@@ -80,7 +80,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.43'
+APP_VERSION='0.13.44'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -493,6 +493,43 @@ def editorial_brief_read(c,event_id,revision):
  complete=bool(records) and len(evidence)<=50 and verification not in ('conflict','unavailable') and all(x['state']=='checked' for x in checklist)
  return {'schema':'arzpulse.editorial_brief.v1','related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
 
+def editorial_packet_date(raw,now):
+ # Preserve precision and date semantics; never substitute fetch/update time.
+ if not isinstance(raw,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})?)?',raw):return None
+ if not editorial_source_stamp(raw,now):return None
+ try:
+  date=datetime.datetime.fromisoformat(raw.replace('Z','+00:00'))
+  if date.tzinfo is None:
+   return dict(day=date.date().isoformat(),time_utc=None,precision='day' if len(raw)==10 else 'timezone_unknown')
+  dt=date.astimezone(datetime.timezone.utc)
+  return dict(day=dt.date().isoformat(),time_utc=dt.strftime('%H:%M:%S'),precision='second')
+ except (ValueError,OverflowError,OSError):return None
+
+def editorial_packet_timeline(references,pointers,now):
+ # Source chronology (publication, last activity, reply), not event occurrence.
+ labels={'forum_thread':'thread_last_activity','forum_candidate':'search_thread_date','forum_result':'search_post_date','forum_reply_reference':'direct_reply_date','official_help':'official_source_date','arzhub_changes':'secondary_source_date'}
+ dated={};undated={}
+ def add(kind,day,ref,event_ids,video_ids=None):
+  table=dated if day else undated
+  key=(ref,day['day'],day['time_utc'],day['precision']) if day else (ref,kind)
+  item=table.setdefault(key,dict(reference_id=ref if type(ref) is int else None,video_pointer_ids=[],date=day,date_kinds=[],event_ids=[]))
+  for val in event_ids:
+   if val not in item['event_ids']:item['event_ids'].append(val)
+  if kind not in item['date_kinds']:item['date_kinds'].append(kind)
+  for ident in video_ids or []:
+   if ident not in item['video_pointer_ids']:item['video_pointer_ids'].append(ident)
+ for ref in references:
+  for record in ref['evidence']:
+   provider=record['provider'];eid=record['event_id']
+   add(labels.get(provider,'source_date'),editorial_packet_date(record.get('source_date'),now),ref['id'],[eid])
+   direct=record.get('direct_result')
+   if direct:add('direct_result_date',editorial_packet_date(direct.get('date'),now),ref['id'],[eid])
+ # Multiple timecoded clips from one video share a publication timestamp, not an event date.
+ for i,item in enumerate(pointers,1):
+  add('video_publication_date',editorial_packet_date(item.get('publication_date'),now),item['url'],[x['event_id'] for x in item['events']],[i])
+ ordered=sorted(dated.values(),key=lambda x:(x['date']['day'],x['date']['time_utc'] is None,x['date']['time_utc'] or '',x['reference_id'] or 0,x['video_pointer_ids']))
+ return dict(kind='source_metadata_chronology_not_event_time',dated=ordered[:150],undated=list(undated.values())[:150],dated_count=len(ordered),undated_count=len(undated),truncated=len(ordered)>150 or len(undated)>150)
+
 def editorial_packet(event_id,revision,selected):
  # Explicit editorial selection, not automatic clustering, no model invocation.
  if not editorial_event_id_valid(event_id) or type(revision) is not int or not 1<=revision<=2**31-1 or not isinstance(selected,list) or not 1<=len(selected)<=4:raise ValueError('bad packet request')
@@ -536,7 +573,8 @@ def editorial_packet(event_id,revision,selected):
    card['source_references']=sorted(set(card['source_references']))
   if len(references)>150:raise ValueError('packet url limit')
   video_pointers,video_truncated=editorial_packet_video_pointers(c,cards,now)
-  return dict(schema='arzpulse.editorial_packet.v1',video_pointers=video_pointers,video_pointer_count=len(video_pointers),video_pointers_truncated=video_truncated,anchor_event_id=event_id,anchor_revision=revision,generated_at=now,event_count=len(cards),unique_reference_count=len(references),events=cards,relationships=relations,references=list(references.values()),independent_confirmation=False,human_review_required=True,publication_ready=False,limitations=['Карточки объединены вручную для проверки, это не объединение доказанных фактов.','Один URL считается одной ссылкой, разные URL не доказывают независимость.','Заголовок и сервер — метки источников, а не установленные факты.','Проверьте оригиналы, контекст, даты, полномочия и противоречия до редакционного решения.'])
+  chronology=editorial_packet_timeline(list(references.values()),video_pointers,now)
+  return dict(schema='arzpulse.editorial_packet.v1',source_chronology=chronology,video_pointers=video_pointers,video_pointer_count=len(video_pointers),video_pointers_truncated=video_truncated,anchor_event_id=event_id,anchor_revision=revision,generated_at=now,event_count=len(cards),unique_reference_count=len(references),events=cards,relationships=relations,references=list(references.values()),independent_confirmation=False,human_review_required=True,publication_ready=False,limitations=['Карточки объединены вручную для проверки, это не объединение доказанных фактов.','Один URL считается одной ссылкой, разные URL не доказывают независимость.','Заголовок и сервер — метки источников, а не установленные факты.','Проверьте оригиналы, контекст, даты, полномочия и противоречия до редакционного решения.'])
 
 def editorial_change(event_id,revision,state,note):
  if state not in ('new','review','dismissed') or not isinstance(note,str) or len(note)>500:raise ValueError('review')
@@ -663,7 +701,7 @@ def editorial_packet_video_pointers(c,cards,now):
  ids=list(revisions);marks=','.join('?'*len(ids));groups={};rows=[];truncated=False
  for schema,provider in (('main','rutube'),('yt','youtube')):
   batch=c.execute(f"""SELECT l.provider,l.remote_id,l.segment_id,l.event_id,l.video_revision,l.event_revision,l.manifest_sha,l.start,l.end,
-   l.created,v.title,v.url,r.manifest
+   l.created,v.title,v.url,r.manifest,v.published_label
    FROM {schema}.video_event_links l JOIN {schema}.external_entries v
     ON v.provider=l.provider AND v.remote_id=l.remote_id AND v.revision=l.video_revision
    JOIN {schema}.video_review r ON r.provider=v.provider AND r.remote_id=v.remote_id AND r.revision=v.revision
@@ -677,7 +715,7 @@ def editorial_packet_video_pointers(c,cards,now):
   rows.extend(batch[:120])
  rows.sort(key=lambda row:(-row[9],row[0],row[1],row[2],row[3]))
  checked={}
- for p,vid,seg,eid,vr,er,sha,start,end,created,title,url,manifest in rows:
+ for p,vid,seg,eid,vr,er,sha,start,end,created,title,url,manifest,published in rows:
   if er!=revisions.get(eid) or type(seg) is not int or seg<=0 or type(vr) is not int or vr<1:continue
   if p=='youtube' and isinstance(vid,str) and re.fullmatch(r'[A-Za-z0-9_-]{11}',vid):canonical='https://www.youtube.com/watch?v='+vid
   elif p=='rutube' and isinstance(vid,str) and re.fullmatch(r'[a-f0-9]{32}',vid):canonical='https://rutube.ru/video/'+vid+'/'
@@ -695,7 +733,7 @@ def editorial_packet_video_pointers(c,cards,now):
   k=(p,vid,seg,vr)
   if k not in groups:
    if len(groups)>=25:truncated=True;continue
-   groups[k]=dict(provider=p,id=vid,segment_id=seg,video_revision=vr,url=canonical,title_as_source_label=title[:250],start_seconds=start,end_seconds=end,low_confidence=candidate['low_confidence'],events=[],status='manual_reference_not_confirmation')
+   groups[k]=dict(provider=p,id=vid,segment_id=seg,video_revision=vr,url=canonical,title_as_source_label=title[:250],publication_date=published if editorial_packet_date(published,now) else None,start_seconds=start,end_seconds=end,low_confidence=candidate['low_confidence'],events=[],status='manual_reference_not_confirmation')
   groups[k]['events'].append(dict(event_id=eid,revision=er))
  return list(groups.values()),truncated
 

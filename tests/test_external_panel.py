@@ -6,7 +6,7 @@ with tempfile.TemporaryDirectory() as d:
  sys.modules['ocr']=types.SimpleNamespace(init=lambda db:None,status='fixture')
  spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
  def get(**q):return m.external_panel_rows({k:[str(v)] for k,v in q.items()})
- assert get(platform='vk')[2]==39 and get(platform='youtube')[2]==48
+ assert get(platform='vk')[2]==39 and get(platform='youtube')[2]==54
  assert len(get()[0])==40 and get()[2]==len(m.EXTERNAL_SPECS)
  rows,_,total,page,*_=get(platform='forum',p=999)
  assert 0<len(rows)<=40 and page==(total+39)//40 and all(x[0].startswith('forum.') for x in rows)

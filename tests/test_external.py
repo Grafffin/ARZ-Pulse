@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as d:
   print('PASS actual HTTP Panel 401, authenticated new page, pause POST and CSRF rejection')
   health={'Host':'127.0.0.1:8788'}
   r=urllib.request.urlopen(urllib.request.Request(base+'/healthz',headers=health));j=json.loads(r.read())
-  assert r.status==200 and j['version']=='0.13.14' and 'memory' in j and len(j['external'])==len(mod.EXTERNAL_SPECS) and sum(1 for x in j['external'] if x['enabled'])==4 and 'fixture-password' not in repr(j)
+  assert r.status==200 and j['version']=='0.13.15' and 'memory' in j and len(j['external'])==len(mod.EXTERNAL_SPECS) and sum(1 for x in j['external'] if x['enabled'])==4 and 'fixture-password' not in repr(j)
   for bad in ({'Host':'example.org'},{'Host':'127.0.0.1:8788','X-Forwarded-For':'203.0.113.1'}):
    try:urllib.request.urlopen(urllib.request.Request(base+'/healthz',headers=bad));assert False
    except urllib.error.HTTPError as e:assert e.code==403

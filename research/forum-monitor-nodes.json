@@ -3673,11 +3673,11 @@
     "auction_root_search_checked": 20
   },
   "monitoring_rollout": {
-    "as_of_utc": "2026-12-23T19:23:00Z",
-    "version": "0.13.10",
-    "scope": "313 configured schedules across 33 server scopes, not all nodes successfully fetched yet",
+    "as_of_utc": "2026-12-23T19:43:30Z",
+    "version": "0.13.13",
+    "scope": "332 configured and enabled forum schedules on 33 known server scopes; not all fetched",
     "counts": {
-      "complaint": 245,
+      "complaint": 264,
       "auction_category": 21,
       "auction_result_search": 34,
       "auction_start_search": 13
@@ -3687,17 +3687,12 @@
     "pace_seconds_min": 15,
     "worker_interval_seconds": 30,
     "first_live_health": {
-      "forum_successful_sources": 6,
-      "source_entry_links": 65
+      "forum_successful_sources": 19,
+      "source_entry_links": 183,
+      "unique_forum_thread": 163,
+      "unique_forum_result": 20
     },
-    "note": "poll_enabled flags in the original discovery snapshot describe historic pre-rollout validation; the runtime configuration and healthz now determine enabled and live status. Do not equate discovered node with successfully fetched.",
-    "pending_version": "0.13.13",
-    "pending_counts": {
-      "complaint": 264,
-      "auction_category": 21,
-      "auction_result_search": 34,
-      "auction_start_search": 13
-    }
+    "note": "All 19 previously unclassified Tucson/Scottdale children verified and enabled. Home/VC/Mobile2/3 queries returned no categories; unresolved, not guessed."
   },
   "latest_category_discovery": {
     "checked_at_utc": "2026-12-23T19:41:58Z",

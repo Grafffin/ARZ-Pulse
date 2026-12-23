@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "checked_utc": "2026-12-23T21:47:00Z",
+  "checked_utc": "2026-12-23T22:26:00Z",
   "source": "research/ARZ-Pulse-master.json",
-  "total": 54,
-  "canonical_ids": 54,
+  "total": 58,
+  "canonical_ids": 58,
   "unresolved": 0,
   "enabled": 54,
   "notes": "Public metadata only, official YouTube Data API, TTL cache 28 days; identity-only discovery results not automatically activated. Prior Atom metadata retained for history.",
@@ -901,6 +901,83 @@
       ],
       "interval_seconds": 7200,
       "live_check_utc": "2026-12-23T21:47:00Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucijdh5t5qkawtxbky6iuyba",
+      "name": "Dapo Show — YouTube",
+      "url": "https://www.youtube.com/channel/UCiJdH5T5QkawTXbkY6iUybA",
+      "channel_id": "UCiJdH5T5QkawTXbkY6iUybA",
+      "feed_url": null,
+      "status": "active_verified",
+      "priority": "P1",
+      "editorial_value": 9,
+      "method": "youtube_data_api",
+      "live_test": "identity_resolved",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCiJdH5T5QkawTXbkY6iUybA",
+      "identity_evidence": [
+        "https://www.youtube.com/channel/UCiJdH5T5QkawTXbkY6iUybA"
+      ],
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T22:24:00Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucalh_r_ombbnge1dqk7rwtw",
+      "name": "Revazz — YouTube",
+      "url": "https://www.youtube.com/channel/UCAlh_R_OMBbNGE1Dqk7RWtw",
+      "channel_id": "UCAlh_R_OMBbNGE1Dqk7RWtw",
+      "feed_url": null,
+      "status": "active_verified",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "identity_resolved",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCAlh_R_OMBbNGE1Dqk7RWtw",
+      "identity_evidence": [
+        "https://www.youtube.com/channel/UCAlh_R_OMBbNGE1Dqk7RWtw"
+      ],
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T22:24:00Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/uckbya-csu8nltn8if3yko4g",
+      "name": "Мунжиро — YouTube",
+      "url": "https://www.youtube.com/channel/UCKByA-CSu8NlTn8If3Yko4g",
+      "channel_id": "UCKByA-CSu8NlTn8If3Yko4g",
+      "feed_url": null,
+      "status": "recent_signal",
+      "priority": "P2",
+      "editorial_value": 7,
+      "method": "youtube_data_api",
+      "live_test": "identity_resolved",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCKByA-CSu8NlTn8If3Yko4g",
+      "identity_evidence": [
+        "https://t.me/s/moonjirosamp",
+        "https://www.youtube.com/watch?v=ZOlHBojL_no"
+      ],
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T22:24:00Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucdoelvdo_3mbvxdxrtl5mza",
+      "name": "Фэлдан — YouTube",
+      "url": "https://www.youtube.com/channel/UCdOeLVdo_3mBVxdxRTL5MZA",
+      "channel_id": "UCdOeLVdo_3mBVxdxRTL5MZA",
+      "feed_url": null,
+      "status": "active_verified",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "identity_resolved",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCdOeLVdo_3mBVxdxRTL5MZA",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=ISptfEmHgjE"
+      ],
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T22:24:00Z"
     }
   ],
   "rollout": {
@@ -982,6 +1059,15 @@
       "video_count": 2354,
       "quota_units_24h": 305,
       "note": "All six wave3 configured channels first successfully polled. Old Smoke Rivero playlistNotFound remains separate."
+    },
+    {
+      "utc": "2026-12-23T22:26:00Z",
+      "version": "0.13.42",
+      "configured": 54,
+      "production_ok": 53,
+      "wave4_resolved": 4,
+      "new_pending": 0,
+      "note": "Four channel identities verified; staged hourly activation not yet live."
     }
   ],
   "production_ok": 53,

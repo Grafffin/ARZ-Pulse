@@ -1,0 +1,77 @@
+{
+  "checked_utc": "2026-12-23T22:19:00Z",
+  "status": "identity_discovery_pending",
+  "approved_for_search_only": true,
+  "candidates": [
+    {
+      "name": "Dapo Show",
+      "method": "id",
+      "value": "UCiJdH5T5QkawTXbkY6iUybA",
+      "source": "https://www.youtube.com/channel/UCiJdH5T5QkawTXbkY6iUybA",
+      "related_tg": "https://t.me/dapo_show",
+      "topic": "Серверные обновления и игровые административные ситуации; claims require source check.",
+      "activity": "recent Arizona videos in channel snapshot",
+      "subscribers_approx": 286000,
+      "scope": "Saint Rose and other servers; source label only"
+    },
+    {
+      "name": "Revazz",
+      "method": "id",
+      "value": "UCAlh_R_OMBbNGE1Dqk7RWtw",
+      "source": "https://www.youtube.com/channel/UCAlh_R_OMBbNGE1Dqk7RWtw",
+      "related_tg": "https://t.me/revazzoff",
+      "topic": "Экономика, игровые эксперименты; mixed GTA5/Russia Online",
+      "activity": "Arizona video within recent channel snapshot 2–14 days",
+      "subscribers_approx": 318000
+    },
+    {
+      "name": "Мунжиро",
+      "method": "video",
+      "value": "ZOlHBojL_no",
+      "source": "https://t.me/s/moonjirosamp",
+      "video": "https://www.youtube.com/watch?v=ZOlHBojL_no",
+      "handle": "https://youtube.com/@moonjirosamp",
+      "topic": "Casa-Grande, обновления, транспорт",
+      "activity": "public Telegram author self-links to Arizona videos",
+      "subscribers_approx": null
+    },
+    {
+      "name": "Фэлдан",
+      "method": "video",
+      "value": "ISptfEmHgjE",
+      "source": "https://www.youtube.com/watch?v=ISptfEmHgjE",
+      "related_tg": "https://t.me/feldan9",
+      "topic": "Слёты и внутриигровая экономика Mirage; claims require verification",
+      "activity": "YouTube video published 2 days before check according to search result",
+      "subscribers_approx": 68600
+    }
+  ],
+  "deferred": [
+    {
+      "name": "Ися",
+      "url": "https://www.youtube.com/@isya",
+      "reason": "Primary channel currently states RMRP and recent featured video on RMRP; do not activate for Arizona."
+    },
+    {
+      "name": "Meeten Show",
+      "url": "https://t.me/s/meetenshow",
+      "reason": "Latest public channel activity primarily ROB RUN; no activation."
+    },
+    {
+      "name": "ETTORE",
+      "url": "https://www.youtube.com/channel/UCr90tlc1gzdO2a5rKn8tDQw",
+      "reason": "Current primary channel snapshot mixed/primarily Russia Online and GTA5; no activation."
+    },
+    {
+      "name": "HOG RIDER",
+      "url": "https://www.youtube.com/channel/UChCv_7axLujeXwNfKyVKdUw",
+      "reason": "Latest verified long-form Arizona sample 9 months old; recent mixed TG, defer until active Arizona source evidence."
+    },
+    {
+      "name": "Quincy Ney",
+      "url": "https://www.youtube.com/@QuincyNey",
+      "reason": "Primary Arizona video confirmed older; current reuploads are not primary-source proof; review recent official channel before activation."
+    }
+  ],
+  "policy": "Public gameplay metadata only; no source files, no scraping private account, no assumptions about factual allegations. Resolve with existing two-unit batch, then review and activate explicitly if actual ID/title/playlist verified."
+}

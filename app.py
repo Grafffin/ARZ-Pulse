@@ -97,6 +97,7 @@ EXT_LIMIT=1024*1024
 def external_init():
  with db() as c:
   c.execute("CREATE TABLE IF NOT EXISTS external_sources(id TEXT PRIMARY KEY,provider TEXT,label TEXT,url TEXT,interval INTEGER,enabled INTEGER DEFAULT 1,status TEXT DEFAULT 'pending',last_attempt INTEGER DEFAULT 0,last_success INTEGER DEFAULT 0,next_due INTEGER DEFAULT 0,etag TEXT DEFAULT '',modified TEXT DEFAULT '',baseline INTEGER DEFAULT 0,failures INTEGER DEFAULT 0)")
+  c.execute("CREATE TABLE IF NOT EXISTS external_schedule_migrations(name TEXT PRIMARY KEY)")
   c.execute("CREATE TABLE IF NOT EXISTS external_entries(provider TEXT,remote_id TEXT,title TEXT,url TEXT,first_seen INTEGER,last_seen INTEGER,revision INTEGER DEFAULT 1,baseline INTEGER DEFAULT 1,PRIMARY KEY(provider,remote_id))")
   for col in ('published_label','flags'):
    if col not in {r[1] for r in c.execute('PRAGMA table_info(external_entries)')}:c.execute(f"ALTER TABLE external_entries ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
@@ -1651,6 +1652,15 @@ def external_yt_enable(enabled):
  if enabled and not external_yt_key():raise ValueError('youtube key required')
  with db() as c:
   c.execute('BEGIN IMMEDIATE');external_provider_enable(c,'youtube',enabled,int(time.time()))
+def external_repair_wave3_stagger(c,now):
+ # Repair the known v0.13.33 mistake once, only for untouched active wave3 rows.
+ # Never clear API cooldowns or move a manually paused/retried source.
+ label='wave3_initial_stagger_v1'
+ if c.execute('SELECT 1 FROM external_schedule_migrations WHERE name=?',(label,)).fetchone():return
+ ids=('UCjXxI76prARLd0gI5IxsH9Q','UCwrNkeWwahveYd-osLhATMQ','UCFFg47yuqcbpGWX-V6LqcyA','UCVH0ZsRMDcVehTAhk6fsYVQ','UCfE0LhwdtKc-aUaVlyuhfUw','UCzbQOJYSIOtSxnnAqJvhD0w')
+ for i,cid in enumerate(ids):
+  c.execute("UPDATE external_sources SET next_due=min(next_due,?) WHERE id=? AND enabled=1 AND status='pending' AND last_attempt=0 AND last_success=0 AND failures=0 AND baseline=0",(now+i*15,'youtube.'+cid))
+ c.execute('INSERT INTO external_schedule_migrations VALUES(?)',(label,))
 def external_auto_activate(now=None):
  # Installing a key is the owner's explicit opt-in for untouched, initial rows only.
  # Never re-enable a paused, previously attempted, or denied provider after restart.
@@ -1661,13 +1671,16 @@ def external_auto_activate(now=None):
   ids=external_provider_order(provider)
   with db() as c:
    c.execute('BEGIN IMMEDIATE')
+   if provider=='youtube':external_repair_wave3_stagger(c,now)
    n,initial=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN enabled=0 AND status='Нужен ключ / включение'
     AND last_attempt=0 AND last_success=0 THEN 1 ELSE 0 END),0) FROM external_sources WHERE id LIKE ?""",(provider+'.%',)).fetchone()
    if n==initial==len(ids):
     external_provider_enable(c,provider,True,now);activated.append(provider)
    elif initial and c.execute("SELECT 1 FROM external_sources WHERE id LIKE ? AND enabled=1 LIMIT 1",(provider+'.%',)).fetchone():
-    for i,sid in enumerate(ids):
-     c.execute("UPDATE external_sources SET enabled=1,status='pending',next_due=? WHERE id=? AND enabled=0 AND status='Нужен ключ / включение' AND last_attempt=0 AND last_success=0",(now+i*15,sid))
+    i=0
+    for sid in ids:
+     changed=c.execute("UPDATE external_sources SET enabled=1,status='pending',next_due=? WHERE id=? AND enabled=0 AND status='Нужен ключ / включение' AND last_attempt=0 AND last_success=0",(now+i*15,sid)).rowcount
+     if changed:i+=1
     activated.append(provider)
  return activated
 def external_fail(sid,status,now,retry=0,disable=False):
@@ -2096,7 +2109,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.34','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.35','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':

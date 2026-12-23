@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as d:
  server=m.ThreadingHTTPServer(('127.0.0.1',0),m.Panel);th=threading.Thread(target=server.serve_forever,daemon=True);th.start()
  base='http://127.0.0.1:'+str(server.server_port);auth={'Authorization':'Basic '+base64.b64encode(b'admin:fixture-password').decode()}
  try:
-  r=urllib.request.urlopen(urllib.request.Request(base+'/?page=external',headers=auth));body=r.read().decode()
+  r=urllib.request.urlopen(urllib.request.Request(base+'/?page=external&view=publications&platform=forum',headers=auth));body=r.read().decode()
   assert 'Включить форум' in body and 'Ключ настроен' in body and 'https://forum.arizona-rp.com/threads/111111/' in body and 'a'*32 not in body
   r=urllib.request.urlopen(urllib.request.Request(base+'/forum-enable',headers=auth,data=urllib.parse.urlencode(dict(csrf=m.CSRF,enabled=1)).encode()))
   assert r.status==200

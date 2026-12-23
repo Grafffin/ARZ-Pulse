@@ -339,6 +339,16 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
   if csrf:page+=f'<form method=post action="/editorial-relation"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}"><input type=hidden name=link_id value="{r["id"]}"><button name=action value=remove>Убрать связь</button></form>'
   page+='</article>'
  if not brief.get('related_events'):page+='<p class=meta>Нет вручную связанных событий.</p>'
+ choices={}
+ for r in brief.get('related_events',[]):
+  if r['current'] and r['other_revision']:choices[r['other_event_id']]=r
+ if choices:
+  page+='<article><h3>Собрать пакет для редакции</h3><p class=meta>Выберите до четырёх связанных событий. Это только подборка оснований для проверки, не объединение фактов.</p>'
+  page+=f'<form method=get action="/editorial-packet" style="display:block"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}">'
+  for other,r in choices.items():
+   page+=f'<label style="margin:8px 0"><input type=checkbox name=include value="{E(other)}@{r["other_revision"]}"> {E(r.get("headline_as_source_label") or other)}</label>'
+  page+='<button>Открыть пакет</button></form></article>'
+
  if csrf:
   page+='<h3>Найти другую карточку</h3>'
   page+=f'<form method=get action="/editorial-brief"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}"><label>Тема или ID<input name=find minlength=3 maxlength=120 value="{E(find)}" placeholder="Например, аукцион отеля" required></label><button>Найти</button></form>'
@@ -353,6 +363,40 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
   page+=''.join(f'<option value="{k}">{E(v)}</option>' for k,v in relations.items())+'</select></label><label><input type=checkbox name=confirmed value=1 required> Сверил обе карточки и оригиналы</label><button name=action value=add>Связать</button></form></details>'
  page+='</section><footer>Бриф сформирован локально, без моделей и отправки данных сторонним службам. Отметки подтверждения источников относятся к этой ревизии.</footer></main></body></html>'
  return page
+
+def editorial_packet_html(packet,selected):
+ params=[('id',packet['anchor_event_id']),('revision',packet['anchor_revision']),*[( 'include',v) for v in selected],('format','json')]
+ export=E('/editorial-packet?'+urllib.parse.urlencode(params))
+ back=E('/editorial-brief?'+urllib.parse.urlencode(dict(id=packet['anchor_event_id'],revision=packet['anchor_revision'])))
+ page="""<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Пакет событий</title><style>
+ *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.55}main{max-width:950px;padding:24px;margin:auto}nav{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between}a{color:#a7c5ff}a.button{display:inline-block;text-decoration:none;background:#27344e;border:1px solid #465b7b;border-radius:8px;padding:9px 14px}h1{font-size:clamp(24px,4vw,36px)}h2{font-size:20px}section{border:1px solid #30394c;background:#1a202c;border-radius:13px;padding:18px;margin:14px 0;overflow-wrap:anywhere}.meta{color:#a1aec4;font-size:13px}.warning{border-left:4px solid #f1c47b;background:#24242b}.metrics{display:flex;gap:12px;flex-wrap:wrap}.metric{background:#1a202c;border:1px solid #30394c;border-radius:8px;padding:13px;flex:1;min-width:120px}.metric b{font-size:24px;display:block}li{margin:7px 0}.ref{display:inline-block;padding:4px 8px;background:#27344e;border-radius:5px;margin:3px;white-space:nowrap}article{padding:10px 0;border-bottom:1px solid #30394c}article:last-child{border:0}@media(max-width:600px){main{padding:14px}section{padding:14px}}</style><body><main>"""
+ page+=f'<nav><a class=button href="{back}">← К исходной карточке</a><a class=button href="{export}">JSON для локального анализа</a></nav><h1>Пакет событий</h1><p class=meta>Ручная подборка · снимок ревизий · без моделей и автопубликации</p><div class=metrics><div class=metric><b>{packet["event_count"]}</b>карточки</div><div class=metric><b>{packet["unique_reference_count"]}</b>уникальных ссылок</div></div>'
+ page+='<section class=warning><h2>Проверка обязательна</h2><ul>'+''.join('<li>'+E(x)+'</li>' for x in packet['limitations'])+'</ul></section>'
+ lookup={'context':'Контекст','followup':'Продолжение','discrepancy':'Расхождение'}
+ for card in packet['events']:
+  anchor=card['event_id']==packet['anchor_event_id']
+  states={'needs_review':'Нужна проверка','reply_available':'Есть ответ','same_post_agreement':'Совпадение полей одного поста','conflict':'Расхождение','official_reference':'Официальная ссылка','secondary_reference':'Вторичный источник'}
+  href=E('/editorial-brief?'+urllib.parse.urlencode(dict(id=card['event_id'],revision=card['revision'])))
+  relations=[lookup.get(r['relation'],r['relation']) for r in packet['relationships'] if r['other_event_id']==card['event_id']]
+  page+=f'<section><p class=meta>{E("Основная карточка" if anchor else ", ".join(relations))} · {E(card["event_id"])} · ревизия {card["revision"]}</p><h2><a href="{href}">{E(card["headline_as_source_label"])}</a></h2><p>{E(states.get(card["verification"],card["verification"]))} · {E(card["server_labels_not_verified"] or "Общее")}</p>'
+  page+='<p>Основания: '+''.join(f'<a class=ref href="#ref-{rid}">#{rid}</a>' for rid in card['source_references'])+'</p><ul>'+''.join('<li>'+E(x)+'</li>' for x in card['must_verify'])+'</ul></section>'
+ page+='<section><h2>Общий перечень ссылок</h2><p class=meta>Одна строка на одинаковый URL; способы получения сохранены отдельно.</p>'
+ for ref in packet['references']:
+  url=ref['url'];safe=isinstance(url,str) and re.fullmatch(r'https://(?:forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+|arzhub\.top/items/changes/\d{4}-\d{2}-\d{2})',url)
+  link=f'<a target="_blank" rel="noopener noreferrer" href="{E(url)}">{E(url)}</a>' if safe else 'Ссылка не подтверждена'
+  page+=f'<article id=ref-{ref["id"]}><b>#{ref["id"]}</b> · {link}<div class=meta>'+str(len(ref['evidence']))+' записей об основаниях, не независимых подтверждений</div>'
+  source_types={'forum_thread':'Тема','forum_candidate':'Поисковая тема','forum_result':'Поисковый итог','forum_reply_reference':'Ссылка на ответ','official_help':'Официальная публикация','arzhub_changes':'Вторичный источник'}
+  for ev in ref['evidence']:
+   page+='<p class=meta>'+E(source_types.get(ev['provider'],ev['provider']))+' · '+E(ev['event_id'])+' · Дата источника: '+E(ev.get('source_date') or 'неизвестна')
+   if ev.get('thread_status'):page+=' · '+E(ev['thread_status'])
+   if ev.get('reply_status'):page+=' · '+E(ev['reply_status'])
+   page+='</p>'
+   direct=ev.get('direct_result')
+   if direct:
+    page+='<p>Поля итогового поста (проверить полномочия): '+E(direct.get('amount') or 'сумма не определена')+' '+E(direct.get('currency') or 'валюта не определена')+'</p>'
+  page+='</article>'
+ return page+'</section></main></body></html>'
+
 
 def manual_video_table(rows,hidden):
  out='<details class="panel"><summary>Ручная очередь TikTok · '+str(len(rows))+' ссылок</summary><p class=muted>Вставьте полную публичную ссылку на игровой ролик. Платформа не опрашивается автоматически. Проверяйте источники вручную; это не подтверждённые новости. Не добавляйте личные данные.</p>'

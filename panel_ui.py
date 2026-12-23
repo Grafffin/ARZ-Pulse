@@ -275,7 +275,7 @@ def video_worker_controls(tokens,hidden):
   out+='</article>'
  return out+'</details>'
 
-def editorial_brief_html(brief):
+def editorial_brief_html(brief,csrf=None):
  # Standalone responsive page; JSON export is an explicit human action.
  types={'auction':'Аукцион','complaint':'Жалоба / пересмотр','official_update':'Официальное обновление','secondary_change':'Изменения предметов'}
  states={'needs_review':'Нужна проверка','reply_available':'Есть ответ, проверить решение','same_post_agreement':'Поля двух методов совпали','conflict':'Расхождение','official_reference':'Официальная ссылка','secondary_reference':'Вторичный источник','unavailable':'Недоступно'}
@@ -289,10 +289,22 @@ def editorial_brief_html(brief):
  back=E('/?'+urllib.parse.urlencode(dict(page='editorial',q=brief['event_id'])))
  title=E(brief['headline_as_source_label'])
  page='''<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Фактчек</title><style>
- *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.55}main{max-width:950px;padding:24px;margin:auto}nav{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:24px}a{color:#a7c5ff}a.button{display:inline-block;text-decoration:none;background:#27344e;border:1px solid #465b7b;border-radius:8px;padding:9px 14px}h1{font-size:clamp(22px,4vw,36px);line-height:1.25;margin:14px 0;overflow-wrap:anywhere}h2{font-size:18px;margin:0 0 8px}p{margin:8px 0}section{border:1px solid #30394c;background:#1a202c;border-radius:13px;padding:18px;margin:14px 0}.meta{color:#a1aec4;font-size:13px}.warning{border-left:4px solid #f1c47b;background:#24242b}.badge{display:inline-block;border:1px solid #715c3f;background:#352d25;color:#ffdca2;border-radius:20px;padding:5px 12px;font-size:13px}li{margin:8px 0}article{padding:14px 0;border-bottom:1px solid #30394c;overflow-wrap:anywhere}article:last-child{border:0}footer{color:#a1aec4;font-size:12px;margin:24px 0}@media(max-width:600px){main{padding:14px}section{padding:14px}}</style><body><main>'''
+ *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.55}main{max-width:950px;padding:24px;margin:auto}nav{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:24px}a{color:#a7c5ff}a.button{display:inline-block;text-decoration:none;background:#27344e;border:1px solid #465b7b;border-radius:8px;padding:9px 14px}h1{font-size:clamp(22px,4vw,36px);line-height:1.25;margin:14px 0;overflow-wrap:anywhere}h2{font-size:18px;margin:0 0 8px}p{margin:8px 0}section{border:1px solid #30394c;background:#1a202c;border-radius:13px;padding:18px;margin:14px 0}.meta{color:#a1aec4;font-size:13px}.warning{border-left:4px solid #f1c47b;background:#24242b}.badge{display:inline-block;border:1px solid #715c3f;background:#352d25;color:#ffdca2;border-radius:20px;padding:5px 12px;font-size:13px}li{margin:8px 0}form{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0}button{background:#27344e;border:1px solid #465b7b;border-radius:8px;color:#e8edf7;padding:8px 12px;cursor:pointer}button:focus-visible{outline:2px solid #a7c5ff}article{padding:14px 0;border-bottom:1px solid #30394c;overflow-wrap:anywhere}article:last-child{border:0}footer{color:#a1aec4;font-size:12px;margin:24px 0}@media(max-width:600px){main{padding:14px}section{padding:14px}}</style><body><main>'''
  page+=f'<nav><a class=button href="{back}">← К редакции</a><a class=button href="{export}">JSON для локального анализа</a></nav><div class=meta>ARZ PULSE / ФАКТЧЕК · {E(types.get(brief["kind"],brief["kind"]))} · ревизия {brief["revision"]}</div><h1>{title}</h1><p class=meta>Заголовок из источника, не установленный факт · {E(brief["event_id"])}</p><span class=badge>{E(states.get(brief["verification"],brief["verification"]))}</span>'
  page+=f'<section class=warning><h2>Публиковать пока нельзя</h2><p>Обязательна ручная проверка оригиналов. Серверы обнаружения: {E(brief["server_labels_not_verified"] or "не определены")}.</p></section>'
- page+='<section><h2>Что нужно подтвердить</h2><ol>'+''.join('<li>'+E(x)+'</li>' for x in brief['must_verify'])+'</ol></section><section><h2>Основания · '+str(brief['source_count'])+'</h2>'
+ page+='<section><h2>Чек-лист редактора</h2><p class=meta>Отмечайте только лично проверенные пункты. При изменении источника отметки не переносятся. Даже полностью проверенный чек-лист не является разрешением на публикацию.</p>'
+ checks=brief.get('checklist',[])
+ count=sum(x['state']=='checked' for x in checks)
+ page+=f'<p><b>{count} из {len(checks)} отмечено</b> · '+('Ручной чек-лист завершён' if brief.get('checklist_complete') else 'Проверка продолжается')+'</p>'
+ for check in checks:
+  labels={'pending':'Не проверено','checked':'Проверено вручную','blocked':'Есть препятствие'}
+  page+='<article><b>'+E(check['label'])+'</b><br><span class=meta>'+E(labels.get(check['state'],'Не проверено'))+'</span>'
+  if csrf:
+   page+=f'<form method=post action="/editorial-check"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}"><input type=hidden name=check_id value="{E(check["id"])}">'
+   if check['id'] not in ('conflict','source_missing'):page+='<button name=state value=checked>Проверено</button> '
+   page+='<button name=state value=blocked>Не удалось</button> <button name=state value=pending>Сбросить</button></form>'
+  page+='</article>'
+ page+='</section><section><h2>Основания · '+str(brief['source_count'])+'</h2>'
  if brief['truncated_sources']:page+='<p class=meta>Показаны первые 50 записей.</p>'
  for r in brief['source_records']:
   page+=f'<article><b>{E(source_types.get(r["provider"],r["provider"]))}</b> · <small class=meta>v{r["revision"]} · {E(r.get("source_date") or "Дата неизвестна")}</small><div>{safe_link(r["url"],"Оригинальный источник")}</div>'

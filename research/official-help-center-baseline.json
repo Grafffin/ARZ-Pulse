@@ -1,0 +1,316 @@
+{
+  "source": "official_arizona_help_center",
+  "checked_utc": "2026-12-23",
+  "enabled": false,
+  "baseline_only": true,
+  "categories": [
+    {
+      "category": "updates",
+      "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/updates",
+      "interval_minutes_candidate": 15,
+      "status": 200,
+      "bytes": 379397,
+      "etag_present": true,
+      "alternate_feeds": [],
+      "article_count": 18,
+      "articles": [
+        {
+          "article_id": "1796111324",
+          "slug": "wintercrown_-82be6aa7",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1796111324-wintercrown_-82be6aa7"
+        },
+        {
+          "article_id": "1793490817",
+          "slug": "halloween_2026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1793490817-halloween_2026"
+        },
+        {
+          "article_id": "1790799614",
+          "slug": "october_street",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1790799614-october_street"
+        },
+        {
+          "article_id": "1787767391",
+          "slug": "craft",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1787767391-craft"
+        },
+        {
+          "article_id": "1786427965",
+          "slug": "double_gang",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1786427965-double_gang"
+        },
+        {
+          "article_id": "1786428603",
+          "slug": "double_gang2",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1786428603-double_gang2"
+        },
+        {
+          "article_id": "1783468350",
+          "slug": "thankyou_08072026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1783468350-thankyou_08072026"
+        },
+        {
+          "article_id": "1780013059",
+          "slug": "arizona_re_start",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1780013059-arizona_re_start"
+        },
+        {
+          "article_id": "1775936267",
+          "slug": "new_arizona",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1775936267-new_arizona"
+        },
+        {
+          "article_id": "1775953436",
+          "slug": "new_arizona_part2",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1775953436-new_arizona_part2"
+        },
+        {
+          "article_id": "1769605879",
+          "slug": "code26_battlepass_update",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1769605879-code26_battlepass_update"
+        },
+        {
+          "article_id": "1767717703",
+          "slug": "newyear_2026_event_update",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1767717703-newyear_2026_event_update"
+        },
+        {
+          "article_id": "1764477807",
+          "slug": "halloween_2025_event_update",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1764477807-halloween_2025_event_update"
+        },
+        {
+          "article_id": "1762103677",
+          "slug": "halloween_2025_update",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1762103677-halloween_2025_update"
+        },
+        {
+          "article_id": "1762111495",
+          "slug": "halloween_2025_update2",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1762111495-halloween_2025_update2"
+        },
+        {
+          "article_id": "1757020233",
+          "slug": "05092025_autumn_calendar_update",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1757020233-05092025_autumn_calendar_update"
+        },
+        {
+          "article_id": "1756038339",
+          "slug": "11_years_update",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1756038339-11_years_update"
+        },
+        {
+          "article_id": "1754034162",
+          "slug": "ghetto-community-update",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1754034162-ghetto-community-update"
+        }
+      ],
+      "conditional_status": 304
+    },
+    {
+      "category": "patchnotes",
+      "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/patchnotes",
+      "interval_minutes_candidate": 15,
+      "status": 200,
+      "bytes": 371485,
+      "etag_present": true,
+      "alternate_feeds": [],
+      "article_count": 25,
+      "articles": [
+        {
+          "article_id": "1796332734",
+          "slug": "patchnotes_04122026-95314f1a",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1796332734-patchnotes_04122026-95314f1a"
+        },
+        {
+          "article_id": "1795056205",
+          "slug": "patchnotes_19112026-fd3d82a8",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1795056205-patchnotes_19112026-fd3d82a8"
+        },
+        {
+          "article_id": "1794429036",
+          "slug": "patchnotes",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1794429036-patchnotes"
+        },
+        {
+          "article_id": "1790170754",
+          "slug": "patchnotes_24092026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1790170754-patchnotes_24092026"
+        },
+        {
+          "article_id": "1789589417",
+          "slug": "patchnotes_",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1789589417-patchnotes_"
+        },
+        {
+          "article_id": "1789355307",
+          "slug": "patchnotes_14092026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1789355307-patchnotes_14092026"
+        },
+        {
+          "article_id": "1787598501",
+          "slug": "patchnotes_26082026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1787598501-patchnotes_26082026"
+        },
+        {
+          "article_id": "1782789427",
+          "slug": "patchnotes_30062026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1782789427-patchnotes_30062026"
+        },
+        {
+          "article_id": "1781561611",
+          "slug": "patchnotes_16062026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1781561611-patchnotes_16062026"
+        },
+        {
+          "article_id": "1781155876",
+          "slug": "patchnotes_12062026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1781155876-patchnotes_12062026"
+        },
+        {
+          "article_id": "1780601769",
+          "slug": "patchnotes_05062026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1780601769-patchnotes_05062026"
+        },
+        {
+          "article_id": "1779362657",
+          "slug": "patchnotes_22052026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1779362657-patchnotes_22052026"
+        },
+        {
+          "article_id": "1778615211",
+          "slug": "patchnotes_13052026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1778615211-patchnotes_13052026"
+        },
+        {
+          "article_id": "1778265248",
+          "slug": "patchnotes_09052026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1778265248-patchnotes_09052026"
+        },
+        {
+          "article_id": "1777410949",
+          "slug": "patchnotes_29042026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1777410949-patchnotes_29042026"
+        },
+        {
+          "article_id": "1777064209",
+          "slug": "patchnotes_26042026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1777064209-patchnotes_26042026"
+        },
+        {
+          "article_id": "1776266908",
+          "slug": "patchnotes_15042026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1776266908-patchnotes_15042026"
+        },
+        {
+          "article_id": "1773313856",
+          "slug": "patchnotes_13032026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1773313856-patchnotes_13032026"
+        },
+        {
+          "article_id": "1772708043",
+          "slug": "patchnotes_05032026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1772708043-patchnotes_05032026"
+        },
+        {
+          "article_id": "1772414273",
+          "slug": "patchnotes_02032026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1772414273-patchnotes_02032026"
+        },
+        {
+          "article_id": "1770553688",
+          "slug": "patchnotes_09022026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1770553688-patchnotes_09022026"
+        },
+        {
+          "article_id": "1768776066",
+          "slug": "patchnotes_19012026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1768776066-patchnotes_19012026"
+        },
+        {
+          "article_id": "1767760004",
+          "slug": "patchnotes_07012026",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1767760004-patchnotes_07012026"
+        },
+        {
+          "article_id": "1765315961",
+          "slug": "patchnotes_10122025",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1765315961-patchnotes_10122025"
+        },
+        {
+          "article_id": "1764054405",
+          "slug": "patchnotes_25112025",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1764054405-patchnotes_25112025"
+        }
+      ]
+    },
+    {
+      "category": "Rules",
+      "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/Rules",
+      "interval_minutes_candidate": 60,
+      "status": 200,
+      "bytes": 46493,
+      "etag_present": true,
+      "alternate_feeds": [],
+      "article_count": 3,
+      "articles": [
+        {
+          "article_id": "1753841006",
+          "slug": "capture-rules",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1753841006-capture-rules"
+        },
+        {
+          "article_id": "1742755389",
+          "slug": "",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1742755389-"
+        },
+        {
+          "article_id": "1745758466",
+          "slug": "",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1745758466-"
+        }
+      ]
+    },
+    {
+      "category": "ivents",
+      "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/ru/categories/ivents",
+      "interval_minutes_candidate": 60,
+      "status": 200,
+      "bytes": 56112,
+      "etag_present": true,
+      "alternate_feeds": [],
+      "article_count": 3,
+      "articles": [
+        {
+          "article_id": "1752111560",
+          "slug": "expedition-zero",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1752111560-expedition-zero"
+        },
+        {
+          "article_id": "1742775836",
+          "slug": "",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1742775836-"
+        },
+        {
+          "article_id": "1744970716",
+          "slug": "",
+          "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1744970716-"
+        }
+      ]
+    }
+  ],
+  "unique_article_ids": 49,
+  "rows": 49,
+  "article_path_rule": "/hc/arizona-rp/(?:ru/)?articles/(\\d+)-([^/]*)",
+  "notes": "Observed actual links; blank slugs are valid. Initial baseline suppresses old publications. No article bodies retained; rights to recurring use require confirmation.",
+  "detail_probe": {
+    "article_id": "1796111324",
+    "status": 200,
+    "bytes": 52031,
+    "etag_present": true,
+    "body_selector": "main .prose",
+    "title_selector": "main h1",
+    "canonical_url": "https://help.arizona-rp.com/hc/arizona-rp/articles/1796111324-wintercrown_-82be6aa7",
+    "date_metadata_present": false
+  }
+}

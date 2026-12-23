@@ -1,0 +1,2861 @@
+{
+  "schema_version": "1.0",
+  "updated_at_utc": "2026-12-23T11:53:38.249654+00:00",
+  "source": "ArizonaAI live category/server lookup; supplemental public historical links separately verified",
+  "scope": "33 PC + Mobile 1–3 + Vice City; categories only; no permanent polling",
+  "poll_enabled": false,
+  "forum_specific_limits_verified": false,
+  "provider_advertised_limits": {
+    "per_day": 50,
+    "per_minute": 5
+  },
+  "server_count_expected": 37,
+  "servers": [
+    {
+      "server_key": "pc:10",
+      "server_number": 10,
+      "name": "Surprise",
+      "root_node_id": 1053,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 1054,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 1055,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1060,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1061,
+          "name": "Опровержение со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1105,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1106,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1107,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1678,
+          "name": "Жалобы на nonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2547,
+          "name": "Жалобы на нарушения правил Лагеря бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1053
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:11",
+      "server_number": 11,
+      "name": "Prescott",
+      "root_node_id": 1132,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 1133,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 1134,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1136,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1137,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1138,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1139,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1140,
+          "name": "Опровержение со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1141,
+          "name": "Жалобы на NonRP разводы/слеты",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1132
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:12",
+      "server_number": 12,
+      "name": "Glendale",
+      "root_node_id": 1232,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 1233,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 1234,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1235,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1236,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1237,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1238,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1286,
+          "name": "Жалобы на НРП разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1287,
+          "name": "Опровержения со слётов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1546,
+          "name": "Жалобы на серверные мероприятия",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1232
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:13",
+      "server_number": 13,
+      "name": "Kingman",
+      "root_node_id": 1290,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 1291,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 1294,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1295,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1296,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1297,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1298,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1336,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1346,
+          "name": "Опровержения с каптов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1347,
+          "name": "Опровержения со стрел/аиров/корабля",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1366,
+          "name": "Опровержения со слетов домов, бизнеса, транспорта",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 3172,
+          "name": "Жалобы на серверные мероприятия",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1290
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:14",
+      "server_number": 14,
+      "name": "Winslow",
+      "root_node_id": 1397,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 1398,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 1399,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1400,
+          "name": "Жалобы на игроков состоящих в гос. организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1401,
+          "name": "Жалобы на игроков не состоящих в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1402,
+          "name": "Жалобы на игроков состоящих в банде",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1403,
+          "name": "Жалобы на игроков состоящих в мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1404,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1405,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1406,
+          "name": "Опровержения со слётов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 1413,
+          "name": "РАЗДЕЛ: Торговый раздел",
+          "source": "ArizonaAI category search",
+          "classification": "trade_mixed",
+          "live_list_verified": false
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1413
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": false,
+        "fallback_root_node_id": 1397
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:15",
+      "server_number": 15,
+      "name": "Payson",
+      "root_node_id": 1469,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 1470,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 1471,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1474,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1475,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1476,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1477,
+          "name": "Жалобы на nonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1535,
+          "name": "Опровержения со слётов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1976,
+          "name": "Опровержение с мероприятия Mirage",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1469
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:16",
+      "server_number": 16,
+      "name": "Gilbert",
+      "root_node_id": 1583,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 1586,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 1587,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1588,
+          "name": "Жалобы на игроков не состоящих в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1589,
+          "name": "Жалобы на игроков состоящих в гос. организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1590,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1591,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1593,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1595,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1596,
+          "name": "Опровержения со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1583
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:17",
+      "server_number": 17,
+      "name": "Show Low",
+      "root_node_id": 1685,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 1689,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1691,
+          "name": "Жалобы на игроков не состоящих в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1692,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1693,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1694,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1695,
+          "name": "Опровержения на слёты",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1697,
+          "name": "Жалобы на NonRP разводы/слеты",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 1704,
+          "name": "РАЗДЕЛ: Торговая площадка",
+          "source": "ArizonaAI category search",
+          "classification": "trade_mixed",
+          "live_list_verified": false
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1704
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": false,
+        "fallback_root_node_id": 1685
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:18",
+      "server_number": 18,
+      "name": "Casa-Grande",
+      "root_node_id": 1779,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 1790,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1792,
+          "name": "Жалобы на игроков не состоящих в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1793,
+          "name": "Жалобы на игроков состоящих в мафиях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1794,
+          "name": "Жалобы на игроков состоящих в бандах",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1795,
+          "name": "Жалобы на лидеров/заместителей организаций",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1796,
+          "name": "Опровержения на слёты",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1798,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1855,
+          "name": "Опровержение с каптов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1856,
+          "name": "Опровержения со стрел/аиров/корабля",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 2550,
+          "name": "Жалобы на лагерь бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1779
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:19",
+      "server_number": 19,
+      "name": "Page",
+      "root_node_id": 1907,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 1911,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1912,
+          "name": "Жалобы на игроков не состоящих в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1913,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1914,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1915,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1916,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1917,
+          "name": "Опровержение со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1967,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 1962,
+          "name": "РАЗДЕЛ: Торговый раздел",
+          "source": "ArizonaAI category search",
+          "classification": "trade_mixed",
+          "live_list_verified": false
+        },
+        {
+          "id": 2374,
+          "name": "Аукционы",
+          "source": "ArizonaAI category search",
+          "classification": "dedicated_auction",
+          "live_list_verified": false
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1962,
+          2374
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": false,
+        "fallback_root_node_id": 1907
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:20",
+      "server_number": 20,
+      "name": "Sun-City",
+      "root_node_id": 1986,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 1988,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1989,
+          "name": "Жалобы на игроков не состоящих в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1990,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1991,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1992,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1993,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1994,
+          "name": "Опровержение со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1996,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2461,
+          "name": "Жалобы на участников Злов.Дворца/Лагеря бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3279,
+          "name": "Опровержения с каптов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1986
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:21",
+      "server_number": 21,
+      "name": "Queen-Creek",
+      "root_node_id": 2134,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 2136,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2137,
+          "name": "Жалобы на игроков не состоящих в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2138,
+          "name": "Жалобы на игроков состоящих в гос. организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2139,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2140,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2141,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2144,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2145,
+          "name": "Опровержения со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          2134
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:22",
+      "server_number": 22,
+      "name": "Sedona",
+      "root_node_id": 2298,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 2300,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2301,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2302,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2303,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2304,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2305,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2308,
+          "name": "Опровержение со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          2298
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:23",
+      "server_number": 23,
+      "name": "Holiday",
+      "root_node_id": 2467,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 2468,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 2469,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2470,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2471,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2472,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2473,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2474,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2475,
+          "name": "Жалобы на НРП разводы, махинации и др. нарушения",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2476,
+          "name": "Опровержения со слётов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 2477,
+          "name": "Жалобы на серверные мероприятия",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          2467
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:24",
+      "server_number": 24,
+      "name": "Wednesday",
+      "root_node_id": 2557,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 2558,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 2567,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2568,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2569,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2570,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2571,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2572,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2573,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2575,
+          "name": "Опровержение со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 2577,
+          "name": "Опровержения с каптов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 2622,
+          "name": "Аукционы от администрации",
+          "source": "ArizonaAI category search",
+          "classification": "dedicated_auction",
+          "live_list_verified": false
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          2622
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": false,
+        "fallback_root_node_id": 2557
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:25",
+      "server_number": 25,
+      "name": "Yava",
+      "root_node_id": 2756,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 2757,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 2764,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2765,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2766,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2767,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2768,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2770,
+          "name": "Опровержения со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 2771,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 2838,
+          "name": "РАЗДЕЛ: Торговый раздел",
+          "source": "ArizonaAI category search",
+          "classification": "trade_mixed",
+          "live_list_verified": false
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          2838
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": false,
+        "fallback_root_node_id": 2756
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:26",
+      "server_number": 26,
+      "name": "Faraway",
+      "root_node_id": 2905,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 2906,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 2914,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2915,
+          "name": "Жалобы на игроков не сост. в огранизациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2916,
+          "name": "Жалобы на игроков состоящих в гос.орг.",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2917,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2918,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2920,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2923,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2924,
+          "name": "Опровержения со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 2913,
+          "name": "РАЗДЕЛ: Аукционы/Магазин от администрации",
+          "source": "ArizonaAI category search",
+          "classification": "dedicated_auction",
+          "live_list_verified": false
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          2913
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": false,
+        "fallback_root_node_id": 2905
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:27",
+      "server_number": 27,
+      "name": "Bumble Bee",
+      "root_node_id": 3005,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 3006,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 3013,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3014,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3016,
+          "name": "Жалобы на лидеров государственных структур",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3019,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3020,
+          "name": "Опровержения со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 3070,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3071,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3074,
+          "name": "Жалобы на лидеров нелегальных структур",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 3012,
+          "name": "РАЗДЕЛ: Аукционы от администрации",
+          "source": "ArizonaAI category search",
+          "classification": "dedicated_auction",
+          "live_list_verified": false
+        },
+        {
+          "id": 3105,
+          "name": "РАЗДЕЛ: Торговый раздел",
+          "source": "ArizonaAI category search",
+          "classification": "trade_mixed",
+          "live_list_verified": false
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          3012,
+          3105
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": false,
+        "fallback_root_node_id": 3005
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:28",
+      "server_number": 28,
+      "name": "Christmas",
+      "root_node_id": 3093,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 3094,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 3108,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3109,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3110,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3111,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3112,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3113,
+          "name": "Жалобы на лидеров/заместителей организаций",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3114,
+          "name": "Опровержения на слёты",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 3117,
+          "name": "Жалобы на NonRP разводы/слеты",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 3373,
+          "name": "РАЗДЕЛ: Аукционы от администрации",
+          "source": "ArizonaAI category search",
+          "classification": "dedicated_auction",
+          "live_list_verified": false
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          3373
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": false,
+        "fallback_root_node_id": 3093
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:29",
+      "server_number": 29,
+      "name": "Mirage",
+      "root_node_id": 3206,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 3207,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 3208,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3209,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3210,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3211,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3212,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3213,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3215,
+          "name": "Опровержения со слетов имущества",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 3216,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          3206
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:30",
+      "server_number": 30,
+      "name": "Love",
+      "root_node_id": 3289,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 3290,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 3298,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3299,
+          "name": "Жалобы на игроков состоящих в гос. организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3300,
+          "name": "Жалобы на игроков не состоящих в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3301,
+          "name": "Жалобы на игроков состоящих в банде",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3302,
+          "name": "Жалобы на игроков состоящих в мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3303,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3304,
+          "name": "Жалобы на Махинации и NRP Разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3305,
+          "name": "Опровержения со слётов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          3289
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:1",
+      "server_number": 1,
+      "name": "Phoenix",
+      "root_node_id": 338,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 525,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 617,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 619,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1188,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1204,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1205,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1221,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2376,
+          "name": "Опровержения со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          338
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:2",
+      "server_number": 2,
+      "name": "Tucson",
+      "root_node_id": 339,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 523,
+          "name": "Жалобы",
+          "source": "public link verified via ArizonaAI category endpoint",
+          "classification": "parent",
+          "live_list_verified": false,
+          "public_reference": "https://pawno-help.ru/threads/blok-s-ssylkami.6725/"
+        }
+      ],
+      "complaint_child_ids_unclassified": [
+        1202,
+        1207,
+        625,
+        1208,
+        627,
+        1209,
+        1370,
+        1201,
+        1554
+      ],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          339
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:3",
+      "server_number": 3,
+      "name": "Scottdale",
+      "root_node_id": 340,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 521,
+          "name": "Жалобы",
+          "source": "public link verified via ArizonaAI category endpoint",
+          "classification": "parent",
+          "live_list_verified": false,
+          "public_reference": "https://pawno-help.ru/threads/blok-s-ssylkami.6725/"
+        }
+      ],
+      "complaint_child_ids_unclassified": [
+        1203,
+        1212,
+        1213,
+        1214,
+        632,
+        633,
+        1679,
+        1540,
+        1874,
+        915
+      ],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          340
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:4",
+      "server_number": 4,
+      "name": "Chandler",
+      "root_node_id": 352,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 519,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 640,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 641,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 642,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 643,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 644,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 946,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1215,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1367,
+          "name": "Опровержения со слетов Имущества",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 1122,
+          "name": "РАЗДЕЛ: Торговый раздел",
+          "source": "ArizonaAI category search",
+          "classification": "trade_mixed",
+          "live_list_verified": false
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1122
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": false,
+        "fallback_root_node_id": 352
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:31",
+      "server_number": 31,
+      "name": "Drake",
+      "root_node_id": 3541,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 3542,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 3544,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": true
+        },
+        {
+          "id": 3545,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": true
+        },
+        {
+          "id": 3546,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": true
+        },
+        {
+          "id": 3547,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": true
+        },
+        {
+          "id": 3549,
+          "name": "Жалобы на НРП разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": true
+        },
+        {
+          "id": 3550,
+          "name": "Опровержения со слётов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": true
+        },
+        {
+          "id": 3551,
+          "name": "Жалобы на серверные мероприятия",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": true
+        },
+        {
+          "id": 3630,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": true
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 3767,
+          "name": "РАЗДЕЛ: Торговый раздел",
+          "source": "ArizonaAI category search",
+          "classification": "trade_mixed",
+          "live_list_verified": true
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          3767
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": true,
+        "fallback_root_node_id": 3541
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:32",
+      "server_number": 32,
+      "name": "Space",
+      "root_node_id": 3798,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 3849,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3850,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3851,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3852,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3853,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3854,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 3856,
+          "name": "Опровержение со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 3870,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          3798
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:5",
+      "server_number": 5,
+      "name": "Brainburg",
+      "root_node_id": 539,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 540,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 634,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 635,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 636,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 638,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 639,
+          "name": "Жалобы на НонРП разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 948,
+          "name": "Опровержение со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1219,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1359,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          539
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:6",
+      "server_number": 6,
+      "name": "Saint Rose",
+      "root_node_id": 681,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 682,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 684,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 685,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 686,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 687,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 688,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 728,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1123,
+          "name": "Опровержение со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1220,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 2045,
+          "name": "Опровержения с каптов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          681
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:7",
+      "server_number": 7,
+      "name": "Mesa",
+      "root_node_id": 753,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 762,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 763,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 764,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 765,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 766,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 767,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1218,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1364,
+          "name": "Опровержение со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          753
+        ],
+        "include_children": true,
+        "scope": "server_root",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:8",
+      "server_number": 8,
+      "name": "Red-Rock",
+      "root_node_id": 837,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 838,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 839,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 840,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 842,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 843,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 844,
+          "name": "Жалобы на лидеров и заместителей",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 911,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1216,
+          "name": "Опровержения со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 913,
+          "name": "РАЗДЕЛ: Торговый раздел",
+          "source": "ArizonaAI category search",
+          "classification": "trade_mixed",
+          "live_list_verified": false
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          913
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": false,
+        "fallback_root_node_id": 837
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:9",
+      "server_number": 9,
+      "name": "Yuma",
+      "root_node_id": 953,
+      "root_source": "ArizonaAI /forum/servers live",
+      "complaint_nodes": [
+        {
+          "id": 955,
+          "name": "РАЗДЕЛ: Жалобы",
+          "source": "ArizonaAI category search",
+          "classification": "parent",
+          "live_list_verified": false
+        },
+        {
+          "id": 957,
+          "name": "Жалобы на игроков не состоящих в организациях",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 959,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 961,
+          "name": "Жалобы на лидеров государственных структур",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1017,
+          "name": "Жалобы на NonRP разводы",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1019,
+          "name": "Опровержения со слетов",
+          "source": "ArizonaAI category search",
+          "classification": "related_review",
+          "live_list_verified": false
+        },
+        {
+          "id": 1217,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        },
+        {
+          "id": 1677,
+          "name": "Жалобы на лидеров нелегальных структур",
+          "source": "ArizonaAI category search",
+          "classification": "complaint",
+          "live_list_verified": false
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [
+        {
+          "id": 1012,
+          "name": "РАЗДЕЛ: Аукционы от администрации",
+          "source": "ArizonaAI category search",
+          "classification": "dedicated_auction",
+          "live_list_verified": false
+        }
+      ],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [
+          1012
+        ],
+        "include_children": true,
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": false,
+        "fallback_root_node_id": 953
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "pc:33",
+      "server_number": 33,
+      "name": "Home",
+      "root_node_id": null,
+      "root_source": null,
+      "complaint_nodes": [],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [],
+        "include_children": true,
+        "scope": "unknown",
+        "live_result_verified": false
+      },
+      "status": "missing_from_provider_server_catalog",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "mobile:1",
+      "server_number": null,
+      "name": "Mobile 1",
+      "root_node_id": null,
+      "root_source": null,
+      "complaint_nodes": [
+        {
+          "id": 2066,
+          "name": "Жалобы на администрацию",
+          "source": "public link verified via ArizonaAI category endpoint",
+          "classification": "complaint",
+          "live_list_verified": false,
+          "public_reference": "https://pawno-help.ru/threads/blok-s-ssylkami.6725/"
+        }
+      ],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [],
+        "include_children": true,
+        "scope": "unknown",
+        "live_result_verified": false
+      },
+      "status": "catalog_ids_available",
+      "poll_enabled": false
+    },
+    {
+      "server_key": "mobile:2",
+      "server_number": null,
+      "name": "Mobile 2",
+      "root_node_id": null,
+      "root_source": null,
+      "complaint_nodes": [],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [],
+        "include_children": true,
+        "scope": "unknown",
+        "live_result_verified": false
+      },
+      "status": "missing_from_provider_server_catalog",
+      "rejected_historical_candidates": [
+        {
+          "node_id": 2209,
+          "status": "404 or not returned",
+          "source": "https://pawno-help.ru/threads/blok-s-ssylkami.6725/"
+        }
+      ],
+      "poll_enabled": false
+    },
+    {
+      "server_key": "mobile:3",
+      "server_number": null,
+      "name": "Mobile 3",
+      "root_node_id": null,
+      "root_source": null,
+      "complaint_nodes": [],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [],
+        "include_children": true,
+        "scope": "unknown",
+        "live_result_verified": false
+      },
+      "status": "missing_from_provider_server_catalog",
+      "rejected_historical_candidates": [
+        {
+          "node_id": 2383,
+          "status": "404 or not returned",
+          "source": "https://pawno-help.ru/threads/blok-s-ssylkami.6725/"
+        }
+      ],
+      "poll_enabled": false
+    },
+    {
+      "server_key": "vc",
+      "server_number": null,
+      "name": "Vice City",
+      "root_node_id": null,
+      "root_source": null,
+      "complaint_nodes": [],
+      "complaint_child_ids_unclassified": [],
+      "auction_nodes": [],
+      "auction_example_topics": [],
+      "auction_search": {
+        "node_ids": [],
+        "include_children": true,
+        "scope": "unknown",
+        "live_result_verified": false
+      },
+      "status": "missing_from_provider_server_catalog",
+      "poll_enabled": false
+    }
+  ],
+  "methods": {
+    "list_threads": "GET /api/v1/forum/category/{node_id}/threads/details?page=1",
+    "auction_search": "GET /api/v1/forum/search/threads",
+    "auction_queries": [
+      "Аукцион завершен",
+      "Победитель ставка"
+    ],
+    "search_type": "post",
+    "sort": "date",
+    "dedup": "server_key + thread_id + post_id; list changes by thread_id + prefix + last_message_date"
+  },
+  "warning": "Category discovery does not confirm visibility or actual live thread list for every node. Unclassified child IDs and missing provider servers must not be blindly enabled.",
+  "stats": {
+    "servers_with_roots": 32,
+    "servers_with_complaint_nodes": 33,
+    "servers_with_auction_nodes": 12,
+    "complaint_nodes": 266,
+    "auction_nodes": 14,
+    "auction_example_topics": 0,
+    "unclassified_child_ids": 19,
+    "auction_root_search_checked": 0
+  }
+}

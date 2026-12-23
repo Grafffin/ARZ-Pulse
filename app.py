@@ -130,6 +130,8 @@ def editorial_init():
   c.execute("CREATE TABLE IF NOT EXISTS editorial_history(event_id TEXT,revision INTEGER,verification TEXT NOT NULL,evidence TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(event_id,revision))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_review(event_id TEXT PRIMARY KEY,revision INTEGER NOT NULL,state TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_checklist(event_id TEXT NOT NULL,revision INTEGER NOT NULL,check_id TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(event_id,revision,check_id))")
+  c.execute("CREATE TABLE IF NOT EXISTS editorial_relations(id INTEGER PRIMARY KEY AUTOINCREMENT,source_id TEXT NOT NULL,target_id TEXT NOT NULL,source_revision INTEGER NOT NULL,target_revision INTEGER NOT NULL,relation TEXT NOT NULL,updated INTEGER NOT NULL,UNIQUE(source_id,target_id,relation))")
+  c.execute("CREATE INDEX IF NOT EXISTS editorial_relations_target ON editorial_relations(target_id)")
   # One migration pass for previously checked events. No raw content or review note migration.
   c.execute("CREATE TABLE IF NOT EXISTS forum_scope_checks(thread_id TEXT PRIMARY KEY,state TEXT NOT NULL,node_id INTEGER,server TEXT NOT NULL DEFAULT '',checked INTEGER NOT NULL,next_due INTEGER NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_scope_policy(id INTEGER PRIMARY KEY CHECK(id=1),cooldown INTEGER NOT NULL DEFAULT 0)")
@@ -362,6 +364,51 @@ def editorial_check(event_id,revision,check_id,state):
   if state=='pending':
    c.execute('DELETE FROM editorial_checklist WHERE event_id=? AND revision=? AND check_id=?',(event_id,revision,check_id))
   else:c.execute('INSERT INTO editorial_checklist VALUES(?,?,?,?,?) ON CONFLICT(event_id,revision,check_id) DO UPDATE SET state=excluded.state,updated=excluded.updated',(event_id,revision,check_id,state,int(time.time())))
+EDITORIAL_RELATION_TYPES={'context','followup','discrepancy'}
+def editorial_event_id_valid(value):
+ return isinstance(value,str) and bool(re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|arzhub:[0-9]{4}-[0-9]{2}-[0-9]{2})',value))
+def editorial_current_for_relation(c,eid,revision):
+ row=c.execute('SELECT kind,scope,verification,revision,evidence FROM editorial_events WHERE event_id=?',(eid,)).fetchone()
+ if not row or row[3]!=revision or row[2]=='unavailable' or c.execute('SELECT 1 FROM editorial_dirty WHERE event_id=?',(eid,)).fetchone():raise ValueError('event stale or unavailable')
+ evidence=json.loads(row[4])
+ if not isinstance(evidence,list) or not evidence or len(evidence)>500:raise ValueError('no source evidence')
+ for e in evidence:
+  if not isinstance(e,dict) or any(not isinstance(e.get(k),str) for k in ('provider','id','url')) or editorial_identity(e['provider'],e['id'],e['url'])!=eid:raise ValueError('invalid source reference')
+  if not c.execute('SELECT 1 FROM external_entries WHERE provider=? AND remote_id=? AND revision=?',(e['provider'],e['id'],e.get('revision'))).fetchone():raise ValueError('source changed')
+ return row
+def editorial_relation_add(eid,revision,target,target_revision,relation,confirmed):
+ if not confirmed or not editorial_event_id_valid(eid) or not editorial_event_id_valid(target) or eid==target or relation not in EDITORIAL_RELATION_TYPES or any(type(r) is not int or not 1<=r<=2**31-1 for r in (revision,target_revision)):raise ValueError('invalid manual relation')
+ if relation!='followup' and eid>target:eid,target,revision,target_revision=target,eid,target_revision,revision
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  a=editorial_current_for_relation(c,eid,revision);b=editorial_current_for_relation(c,target,target_revision)
+  # Follow-up implies a stronger link than background context: reject incompatible server scope or conflict.
+  if relation=='followup' and ('conflict' in (a[2],b[2]) or (a[0]!='official_update' and b[0]!='official_update' and (not a[1] or a[1]!=b[1] or ', ' in a[1]))):raise ValueError('followup scope not established')
+  old=c.execute('SELECT 1 FROM editorial_relations WHERE source_id=? AND target_id=? AND relation=?',(eid,target,relation)).fetchone()
+  if not old:
+   for item in (eid,target):
+    if c.execute('SELECT count(*) FROM editorial_relations WHERE source_id=? OR target_id=?',(item,item)).fetchone()[0]>=20:raise ValueError('relation cap')
+  # A manual relationship is never independent corroboration or a merge of facts.
+  c.execute('INSERT INTO editorial_relations(source_id,target_id,source_revision,target_revision,relation,updated) VALUES(?,?,?,?,?,?) ON CONFLICT(source_id,target_id,relation) DO UPDATE SET source_revision=excluded.source_revision,target_revision=excluded.target_revision,updated=excluded.updated',(eid,target,revision,target_revision,relation,int(time.time())))
+def editorial_relation_remove(eid,revision,link_id):
+ if not editorial_event_id_valid(eid) or type(revision) is not int or type(link_id) is not int or not 1<=link_id<=2**63-1:raise ValueError('invalid relation')
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  if not c.execute('SELECT 1 FROM editorial_events WHERE event_id=? AND revision=?',(eid,revision)).fetchone():raise ValueError('stale event')
+  if c.execute('DELETE FROM editorial_relations WHERE id=? AND (source_id=? OR target_id=?)',(link_id,eid,eid)).rowcount!=1:raise ValueError('unknown relation')
+def editorial_relation_rows(c,eid):
+ rows=c.execute("""SELECT r.id,r.source_id,r.target_id,r.source_revision,r.target_revision,r.relation,r.updated,
+  a.revision,b.revision,a.title,b.title,a.verification,b.verification,
+  EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id IN (r.source_id,r.target_id))
+  FROM editorial_relations r LEFT JOIN editorial_events a ON a.event_id=r.source_id
+  LEFT JOIN editorial_events b ON b.event_id=r.target_id
+  WHERE r.source_id=? OR r.target_id=? ORDER BY r.updated DESC,r.id LIMIT 20""",(eid,eid)).fetchall()
+ result=[]
+ for ident,a,b,ar,br,relation,when,cur_a,cur_b,title_a,title_b,ver_a,ver_b,dirty in rows:
+  reverse=eid==b
+  current=not dirty and ar==cur_a and br==cur_b and 'unavailable' not in (ver_a,ver_b)
+  result.append(dict(id=ident,other_event_id=a if reverse else b,other_revision=cur_a if reverse else cur_b,linked_revision=ar if reverse else br,headline_as_source_label=title_a if reverse else title_b,relation=relation,direction='incoming' if reverse else 'outgoing',current=bool(current),updated=when))
+ return result
 def editorial_brief(event_id, revision):
  # On-demand, local fact-check packet for an authenticated human. Not a publication,
  # not an LLM prompt, never reads raw messages or video/stream transcripts.
@@ -400,7 +447,7 @@ def editorial_brief(event_id, revision):
   if not records:required.insert(0,'Нет доступных источников.')
   checklist=editorial_checklist_state(c,event_id,rev,kind,verification,bool(records))
   complete=bool(records) and len(evidence)<=50 and verification not in ('conflict','unavailable') and all(x['state']=='checked' for x in checklist)
-  return {'schema':'arzpulse.editorial_brief.v1','checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
+  return {'schema':'arzpulse.editorial_brief.v1','related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
 
 def editorial_change(event_id,revision,state,note):
  if state not in ('new','review','dismissed') or not isinstance(note,str) or len(note)>500:raise ValueError('review')
@@ -1958,6 +2005,12 @@ class Panel(BaseHTTPRequestHandler):
     editorial_change(f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0])
    elif self.path=='/editorial-check':
     editorial_check(f['id'][0],int(f['revision'][0]),f['check_id'][0],f['state'][0])
+   elif self.path=='/editorial-relation':
+    if f.get('action',[''])[0]=='add':
+     editorial_relation_add(f['id'][0],int(f['revision'][0]),f['target_id'][0],int(f['target_revision'][0]),f['relation'][0],f.get('confirmed',[''])[0]=='1')
+    elif f.get('action',[''])[0]=='remove':
+     editorial_relation_remove(f['id'][0],int(f['revision'][0]),int(f['link_id'][0]))
+    else:raise ValueError('relation action')
    elif self.path=='/manual-video-add':manual_video_add(f['url'][0],f.get('note',[''])[0])
    elif self.path=='/manual-video-change':manual_video_change(f['id'][0],f['state'][0],f.get('note',[''])[0])
    elif self.path=='/video-review':
@@ -1988,7 +2041,7 @@ class Panel(BaseHTTPRequestHandler):
       c.execute('DELETE FROM subscriptions WHERE lower(name)=lower(?)',(name,))
    else:raise ValueError()
   except (ValueError,KeyError,TypeError,OverflowError,IndexError):self.send_error(400);return
-  if self.path=='/editorial-check':
+  if self.path in ('/editorial-check','/editorial-relation'):
    self.send_response(303);self.send_header('Location','/editorial-brief?'+urllib.parse.urlencode(dict(id=f['id'][0],revision=int(f['revision'][0]))));self.end_headers();return
   external_location='/?page=external'
   if self.path=='/external-toggle':
@@ -2043,7 +2096,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.33','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.34','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':

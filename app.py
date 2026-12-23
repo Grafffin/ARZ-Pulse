@@ -348,6 +348,49 @@ def external_forum_start(raw,server):
   stamp=datetime.datetime.fromtimestamp(date,datetime.timezone.utc).isoformat() if date else ''
   items[str(ident)]=(str(ident),' '.join(title.split())[:250],f'https://forum.arizona-rp.com/threads/{ident}/',stamp,server+' · Поисковый кандидат аукциона, статус не подтверждён')
  return list(items.values())
+def forum_rows(query):
+ servers=sorted({x['server'] for x in EXT_FORUM_CONFIG.values()},key=str.casefold)
+ server=query.get('server',[''])[0];server=server if server in servers else ''
+ kind=query.get('kind',['all'])[0];kind=kind if kind in ('complaint','auction','result','start') else 'all'
+ state=query.get('state',['all'])[0];state=state if state in ('open','closed','unknown','answered','queued','manual') else 'all'
+ q=query.get('q',[''])[0][:200].strip()
+ page_raw=query.get('p',['1'])[0]
+ page=max(1,min(100000,int(page_raw) if re.fullmatch('[0-9]{1,6}',page_raw) else 1))
+ ids=[sid for sid,x in EXT_FORUM_CONFIG.items() if (not server or x['server']==server) and (kind=='all' or x['kind']==kind)]
+ params=tuple(ids)
+ if not ids:return [],0,1,dict(server=server,kind=kind,state=state,q=q),servers,(0,0,0)
+ marks=','.join('?' for _ in ids)
+ # One row per provider + remote ID, even when two related sections reference the same topic.
+ cte=f"""WITH refs AS (SELECT r.provider,r.remote_id,min(s.label) AS source
+  FROM external_refs r JOIN external_sources s ON s.id=r.source_id
+  WHERE r.source_id IN ({marks}) GROUP BY r.provider,r.remote_id),
+  rows AS (SELECT e.provider,e.remote_id,e.title,e.url,e.baseline,e.published_label,e.flags,e.last_seen,e.revision,refs.source,
+   coalesce(d.phase,'') AS phase,coalesce(d.status,'') AS detail_status,coalesce(d.reply_url,'') AS reply_url,
+   coalesce(d.reply_date,'') AS reply_date,coalesce(d.reply_label,'') AS reply_label,
+   CASE WHEN d.status LIKE 'Закрыта%' OR (d.status IS NULL OR d.status='') AND instr(e.flags,' · Закрыта')>0 THEN 'closed'
+    WHEN d.status LIKE 'Открыта%' OR (d.status IS NULL OR d.status='') AND instr(e.flags,' · Открыта')>0 THEN 'open' ELSE 'unknown' END AS state
+  FROM refs JOIN external_entries e ON e.provider=refs.provider AND e.remote_id=refs.remote_id
+  LEFT JOIN forum_details d ON d.provider=e.provider AND d.thread_id=e.remote_id AND d.revision=e.revision)
+ """
+ where=['1=1'];args=list(params)
+ if q:
+  literal=q.casefold()
+  where.append("(instr(casefold(title),?)>0 OR instr(casefold(remote_id),?)>0 OR instr(casefold(flags),?)>0 OR instr(casefold(source),?)>0)")
+  args.extend([literal]*4)
+ if state in ('open','closed','unknown'):where.append('state=?');args.append(state)
+ elif state=='answered':where.append("phase='done' AND reply_url<>''")
+ elif state=='queued':where.append("phase IN ('thread','posts','post')")
+ elif state=='manual':where.append("phase='manual'")
+ predicate=' WHERE '+' AND '.join(where)
+ with db() as c:
+  c.create_function('casefold',1,lambda text:(text or '').casefold(),deterministic=True)
+  total=c.execute(cte+'SELECT count(*) FROM rows'+predicate,args).fetchone()[0]
+  page=min(page,max(1,(total+29)//30))
+  data=c.execute(cte+"""SELECT provider,remote_id,title,url,baseline,published_label,flags,source,phase,detail_status,reply_url,reply_date,reply_label,state
+   FROM rows"""+predicate+" ORDER BY published_label DESC,last_seen DESC,provider,remote_id LIMIT 30 OFFSET ?",args+[(page-1)*30]).fetchall()
+  coverage=c.execute(f"SELECT count(*),coalesce(sum(enabled),0),coalesce(sum(last_success>0),0) FROM external_sources WHERE id IN ({marks})",params).fetchone()
+ return data,total,page,dict(server=server,kind=kind,state=state,q=q),servers,coverage
+
 def external_forum_enqueue(c,sid,entries,baseline,now,changed=()):
  if EXT_FORUM_CONFIG[sid]['kind'] not in ('complaint','auction','start'):return
  provider=EXTERNAL_SPECS[sid][0]
@@ -888,7 +931,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.10','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.11','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -928,6 +971,10 @@ class Panel(BaseHTTPRequestHandler):
     details=c.execute("SELECT d.title,s.label,d.phase,d.status,d.reply_url,d.reply_date,d.reply_label FROM forum_details d JOIN external_sources s ON s.id=d.source_id JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision ORDER BY d.updated DESC LIMIT 100").fetchall()
    body+=forum_details_table(details)
    body+=external_table(ext,links,hidden,bool(external_forum_key()),forum_used,bool(external_yt_key()),youtube_used)
+  elif page=='forum':
+   from panel_ui import forum_table
+   rows,total,pageno,filters,servers,coverage=forum_rows(query)
+   body+=forum_table(rows,total,pageno,filters,servers,coverage)
   elif page=='video':
    videos,total,pageno=video_rows(query);body+=video_table(videos,total,pageno,query,hidden)
   elif page=='catalog':body+=catalog_html(catalog)

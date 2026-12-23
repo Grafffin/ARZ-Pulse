@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
-  "checked_utc": "2026-12-23",
+  "checked_utc": "2026-12-23T20:52:00Z",
   "source": "research/ARZ-Pulse-master.json",
-  "total": 37,
-  "canonical_ids": 37,
+  "total": 48,
+  "canonical_ids": 48,
   "unresolved": 0,
-  "enabled": true,
+  "enabled": 37,
   "notes": "Public metadata only, official YouTube Data API, TTL cache 28 days; identity-only discovery results not automatically activated. Prior Atom metadata retained for history.",
   "sources": [
     {
@@ -535,17 +535,230 @@
         "https://www.youtube.com/channel/UCCH5tjTkezWxLdSPQbIVPtg"
       ],
       "interval_seconds": 3600
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/uc8nqk-ggyydridm54q22z2a",
+      "name": "OSTAP — YouTube",
+      "url": "https://www.youtube.com/channel/UC8NqK-GgyYdriDm54Q22z2A",
+      "channel_id": "UC8NqK-GgyYdriDm54Q22z2A",
+      "feed_url": null,
+      "status": "active_verified",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "identity_live_confirmed",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UC8NqK-GgyYdriDm54Q22z2A",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=mw1SFIMEm2I"
+      ],
+      "interval_seconds": 3600
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/uclvgkuhampt8mwiktzoiqja",
+      "name": "Katsu Babetape — YouTube",
+      "url": "https://www.youtube.com/channel/UCLvgKUHaMpT8MwIkTzOiqjA",
+      "channel_id": "UCLvgKUHaMpT8MwIkTzOiqjA",
+      "feed_url": null,
+      "status": "active_verified",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "identity_live_confirmed",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCLvgKUHaMpT8MwIkTzOiqjA",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=nL87ruidwCA"
+      ],
+      "interval_seconds": 3600
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/uczyfr65rmdaiwaygpnniigg",
+      "name": "Baron Koron — YouTube",
+      "url": "https://www.youtube.com/channel/UCZYFR65RmDAIWayGpNniiGg",
+      "channel_id": "UCZYFR65RmDAIWayGpNniiGg",
+      "feed_url": null,
+      "status": "active_verified",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "identity_live_confirmed",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCZYFR65RmDAIWayGpNniiGg",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=-oR5IpZ0Lyk"
+      ],
+      "interval_seconds": 3600
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucxzxrdmk46khcvyyu_qpxqq",
+      "name": "Itachi — YouTube",
+      "url": "https://www.youtube.com/channel/UCxZxrDMK46KHCVyyU_qPXqQ",
+      "channel_id": "UCxZxrDMK46KHCVyyU_qPXqQ",
+      "feed_url": null,
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "editorial_value": 6,
+      "method": "youtube_data_api",
+      "live_test": "identity_live_confirmed",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCxZxrDMK46KHCVyyU_qPXqQ",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=A8JtvR3xwnk"
+      ],
+      "interval_seconds": 21600
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/uc2gqytb3ptouvl4gpdimfva",
+      "name": "KATANA — YouTube",
+      "url": "https://www.youtube.com/channel/UC2GQyTb3Ptouvl4gPDiMFvA",
+      "channel_id": "UC2GQyTb3Ptouvl4gPDiMFvA",
+      "feed_url": null,
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "editorial_value": 6,
+      "method": "youtube_data_api",
+      "live_test": "identity_live_confirmed",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UC2GQyTb3Ptouvl4gPDiMFvA",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=Jf0aa93BBlQ"
+      ],
+      "interval_seconds": 21600
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucciqh652c-6dzvhlg2vhxfa",
+      "name": "Барри — YouTube",
+      "url": "https://www.youtube.com/channel/UCCIQh652C-6DZvhlg2VHXFA",
+      "channel_id": "UCCIQh652C-6DZvhlg2VHXFA",
+      "feed_url": null,
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "editorial_value": 6,
+      "method": "youtube_data_api",
+      "live_test": "identity_live_confirmed",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCCIQh652C-6DZvhlg2VHXFA",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=ORhA6z0gJds"
+      ],
+      "interval_seconds": 21600
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucmeewhm1gcigczxxo3daleg",
+      "name": "LMIKE — YouTube",
+      "url": "https://www.youtube.com/channel/UCmEEWhM1gciGCzxXO3DALEg",
+      "channel_id": "UCmEEWhM1gciGCzxXO3DALEg",
+      "feed_url": null,
+      "status": "identity_verified_activity_pending",
+      "priority": "P1",
+      "editorial_value": 6,
+      "method": "youtube_data_api",
+      "live_test": "identity_live_confirmed",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCmEEWhM1gciGCzxXO3DALEg",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=W2WxSE3DZLI"
+      ],
+      "interval_seconds": 21600
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/uclmq5fgtlxsee_gs2xm_98g",
+      "name": "ШТОРМ — YouTube",
+      "url": "https://www.youtube.com/channel/UClmq5FGTlXSeE_gs2xM_98g",
+      "channel_id": "UClmq5FGTlXSeE_gs2xM_98g",
+      "feed_url": null,
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "editorial_value": 6,
+      "method": "youtube_data_api",
+      "live_test": "identity_live_confirmed",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UClmq5FGTlXSeE_gs2xM_98g",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=p2RtDTAST24"
+      ],
+      "interval_seconds": 21600
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucvyg1_gqjjplzrjl_cutvfw",
+      "name": "Jellex — YouTube",
+      "url": "https://www.youtube.com/channel/UCvYG1_GqJjPLzRjL_CUTvFw",
+      "channel_id": "UCvYG1_GqJjPLzRjL_CUTvFw",
+      "feed_url": null,
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "editorial_value": 6,
+      "method": "youtube_data_api",
+      "live_test": "identity_live_confirmed",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCvYG1_GqJjPLzRjL_CUTvFw",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=dX_szUV_mrk"
+      ],
+      "interval_seconds": 21600
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/uc8ipwxh6j1xfwjbf4lh9lvw",
+      "name": "Mau Damiano — YouTube",
+      "url": "https://www.youtube.com/channel/UC8IpWxh6J1XFWjbF4lh9lVw",
+      "channel_id": "UC8IpWxh6J1XFWjbF4lh9lVw",
+      "feed_url": null,
+      "status": "recent_signal",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "identity_live_confirmed",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UC8IpWxh6J1XFWjbF4lh9lVw",
+      "identity_evidence": [
+        "https://socialdiscovery.app/ru/youtube/channel/mau-damiano"
+      ],
+      "interval_seconds": 3600
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucyvrxvsn7zhjixuxlvvtqnq",
+      "name": "Venni — YouTube",
+      "url": "https://www.youtube.com/channel/UCYVrxVsN7ZHjIXUXlvvtqNQ",
+      "channel_id": "UCYVrxVsN7ZHjIXUXlvvtqNQ",
+      "feed_url": null,
+      "status": "recent_signal",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "identity_live_confirmed",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCYVrxVsN7ZHjIXUXlvvtqNQ",
+      "identity_evidence": [
+        "https://socialdiscovery.app/ru/youtube/channel/venni"
+      ],
+      "interval_seconds": 3600
     }
   ],
   "rollout": {
-    "as_of_utc": "2026-12-24T00:11:00+04:00",
-    "version": "0.13.18",
+    "as_of_utc": "2026-12-23T20:52:00Z",
+    "version": "0.13.27",
     "enabled": 37,
-    "successful_live_channels": 31,
-    "discovery_candidates": 7,
-    "resolved": 7,
-    "unique_video_count": 1415,
-    "planned_units_24h": 2280,
-    "budget_units_rolling_24h": 2500
-  }
+    "successful_live_channels": 36,
+    "discovery_candidates": 18,
+    "resolved": 18,
+    "unique_video_count": 1653,
+    "planned_units_24h": 1566,
+    "budget_units_rolling_24h": 2500,
+    "new_channel_identities": 11,
+    "activation_pending": 11
+  },
+  "rollout_history": [
+    {
+      "as_of_utc": "2026-12-24T00:11:00+04:00",
+      "version": "0.13.18",
+      "enabled": 37,
+      "successful_live_channels": 31,
+      "discovery_candidates": 7,
+      "resolved": 7,
+      "unique_video_count": 1415,
+      "planned_units_24h": 2280,
+      "budget_units_rolling_24h": 2500
+    }
+  ]
 }

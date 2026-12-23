@@ -8,7 +8,7 @@ with tempfile.TemporaryDirectory() as d:
  k=m.DATA/'youtube-api.key';k.write_text('a'*32);k.chmod(0o600);m.capacity=lambda:True
  now=int(time.time())
  m.external_yt_enable(True)
- assert len(m.EXT_YT_CHANNELS)==54 and len(m.EXT_YT_WAVE2)==11
+ assert len(m.EXT_YT_CHANNELS)==58 and len(m.EXT_YT_WAVE2)==11
  with m.external_yt_db() as c:
   c.executemany("UPDATE channel_discovery SET next_due=? WHERE candidate=?",[(now+86400,n) for n in (*m.EXT_YT_DISCOVERY,*m.EXT_YT_WAVE3,*m.EXT_YT_WAVE4)])
  vids=[v for method,v in m.EXT_YT_WAVE2.values() if method=='video']
@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory() as d:
  assert m.external_yt_discovery_tick(now) and len(calls)==2
  with m.db() as c:
   assert c.execute('SELECT count(*) FROM youtube_calls').fetchone()==(2,)
-  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(54,)
+  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(len(m.EXT_YT_CHANNELS),)
  statuses={x[0]:x[1] for x in m.external_yt_discovery_rows()}
  assert statuses['OSTAP']=='already_monitored' and statuses['Katsu Babetape']=='resolved' and statuses['Baron Koron']=='topic_unverified'
  assert statuses['Mau Damiano']=='already_monitored' and statuses['Venni']=='already_monitored'

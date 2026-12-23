@@ -49,6 +49,17 @@ def external_forum_url(spec):
 EXT_YT_CHANNELS={'UCXotYezBideUT6nfBryO1uw': 'Arizona Games — видео', 'UCilTeYSLWrLaXuE8CNNPeAg': 'Чикардо', 'UCdjP12lbrkYBniQ8HzFZR-A': 'Sanchezics', 'UCuWNmdHbXJ0fUMvfCUC7vdg': 'ХОМЕР', 'UCdm4DqOP4GyHcMl1_SihbJQ': 'хБим.', 'UCBvmDtemcjIGaRET5FZXPBg': 'MONTA', 'UC7WXK9o6Ji0mff2ZPln7jDw': 'treyz!', 'UC9ErqoQCk1ViLjLiBCCb9iA': 'Jayscore', 'UCUnegYVRTamiOhBJxN0I7rw': 'Bobylew', 'UCdkwPZqJGBBH4Ko3kuHHEmA': 'Рина', 'UCBgO4VWzJZhTArw0yAUOm_Q': 'Ernesto Show', 'UC6sLZEmljKETj2E45WCCPKA': 'Waldemar', 'UC5127mnNnKh3tJ_8hNaUaAA': 'Zlappy', 'UCQviKmxQcQexeHHkqH7kBOA': 'DEVDSTVX — Каратель Госки', 'UCYIopnTTpzWoFOFf9vX45Zw': 'Грозная Гантеля — YouTube', 'UChJEc_0Kpbu8Fhqo0zT-E1g': 'Стью — YouTube', 'UCsfJWA_lsGfFUklldG9-m0Q': 'Sergey Lance — YouTube', 'UCPaY06ykUqN5aQ3Z2vj9UVg': 'Vanilka — YouTube', 'UCiHPH2wnHA21DhYT7MBHJXA': 'Маструм — YouTube', 'UCkFDQjKYMsb7mQvpspTV6_A': 'Ринжи — YouTube', 'UCI5WIvTzOMlMpDN3VgUjt7w': 'Black Jesus — YouTube', 'UC91Qqy0dNsW5Fcj0eNgZWdg': 'Денказор — YouTube', 'UCCH5tjTkezWxLdSPQbIVPtg': 'Айдана — YouTube', 'UCarrYQ4limkwZPE4rAdIZcQ': 'Roy Shelby — архив администратора', 'UCv5LkQONbUy9IJqE_rw75Tg': 'Arizona Wednesday — видео сервера', 'UCW8HpBUhdPkHnX_b-3bYQbw': 'Arizona Role Play Gilbert — видео', 'UCrbJ_RQzunNb3DX8HtQShxw': 'Кристмас — автор', 'UCss3UptDIg_Ic-D7SX-WeeA': 'Мексу — YouTube', 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 'Maras Shakur — YouTube', 'UCJ-eZEmBBYde0Te7r2_A5Hg': 'LennyFirst', 'UCJZNOM92mCHO3xrjR7g4Izg': 'Leonardo Toren', 'UCysClhuhaYIbgxsEgAR-zOg': 'Pakemaker', 'UCblhOXdqbl59oDR_-HEDCLw': 'Смоук Риверо', 'UC_CQ-X34UqjJFyV0nmrK7lg': 'Young Seller', 'UCLAwtmZsZQrbyUC4kOA9uCg': 'Алик Лезгин', 'UC5hQyIjhY8o7Vqxni791log': 'Рекс?', 'UCHRXXDaRmrD-l5Q6pSyfTCg': 'Maras Rofls — нарезки'}
 EXT_YT_INTERVALS={'UCarrYQ4limkwZPE4rAdIZcQ': 21600, 'UCv5LkQONbUy9IJqE_rw75Tg': 7200, 'UCW8HpBUhdPkHnX_b-3bYQbw': 7200, 'UCrbJ_RQzunNb3DX8HtQShxw': 3600, 'UCss3UptDIg_Ic-D7SX-WeeA': 3600, 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 3600, 'UCJ-eZEmBBYde0Te7r2_A5Hg': 7200, 'UCJZNOM92mCHO3xrjR7g4Izg': 21600, 'UCysClhuhaYIbgxsEgAR-zOg': 21600, 'UCblhOXdqbl59oDR_-HEDCLw': 7200, 'UC_CQ-X34UqjJFyV0nmrK7lg': 21600, 'UCLAwtmZsZQrbyUC4kOA9uCg': 3600}
 EXT_YT_DISCOVERY={'Pakemaker': ('forHandle', 'pakemakergamechannel'), 'LennyFirst': ('forUsername', 'LennyFirst'), 'Young Seller': ('forHandle', 'YoungSellerSAMP'), 'Smoke Rivero': ('forHandle', 'Smoke_Rivero'), 'Leonardo Toren': ('forHandle', 'yumatoren'), 'Алик Лезгин': ('forHandle', 'alik.lezgin'), 'Рекс?': ('id', 'UC5hQyIjhY8o7Vqxni791log')}
+EXT_WAVE2_VID=re.compile(r'[A-Za-z0-9_-]{11}')
+EXT_WAVE2_CID=re.compile(r'UC[A-Za-z0-9_-]{22}')
+EXT_WAVE2_GAME=re.compile(r'arizona|аризон',re.I)
+EXT_YT_WAVE2={
+ 'OSTAP':('video','mw1SFIMEm2I'),'Katsu Babetape':('video','nL87ruidwCA'),
+ 'Baron Koron':('video','-oR5IpZ0Lyk'),'Itachi':('video','A8JtvR3xwnk'),
+ 'KATANA':('video','Jf0aa93BBlQ'),'Барри':('video','ORhA6z0gJds'),
+ 'LMIKE':('video','W2WxSE3DZLI'),'ШТОРМ':('video','p2RtDTAST24'),
+ 'Jellex':('video','dX_szUV_mrk'),'Mau Damiano':('id','UC8IpWxh6J1XFWjbF4lh9lVw'),
+ 'Venni':('id','UCYVrxVsN7ZHjIXUXlvvtqNQ')}
+
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_VK_HANDLES={'arizonastaterp': {'label': 'Arizona Role Play', 'interval': 3600, 'category': 'official'}, 'arizona_mob': {'label': 'Arizona Mobile', 'interval': 7200, 'category': 'official'}, 'az_free': {'label': 'Arizona RP — свободная группа', 'interval': 14400, 'category': 'community'}, 'ag_workshop': {'label': 'Мастерская Arizona Games', 'interval': 7200, 'category': 'official'}, 'agm_workshop': {'label': 'Мастерская Arizona Mobile', 'interval': 7200, 'category': 'official'}, 'games_arizona': {'label': 'Arizona Games — компания', 'interval': 7200, 'category': 'official'}, 'forumnick': {'label': 'Форумник GTA — VK', 'interval': 7200, 'category': 'news'}, 'arizonarphot': {'label': 'Arizona RP HOT — VK', 'interval': 7200, 'category': 'news'}, 'taynoe_logovo': {'label': 'Тайное Логово — VK', 'interval': 7200, 'category': 'news'}, 'azrpnovosti': {'label': 'ARIZONA INSIDE — VK', 'interval': 7200, 'category': 'news'}, 'arizona1phoenix': {'label': 'Arizona Phoenix', 'interval': 14400, 'category': 'server'}, 'ariztucson': {'label': 'Arizona Tucson', 'interval': 14400, 'category': 'server'}, 'azrpscottdale': {'label': 'Arizona Scottdale', 'interval': 14400, 'category': 'server'}, 'azrpchandler': {'label': 'Arizona Chandler', 'interval': 14400, 'category': 'server'}, 'brainburg_arizona': {'label': 'Arizona Brainburg', 'interval': 14400, 'category': 'server'}, 'saint_rose_official': {'label': 'Arizona Saint Rose', 'interval': 14400, 'category': 'server'}, 'arizonarpmesa7': {'label': 'Arizona Mesa', 'interval': 14400, 'category': 'server'}, 'arizonarpyuma': {'label': 'Arizona Yuma', 'interval': 14400, 'category': 'server'}, 'prescottazrp': {'label': 'Arizona Prescott — VK', 'interval': 14400, 'category': 'server'}, 'glendalearz': {'label': 'Arizona Glendale', 'interval': 14400, 'category': 'server'}, 'kingman13': {'label': 'Arizona Kingman', 'interval': 14400, 'category': 'server'}, 'showlowazrp': {'label': 'Arizona Show Low', 'interval': 14400, 'category': 'server'}, 'casagrandearizona': {'label': 'Arizona Casa Grande', 'interval': 14400, 'category': 'server'}, 'azrppage': {'label': 'Arizona Page', 'interval': 14400, 'category': 'server'}, 'arzsedona22': {'label': 'Arizona Sedona', 'interval': 14400, 'category': 'server'}, 'arzholiday23': {'label': 'Arizona Holiday', 'interval': 14400, 'category': 'server'}, 'arz24wednesday': {'label': 'Arizona Wednesday', 'interval': 14400, 'category': 'server'}, 'arzfaraway': {'label': 'Arizona Faraway — VK', 'interval': 14400, 'category': 'server'}, 'miragearz29': {'label': 'Arizona Mirage', 'interval': 14400, 'category': 'server'}, 'arizonalove30': {'label': 'Arizona Love', 'interval': 14400, 'category': 'server'}, 'arzdrake31': {'label': 'Arizona Drake', 'interval': 3600, 'category': 'server'}, 'azrpredrock': {'label': 'Arizona Red-Rock', 'interval': 14400, 'category': 'server'}, 'arizonapayson15': {'label': 'Arizona Payson', 'interval': 14400, 'category': 'server'}, 'arzspace32': {'label': 'Arizona Space', 'interval': 14400, 'category': 'server'}, 'arizonagilbert16': {'label': 'Arizona Gilbert', 'interval': 14400, 'category': 'server'}, 'arizonaqueen21': {'label': 'Arizona Queen Creek', 'interval': 14400, 'category': 'server'}, 'arizona_sun20': {'label': 'Arizona Sun City', 'interval': 14400, 'category': 'server'}, 'arzmobile1': {'label': 'Arizona Mobile 1 — VK', 'interval': 14400, 'category': 'server'}, 'arizonamob2': {'label': 'Arizona Mobile 2 — VK', 'interval': 14400, 'category': 'server'}}
@@ -334,7 +345,7 @@ def external_yt_init():
   c.execute("CREATE TABLE IF NOT EXISTS external_refs(source_id TEXT,provider TEXT,remote_id TEXT,last_seen INTEGER,PRIMARY KEY(source_id,provider,remote_id))")
   c.execute("CREATE TABLE IF NOT EXISTS video_review(provider TEXT NOT NULL,remote_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'new',note TEXT NOT NULL DEFAULT '',manifest TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(provider,remote_id))")
   c.execute("CREATE TABLE IF NOT EXISTS channel_discovery(candidate TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'pending',channel_id TEXT NOT NULL DEFAULT '',title TEXT NOT NULL DEFAULT '',checked INTEGER DEFAULT 0,next_due INTEGER DEFAULT 0)")
-  c.executemany('INSERT OR IGNORE INTO channel_discovery(candidate) VALUES(?)',[(x,) for x in EXT_YT_DISCOVERY])
+  c.executemany('INSERT OR IGNORE INTO channel_discovery(candidate) VALUES(?)',[(x,) for x in (*EXT_YT_DISCOVERY,*EXT_YT_WAVE2)])
 external_yt_init()
 def external_yt_purge(now):
  with external_yt_db() as c:
@@ -1168,6 +1179,50 @@ def external_yt_discovery_parse(items):
 def external_yt_discovery_rows():
  with external_yt_db() as c:
   return c.execute('SELECT candidate,status,channel_id,title,checked FROM channel_discovery ORDER BY candidate').fetchall()
+def external_yt_batch_resolve(request,candidates,existing):
+ if not 1<=len(candidates)<=50:raise ValueError('candidate count')
+ videos={};ids={}
+ for name,(method,value) in candidates.items():
+  expected=EXT_WAVE2_VID if method=='video' else EXT_WAVE2_CID if method=='id' else None
+  if expected is None or not isinstance(value,str) or not expected.fullmatch(value):raise ValueError('candidate identity')
+  (videos if method=='video' else ids).setdefault(value,[]).append(name)
+ result={name:('not_found','','') for name in candidates}
+ matches={}
+ if videos:
+  rows=request('videos',{'part':'snippet,status','id':','.join(videos),'fields':'items(id,snippet(channelId,channelTitle,title),status/privacyStatus)'})
+  if not isinstance(rows,list) or len(rows)>len(videos):raise ValueError('videos response')
+  seen=set()
+  for row in rows:
+   if not isinstance(row,dict):raise ValueError('video shape')
+   vid=row.get('id');snippet=row.get('snippet')
+   if vid not in videos or vid in seen or not isinstance(snippet,dict):raise ValueError('video identity')
+   seen.add(vid)
+   cid=snippet.get('channelId');title=snippet.get('title')
+   if not isinstance(cid,str) or not EXT_WAVE2_CID.fullmatch(cid) or not isinstance(title,str):raise ValueError('video fields')
+   if row.get('status',{}).get('privacyStatus')!='public':continue
+   if not EXT_WAVE2_GAME.search(title):
+    for name in videos[vid]:result[name]=('topic_unverified','','')
+    continue
+   for name in videos[vid]:matches[name]=cid
+ for cid,names in ids.items():
+  for name in names:matches[name]=cid
+ if not matches:return result
+ requested=list(dict.fromkeys(matches.values()))
+ rows=request('channels',{'part':'snippet,contentDetails','id':','.join(requested),'fields':'items(id,snippet/title,contentDetails/relatedPlaylists/uploads)'})
+ if not isinstance(rows,list) or len(rows)>len(requested):raise ValueError('channel response')
+ verified={}
+ for row in rows:
+  if not isinstance(row,dict):raise ValueError('channel shape')
+  cid=row.get('id');title=row.get('snippet',{}).get('title');pl=row.get('contentDetails',{}).get('relatedPlaylists',{}).get('uploads')
+  if cid not in requested or cid in verified or not isinstance(title,str) or not title.strip() or not isinstance(pl,str) or not re.fullmatch(r'[A-Za-z0-9_-]{12,80}',pl):raise ValueError('channel fields')
+  verified[cid]=' '.join(title.split())[:120]
+ seen=set(existing)
+ for name,cid in matches.items():
+  if cid not in verified:continue
+  result[name]=('already_monitored' if cid in seen else 'resolved',cid,verified[cid])
+  seen.add(cid)
+ return result
+
 def external_yt_discovery_tick(now):
  if not capacity():return False
  key=external_yt_key()
@@ -1175,10 +1230,22 @@ def external_yt_discovery_tick(now):
  with db() as c:
   if not c.execute("SELECT 1 FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1 LIMIT 1").fetchone():return False
  with external_yt_db() as c:
-  row=c.execute('SELECT candidate FROM channel_discovery WHERE next_due<=? ORDER BY next_due,candidate LIMIT 1',(now,)).fetchone()
- if not row:return False
- name=row[0]
- if name not in EXT_YT_DISCOVERY:return False
+  due=[row[0] for row in c.execute('SELECT candidate FROM channel_discovery WHERE next_due<=? ORDER BY next_due,candidate',(now,)).fetchall()]
+ name=next((x for x in due if x in EXT_YT_DISCOVERY),None)
+ if name is None:
+  batch={x:EXT_YT_WAVE2[x] for x in due if x in EXT_YT_WAVE2}
+  if not batch or external_yt_reserve(now,2):return False
+  try:
+   result=external_yt_batch_resolve(lambda method,params:external_yt_request(method,params,key),batch,EXT_YT_CHANNELS)
+   with external_yt_db() as c:
+    c.executemany('UPDATE channel_discovery SET status=?,channel_id=?,title=?,checked=?,next_due=? WHERE candidate=?',[(*v,now,now+EXT_YT_TTL,n) for n,v in result.items()])
+  except RuntimeError as e:
+   if str(e) in ('HTTP 401','HTTP 403','HTTP 429'):
+    with db() as c:c.execute('UPDATE youtube_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+21600,))
+   with external_yt_db() as c:c.executemany("UPDATE channel_discovery SET status='retry',next_due=? WHERE candidate=?",[(now+21600,n) for n in batch])
+  except Exception:
+   with external_yt_db() as c:c.executemany("UPDATE channel_discovery SET status='retry',next_due=? WHERE candidate=?",[(now+21600,n) for n in batch])
+  return True
  if external_yt_reserve(now,1):return False
  param,value=EXT_YT_DISCOVERY[name]
  try:
@@ -1221,7 +1288,7 @@ def external_yt_collect(channel,key,get=None):
   items[ident]=(ident,' '.join(title.split())[:250],'https://www.youtube.com/watch?v='+ident,pub,flags)
  return list(items.values()),ids
 def external_yt_reserve(now,units=3):
- if type(units) is not int or units not in (1,3):raise ValueError('yt units')
+ if type(units) is not int or units not in (1,2,3):raise ValueError('yt units')
  with db() as c:
   c.execute('BEGIN IMMEDIATE')
   c.execute('DELETE FROM youtube_calls WHERE ts<=?',(now-86400,))
@@ -1695,7 +1762,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.23','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.24','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':

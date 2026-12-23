@@ -71,7 +71,8 @@ EXT_YT_WAVE3={'ROMERO':('video','iNDLTtcwgDc'),'HitOk':('video','o4tZOjK-_8M'),
  'Richi':('video','9e1l7aumlOk'),'ВЕРТЕИЧ':('video','Z3A8eNCtz8s'),
  'DANTE':('video','paBvUG2vlmI'),'MALFOY':('video','74ZAXhpe9jU')}
 EXT_YT_WAVE4={'Dapo Show':('id','UCiJdH5T5QkawTXbkY6iUybA'),'Revazz':('id','UCAlh_R_OMBbNGE1Dqk7RWtw'),'Мунжиро':('video','ZOlHBojL_no'),'Фэлдан':('video','ISptfEmHgjE')}
-EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3,**EXT_YT_WAVE4}
+EXT_YT_WAVE5={'Arizona RP Christmas':('video','Fo5iUDkBe3o'),'Дядя Ярик':('video','kj_fCQRB4XI'),'Jeezly':('video','W34eVHz_Vi0'),'Fasty':('video','vULG4CWO5us')}
+EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3,**EXT_YT_WAVE4,**EXT_YT_WAVE5}
 # Explicit alternate game names; preserve Arizona comparisons and unknown titles for human triage.
 VIDEO_OTHER_GAME=re.compile(r'(?<![A-Za-zА-Яа-яЁё0-9])(?:RMRP|Grand[ _-]*Mobile|Black[ _-]*Russia|Russia[ _-]*Online|Roblox|Rob[ _-]*Run|Majestic(?:[ _-]*RP)?|Radmir(?:[ _-]*RP)?|Rodina(?:[ _-]*RP)?|Amazing[ _-]*RP|Next[ _-]*RP|GTA[ _-]*[5V][ _-]*RP|ГТА[ _-]*5[ _-]*РП|РМРП|Гранд[ _-]*Мобайл|Блэк[ _-]*Раша|Россия[ _-]*Онлайн|Роблокс|Маджестик|Радмир|Родина[ _-]*РП)(?![A-Za-zА-Яа-яЁё0-9])',re.I)
 def video_game_scope(title):
@@ -81,7 +82,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.47'
+APP_VERSION='0.13.48'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400

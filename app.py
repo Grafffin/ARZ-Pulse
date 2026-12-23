@@ -1330,6 +1330,41 @@ def external_yt_key():
   key=path.read_text().strip()
   return key if re.fullmatch('[A-Za-z0-9_-]{20,128}',key) else ''
  except (OSError,ValueError):return ''
+# Only retain documented allowlisted reason codes; never API response body, URL or key.
+YT_LOCAL_403={'channelForbidden','channelSuspended','playlistForbidden','playlistItemsNotAccessible'}
+YT_REASONS=YT_LOCAL_403|{'quotaExceeded','dailyLimitExceeded','rateLimitExceeded','userRateLimitExceeded','keyInvalid','accessNotConfigured','forbidden','insufficientPermissions','playlistNotFound','channelNotFound','videoNotFound','notFound','invalidParameter','invalidValue','badRequest','backendError','internalError'}
+class YTHTTPError(RuntimeError):
+ def __init__(self,code,method,reason='',retry_after=0):
+  super().__init__('HTTP '+str(code))
+  self.code=code;self.method=method if method in ('channels','playlistItems','videos') else 'unknown'
+  self.reason=reason if reason in YT_REASONS else ''
+  self.retry_after=max(0,min(86400,retry_after)) if type(retry_after) is int else 0
+def external_yt_http_error(e,method):
+ reason=''
+ try:
+  raw=e.read(16385)
+  if len(raw)<=16384:
+   data=json.loads(raw)
+   details=data.get('error',{}).get('errors',[])
+   if isinstance(details,list):
+    # Unknown or mixed reasons conservatively keep global throttling for 403.
+    reasons={v.get('reason') for v in details if isinstance(v,dict) and isinstance(v.get('reason'),str)}
+    if len(reasons)==1:reason=next(iter(reasons))
+ except (ValueError,TypeError,AttributeError,OSError):pass
+ retry=0
+ try:
+  val=e.headers.get('Retry-After','')
+  if re.fullmatch('[0-9]{1,9}',val):retry=int(val)
+ except (AttributeError,TypeError,ValueError):pass
+ return YTHTTPError(e.code,method,reason,retry)
+def external_yt_global_pause(error):
+ # All unknown 403/401/429 still pause globally; only explicitly resource-local 403 differs.
+ return str(error) in ('HTTP 401','HTTP 403','HTTP 429') and not (isinstance(error,YTHTTPError) and error.code==403 and error.reason in YT_LOCAL_403 and ((error.method=='channels' and error.reason.startswith('channel')) or (error.method=='playlistItems' and error.reason.startswith('playlist'))))
+def external_yt_pause_until(error,now):
+ return now+max(21600,error.retry_after if isinstance(error,YTHTTPError) else 0)
+def external_yt_error_status(error):
+ if not isinstance(error,YTHTTPError):return 'YouTube API error'
+ return 'YouTube '+str(error.code)+' · '+error.method+(' · '+error.reason if error.reason else '')
 def external_yt_request(method,params,key):
  if method not in ('channels','playlistItems','videos') or not re.fullmatch('[A-Za-z0-9_-]{20,128}',key):raise ValueError('yt_request')
  url=EXT_YT_BASE+method+'?'+urllib.parse.urlencode(params)
@@ -1339,7 +1374,7 @@ def external_yt_request(method,params,key):
    raw=resp.read(EXT_LIMIT+1)
    if len(raw)>EXT_LIMIT:raise ValueError('yt_response_size')
    data=json.loads(raw)
- except urllib.error.HTTPError as e:raise RuntimeError('HTTP '+str(e.code)) from None
+ except urllib.error.HTTPError as e:raise external_yt_http_error(e,method) from None
  if not isinstance(data,dict) or not isinstance(data.get('items'),list) or len(data['items'])>50:raise ValueError('yt_response_schema')
  return data['items']
 def external_yt_discovery_parse(items):
@@ -1414,8 +1449,8 @@ def external_yt_discovery_tick(now):
    with external_yt_db() as c:
     c.executemany('UPDATE channel_discovery SET status=?,channel_id=?,title=?,checked=?,next_due=? WHERE candidate=?',[(*v,now,now+EXT_YT_TTL,n) for n,v in result.items()])
   except RuntimeError as e:
-   if str(e) in ('HTTP 401','HTTP 403','HTTP 429'):
-    with db() as c:c.execute('UPDATE youtube_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+21600,))
+   if external_yt_global_pause(e):
+    with db() as c:c.execute('UPDATE youtube_budget SET cooldown=max(cooldown,?) WHERE id=1',(external_yt_pause_until(e,now),))
    with external_yt_db() as c:c.executemany("UPDATE channel_discovery SET status='retry',next_due=? WHERE candidate=?",[(now+21600,n) for n in batch])
   except Exception:
    with external_yt_db() as c:c.executemany("UPDATE channel_discovery SET status='retry',next_due=? WHERE candidate=?",[(now+21600,n) for n in batch])
@@ -1426,8 +1461,8 @@ def external_yt_discovery_tick(now):
   result=external_yt_discovery_parse(external_yt_request('channels',{'part':'snippet',param:value,'fields':'items(id,snippet/title)'},key))
   with external_yt_db() as c:c.execute('UPDATE channel_discovery SET status=?,channel_id=?,title=?,checked=?,next_due=? WHERE candidate=?',(*result,now,now+EXT_YT_TTL,name))
  except RuntimeError as e:
-  if str(e) in ('HTTP 401','HTTP 403','HTTP 429'):
-   with db() as c:c.execute('UPDATE youtube_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+21600,))
+  if external_yt_global_pause(e):
+   with db() as c:c.execute('UPDATE youtube_budget SET cooldown=max(cooldown,?) WHERE id=1',(external_yt_pause_until(e,now),))
   with external_yt_db() as c:c.execute("UPDATE channel_discovery SET status='retry',next_due=? WHERE candidate=?",(now+21600,name))
  except Exception:
   with external_yt_db() as c:c.execute("UPDATE channel_discovery SET status='retry',next_due=? WHERE candidate=?",(now+21600,name))
@@ -1519,15 +1554,26 @@ def external_yt_tick(sid,now):
   entries,ids=external_yt_collect(channel,key,playlist=playlist,cache_at=now)
   external_yt_save(sid,entries,ids,int(time.time()))
  except RuntimeError as e:
-  if str(e) in ('HTTP 401','HTTP 403','HTTP 429'):
-   with db() as c:c.execute('UPDATE youtube_budget SET cooldown=? WHERE id=1',(now+21600,))
-   external_forum_defer(sid,now,now+21600,'API отказ / квота — пауза')
+  status=external_yt_error_status(e)
+  if external_yt_global_pause(e):
+   resume=external_yt_pause_until(e,now)
+   with db() as c:c.execute('UPDATE youtube_budget SET cooldown=max(cooldown,?) WHERE id=1',(resume,))
+   external_forum_defer(sid,now,resume,status+' · общая пауза')
   else:
-   if str(e)=='HTTP 404':external_yt_invalidate_playlist(channel)
-   external_fail(sid,'YouTube API error',now,retry=3600)
+   if str(e)=='HTTP 404' or (isinstance(e,YTHTTPError) and e.reason in YT_LOCAL_403):external_yt_invalidate_playlist(channel)
+   retry=3600
+   if isinstance(e,YTHTTPError):
+    if e.code==404 or e.reason in YT_LOCAL_403:retry=21600
+    retry=max(retry,e.retry_after)
+   external_fail(sid,status,now,retry=retry)
+ except ValueError as e:
+  external_yt_invalidate_playlist(channel)
+  known={'yt_channel_not_found','yt_playlist','yt_video_id','yt_owner_or_id','yt_metadata','yt_response_size','yt_response_schema'}
+  code=str(e) if str(e) in known else 'schema'
+  external_fail(sid,'YouTube · '+code,now,retry=21600 if code in ('yt_channel_not_found','yt_playlist') else 3600)
  except Exception:
   external_yt_invalidate_playlist(channel)
-  external_fail(sid,'YouTube API/schema error',now,retry=3600)
+  external_fail(sid,'YouTube network/schema error',now,retry=3600)
  return True
 def external_provider_order(provider):
  if provider=='forum':return list(EXT_FORUM_CONFIG)
@@ -1967,7 +2013,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.30','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.31','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':

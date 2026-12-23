@@ -275,8 +275,19 @@ def editorial_rows(query):
  if fresh in ('day','week'):where.append('coalesce(m.source_ts,0)>=?');args.append(now-(86400 if fresh=='day' else 7*86400))
  elif fresh=='archive':where.append('coalesce(m.source_ts,0)>0 AND m.source_ts<?');args.append(now-7*86400)
  elif fresh=='unknown':where.append('coalesce(m.source_ts,0)=0')
- cte="""WITH sources AS (SELECT m.event_id, max(editorial_stamp(x.published_label)) AS source_ts,min(x.baseline) AS baseline
- FROM editorial_members m JOIN external_entries x ON x.provider=m.provider AND x.remote_id=m.remote_id GROUP BY m.event_id)"""
+ cte="""WITH sources AS (SELECT m.event_id, max(max(
+ editorial_stamp(x.published_label),
+ CASE WHEN d.phase='done' AND d.post_id<>'' AND d.post_id<>d.original_id
+  AND d.reply_url='https://forum.arizona-rp.com/threads/'||d.thread_id||'/post-'||d.post_id
+  THEN editorial_stamp(d.reply_date) ELSE 0 END,
+ CASE WHEN a.state IN ('agreement','partial') AND m.event_id='forum:'||a.thread_id
+  AND x.url='https://forum.arizona-rp.com/threads/'||a.thread_id||'/post-'||a.post_id
+  THEN editorial_stamp(a.post_date) ELSE 0 END
+ )) AS source_ts,min(x.baseline) AS baseline
+ FROM editorial_members m JOIN external_entries x ON x.provider=m.provider AND x.remote_id=m.remote_id
+ LEFT JOIN forum_details d ON d.provider=x.provider AND d.thread_id=x.remote_id AND d.revision=x.revision
+ LEFT JOIN auction_checks a ON x.provider='forum_result' AND a.post_id=x.remote_id AND a.revision=x.revision
+ GROUP BY m.event_id)"""
  src=' FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id WHERE '+' AND '.join(where)
  score='editorial_score(e.kind,e.verification,coalesce(m.source_ts,0),coalesce(m.baseline,1))'
  ordering='score DESC,coalesce(m.source_ts,0) DESC,e.updated DESC,e.event_id' if sort=='priority' else 'e.updated DESC,e.event_id'
@@ -1902,7 +1913,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.28','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.29','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':

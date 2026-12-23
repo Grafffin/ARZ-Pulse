@@ -8,9 +8,9 @@ with tempfile.TemporaryDirectory() as d:
  now=int(time.time())
  for provider in ('youtube','forum'):
   key=m.DATA/(provider+'-api.key');key.write_text('a'*32);key.chmod(0o600)
- ids=list(m.EXT_YT_CHANNELS);wave=ids[-6:];old='youtube.'+ids[0]
+ ids=list(m.EXT_YT_CHANNELS);wave=ids[-10:-4];old='youtube.'+ids[0]
  with m.db() as c:
-  c.executemany("UPDATE external_sources SET enabled=1,status='OK',last_success=?,last_attempt=?,next_due=? WHERE id=?",[(now-50,now-50,now+3600,'youtube.'+k) for k in ids[:-6]])
+  c.executemany("UPDATE external_sources SET enabled=1,status='OK',last_success=?,last_attempt=?,next_due=? WHERE id=?",[(now-50,now-50,now+3600,'youtube.'+k) for k in ids if k not in wave])
   c.execute("UPDATE external_sources SET enabled=0,status='paused' WHERE id=?",(old,))
  assert 'youtube' in m.external_auto_activate(now)
  with m.db() as c:

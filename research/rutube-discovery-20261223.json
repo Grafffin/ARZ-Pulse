@@ -1,0 +1,36 @@
+{
+  "checked_utc": "2026-12-23T18:15:00Z",
+  "master_count": 436,
+  "unique_candidates": 2,
+  "items": [
+    {
+      "platform": "rutube",
+      "external_id": "30028482",
+      "url": "https://rutube.ru/channel/30028482/",
+      "name": "РИНЖИ",
+      "network": "rinji",
+      "server": "Glendale",
+      "category": "creator",
+      "status": "inactive_signal",
+      "reason": "Page crawled today; visible latest posts labelled eight months ago; 558 videos. Not activated.",
+      "evidence": [
+        "https://rutube.ru/channel/30028482/",
+        "https://rutube.ru/video/e14bbc2c31155db81c06a341640cb7f5/"
+      ],
+      "enabled": false
+    },
+    {
+      "platform": "rutube",
+      "external_id": "36628449",
+      "url": "https://rutube.ru/channel/36628449/",
+      "name": "Спорт и физическая активность",
+      "category": "unverified",
+      "status": "excluded_identity_mismatch",
+      "reason": "Search associates historic game text with a repurposed channel; actual page displays sports/other content. Do not monitor.",
+      "evidence": [
+        "https://rutube.ru/channel/36628449/"
+      ],
+      "enabled": false
+    }
+  ]
+}

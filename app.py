@@ -46,11 +46,13 @@ def external_forum_url(spec):
  if spec['kind'] in ('result','start'):
   return EXT_FORUM_BASE+'forum/search/threads?'+urllib.parse.urlencode(dict(query='Аукцион завершен' if spec['kind']=='result' else 'Аукцион',nodes=spec['node'],include_children=str(spec.get('include_children',False)).lower(),search_type='post' if spec['kind']=='result' else 'thread',sort='date'))
  return EXT_FORUM_BASE+f"forum/category/{spec['node']}/threads/details?page=1"
-EXT_YT_CHANNELS={'UCXotYezBideUT6nfBryO1uw': 'Arizona Games — видео', 'UCilTeYSLWrLaXuE8CNNPeAg': 'Чикардо', 'UCdjP12lbrkYBniQ8HzFZR-A': 'Sanchezics', 'UCuWNmdHbXJ0fUMvfCUC7vdg': 'ХОМЕР', 'UCdm4DqOP4GyHcMl1_SihbJQ': 'хБим.', 'UCBvmDtemcjIGaRET5FZXPBg': 'MONTA', 'UC7WXK9o6Ji0mff2ZPln7jDw': 'treyz!', 'UC9ErqoQCk1ViLjLiBCCb9iA': 'Jayscore', 'UCUnegYVRTamiOhBJxN0I7rw': 'Bobylew', 'UCdkwPZqJGBBH4Ko3kuHHEmA': 'Рина', 'UCBgO4VWzJZhTArw0yAUOm_Q': 'Ernesto Show', 'UC6sLZEmljKETj2E45WCCPKA': 'Waldemar', 'UC5127mnNnKh3tJ_8hNaUaAA': 'Zlappy', 'UCQviKmxQcQexeHHkqH7kBOA': 'DEVDSTVX — Каратель Госки', 'UCYIopnTTpzWoFOFf9vX45Zw': 'Грозная Гантеля — YouTube', 'UChJEc_0Kpbu8Fhqo0zT-E1g': 'Стью — YouTube', 'UCsfJWA_lsGfFUklldG9-m0Q': 'Sergey Lance — YouTube', 'UCPaY06ykUqN5aQ3Z2vj9UVg': 'Vanilka — YouTube', 'UCiHPH2wnHA21DhYT7MBHJXA': 'Маструм — YouTube', 'UCkFDQjKYMsb7mQvpspTV6_A': 'Ринжи — YouTube', 'UCI5WIvTzOMlMpDN3VgUjt7w': 'Black Jesus — YouTube', 'UC91Qqy0dNsW5Fcj0eNgZWdg': 'Денказор — YouTube', 'UCCH5tjTkezWxLdSPQbIVPtg': 'Айдана — YouTube'}
+EXT_YT_CHANNELS={'UCXotYezBideUT6nfBryO1uw': 'Arizona Games — видео', 'UCilTeYSLWrLaXuE8CNNPeAg': 'Чикардо', 'UCdjP12lbrkYBniQ8HzFZR-A': 'Sanchezics', 'UCuWNmdHbXJ0fUMvfCUC7vdg': 'ХОМЕР', 'UCdm4DqOP4GyHcMl1_SihbJQ': 'хБим.', 'UCBvmDtemcjIGaRET5FZXPBg': 'MONTA', 'UC7WXK9o6Ji0mff2ZPln7jDw': 'treyz!', 'UC9ErqoQCk1ViLjLiBCCb9iA': 'Jayscore', 'UCUnegYVRTamiOhBJxN0I7rw': 'Bobylew', 'UCdkwPZqJGBBH4Ko3kuHHEmA': 'Рина', 'UCBgO4VWzJZhTArw0yAUOm_Q': 'Ernesto Show', 'UC6sLZEmljKETj2E45WCCPKA': 'Waldemar', 'UC5127mnNnKh3tJ_8hNaUaAA': 'Zlappy', 'UCQviKmxQcQexeHHkqH7kBOA': 'DEVDSTVX — Каратель Госки', 'UCYIopnTTpzWoFOFf9vX45Zw': 'Грозная Гантеля — YouTube', 'UChJEc_0Kpbu8Fhqo0zT-E1g': 'Стью — YouTube', 'UCsfJWA_lsGfFUklldG9-m0Q': 'Sergey Lance — YouTube', 'UCPaY06ykUqN5aQ3Z2vj9UVg': 'Vanilka — YouTube', 'UCiHPH2wnHA21DhYT7MBHJXA': 'Маструм — YouTube', 'UCkFDQjKYMsb7mQvpspTV6_A': 'Ринжи — YouTube', 'UCI5WIvTzOMlMpDN3VgUjt7w': 'Black Jesus — YouTube', 'UC91Qqy0dNsW5Fcj0eNgZWdg': 'Денказор — YouTube', 'UCCH5tjTkezWxLdSPQbIVPtg': 'Айдана — YouTube', 'UCarrYQ4limkwZPE4rAdIZcQ': 'Roy Shelby — архив администратора', 'UCv5LkQONbUy9IJqE_rw75Tg': 'Arizona Wednesday — видео сервера', 'UCW8HpBUhdPkHnX_b-3bYQbw': 'Arizona Role Play Gilbert — видео', 'UCrbJ_RQzunNb3DX8HtQShxw': 'Кристмас — автор', 'UCss3UptDIg_Ic-D7SX-WeeA': 'Мексу — YouTube', 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 'Maras Shakur — YouTube'}
+EXT_YT_INTERVALS={'UCarrYQ4limkwZPE4rAdIZcQ': 21600, 'UCv5LkQONbUy9IJqE_rw75Tg': 7200, 'UCW8HpBUhdPkHnX_b-3bYQbw': 7200, 'UCrbJ_RQzunNb3DX8HtQShxw': 3600, 'UCss3UptDIg_Ic-D7SX-WeeA': 3600, 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 3600}
+EXT_YT_DISCOVERY={'Pakemaker': ('forHandle', 'pakemakergamechannel'), 'LennyFirst': ('forUsername', 'LennyFirst'), 'Young Seller': ('forHandle', 'YoungSellerSAMP'), 'Smoke Rivero': ('forHandle', 'Smoke_Rivero'), 'Leonardo Toren': ('forHandle', 'yumatoren'), 'Алик Лезгин': ('forHandle', 'alik.lezgin'), 'Рекс?': ('id', 'UC5hQyIjhY8o7Vqxni791log')}
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXTERNAL_SPECS={
- **{"youtube."+k:("youtube","YouTube · "+v,"https://www.youtube.com/channel/"+k,3600) for k,v in EXT_YT_CHANNELS.items()},
+ **{"youtube."+k:("youtube","YouTube · "+v,"https://www.youtube.com/channel/"+k,EXT_YT_INTERVALS.get(k,3600)) for k,v in EXT_YT_CHANNELS.items()},
  **{sid:('forum_result' if spec['kind']=='result' else 'forum_candidate' if spec['kind']=='start' else 'forum_thread',spec['server']+' · '+spec['label'],
   external_forum_url(spec),spec['interval']) for sid,spec in EXT_FORUM_CONFIG.items()},
  'arzhub.changes':('arzhub_changes','ArzHub · Изменения предметов','https://arzhub.top/items/changes',21600),
@@ -71,7 +73,7 @@ def external_init():
    if col not in {r[1] for r in c.execute('PRAGMA table_info(external_entries)')}:c.execute(f"ALTER TABLE external_entries ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
   c.execute("CREATE TABLE IF NOT EXISTS external_refs(source_id TEXT,provider TEXT,remote_id TEXT,last_seen INTEGER,PRIMARY KEY(source_id,provider,remote_id))")
   c.executemany("INSERT OR IGNORE INTO external_sources(id,provider,label,url,interval,enabled,status) VALUES(?,?,?,?,?,?,?)",[(k,*v,int(not k.startswith(('forum.','youtube.'))),'Нужен ключ / включение' if k.startswith(('forum.','youtube.')) else 'pending') for k,v in EXTERNAL_SPECS.items()])
-  c.executemany('UPDATE external_sources SET provider=?,label=?,url=?,interval=? WHERE id=?',[(v[0],v[1],v[2],v[3],k) for k,v in EXTERNAL_SPECS.items() if k.startswith('forum.')])
+  c.executemany('UPDATE external_sources SET provider=?,label=?,url=?,interval=? WHERE id=?',[(v[0],v[1],v[2],v[3],k) for k,v in EXTERNAL_SPECS.items() if k.startswith(('forum.','youtube.'))])
   c.execute("CREATE TABLE IF NOT EXISTS forum_calls(seq INTEGER PRIMARY KEY,ts INTEGER NOT NULL)")
   c.execute('CREATE INDEX IF NOT EXISTS forum_calls_ts ON forum_calls(ts)')
   c.execute("CREATE TABLE IF NOT EXISTS forum_budget(id INTEGER PRIMARY KEY CHECK(id=1),checked INTEGER DEFAULT 0,remaining INTEGER DEFAULT 0,cooldown INTEGER DEFAULT 0)")
@@ -210,11 +212,14 @@ def external_yt_init():
   c.execute("CREATE TABLE IF NOT EXISTS external_entries(provider TEXT,remote_id TEXT,title TEXT,url TEXT,first_seen INTEGER,last_seen INTEGER,revision INTEGER DEFAULT 1,baseline INTEGER DEFAULT 1,published_label TEXT NOT NULL DEFAULT '',flags TEXT NOT NULL DEFAULT '',PRIMARY KEY(provider,remote_id))")
   c.execute("CREATE TABLE IF NOT EXISTS external_refs(source_id TEXT,provider TEXT,remote_id TEXT,last_seen INTEGER,PRIMARY KEY(source_id,provider,remote_id))")
   c.execute("CREATE TABLE IF NOT EXISTS video_review(provider TEXT NOT NULL,remote_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'new',note TEXT NOT NULL DEFAULT '',manifest TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(provider,remote_id))")
+  c.execute("CREATE TABLE IF NOT EXISTS channel_discovery(candidate TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'pending',channel_id TEXT NOT NULL DEFAULT '',title TEXT NOT NULL DEFAULT '',checked INTEGER DEFAULT 0,next_due INTEGER DEFAULT 0)")
+  c.executemany('INSERT OR IGNORE INTO channel_discovery(candidate) VALUES(?)',[(x,) for x in EXT_YT_DISCOVERY])
 external_yt_init()
 def external_yt_purge(now):
  with external_yt_db() as c:
   c.execute('BEGIN IMMEDIATE')
   c.execute('DELETE FROM external_entries WHERE last_seen<?',(now-EXT_YT_TTL,))
+  c.execute("UPDATE channel_discovery SET status='pending',channel_id='',title='',checked=0,next_due=0 WHERE checked>0 AND checked<?",(now-EXT_YT_TTL,))
   for table in ('external_refs','video_review'):
    c.execute('DELETE FROM '+table+' WHERE NOT EXISTS(SELECT 1 FROM external_entries e WHERE e.provider='+table+'.provider AND e.remote_id='+table+'.remote_id)')
   c.commit()
@@ -741,6 +746,41 @@ def external_yt_request(method,params,key):
  except urllib.error.HTTPError as e:raise RuntimeError('HTTP '+str(e.code)) from None
  if not isinstance(data,dict) or not isinstance(data.get('items'),list) or len(data['items'])>50:raise ValueError('yt_response_schema')
  return data['items']
+def external_yt_discovery_parse(items):
+ if not isinstance(items,list) or len(items)>1:raise ValueError('yt_discovery_schema')
+ if not items:return ('not_found','','')
+ item=items[0]
+ if not isinstance(item,dict):raise ValueError('yt_discovery_row')
+ cid=item.get('id');snippet=item.get('snippet',{});title=snippet.get('title') if isinstance(snippet,dict) else None
+ if not isinstance(cid,str) or not re.fullmatch(r'UC[A-Za-z0-9_-]{22}',cid) or not isinstance(title,str) or not title.strip():raise ValueError('yt_discovery_fields')
+ return ('resolved',cid,' '.join(title.split())[:120])
+def external_yt_discovery_rows():
+ with external_yt_db() as c:
+  return c.execute('SELECT candidate,status,channel_id,title,checked FROM channel_discovery ORDER BY candidate').fetchall()
+def external_yt_discovery_tick(now):
+ if not capacity():return False
+ key=external_yt_key()
+ if not key:return False
+ with db() as c:
+  if not c.execute("SELECT 1 FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1 LIMIT 1").fetchone():return False
+ with external_yt_db() as c:
+  row=c.execute('SELECT candidate FROM channel_discovery WHERE next_due<=? ORDER BY next_due,candidate LIMIT 1',(now,)).fetchone()
+ if not row:return False
+ name=row[0]
+ if name not in EXT_YT_DISCOVERY:return False
+ if external_yt_reserve(now,1):return False
+ param,value=EXT_YT_DISCOVERY[name]
+ try:
+  result=external_yt_discovery_parse(external_yt_request('channels',{'part':'snippet',param:value,'fields':'items(id,snippet/title)'},key))
+  with external_yt_db() as c:c.execute('UPDATE channel_discovery SET status=?,channel_id=?,title=?,checked=?,next_due=? WHERE candidate=?',(*result,now,now+EXT_YT_TTL,name))
+ except RuntimeError as e:
+  if str(e) in ('HTTP 401','HTTP 403','HTTP 429'):
+   with db() as c:c.execute('UPDATE youtube_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+21600,))
+  with external_yt_db() as c:c.execute("UPDATE channel_discovery SET status='retry',next_due=? WHERE candidate=?",(now+21600,name))
+ except Exception:
+  with external_yt_db() as c:c.execute("UPDATE channel_discovery SET status='retry',next_due=? WHERE candidate=?",(now+21600,name))
+ return True
+
 def external_yt_collect(channel,key,get=None):
  if channel not in EXT_YT_CHANNELS:raise ValueError('yt_channel')
  get=get or external_yt_request
@@ -769,15 +809,16 @@ def external_yt_collect(channel,key,get=None):
   if sn.get('liveBroadcastContent') in ('upcoming','live'):flags+=' · трансляция/премьера'
   items[ident]=(ident,' '.join(title.split())[:250],'https://www.youtube.com/watch?v='+ident,pub,flags)
  return list(items.values()),ids
-def external_yt_reserve(now):
+def external_yt_reserve(now,units=3):
+ if type(units) is not int or units not in (1,3):raise ValueError('yt units')
  with db() as c:
   c.execute('BEGIN IMMEDIATE')
   c.execute('DELETE FROM youtube_calls WHERE ts<=?',(now-86400,))
   n,old=c.execute('SELECT count(*),min(ts) FROM youtube_calls').fetchone()
   cooldown=c.execute('SELECT cooldown FROM youtube_budget WHERE id=1').fetchone()[0]
-  due=max(cooldown,(old or 0)+86400 if n+3>2500 else 0)
+  due=max(cooldown,(old or 0)+86400 if n+units>2500 else 0)
   if due>now:return due
-  c.executemany('INSERT INTO youtube_calls(ts) VALUES(?)',[(now,)]*3)
+  c.executemany('INSERT INTO youtube_calls(ts) VALUES(?)',[(now,)]*units)
   return 0
 def external_yt_save(sid,entries,ids,now):
  with db() as main:
@@ -841,7 +882,7 @@ def external_auto_activate(now=None):
     AND last_attempt=0 AND last_success=0 THEN 1 ELSE 0 END),0) FROM external_sources WHERE id LIKE ?""",(provider+'.%',)).fetchone()
    if n==initial==len(ids):
     external_provider_enable(c,provider,True,now);activated.append(provider)
-   elif provider=='forum' and initial and c.execute("SELECT 1 FROM external_sources WHERE id LIKE 'forum.%' AND enabled=1 LIMIT 1").fetchone():
+   elif initial and c.execute("SELECT 1 FROM external_sources WHERE id LIKE ? AND enabled=1 LIMIT 1",(provider+'.%',)).fetchone():
     for i,sid in enumerate(ids):
      c.execute("UPDATE external_sources SET enabled=1,status='pending',next_due=? WHERE id=? AND enabled=0 AND status='Нужен ключ / включение' AND last_attempt=0 AND last_success=0",(now+i*15,sid))
     activated.append(provider)
@@ -918,6 +959,7 @@ async def external_worker():
    if turn%4==0:
     first,second=(external_auction_tick,external_forum_detail_tick) if turn%8==4 else (external_forum_detail_tick,external_auction_tick)
     worked=await asyncio.to_thread(first,now) or await asyncio.to_thread(second,now)
+   if not worked and turn%6==1:worked=await asyncio.to_thread(external_yt_discovery_tick,now)
    if not worked:await asyncio.to_thread(external_tick)
    if turn%2==0:await asyncio.to_thread(editorial_reconcile,int(time.time()))
   except Exception as e:print('External:',type(e).__name__,flush=True)
@@ -1145,7 +1187,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.13','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.14','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -1194,7 +1236,8 @@ class Panel(BaseHTTPRequestHandler):
    rows,total,pageno,filters,servers,coverage=forum_rows(query)
    body+=forum_table(rows,total,pageno,filters,servers,coverage)
   elif page=='video':
-   videos,total,pageno=video_rows(query);body+=video_table(videos,total,pageno,query,hidden)
+   from panel_ui import youtube_discovery_table
+   videos,total,pageno=video_rows(query);body+=video_table(videos,total,pageno,query,hidden)+youtube_discovery_table(external_yt_discovery_rows())
   elif page=='catalog':body+=catalog_html(catalog)
   elif page=='radar':body+='<h2>Радар инфоповодов</h2><p>Предварительная оценка, не проверка фактов.</p>'
   with db() as c:

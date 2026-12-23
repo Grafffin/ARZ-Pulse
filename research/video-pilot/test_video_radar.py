@@ -20,6 +20,15 @@ class RadarTest(unittest.TestCase):
         self.assertEqual(hits[0]["topics"],["аукцион"])
         self.assertTrue(hits[1]["low_confidence"])
         self.assertLess(hits[0]["end"],hits[1]["start"])
+    def test_case_experiment(self):
+        words=v.validate_words([{"start":10+i*.5,"end":10.4+i*.5,"word":w,"probability":.85}
+                                for i,w in enumerate("за 5000 кейсов было потрачено 50 миллиардов".split())],60)
+        hits=v.candidates(words,60)
+        self.assertEqual(len(hits),1)
+        self.assertIn("итоги игрового эксперимента",hits[0]["topics"])
+        self.assertIn("затраты и прибыль",hits[0]["topics"])
+        self.assertLess(hits[0]["start"],10)
+        self.assertGreater(hits[0]["end"],13)
     def test_real_render(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); source=root/"source.mp4"; words=root/"words.json"; out=root/"job"

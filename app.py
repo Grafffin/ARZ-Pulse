@@ -46,8 +46,8 @@ def external_forum_url(spec):
  if spec['kind'] in ('result','start'):
   return EXT_FORUM_BASE+'forum/search/threads?'+urllib.parse.urlencode(dict(query='Аукцион завершен' if spec['kind']=='result' else 'Аукцион',nodes=spec['node'],include_children=str(spec.get('include_children',False)).lower(),search_type='post' if spec['kind']=='result' else 'thread',sort='date'))
  return EXT_FORUM_BASE+f"forum/category/{spec['node']}/threads/details?page=1"
-EXT_YT_CHANNELS={'UCXotYezBideUT6nfBryO1uw': 'Arizona Games — видео', 'UCilTeYSLWrLaXuE8CNNPeAg': 'Чикардо', 'UCdjP12lbrkYBniQ8HzFZR-A': 'Sanchezics', 'UCuWNmdHbXJ0fUMvfCUC7vdg': 'ХОМЕР', 'UCdm4DqOP4GyHcMl1_SihbJQ': 'хБим.', 'UCBvmDtemcjIGaRET5FZXPBg': 'MONTA', 'UC7WXK9o6Ji0mff2ZPln7jDw': 'treyz!', 'UC9ErqoQCk1ViLjLiBCCb9iA': 'Jayscore', 'UCUnegYVRTamiOhBJxN0I7rw': 'Bobylew', 'UCdkwPZqJGBBH4Ko3kuHHEmA': 'Рина', 'UCBgO4VWzJZhTArw0yAUOm_Q': 'Ernesto Show', 'UC6sLZEmljKETj2E45WCCPKA': 'Waldemar', 'UC5127mnNnKh3tJ_8hNaUaAA': 'Zlappy', 'UCQviKmxQcQexeHHkqH7kBOA': 'DEVDSTVX — Каратель Госки', 'UCYIopnTTpzWoFOFf9vX45Zw': 'Грозная Гантеля — YouTube', 'UChJEc_0Kpbu8Fhqo0zT-E1g': 'Стью — YouTube', 'UCsfJWA_lsGfFUklldG9-m0Q': 'Sergey Lance — YouTube', 'UCPaY06ykUqN5aQ3Z2vj9UVg': 'Vanilka — YouTube', 'UCiHPH2wnHA21DhYT7MBHJXA': 'Маструм — YouTube', 'UCkFDQjKYMsb7mQvpspTV6_A': 'Ринжи — YouTube', 'UCI5WIvTzOMlMpDN3VgUjt7w': 'Black Jesus — YouTube', 'UC91Qqy0dNsW5Fcj0eNgZWdg': 'Денказор — YouTube', 'UCCH5tjTkezWxLdSPQbIVPtg': 'Айдана — YouTube', 'UCarrYQ4limkwZPE4rAdIZcQ': 'Roy Shelby — архив администратора', 'UCv5LkQONbUy9IJqE_rw75Tg': 'Arizona Wednesday — видео сервера', 'UCW8HpBUhdPkHnX_b-3bYQbw': 'Arizona Role Play Gilbert — видео', 'UCrbJ_RQzunNb3DX8HtQShxw': 'Кристмас — автор', 'UCss3UptDIg_Ic-D7SX-WeeA': 'Мексу — YouTube', 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 'Maras Shakur — YouTube', 'UCJ-eZEmBBYde0Te7r2_A5Hg': 'LennyFirst'}
-EXT_YT_INTERVALS={'UCarrYQ4limkwZPE4rAdIZcQ': 21600, 'UCv5LkQONbUy9IJqE_rw75Tg': 7200, 'UCW8HpBUhdPkHnX_b-3bYQbw': 7200, 'UCrbJ_RQzunNb3DX8HtQShxw': 3600, 'UCss3UptDIg_Ic-D7SX-WeeA': 3600, 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 3600, 'UCJ-eZEmBBYde0Te7r2_A5Hg': 7200}
+EXT_YT_CHANNELS={'UCXotYezBideUT6nfBryO1uw': 'Arizona Games — видео', 'UCilTeYSLWrLaXuE8CNNPeAg': 'Чикардо', 'UCdjP12lbrkYBniQ8HzFZR-A': 'Sanchezics', 'UCuWNmdHbXJ0fUMvfCUC7vdg': 'ХОМЕР', 'UCdm4DqOP4GyHcMl1_SihbJQ': 'хБим.', 'UCBvmDtemcjIGaRET5FZXPBg': 'MONTA', 'UC7WXK9o6Ji0mff2ZPln7jDw': 'treyz!', 'UC9ErqoQCk1ViLjLiBCCb9iA': 'Jayscore', 'UCUnegYVRTamiOhBJxN0I7rw': 'Bobylew', 'UCdkwPZqJGBBH4Ko3kuHHEmA': 'Рина', 'UCBgO4VWzJZhTArw0yAUOm_Q': 'Ernesto Show', 'UC6sLZEmljKETj2E45WCCPKA': 'Waldemar', 'UC5127mnNnKh3tJ_8hNaUaAA': 'Zlappy', 'UCQviKmxQcQexeHHkqH7kBOA': 'DEVDSTVX — Каратель Госки', 'UCYIopnTTpzWoFOFf9vX45Zw': 'Грозная Гантеля — YouTube', 'UChJEc_0Kpbu8Fhqo0zT-E1g': 'Стью — YouTube', 'UCsfJWA_lsGfFUklldG9-m0Q': 'Sergey Lance — YouTube', 'UCPaY06ykUqN5aQ3Z2vj9UVg': 'Vanilka — YouTube', 'UCiHPH2wnHA21DhYT7MBHJXA': 'Маструм — YouTube', 'UCkFDQjKYMsb7mQvpspTV6_A': 'Ринжи — YouTube', 'UCI5WIvTzOMlMpDN3VgUjt7w': 'Black Jesus — YouTube', 'UC91Qqy0dNsW5Fcj0eNgZWdg': 'Денказор — YouTube', 'UCCH5tjTkezWxLdSPQbIVPtg': 'Айдана — YouTube', 'UCarrYQ4limkwZPE4rAdIZcQ': 'Roy Shelby — архив администратора', 'UCv5LkQONbUy9IJqE_rw75Tg': 'Arizona Wednesday — видео сервера', 'UCW8HpBUhdPkHnX_b-3bYQbw': 'Arizona Role Play Gilbert — видео', 'UCrbJ_RQzunNb3DX8HtQShxw': 'Кристмас — автор', 'UCss3UptDIg_Ic-D7SX-WeeA': 'Мексу — YouTube', 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 'Maras Shakur — YouTube', 'UCJ-eZEmBBYde0Te7r2_A5Hg': 'LennyFirst', 'UCJZNOM92mCHO3xrjR7g4Izg': 'Leonardo Toren', 'UCysClhuhaYIbgxsEgAR-zOg': 'Pakemaker'}
+EXT_YT_INTERVALS={'UCarrYQ4limkwZPE4rAdIZcQ': 21600, 'UCv5LkQONbUy9IJqE_rw75Tg': 7200, 'UCW8HpBUhdPkHnX_b-3bYQbw': 7200, 'UCrbJ_RQzunNb3DX8HtQShxw': 3600, 'UCss3UptDIg_Ic-D7SX-WeeA': 3600, 'UCc2Y9jMTa4oyvPDtAgh-JXQ': 3600, 'UCJ-eZEmBBYde0Te7r2_A5Hg': 7200, 'UCJZNOM92mCHO3xrjR7g4Izg': 21600, 'UCysClhuhaYIbgxsEgAR-zOg': 21600}
 EXT_YT_DISCOVERY={'Pakemaker': ('forHandle', 'pakemakergamechannel'), 'LennyFirst': ('forUsername', 'LennyFirst'), 'Young Seller': ('forHandle', 'YoungSellerSAMP'), 'Smoke Rivero': ('forHandle', 'Smoke_Rivero'), 'Leonardo Toren': ('forHandle', 'yumatoren'), 'Алик Лезгин': ('forHandle', 'alik.lezgin'), 'Рекс?': ('id', 'UC5hQyIjhY8o7Vqxni791log')}
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
@@ -220,10 +220,71 @@ def external_yt_purge(now):
   c.execute('BEGIN IMMEDIATE')
   c.execute('DELETE FROM external_entries WHERE last_seen<?',(now-EXT_YT_TTL,))
   c.execute("UPDATE channel_discovery SET status='pending',channel_id='',title='',checked=0,next_due=0 WHERE checked>0 AND checked<?",(now-EXT_YT_TTL,))
-  for table in ('external_refs','video_review'):
+  for table in ('external_refs','video_review','video_event_links'):
    c.execute('DELETE FROM '+table+' WHERE NOT EXISTS(SELECT 1 FROM external_entries e WHERE e.provider='+table+'.provider AND e.remote_id='+table+'.remote_id)')
   c.commit()
   c.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+def video_event_init():
+ for factory in (db,external_yt_db):
+  with factory() as c:
+   c.execute("CREATE TABLE IF NOT EXISTS video_event_links(provider TEXT,remote_id TEXT,segment_id INTEGER,event_id TEXT,video_revision INTEGER NOT NULL,event_revision INTEGER NOT NULL,manifest_sha TEXT NOT NULL,start REAL NOT NULL,end REAL NOT NULL,note TEXT NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(provider,remote_id,segment_id,event_id))")
+   c.execute('CREATE INDEX IF NOT EXISTS video_event_links_event ON video_event_links(event_id)')
+video_event_init()
+def video_event_add(provider,remote,rev,segment,event_id,note):
+ if provider not in VIDEO_PROVIDERS or not isinstance(remote,str) or not re.fullmatch(r'[A-Za-z0-9_-]{11}' if provider=='youtube' else r'[a-f0-9]{32}',remote) or type(rev) is not int or type(segment) is not int or segment<1 or not re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|arzhub:[0-9]{4}-[0-9]{2}-[0-9]{2})',event_id) or not isinstance(note,str) or len(note)>300:raise ValueError('link')
+ now=int(time.time())
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  event=c.execute("SELECT revision,verification FROM editorial_events WHERE event_id=?",(event_id,)).fetchone()
+  if not event or event[1]=='unavailable':raise ValueError('unknown event')
+  def apply(conn):
+   r=conn.execute("""SELECT e.revision,r.manifest,r.state FROM external_entries e JOIN video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id AND r.revision=e.revision
+    WHERE e.provider=? AND e.remote_id=? AND (e.provider<>'youtube' OR e.last_seen>=?)""",(provider,remote,now-EXT_YT_TTL)).fetchone()
+   if not r or r[0]!=rev or not r[1] or r[2]=='discarded':raise ValueError('stale video')
+   manifest=json.loads(video_manifest(r[1]))
+   candidate=next((x for x in manifest['candidates'] if x['id']==segment),None)
+   if candidate is None:raise ValueError('candidate missing')
+   sha=hashlib.sha256(r[1].encode()).hexdigest()
+   count=conn.execute('SELECT count(*) FROM video_event_links WHERE provider=? AND remote_id=?',(provider,remote)).fetchone()[0]
+   if count>=30 and not conn.execute('SELECT 1 FROM video_event_links WHERE provider=? AND remote_id=? AND segment_id=? AND event_id=?',(provider,remote,segment,event_id)).fetchone():raise ValueError('link limit')
+   conn.execute("""INSERT INTO video_event_links VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(provider,remote_id,segment_id,event_id) DO UPDATE SET
+    video_revision=excluded.video_revision,event_revision=excluded.event_revision,manifest_sha=excluded.manifest_sha,start=excluded.start,end=excluded.end,note=excluded.note,created=excluded.created""",(provider,remote,segment,event_id,rev,event[0],sha,candidate['start'],candidate['end'],note,now))
+  if provider=='youtube':
+   with external_yt_db() as y:y.execute('BEGIN IMMEDIATE');apply(y)
+  else:apply(c)
+def video_event_remove(provider,remote,segment,event_id):
+ if provider not in VIDEO_PROVIDERS or type(segment) is not int:raise ValueError('link')
+ with (external_yt_db() if provider=='youtube' else db()) as c:
+  c.execute('DELETE FROM video_event_links WHERE provider=? AND remote_id=? AND segment_id=? AND event_id=?',(provider,remote,segment,event_id))
+def video_event_rows_batch(event_ids=None,pairs=None):
+ if event_ids is not None:
+  keys=list(dict.fromkeys(event_ids))[:30]
+  where='l.event_id IN ('+','.join('?'*len(keys))+')';args=keys
+ else:
+  keys=list(dict.fromkeys(pairs or []))[:30]
+  where='('+' OR '.join('(l.provider=? AND l.remote_id=?)' for _ in keys)+')';args=[v for pair in keys for v in pair]
+ if not keys:return {}
+ now=int(time.time());results={key:[] for key in keys}
+ with db() as c:
+  external_yt_attach(c)
+  for schema in ('main','yt'):
+   rows=c.execute(f"""SELECT l.provider,l.remote_id,l.segment_id,l.event_id,l.video_revision,l.event_revision,l.manifest_sha,l.start,l.end,l.note,l.created,
+    v.title,v.url,v.revision,r.manifest,r.state,e.revision,e.title,e.verification
+    FROM {schema}.video_event_links l JOIN {schema}.external_entries v ON v.provider=l.provider AND v.remote_id=l.remote_id
+    JOIN {schema}.video_review r ON r.provider=v.provider AND r.remote_id=v.remote_id AND r.revision=v.revision
+    JOIN main.editorial_events e ON e.event_id=l.event_id
+    WHERE {where} AND (v.provider<>'youtube' OR v.last_seen>=?) ORDER BY l.created DESC LIMIT 300""",args+[now-EXT_YT_TTL]).fetchall()
+   for row in rows:
+    p,vid,seg,eid,vr,er,sha,start,end,note,created,title,url,actual_rev,manifest,state,actual_event_rev,event_title,ver=row
+    fresh=vr==actual_rev and bool(manifest) and sha==hashlib.sha256(manifest.encode()).hexdigest() and state!='discarded' and er==actual_event_rev and ver!='unavailable'
+    key=eid if event_ids is not None else (p,vid)
+    if len(results[key])<30:results[key].append(dict(provider=p,id=vid,segment=seg,event_id=eid,start=start,end=end,note=note,title=title,url=url,event_title=event_title,current=fresh))
+ return results
+def video_event_rows(event_id=None,provider=None,remote=None):
+ if event_id is not None:return video_event_rows_batch(event_ids=[event_id]).get(event_id,[])
+ if provider not in VIDEO_PROVIDERS or not isinstance(remote,str):raise ValueError('filter')
+ return video_event_rows_batch(pairs=[(provider,remote)]).get((provider,remote),[])
+
 external_yt_purge(int(time.time()))
 def external_yt_attach(c):
  # Only needed for combined read views, never put API data into pulse.db.
@@ -896,6 +957,7 @@ def external_yt_save(sid,entries,ids,now):
     c.execute("DELETE FROM external_entries WHERE provider='youtube' AND remote_id=?",(ident,))
     c.execute("DELETE FROM external_refs WHERE provider='youtube' AND remote_id=?",(ident,))
     c.execute("DELETE FROM video_review WHERE provider='youtube' AND remote_id=?",(ident,))
+    c.execute("DELETE FROM video_event_links WHERE provider='youtube' AND remote_id=?",(ident,))
    for ident,title,url,pub,flags in entries:
     c.execute("""INSERT INTO external_entries(provider,remote_id,title,url,first_seen,last_seen,baseline,published_label,flags) VALUES('youtube',?,?,?,?,?,?,?,?)
      ON CONFLICT(provider,remote_id) DO UPDATE SET revision=revision+CASE WHEN title<>excluded.title OR published_label<>excluded.published_label OR flags<>excluded.flags THEN 1 ELSE 0 END,
@@ -1213,6 +1275,10 @@ class Panel(BaseHTTPRequestHandler):
     editorial_change(f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0])
    elif self.path=='/video-review':
     video_change(f['provider'][0],f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0],clear=f.get('clear',[''])[0]=='1')
+   elif self.path=='/video-link':
+    if f.get('action',[''])[0]=='remove':video_event_remove(f['provider'][0],f['id'][0],int(f['segment'][0]),f['event_id'][0])
+    elif f.get('confirmed',[''])[0]=='1':video_event_add(f['provider'][0],f['id'][0],int(f['revision'][0]),int(f['segment'][0]),f['event_id'][0],f.get('note',[''])[0])
+    else:raise ValueError('manual confirmation required')
    elif self.path=='/video-worker-token':
     if f.get('action',[''])[0]=='issue':
      token=video_worker_issue()
@@ -1235,7 +1301,7 @@ class Panel(BaseHTTPRequestHandler):
       c.execute('DELETE FROM subscriptions WHERE lower(name)=lower(?)',(name,))
    else:raise ValueError()
   except (ValueError,KeyError,TypeError,OverflowError,IndexError):self.send_error(400);return
-  self.send_response(303);self.send_header('Location','/?page=external' if self.path in ('/external-toggle','/forum-enable','/youtube-enable') else '/?page=editorial' if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token') else '/');self.end_headers()
+  self.send_response(303);self.send_header('Location','/?page=external' if self.path in ('/external-toggle','/forum-enable','/youtube-enable') else '/?page=editorial' if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token','/video-link') else '/');self.end_headers()
  def worker_import(self):
   try:
    auth=self.headers.get('Authorization','')
@@ -1276,7 +1342,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.15','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.16','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -1319,14 +1385,14 @@ class Panel(BaseHTTPRequestHandler):
   elif page=='editorial':
    from panel_ui import editorial_table
    rows,total,pageno,filters=editorial_rows(query)
-   body+=editorial_table(rows,total,pageno,filters,hidden)
+   body+=editorial_table(rows,total,pageno,filters,hidden,video_event_rows_batch(event_ids=[row[0] for row in rows]))
   elif page=='forum':
    from panel_ui import forum_table
    rows,total,pageno,filters,servers,coverage=forum_rows(query)
    body+=forum_table(rows,total,pageno,filters,servers,coverage)
   elif page=='video':
    from panel_ui import youtube_discovery_table,video_worker_controls
-   videos,total,pageno=video_rows(query);body+=video_worker_controls(video_worker_list(),hidden)+video_table(videos,total,pageno,query,hidden)+youtube_discovery_table(external_yt_discovery_rows())
+   videos,total,pageno=video_rows(query);body+=video_worker_controls(video_worker_list(),hidden)+video_table(videos,total,pageno,query,hidden,video_event_rows_batch(pairs=[(row[0],row[1]) for row in videos if row[10]]))+youtube_discovery_table(external_yt_discovery_rows())
   elif page=='catalog':body+=catalog_html(catalog)
   elif page=='radar':body+='<h2>Радар инфоповодов</h2><p>Предварительная оценка, не проверка фактов.</p>'
   with db() as c:

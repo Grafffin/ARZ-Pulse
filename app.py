@@ -75,7 +75,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.39'
+APP_VERSION='0.13.40'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -498,6 +498,7 @@ def editorial_packet(event_id,revision,selected):
   if not editorial_event_id_valid(other) or other==event_id or other in chosen or not re.fullmatch(r'[1-9][0-9]{0,9}',rev) or not 1<=int(rev)<=2**31-1:raise ValueError('bad selected event')
   chosen[other]=int(rev)
  with db() as c:
+  external_yt_attach(c)
   c.execute('BEGIN')
   try:editorial_current_for_relation(c,event_id,revision)
   except ValueError as exc:raise RuntimeError('anchor changed') from exc
@@ -529,7 +530,8 @@ def editorial_packet(event_id,revision,selected):
      card['source_references'].append(rr['id'])
    card['source_references']=sorted(set(card['source_references']))
   if len(references)>150:raise ValueError('packet url limit')
-  return dict(schema='arzpulse.editorial_packet.v1',anchor_event_id=event_id,anchor_revision=revision,generated_at=now,event_count=len(cards),unique_reference_count=len(references),events=cards,relationships=relations,references=list(references.values()),independent_confirmation=False,human_review_required=True,publication_ready=False,limitations=['Карточки объединены вручную для проверки, это не объединение доказанных фактов.','Один URL считается одной ссылкой, разные URL не доказывают независимость.','Заголовок и сервер — метки источников, а не установленные факты.','Проверьте оригиналы, контекст, даты, полномочия и противоречия до редакционного решения.'])
+  video_pointers,video_truncated=editorial_packet_video_pointers(c,cards,now)
+  return dict(schema='arzpulse.editorial_packet.v1',video_pointers=video_pointers,video_pointer_count=len(video_pointers),video_pointers_truncated=video_truncated,anchor_event_id=event_id,anchor_revision=revision,generated_at=now,event_count=len(cards),unique_reference_count=len(references),events=cards,relationships=relations,references=list(references.values()),independent_confirmation=False,human_review_required=True,publication_ready=False,limitations=['Карточки объединены вручную для проверки, это не объединение доказанных фактов.','Один URL считается одной ссылкой, разные URL не доказывают независимость.','Заголовок и сервер — метки источников, а не установленные факты.','Проверьте оригиналы, контекст, даты, полномочия и противоречия до редакционного решения.'])
 
 def editorial_change(event_id,revision,state,note):
  if state not in ('new','review','dismissed') or not isinstance(note,str) or len(note)>500:raise ValueError('review')
@@ -649,6 +651,49 @@ def video_event_remove(provider,remote,segment,event_id):
  if provider not in VIDEO_PROVIDERS or type(segment) is not int:raise ValueError('link')
  with (external_yt_db() if provider=='youtube' else db()) as c:
   c.execute('DELETE FROM video_event_links WHERE provider=? AND remote_id=? AND segment_id=? AND event_id=?',(provider,remote,segment,event_id))
+def editorial_packet_video_pointers(c,cards,now):
+ # Caller holds its read transaction with the yt cache attached. This is a bounded
+ # metadata view of deliberate links; never reads source files, notes or ASR text.
+ revisions={card['event_id']:card['revision'] for card in cards}
+ ids=list(revisions);marks=','.join('?'*len(ids));groups={};rows=[];truncated=False
+ for schema,provider in (('main','rutube'),('yt','youtube')):
+  batch=c.execute(f"""SELECT l.provider,l.remote_id,l.segment_id,l.event_id,l.video_revision,l.event_revision,l.manifest_sha,l.start,l.end,
+   l.created,v.title,v.url,r.manifest
+   FROM {schema}.video_event_links l JOIN {schema}.external_entries v
+    ON v.provider=l.provider AND v.remote_id=l.remote_id AND v.revision=l.video_revision
+   JOIN {schema}.video_review r ON r.provider=v.provider AND r.remote_id=v.remote_id AND r.revision=v.revision
+   JOIN main.editorial_events e ON e.event_id=l.event_id AND e.revision=l.event_revision
+   WHERE l.event_id IN ({marks}) AND l.provider=? AND e.verification<>'unavailable'
+    AND NOT EXISTS(SELECT 1 FROM main.editorial_dirty d WHERE d.event_id=l.event_id)
+    AND r.state IN ('review','reviewed') AND length(r.manifest) BETWEEN 1 AND 60000
+    AND (l.provider<>'youtube' OR v.last_seen>=?)
+   ORDER BY l.created DESC,l.remote_id,l.segment_id,l.event_id LIMIT 121""",ids+[provider,now-EXT_YT_TTL]).fetchall()
+  truncated|=len(batch)>120
+  rows.extend(batch[:120])
+ rows.sort(key=lambda row:(-row[9],row[0],row[1],row[2],row[3]))
+ checked={}
+ for p,vid,seg,eid,vr,er,sha,start,end,created,title,url,manifest in rows:
+  if er!=revisions.get(eid) or type(seg) is not int or seg<=0 or type(vr) is not int or vr<1:continue
+  if p=='youtube' and isinstance(vid,str) and re.fullmatch(r'[A-Za-z0-9_-]{11}',vid):canonical='https://www.youtube.com/watch?v='+vid
+  elif p=='rutube' and isinstance(vid,str) and re.fullmatch(r'[a-f0-9]{32}',vid):canonical='https://rutube.ru/video/'+vid+'/'
+  else:continue
+  if url!=canonical or not isinstance(title,str):continue
+  if not isinstance(sha,str) or not re.fullmatch(r'[a-f0-9]{64}',sha) or not isinstance(manifest,str):continue
+  cache_key=(p,vid,vr,sha)
+  if cache_key not in checked:
+   try:
+    checked[cache_key]=json.loads(video_manifest(manifest)) if hashlib.sha256(manifest.encode()).hexdigest()==sha else None
+   except (ValueError,TypeError,KeyError,OverflowError,UnicodeError):checked[cache_key]=None
+  valid=checked[cache_key]
+  candidate=next((x for x in valid['candidates'] if x['id']==seg),None) if valid else None
+  if candidate is None or type(start) not in (int,float) or type(end) not in (int,float) or start!=candidate['start'] or end!=candidate['end']:continue
+  k=(p,vid,seg,vr)
+  if k not in groups:
+   if len(groups)>=25:truncated=True;continue
+   groups[k]=dict(provider=p,id=vid,segment_id=seg,video_revision=vr,url=canonical,title_as_source_label=title[:250],start_seconds=start,end_seconds=end,low_confidence=candidate['low_confidence'],events=[],status='manual_reference_not_confirmation')
+  groups[k]['events'].append(dict(event_id=eid,revision=er))
+ return list(groups.values()),truncated
+
 def video_event_rows_batch(event_ids=None,pairs=None):
  if event_ids is not None:
   keys=list(dict.fromkeys(event_ids))[:30]

@@ -1,9 +1,9 @@
-import html,datetime,urllib.parse,re
+import html,datetime,urllib.parse,re,json
 E=lambda x:html.escape(str(x),quote=True)
 def header(page,n,a,disk,ram,cpu,ok):
- nav=''.join(f'<a class="{"selected" if page==k else ""}" href="/?page={k}">{v}</a>' for k,v in [('sources','Источники'),('feed','Лента'),('radar','Радар'),('external','Внешние'),('catalog','Каталог')])
+ nav=''.join(f'<a class="{"selected" if page==k else ""}" href="/?page={k}">{v}</a>' for k,v in [('sources','Источники'),('feed','Лента'),('radar','Радар'),('external','Внешние'),('video','Видео'),('catalog','Каталог')])
  return f'''<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse</title><style>
- *{{box-sizing:border-box}}body{{margin:0;background:#10131a;color:#e8edf7;font:14px system-ui}}aside{{position:fixed;width:210px;height:100vh;background:#171c27;padding:24px 16px;border-right:1px solid #293142}}aside a{{display:block;padding:12px;margin:6px 0;border-radius:8px;color:#aab8cf;text-decoration:none}}aside a:hover,aside .selected{{background:#293751;color:white}}main{{margin-left:210px;padding:28px;max-width:1600px}}h1,h2{{margin:0 0 16px}}small,.muted{{color:#a1aec4}}a{{color:#9dbaff}}.metrics{{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:24px}}.metric,.panel,section,article{{background:#1a202c;border:1px solid #30394c;border-radius:12px;padding:16px;margin-bottom:12px}}.metric{{flex:1;min-width:120px}}.metric b{{display:block;font-size:21px}}table{{width:100%;border-collapse:collapse}}td,th{{text-align:left;padding:12px 8px;border-bottom:1px solid #30394c}}th{{color:#a1aec4;font-weight:500}}input,select,textarea,button,.action{{background:#222c40;color:#e8edf7;border:1px solid #43516c;border-radius:7px;padding:8px;text-decoration:none}}button{{cursor:pointer}}.danger{{color:#f3a5a5;border-color:#75474e}}textarea{{width:100%;margin:8px 0}}.toolbar{{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}}.good{{color:#7ed6aa}}.warn{{color:#f1c47b}}article{{white-space:pre-wrap;overflow-wrap:anywhere}}summary{{cursor:pointer}}.tablewrap{{overflow-x:auto}}@media(max-width:700px){{aside{{position:static;width:auto;height:auto}}aside a{{display:inline-block}}main{{margin:0;padding:12px}}}}</style><body><aside><h2>ARZ PULSE</h2><small>Редакционный центр · 0.13.1</small>{nav}</aside><main><div class="metrics">'''+''.join(f'<div class="metric"><small>{k}</small><b>{v}</b></div>' for k,v in [('Сообщения',n),('Архив',a),('Свободно',f'{disk:.1f} ГБ'),('RAM пик',f'{ram:.0f} МБ'),('CPU load',f'{cpu:.2f}'),('Сбор','Активен' if ok else 'Пауза')])+'</div>'
+ *{{box-sizing:border-box}}body{{margin:0;background:#10131a;color:#e8edf7;font:14px system-ui}}aside{{position:fixed;width:210px;height:100vh;background:#171c27;padding:24px 16px;border-right:1px solid #293142}}aside a{{display:block;padding:12px;margin:6px 0;border-radius:8px;color:#aab8cf;text-decoration:none}}aside a:hover,aside .selected{{background:#293751;color:white}}main{{margin-left:210px;padding:28px;max-width:1600px}}h1,h2{{margin:0 0 16px}}small,.muted{{color:#a1aec4}}a{{color:#9dbaff}}.metrics{{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:24px}}.metric,.panel,section,article{{background:#1a202c;border:1px solid #30394c;border-radius:12px;padding:16px;margin-bottom:12px}}.metric{{flex:1;min-width:120px}}.metric b{{display:block;font-size:21px}}table{{width:100%;border-collapse:collapse}}td,th{{text-align:left;padding:12px 8px;border-bottom:1px solid #30394c}}th{{color:#a1aec4;font-weight:500}}input,select,textarea,button,.action{{background:#222c40;color:#e8edf7;border:1px solid #43516c;border-radius:7px;padding:8px;text-decoration:none}}button{{cursor:pointer}}.danger{{color:#f3a5a5;border-color:#75474e}}textarea{{width:100%;margin:8px 0}}.toolbar{{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}}.good{{color:#7ed6aa}}.warn{{color:#f1c47b}}article{{white-space:pre-wrap;overflow-wrap:anywhere}}summary{{cursor:pointer}}.tablewrap{{overflow-x:auto}}@media(max-width:700px){{aside{{position:static;width:auto;height:auto}}aside a{{display:inline-block}}main{{margin:0;padding:12px}}}}</style><body><aside><h2>ARZ PULSE</h2><small>Редакционный центр · 0.13.2</small>{nav}</aside><main><div class="metrics">'''+''.join(f'<div class="metric"><small>{k}</small><b>{v}</b></div>' for k,v in [('Сообщения',n),('Архив',a),('Свободно',f'{disk:.1f} ГБ'),('RAM пик',f'{ram:.0f} МБ'),('CPU load',f'{cpu:.2f}'),('Сбор','Активен' if ok else 'Пауза')])+'</div>'
 def state(status,joined):
  if status=='Опрос OK':return ('public' if joined==0 else 'ok','Без подписки' if joined==0 else 'Сбор работает','good')
  if status in ('ChannelPrivateError','ChatAdminRequiredError') and joined!=1:return ('join','Требуется доступ','warn')
@@ -43,4 +43,44 @@ def external_table(sources,links,hidden):
   title,url,first,last,revision,baseline=row[:6];pub,flags=row[6:8] if len(row)==8 else ('','')
   link=official_link(url);name=f'<a target="_blank" rel="noopener noreferrer" href="{E(link)}">{E(title)}</a>' if link else E(title)
   out+=f'<article><small>{"Первичный снимок" if baseline else "Новая публикация"} · Обнаружено {stamp(first)} · Версия {revision}{' · '+E(pub)+' (время источника)' if pub else ''}{' · '+E(flags) if flags else ''}</small>\n{ name }</article>'
+ return out
+
+
+def video_table(rows,total,page,query,hidden):
+ labels={'new':'Не просмотрено','review':'На проверке','await_media':'Нужен разрешённый исходник','reviewed':'Проверено редактором','discarded':'Неинтересно'}
+ colors={'new':'warn','review':'warn','await_media':'muted','reviewed':'good','discarded':'muted'}
+ q=query.get('q',[''])[0][:200];state=query.get('state',['all'])[0]
+ out='<h1>Видеоразведка</h1><p class="muted">Новые ролики и архив источников. Само видео не скачивается; добавляйте результаты локальной обработки только при наличии права на материал.</p>'
+ out+=f'<div class="panel"><form method=get class=toolbar><input type=hidden name=page value=video><input name=q placeholder="Найти ролик" value="{E(q)}"><select name=state>'
+ for key,label in [('all','Все статусы')]+list(labels.items()):
+  out+=f'<option value="{key}" {"selected" if key==state else ""}>{E(label)}</option>'
+ out+=f'</select><button>Найти</button><a class=action href="/?page=video">Сброс</a></form><small>Найдено: {total} · Страница {page}</small></div>'
+ for provider,ident,title,url,revision,baseline,published,flags,st,note,manifest,stale in rows:
+  if provider=='rutube' and re.fullmatch('[a-f0-9]{32}',ident):link='https://rutube.ru/video/'+ident+'/'
+  elif provider=='youtube' and re.fullmatch('[A-Za-z0-9_-]{11}',ident):link='https://www.youtube.com/watch?v='+ident
+  else:link=''
+  target=f'<a target="_blank" rel="noopener noreferrer" href="{E(link)}">{E(title)}</a>' if link else E(title)
+  inputs=f'{hidden}<input type=hidden name=provider value="{E(provider)}"><input type=hidden name=id value="{E(ident)}"><input type=hidden name=revision value="{revision}">'
+  out+=f'<div class=panel><small>{E(provider.upper())} · {"Архив" if baseline else "Новая публикация"} · {E(published)} · {E(flags)}</small><h2 style="margin:8px 0">{target}</h2><p class="{colors.get(st,"muted")}">{E(labels.get(st,st))}</p>'
+  if stale:out+='<p class=warn>Метаданные изменились. Требуется повторная проверка; прежний результат не считается актуальным.</p>'
+  if manifest:
+   try:m=json.loads(manifest)
+   except (ValueError,TypeError):m=None
+   if m:
+    out+=f'<div class=panel><b>Импорт локальной разметки</b><p class=muted>{len(m["candidates"])} кандидатов · {m["duration"]:.1f} с · не подтверждённые новости</p>'
+    for x in m['candidates']:
+     def mmss(secs):return f'{int(secs)//60:02d}:{int(secs)%60:02d}'
+     out+=f'<div style="padding:8px 0;border-bottom:1px solid #30394c"><b>{mmss(x["start"])}–{mmss(x["end"])}</b> · {E(", ".join(x["topics"]))}{" · низкая уверенность" if x["low_confidence"] else ""}</div>'
+    out+='</div>'
+  out+=f'<form method=post action="/video-review">{inputs}<label>Статус <select name=state>'
+  for key,label in labels.items():out+=f'<option value="{key}" {"selected" if key==st else ""}>{E(label)}</option>'
+  out+=f'</select></label><textarea name=note maxlength=500 rows=2 placeholder="Редакторская заметка">{E(note)}</textarea>'
+  if manifest:out+='<label><input type=checkbox name=clear value=1> Удалить разметку</label> '
+  out+='<button>Сохранить</button></form>'
+  out+=f'<details style="margin-top:12px"><summary>Импортировать результат локального анализа</summary><p class=muted>Вставьте review.json разрешённого исходника, соответствующего именно этому ролику. Загружаются только таймкоды и темы; аудио, видео и полная расшифровка не передаются.</p><form method=post action="/video-import">{inputs}<input type=hidden name=note value="{E(note)}"><textarea name=manifest maxlength=60000 rows=4 required placeholder="review.json"></textarea><label><input type=checkbox name=confirmed value=1 required> Я проверил соответствие исходника и разрешение на обработку.</label> <button>Импортировать разметку</button></form></details></div>'
+ if not rows:out+='<section>Нет роликов по этому фильтру.</section>'
+ for idx,label in [(page-1,'Назад'),(page+1,'Дальше')]:
+  if 1<=idx<=(total+29)//30:
+   href='/?'+urllib.parse.urlencode(dict(page='video',state=state,q=q,p=idx))
+   out+=f'<a class=action style="margin-right:8px" href="{E(href)}">{label}</a>'
  return out

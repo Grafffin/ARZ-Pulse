@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "checked_utc": "2026-12-23T20:55:00Z",
+  "checked_utc": "2026-12-23T21:20:00Z",
   "source": "research/ARZ-Pulse-master.json",
   "total": 48,
   "canonical_ids": 48,
@@ -19,7 +19,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucarryq4limkwzpe4radizcq",
@@ -31,8 +32,9 @@
       "priority": "P3",
       "editorial_value": 4,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
-      "enabled": true
+      "live_test": "production_success",
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucv5lkqonbuy9ijqe_rw75tg",
@@ -44,8 +46,9 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
-      "enabled": true
+      "live_test": "production_success",
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucw8hpbuhdpkhnx_b-3byqbw",
@@ -57,8 +60,9 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
-      "enabled": true
+      "live_test": "production_success",
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uc5hqyijhy8o7vqxni791log",
@@ -70,13 +74,14 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UC5hQyIjhY8o7Vqxni791log",
       "identity_evidence": [
         "https://www.youtube.com/channel/UC5hQyIjhY8o7Vqxni791log"
       ],
-      "interval_seconds": 3600
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucilteyslwrlaxue8cnnpeag",
@@ -89,7 +94,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucdjp12lbrkybniq8hzfzr-a",
@@ -102,7 +108,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucuwnmdhbxj0fumvfcuc7vdg",
@@ -115,7 +122,8 @@
       "editorial_value": 7,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucdm4dqop4gyhcml1_sihbjq",
@@ -128,7 +136,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucbvmdtemcjigaret5fzxpbg",
@@ -141,7 +150,8 @@
       "editorial_value": 7,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uc7wxk9o6ji0mff2zpln7jdw",
@@ -154,7 +164,8 @@
       "editorial_value": 5,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uc9erqoqck1viljlibccb9ia",
@@ -167,7 +178,8 @@
       "editorial_value": 7,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucunegyvrtamiohbjxn0i7rw",
@@ -180,7 +192,8 @@
       "editorial_value": 7,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucdkwpzqjgbbh4ko3kuhhema",
@@ -193,7 +206,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucbgo4vwzjzhtarw0yauom_q",
@@ -206,7 +220,8 @@
       "editorial_value": 7,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uc6slzemljketj2e45wccpka",
@@ -219,7 +234,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uc5127mnnnkh3tj_8hnauaaa",
@@ -232,7 +248,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucqvikmxqcqexehhkqh7kboa",
@@ -245,7 +262,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucrbj_rqzunnb3dx8htqshxw",
@@ -257,8 +275,9 @@
       "priority": "P2",
       "editorial_value": 7,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
-      "enabled": true
+      "live_test": "production_success",
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucyiopnttpzwofoff9vx45zw",
@@ -271,7 +290,8 @@
       "editorial_value": 7,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/@pakemakergamechannel",
@@ -283,14 +303,15 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCysClhuhaYIbgxsEgAR-zOg",
       "identity_evidence": [
         "YouTube Data API channels.list forHandle pakemakergamechannel",
         "https://www.youtube.com/watch?v=QW5sBDQeLjc"
       ],
-      "interval_seconds": 21600
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucss3uptdig_ic-d7sx-weea",
@@ -302,8 +323,9 @@
       "priority": "P2",
       "editorial_value": 7,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
-      "enabled": true
+      "live_test": "production_success",
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/user/lennyfirst",
@@ -315,7 +337,7 @@
       "priority": "P1",
       "editorial_value": 7,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCJ-eZEmBBYde0Te7r2_A5Hg",
       "identity_evidence": [
@@ -323,7 +345,8 @@
         "https://www.youtube.com/channel/UCJ-eZEmBBYde0Te7r2_A5Hg",
         "https://www.youtube.com/watch?v=8PZSiTrbZwE"
       ],
-      "interval_seconds": 7200
+      "interval_seconds": 7200,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/@youngsellersamp",
@@ -335,13 +358,14 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UC_CQ-X34UqjJFyV0nmrK7lg",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=86PSVUyfkzg"
       ],
-      "interval_seconds": 21600
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucc2y9jmta4oyvpdtagh-jxq",
@@ -353,8 +377,9 @@
       "priority": "P1",
       "editorial_value": 9,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
-      "enabled": true
+      "live_test": "production_success",
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/pastfeed",
@@ -366,7 +391,7 @@
       "priority": "P2",
       "editorial_value": 7,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCHRXXDaRmrD-l5Q6pSyfTCg",
       "identity_evidence": [
@@ -375,7 +400,8 @@
       "interval_seconds": 3600,
       "source_role": "highlights/derivative",
       "related_source": "Maras Shakur — YouTube",
-      "independent_evidence": false
+      "independent_evidence": false,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/@smoke_rivero",
@@ -387,13 +413,14 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
+      "live_test": "production_error_pending_retry",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCblhOXdqbl59oDR_-HEDCLw",
       "identity_evidence": [
         "https://telemetr.io/en/channels/2095441565-riveroz"
       ],
-      "interval_seconds": 7200
+      "interval_seconds": 7200,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uchjec_0kpbu8fhqo0zt-e1g",
@@ -406,7 +433,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucsfjwa_lsgffuklldg9-m0q",
@@ -419,7 +447,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://youtube.com/@yumatoren",
@@ -431,14 +460,15 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCJZNOM92mCHO3xrjR7g4Izg",
       "identity_evidence": [
         "YouTube Data API channels.list forHandle yumatoren",
         "https://www.youtube.com/watch?v=Huqt4B2zOhQ"
       ],
-      "interval_seconds": 21600
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucpay06ykuqn5aq3z2vj9uvg",
@@ -451,7 +481,8 @@
       "editorial_value": 9,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucihph2wnha21dhyt7mbhjxa",
@@ -464,7 +495,8 @@
       "editorial_value": 9,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uckfdqjkymsb7mqvpsptv6_a",
@@ -477,7 +509,8 @@
       "editorial_value": 9,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uci5wivtzomlmpdn3vgujt7w",
@@ -490,7 +523,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uc91qqy0dnsw5fcj0engzwdg",
@@ -503,7 +537,8 @@
       "editorial_value": 7,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucch5tjtkezwxldspqbivptg",
@@ -516,7 +551,8 @@
       "editorial_value": 8,
       "method": "youtube_data_api",
       "live_test": "production_success",
-      "enabled": true
+      "enabled": true,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/@alik.lezgin",
@@ -528,13 +564,14 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCLAwtmZsZQrbyUC4kOA9uCg",
       "identity_evidence": [
         "https://www.youtube.com/channel/UCCH5tjTkezWxLdSPQbIVPtg"
       ],
-      "interval_seconds": 3600
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uc8nqk-ggyydridm54q22z2a",
@@ -546,13 +583,14 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UC8NqK-GgyYdriDm54Q22z2A",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=mw1SFIMEm2I"
       ],
-      "interval_seconds": 3600
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uclvgkuhampt8mwiktzoiqja",
@@ -564,13 +602,14 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCLvgKUHaMpT8MwIkTzOiqjA",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=nL87ruidwCA"
       ],
-      "interval_seconds": 3600
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uczyfr65rmdaiwaygpnniigg",
@@ -582,13 +621,14 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCZYFR65RmDAIWayGpNniiGg",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=-oR5IpZ0Lyk"
       ],
-      "interval_seconds": 3600
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucxzxrdmk46khcvyyu_qpxqq",
@@ -600,13 +640,14 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCxZxrDMK46KHCVyyU_qPXqQ",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=A8JtvR3xwnk"
       ],
-      "interval_seconds": 21600
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uc2gqytb3ptouvl4gpdimfva",
@@ -618,13 +659,14 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UC2GQyTb3Ptouvl4gPDiMFvA",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=Jf0aa93BBlQ"
       ],
-      "interval_seconds": 21600
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucciqh652c-6dzvhlg2vhxfa",
@@ -636,13 +678,14 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCCIQh652C-6DZvhlg2VHXFA",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=ORhA6z0gJds"
       ],
-      "interval_seconds": 21600
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucmeewhm1gcigczxxo3daleg",
@@ -654,13 +697,14 @@
       "priority": "P1",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCmEEWhM1gciGCzxXO3DALEg",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=W2WxSE3DZLI"
       ],
-      "interval_seconds": 21600
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uclmq5fgtlxsee_gs2xm_98g",
@@ -672,13 +716,14 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UClmq5FGTlXSeE_gs2xM_98g",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=p2RtDTAST24"
       ],
-      "interval_seconds": 21600
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucvyg1_gqjjplzrjl_cutvfw",
@@ -690,13 +735,14 @@
       "priority": "P2",
       "editorial_value": 6,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCvYG1_GqJjPLzRjL_CUTvFw",
       "identity_evidence": [
         "https://www.youtube.com/watch?v=dX_szUV_mrk"
       ],
-      "interval_seconds": 21600
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uc8ipwxh6j1xfwjbf4lh9lvw",
@@ -708,13 +754,14 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UC8IpWxh6J1XFWjbF4lh9lVw",
       "identity_evidence": [
         "https://socialdiscovery.app/ru/youtube/channel/mau-damiano"
       ],
-      "interval_seconds": 3600
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucyvrxvsn7zhjixuxlvvtqnq",
@@ -726,13 +773,14 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "scheduled_initial_poll_identity_confirmed",
+      "live_test": "production_success",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCYVrxVsN7ZHjIXUXlvvtqNQ",
       "identity_evidence": [
         "https://socialdiscovery.app/ru/youtube/channel/venni"
       ],
-      "interval_seconds": 3600
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T21:20:00Z"
     }
   ],
   "rollout": {
@@ -771,6 +819,20 @@
       "budget_units_rolling_24h": 2500,
       "new_channel_identities": 11,
       "activation_pending": 11
+    },
+    {
+      "utc": "2026-12-23T21:20:00Z",
+      "version": "0.13.31",
+      "configured": 48,
+      "initial_wave_success": 11,
+      "production_ok": 47,
+      "error": 1,
+      "video_count": 2153,
+      "quota_units_24h": 231,
+      "note": "All 11 wave2 channel sources first successful. One older channel Smoke Rivero API error, awaits diagnostic recheck; topic/claim not confirmed by transport success."
     }
-  ]
+  ],
+  "production_ok": 47,
+  "production_error": 1,
+  "production_video_count": 2153
 }

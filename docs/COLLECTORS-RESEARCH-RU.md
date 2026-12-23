@@ -30,3 +30,33 @@ Research API требует одобренного некоммерческог�
 2. VK: проверить вариант с документированным токеном и реальные права, разобрать 89 URL на числовые ID и handles; не требовать ключ без необходимости.
 3. YouTube: проверить Atom на целевом окружении с 3 каналами; решить 7 недостающих UC через официальный API. Не активировать продуктивный цикл автоматически.
 4. Twitch/Kick/Rutube, публичные сайты/патчноуты и официальные push/RSS. Форум — готовая карта, лимиты ArizonaAI уточнить перед опросом. Discord не расширять пока.
+
+
+## Итерация 2 — стриминговые источники и live-проверки
+23.12.2026, 16:39–16:42 UTC+4. 436 записей master без изменений. 18 стриминговых записей, 18 уникальных пар platform+ID/login; создан research/streaming-monitor-candidates.json. Продуктивный сбор выключен. $0.
+
+### RUTUBE (3/3 — технический успех)
+На облачном компьютере последовательные обычные unauthenticated GET (без cookies) по:
+- https://rutube.ru/api/video/person/51080761/?format=json&page=1 (Ernesto Show);
+- https://rutube.ru/api/video/person/21714835/?format=json&page=1 (Маквин);
+- https://rutube.ru/api/video/person/24882443/?format=json&page=1 (ZaporoshskiyGames).
+
+Все 3 вернули HTTP 200, application/json и 20 записей page 1. Размеры ответов 59293 / 148683 / 87087 байт. Схема: results, next, has_next, page, per_page, num_pages; элементы содержат id, title, description, publication_ts, created_ts, last_update_ts, hits, thumbnail_url, embed_url, is_on_air, is_deleted, is_hidden. Сохранили только диагностику, без сырого контента и загрузки роликов. Это реальная проверка JSON, не проверка полноты/порядка результатов, доступности контента или коммерческого разрешения.
+
+Официальная [предыдущая страница для партнеров](https://rutube.ru/info/to_partners1/) приводит общий формат API, но не гарантирует стабильность именно person endpoint и не дает однозначного разрешения на ARZ Pulse. Перед регулярной эксплуатацией уточнить актуальность интерфейса и условия; не обходить CAPTCHA/403. Вариант после подтверждения условий: несколько GET на запуск, local checkpoint по video id, учитывать publication_ts, только разрешённые ссылки/метаданные; не скачивать media. 3 канала каждые 30 мин = 144 GET/сутки, порядка 14 МБ ответов/сутки при наблюдавшихся размерах (без медиа). Квота не установлена.
+
+### Twitch (14)
+Все 14 login извлечены из уже известных URL; числовые broadcaster_id ещё не разрешены API.
+- Один App Access Token для публичных метаданных всех каналов: зарегистрировать приложение [Twitch Developer](https://dev.twitch.tv/docs/authentication/register-app), client credentials через https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/ . Никаких разрешений каждого стримера на общие публичные метаданные не требуется. Без авторизации пробный GET /helix/streams?user_login=arz_online на облачном ПК вернул 401 JSON, подтверждая барьер доступа, но не работоспособность авторизованного запроса.
+- [Get Users](https://dev.twitch.tv/docs/api/reference/users) до 100 login/id в одном запросе. [Get Streams](https://dev.twitch.tv/docs/api/reference/streams) до 100 login/id, параметр first=100 для полного ответа. Один запрос на все 14 вместо 14; 5 минут = 288 запросов/сутки, 2 минуты = 720. [Get Videos](https://dev.twitch.tv/docs/api/reference/videos) отдельно по user_id: 14×24=336 запросов/сутки при часовом интервале (можно только после недавнего стрима). [Get Clips](https://dev.twitch.tv/docs/api/reference/clips) по broadcaster_id и времени, также отдельно: 336/сутки если каждый час; использовать для поиска потенциальных игровых событий по названиям и ссылкам, а не для автоматического копирования клипов. Реальный token bucket не измерен; читать Ratelimit-Limit/Remaining/Reset и ставить паузу после 429 ([docs](https://dev.twitch.tv/docs/api/guide)).
+- EventSub stream.online/offline — альтернативный push, но для 14 источников простой batch polling экономнее по трудоемкости настройки. При переходе на webhooks новый публичный callback, не выставлять админ-панель наружу. [EventSub](https://dev.twitch.tv/docs/eventsub/reference/stream).
+- Не собирать чаты: отдельные разрешения/условия. [Twitch Developer Agreement](https://legal.twitch.com/legal/developer-agreement) ограничивает цели использования API-данных и длительное хранение, в частности ограничивает кэш при отсутствии специального разрешения/прав. До выяснения прав и условий с платформой — только ручные ссылки и тест метаданных, не постоянный AI-архив. Стоимость API-тарифа для описанного доступа не заявлена в просмотренных базовых docs; не считать гарантией бесплатного бессрочного коммерческого использования.
+
+### Kick (1)
+Maras Shakur — marasshakur. [Kick API](https://api.kick.com/swagger/index.html) и [официальный репозиторий](https://github.com/KickEngineering/KickDevDocs): public/v1/channels, public/v2/livestreams, App Access Token для публичных данных через https://id.kick.com/oauth/token (client credentials). Не тестировали с токеном; VOD/clips в официальном API не подтверждены. Один канал раз в 15 мин = 96 запросов/сутки. [Developer Agreement](https://dev.kick.com/terms-of-service) ограничивает стороннее распространение API-данных, допустимые цели, длительность кэша и хранение чатов. Не использовать недокументированные endpoints/скрейпинг; согласовать права до автоматического включения. По сравнению с RUTUBE и YouTube более низкий приоритет.
+
+### YouTube: важный отрицательный результат
+Облачный HTTP-пилот по трем ID из предыдущей итерации вернул HTTP 200 text/xml, 463 байта и 0 entry в каждом. Повторный контроль официального ARZ и независимого контрольного YouTube/Google channel UCK8sQmJBp8GCxrOtXWBpyEA — байт-в-байт одинаковая пустая Atom (SHA256 f43e820f3c928fae60e93e1feeb5cb36d2c852849a760e85dd929471faefd6be), без ID канала и без entry. Это не доказательство отсутствия публикаций и не подтверждение рабочего RSS. Не вводить нулевую активность, проверять совпадение channelID и валидность payload. Следующий шаг — небольшая проверка на целевом VPS (когда разрешена), либо официальный Data API с ключом.
+
+### Следующий проход
+Сайты и патчноуты (34): реальные RSS/Atom, обычный HTTP, условные запросы ETag/Last-Modified и признаки валидного контента. Затем VK, оставшиеся площадки и архитектура очереди. GitHub перепроверен после тестов: исходников панели по-прежнему нет, только docs/research. Когда появятся — read-only аудит фактических файлов, не конфликтовать с изменениями владельца.

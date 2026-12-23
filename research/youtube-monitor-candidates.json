@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "checked_utc": "2026-12-23T21:25:00Z",
+  "checked_utc": "2026-12-23T21:26:14Z",
   "source": "research/ARZ-Pulse-master.json",
-  "total": 48,
-  "canonical_ids": 48,
+  "total": 54,
+  "canonical_ids": 54,
   "unresolved": 0,
   "enabled": 48,
   "notes": "Public metadata only, official YouTube Data API, TTL cache 28 days; identity-only discovery results not automatically activated. Prior Atom metadata retained for history.",
@@ -787,6 +787,120 @@
       ],
       "interval_seconds": 3600,
       "live_check_utc": "2026-12-23T21:20:00Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucjxxi76prarld0gi5ixsh9q",
+      "name": "DANTE — YouTube",
+      "url": "https://www.youtube.com/channel/UCjXxI76prARLd0gI5IxsH9Q",
+      "channel_id": "UCjXxI76prARLd0gI5IxsH9Q",
+      "feed_url": null,
+      "status": "identity_verified_activity_pending",
+      "priority": "P3",
+      "editorial_value": 6,
+      "method": "youtube_data_api",
+      "live_test": "identity_confirmed_regular_poll_pending",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCjXxI76prARLd0gI5IxsH9Q",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=paBvUG2vlmI"
+      ],
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:26:14Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucwrnkewwahveyd-oslhatmq",
+      "name": "HitOk — YouTube",
+      "url": "https://www.youtube.com/channel/UCwrNkeWwahveYd-osLhATMQ",
+      "channel_id": "UCwrNkeWwahveYd-osLhATMQ",
+      "feed_url": null,
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "editorial_value": 7,
+      "method": "youtube_data_api",
+      "live_test": "identity_confirmed_regular_poll_pending",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCwrNkeWwahveYd-osLhATMQ",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=o4tZOjK-_8M"
+      ],
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:26:14Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucffg47yuqcbpgwx-v6lqcya",
+      "name": "MALFOY — YouTube",
+      "url": "https://www.youtube.com/channel/UCFFg47yuqcbpGWX-V6LqcyA",
+      "channel_id": "UCFFg47yuqcbpGWX-V6LqcyA",
+      "feed_url": null,
+      "status": "active_verified",
+      "priority": "P1",
+      "editorial_value": 8,
+      "method": "youtube_data_api",
+      "live_test": "identity_confirmed_regular_poll_pending",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCFFg47yuqcbpGWX-V6LqcyA",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=74ZAXhpe9jU"
+      ],
+      "interval_seconds": 3600,
+      "live_check_utc": "2026-12-23T21:26:14Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucvh0zsrmdcvehtahk6fsyvq",
+      "name": "ROMERO — YouTube",
+      "url": "https://www.youtube.com/channel/UCVH0ZsRMDcVehTAhk6fsYVQ",
+      "channel_id": "UCVH0ZsRMDcVehTAhk6fsYVQ",
+      "feed_url": null,
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "editorial_value": 6,
+      "method": "youtube_data_api",
+      "live_test": "identity_confirmed_regular_poll_pending",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCVH0ZsRMDcVehTAhk6fsYVQ",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=iNDLTtcwgDc"
+      ],
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:26:14Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/ucfe0lhwdtkc-auavlyuhfuw",
+      "name": "Richi — YouTube",
+      "url": "https://www.youtube.com/channel/UCfE0LhwdtKc-aUaVlyuhfUw",
+      "channel_id": "UCfE0LhwdtKc-aUaVlyuhfUw",
+      "feed_url": null,
+      "status": "identity_verified_activity_pending",
+      "priority": "P3",
+      "editorial_value": 5,
+      "method": "youtube_data_api",
+      "live_test": "identity_confirmed_regular_poll_pending",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCfE0LhwdtKc-aUaVlyuhfUw",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=9e1l7aumlOk"
+      ],
+      "interval_seconds": 21600,
+      "live_check_utc": "2026-12-23T21:26:14Z"
+    },
+    {
+      "source_id": "youtube:https://www.youtube.com/channel/uczbqojysiotsxnnaqjvhd0w",
+      "name": "ВЕРТЕИЧ — YouTube",
+      "url": "https://www.youtube.com/channel/UCzbQOJYSIOtSxnnAqJvhD0w",
+      "channel_id": "UCzbQOJYSIOtSxnnAqJvhD0w",
+      "feed_url": null,
+      "status": "identity_verified_activity_pending",
+      "priority": "P2",
+      "editorial_value": 7,
+      "method": "youtube_data_api",
+      "live_test": "identity_confirmed_regular_poll_pending",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCzbQOJYSIOtSxnnAqJvhD0w",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=Z3A8eNCtz8s"
+      ],
+      "interval_seconds": 7200,
+      "live_check_utc": "2026-12-23T21:26:14Z"
     }
   ],
   "rollout": {
@@ -836,6 +950,16 @@
       "video_count": 2153,
       "quota_units_24h": 231,
       "note": "All 11 wave2 channel sources first successful. One older channel Smoke Rivero API error, awaits diagnostic recheck; topic/claim not confirmed by transport success."
+    },
+    {
+      "utc": "2026-12-23T21:26:14Z",
+      "version": "0.13.32",
+      "configured": 48,
+      "identity_confirmed_new": 6,
+      "production_ok": 47,
+      "error": 1,
+      "video_count": 2153,
+      "note": "6 wave3 identities, regular polling disabled pending budget plan."
     }
   ],
   "production_ok": 47,

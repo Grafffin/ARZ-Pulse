@@ -380,6 +380,20 @@ def editorial_packet_html(packet,selected):
   relations=[lookup.get(r['relation'],r['relation']) for r in packet['relationships'] if r['other_event_id']==card['event_id']]
   page+=f'<section><p class=meta>{E("Основная карточка" if anchor else ", ".join(relations))} · {E(card["event_id"])} · ревизия {card["revision"]}</p><h2><a href="{href}">{E(card["headline_as_source_label"])}</a></h2><p>{E(states.get(card["verification"],card["verification"]))} · {E(card["server_labels_not_verified"] or "Общее")}</p>'
   page+='<p>Основания: '+''.join(f'<a class=ref href="#ref-{rid}">#{rid}</a>' for rid in card['source_references'])+'</p><ul>'+''.join('<li>'+E(x)+'</li>' for x in card['must_verify'])+'</ul></section>'
+ page+='<section id=video-pointers><h2>Связанные видеофрагменты</h2><p class=meta>Только вручную связанные актуальные фрагменты разрешённых исходников. Таймкод — указатель для просмотра, не доказательство события.</p>'
+ if packet.get('video_pointers_truncated'):page+='<p>Показана ограниченная подборка до 25 фрагментов; возможны другие связи.</p>'
+ if not packet.get('video_pointers'):page+='<p class=meta>Пока нет актуальных связанных фрагментов.</p>'
+ def stamp(seconds):
+  n=round(seconds*1000);h,rem=divmod(n,3600000);m,rem=divmod(rem,60000);sec,ms=divmod(rem,1000)
+  return (f'{h}:' if h else '')+f'{m:02}:{sec:02}.{ms:03}'
+ for item in packet.get('video_pointers',[]):
+  url=item['url'];vid=item['id'];provider=item['provider']
+  safe=(provider=='youtube' and re.fullmatch(r'[A-Za-z0-9_-]{11}',vid) and url=='https://www.youtube.com/watch?v='+vid) or (provider=='rutube' and re.fullmatch(r'[a-f0-9]{32}',vid) and url=='https://rutube.ru/video/'+vid+'/')
+  if not safe:continue
+  name=E(item['title_as_source_label']);badge='YouTube' if provider=='youtube' else 'RUTUBE'
+  page+=f'<article><p class=meta>{badge} · фрагмент {item["segment_id"]} · ревизия видео {item["video_revision"]}</p><a target="_blank" rel="noopener noreferrer" href="{E(url)}">{name}</a><p><b>{E(stamp(item["start_seconds"]))} – {E(stamp(item["end_seconds"]))}</b>'+(' · низкая уверенность, проверить' if item['low_confidence'] else '')+'</p>'
+  page+='<p class=meta>Связано с: '+', '.join(E(x['event_id'])+' (v'+E(x['revision'])+')' for x in item['events'])+'</p></article>'
+ page+='</section>'
  page+='<section><h2>Общий перечень ссылок</h2><p class=meta>Одна строка на одинаковый URL; способы получения сохранены отдельно.</p>'
  for ref in packet['references']:
   url=ref['url'];safe=isinstance(url,str) and re.fullmatch(r'https://(?:forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+|arzhub\.top/items/changes/\d{4}-\d{2}-\d{2})',url)

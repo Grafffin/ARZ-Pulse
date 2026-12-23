@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as d:
  rr={'results':[dict(author=dict(id=51080761),id=letter*32,title=t,publication_ts=pub) for letter,t in zip('abc',[titles[0][0],titles[4][0],titles[7][0]])]}
  assert len(m.external_parse_rutube(json.dumps(rr).encode(),'51080761'))==2
  assert len(m.EXT_YT_CHANNELS)==58 and len(m.EXT_YT_WAVE3)==6
- with m.external_yt_db() as c:c.executemany("UPDATE channel_discovery SET next_due=? WHERE candidate=?",[(now+86400,n) for n in (*m.EXT_YT_DISCOVERY,*m.EXT_YT_WAVE2,*m.EXT_YT_WAVE4)])
+ with m.external_yt_db() as c:c.executemany("UPDATE channel_discovery SET next_due=? WHERE candidate=?",[(now+86400,n) for n in (*m.EXT_YT_DISCOVERY,*m.EXT_YT_WAVE2,*m.EXT_YT_WAVE4,*m.EXT_YT_WAVE5)])
  vids=[v for method,v in m.EXT_YT_WAVE3.values()];calls=[];existing=next(iter(m.EXT_YT_CHANNELS));new='UC'+'z'*22
  def req(method,params,key):
   calls.append(method)

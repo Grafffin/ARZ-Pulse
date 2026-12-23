@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as d:
  try:m.external_yt_enable(True);assert False
  except ValueError:pass
  fake.chmod(0o600);m.external_yt_enable(True)
- with m.db() as c:assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(23,)
+ with m.db() as c:assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(len(m.EXT_YT_CHANNELS),)
  now=int(time.time());m.external_yt_save(sid,entries,requested,now)
  with m.db() as c:assert not c.execute("SELECT 1 FROM external_entries WHERE provider='youtube'").fetchone()
  with m.external_yt_db() as c:assert c.execute('SELECT baseline FROM external_entries').fetchone()==(1,)

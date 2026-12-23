@@ -40,6 +40,8 @@ with tempfile.TemporaryDirectory() as d:
   with urllib.request.urlopen(urllib.request.Request(base+'/?page=radar',headers=auth)) as r:
    html=r.read().decode();assert 'совпадающих копий 1' in html and 'PRIVATE_FIXTURE_SECRET' not in html and 'MANUAL_FIXTURE_SECRET' not in html
   pathlib.Path('radar-copy-quality-fixture.html').write_text(html,encoding='utf-8')
+  with urllib.request.urlopen(urllib.request.Request(base+'/healthz',headers={'Host':'127.0.0.1:8788'})) as r:
+   h=json.load(r);assert h['radar_copy_stats']['copy_groups']==1 and h['radar_copy_stats']['copies']==1 and h['radar_copy_stats']['groups']==3
   with m.db() as c:c.execute("INSERT INTO removed_sources VALUES('second_channel')")
   with urllib.request.urlopen(urllib.request.Request(base+'/?page=radar',headers=auth)) as r:assert 'совпадающих копий 1' not in r.read().decode()
  finally:server.shutdown();server.server_close();th.join()

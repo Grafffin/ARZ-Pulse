@@ -3,8 +3,8 @@
   "checked_utc": "2026-12-23",
   "source": "research/ARZ-Pulse-master.json",
   "total": 37,
-  "canonical_ids": 33,
-  "unresolved": 4,
+  "canonical_ids": 37,
+  "unresolved": 0,
   "enabled": true,
   "notes": "Public metadata only, official YouTube Data API, TTL cache 28 days; identity-only discovery results not automatically activated. Prior Atom metadata retained for history.",
   "sources": [
@@ -66,12 +66,17 @@
       "url": "https://www.youtube.com/channel/UC5hQyIjhY8o7Vqxni791log",
       "channel_id": "UC5hQyIjhY8o7Vqxni791log",
       "feed_url": "https://www.youtube.com/xml/feeds/videos.xml?channel_id=UC5hQyIjhY8o7Vqxni791log",
-      "status": "active_verified",
+      "status": "identity_verified_game_topic",
       "priority": "P1",
       "editorial_value": 8,
-      "method": "documented_atom_feed",
-      "live_test": "not_verified",
-      "enabled": false
+      "method": "pending_enable",
+      "live_test": "identity_verified_only",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UC5hQyIjhY8o7Vqxni791log",
+      "identity_evidence": [
+        "https://www.youtube.com/channel/UC5hQyIjhY8o7Vqxni791log"
+      ],
+      "interval_seconds": 3600
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucilteyslwrlaxue8cnnpeag",
@@ -277,14 +282,15 @@
       "status": "identity_verified_historical_activity",
       "priority": "P2",
       "editorial_value": 6,
-      "method": "resolve_channel_id_first",
-      "live_test": "not_verified",
-      "enabled": false,
+      "method": "youtube_data_api",
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCysClhuhaYIbgxsEgAR-zOg",
       "identity_evidence": [
         "YouTube Data API channels.list forHandle pakemakergamechannel",
         "https://www.youtube.com/watch?v=QW5sBDQeLjc"
-      ]
+      ],
+      "interval_seconds": 21600
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucss3uptdig_ic-d7sx-weea",
@@ -323,14 +329,19 @@
       "source_id": "youtube:https://www.youtube.com/@youngsellersamp",
       "name": "Young Seller — YouTube",
       "url": "https://www.youtube.com/@YoungSellerSAMP",
-      "channel_id": null,
+      "channel_id": "UC_CQ-X34UqjJFyV0nmrK7lg",
       "feed_url": null,
-      "status": "identity_verified_activity_pending",
+      "status": "identity_verified_game_topic",
       "priority": "P1",
       "editorial_value": 8,
-      "method": "resolve_channel_id_first",
-      "live_test": "not_verified",
-      "enabled": false
+      "method": "youtube_data_api",
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
+      "canonical_url": "https://www.youtube.com/channel/UC_CQ-X34UqjJFyV0nmrK7lg",
+      "identity_evidence": [
+        "https://www.youtube.com/watch?v=86PSVUyfkzg"
+      ],
+      "interval_seconds": 21600
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucc2y9jmta4oyvpdtagh-jxq",
@@ -349,27 +360,37 @@
       "source_id": "youtube:https://www.youtube.com/pastfeed",
       "name": "Pastfeed — Maras Rofls нарезки",
       "url": "https://www.youtube.com/pastfeed",
-      "channel_id": null,
+      "channel_id": "UCHRXXDaRmrD-l5Q6pSyfTCg",
       "feed_url": null,
-      "status": "identity_verified_activity_pending",
+      "status": "identity_verified_game_topic",
       "priority": "P2",
       "editorial_value": 7,
-      "method": "resolve_channel_id_first",
-      "live_test": "not_verified",
-      "enabled": false
+      "method": "pending_enable",
+      "live_test": "identity_verified_only",
+      "enabled": false,
+      "canonical_url": "https://www.youtube.com/channel/UCHRXXDaRmrD-l5Q6pSyfTCg",
+      "identity_evidence": [
+        "https://www.youtube.com/channel/UCHRXXDaRmrD-l5Q6pSyfTCg"
+      ],
+      "interval_seconds": 3600
     },
     {
       "source_id": "youtube:https://www.youtube.com/@smoke_rivero",
       "name": "Smoke Rivero — YouTube",
       "url": "https://www.youtube.com/@Smoke_Rivero",
-      "channel_id": null,
+      "channel_id": "UCblhOXdqbl59oDR_-HEDCLw",
       "feed_url": null,
-      "status": "identity_verified_activity_pending",
+      "status": "identity_verified_game_topic",
       "priority": "P1",
       "editorial_value": 8,
-      "method": "resolve_channel_id_first",
-      "live_test": "not_verified",
-      "enabled": false
+      "method": "youtube_data_api",
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
+      "canonical_url": "https://www.youtube.com/channel/UCblhOXdqbl59oDR_-HEDCLw",
+      "identity_evidence": [
+        "https://telemetr.io/en/channels/2095441565-riveroz"
+      ],
+      "interval_seconds": 7200
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uchjec_0kpbu8fhqo0zt-e1g",
@@ -406,14 +427,15 @@
       "status": "identity_verified_historical_activity",
       "priority": "P1",
       "editorial_value": 8,
-      "method": "resolve_channel_id_first",
-      "live_test": "not_verified",
-      "enabled": false,
+      "method": "youtube_data_api",
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCJZNOM92mCHO3xrjR7g4Izg",
       "identity_evidence": [
         "YouTube Data API channels.list forHandle yumatoren",
         "https://www.youtube.com/watch?v=Huqt4B2zOhQ"
-      ]
+      ],
+      "interval_seconds": 21600
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/ucpay06ykuqn5aq3z2vj9uvg",
@@ -497,23 +519,29 @@
       "source_id": "youtube:https://www.youtube.com/@alik.lezgin",
       "name": "Алик Лезгин — YouTube",
       "url": "https://www.youtube.com/@alik.lezgin",
-      "channel_id": null,
+      "channel_id": "UCLAwtmZsZQrbyUC4kOA9uCg",
       "feed_url": null,
-      "status": "recent_signal",
+      "status": "identity_verified_game_topic",
       "priority": "P1",
       "editorial_value": 8,
-      "method": "resolve_channel_id_first",
-      "live_test": "not_verified",
-      "enabled": false
+      "method": "youtube_data_api",
+      "live_test": "scheduled_initial_poll",
+      "enabled": true,
+      "canonical_url": "https://www.youtube.com/channel/UCLAwtmZsZQrbyUC4kOA9uCg",
+      "identity_evidence": [
+        "https://www.youtube.com/channel/UCCH5tjTkezWxLdSPQbIVPtg"
+      ],
+      "interval_seconds": 3600
     }
   ],
   "rollout": {
-    "as_of_utc": "2026-12-23T19:54:30Z",
-    "version": "0.13.15",
-    "enabled": 30,
-    "initial_channels_confirmed": 23,
+    "as_of_utc": "2026-12-24T00:07:00+04:00",
+    "version": "0.13.17",
+    "enabled": 35,
+    "success": 29,
     "discovery_candidates": 7,
-    "resolved": 3,
+    "resolved": 7,
+    "remaining_verified_candidates": 2,
     "budget_units_rolling_24h": 2500
   }
 }

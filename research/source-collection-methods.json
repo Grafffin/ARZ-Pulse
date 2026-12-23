@@ -126,16 +126,18 @@
       ]
     },
     "kick": {
-      "mechanism": "Official channels and livestreams endpoint; no unofficial VOD scrape",
+      "mechanism": "Official GET /public/v1/channels?slug=... -> broadcaster_user_id; GET /public/v1/users/livestreams?user_id=... (up to 100); /public/v2/livestreams for category paging; event webhook livestream.status.updated optional, no unofficial VOD scraping",
       "auth": "App Access Token",
-      "limits": "Unverified",
+      "limits": "Provider rate limits unverified; 403 in two anonymous probes; local polling budget 144/day at 10 min",
       "cost": "No paid request",
       "data": [
         "stream metadata and links"
       ],
-      "evidence": "Documented only",
+      "evidence": "Swagger verified Dec 23; deprecated v1 livestreams must not be used. Anonymous channel GET and public-key GET both HTTP 403 from cloud; authenticated access untested.",
       "docs": [
-        "https://api.kick.com/swagger/index.html",
+        "https://api.kick.com/swagger/doc.yaml",
+        "https://github.com/KickEngineering/KickDevDocs/blob/main/changelog.md",
+        "https://github.com/KickEngineering/KickDevDocs/blob/main/events/introduction.md",
         "https://dev.kick.com/terms-of-service"
       ]
     },
@@ -251,14 +253,14 @@
       ]
     },
     "ok": {
-      "mechanism": "stream.getMemberGroupsFeed, mediatopic.getByIds; only permissioned data",
+      "mechanism": "group.getInfo (group uid, selected fields, session required for External apps); stream.getMemberGroupsFeed for authorized member-group feed (no direct group_id parameter), mediatopic.getByIds with known topic IDs",
       "auth": "App key/signature, session, scopes",
       "limits": "Unverified",
       "cost": null,
       "data": [
         "authorized links and post metadata"
       ],
-      "evidence": "Docs only, low priority",
+      "evidence": "Official methods verified; only one catalog group; same network VK/YT alternatives; no authenticated live test.",
       "docs": [
         "https://apiok.ru/dev/methods/rest/stream/stream.getMemberGroupsFeed"
       ]
@@ -4620,7 +4622,7 @@
       "external_id": "marasshakur",
       "method_profile": "kick",
       "operational_state": "candidate",
-      "technical_evidence": "documented_not_live_verified",
+      "technical_evidence": "official_swagger_verified_anonymous_http_403",
       "access_category_original": "B",
       "rights_status": "not_confirmed_for_automated_editorial_reuse",
       "enabled": false,

@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory() as d:
  server=m.ThreadingHTTPServer(('127.0.0.1',0),m.Panel);th=threading.Thread(target=server.serve_forever,daemon=True);th.start()
  base='http://127.0.0.1:'+str(server.server_port);auth={'Authorization':'Basic '+base64.b64encode(b'admin:fixture-password').decode()}
  try:
-  r=urllib.request.urlopen(urllib.request.Request(base+'/?page=external',headers=auth));body=r.read().decode()
+  r=urllib.request.urlopen(urllib.request.Request(base+'/?page=external&view=publications&platform=youtube',headers=auth));body=r.read().decode()
   assert 'Включить YouTube' in body and 'a'*39 not in body and 'youtube.com/watch?v='+ids[0] in body
   r=urllib.request.urlopen(urllib.request.Request(base+'/?page=video',headers=auth));assert 'Аризона обновление' in r.read().decode()
   r=urllib.request.urlopen(urllib.request.Request(base+'/healthz',headers={'Host':'127.0.0.1:8788'}));j=json.loads(r.read())

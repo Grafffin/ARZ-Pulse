@@ -2126,19 +2126,99 @@
           "classification": "parent",
           "live_list_verified": false,
           "public_reference": "https://pawno-help.ru/threads/blok-s-ssylkami.6725/"
+        },
+        {
+          "id": 1202,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 22,
+          "public_reference": "https://forum.arizona-rp.com/forums/1202/"
+        },
+        {
+          "id": 1207,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 14,
+          "public_reference": "https://forum.arizona-rp.com/forums/1207/"
+        },
+        {
+          "id": 625,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 2,
+          "public_reference": "https://forum.arizona-rp.com/forums/625/"
+        },
+        {
+          "id": 1208,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 8,
+          "public_reference": "https://forum.arizona-rp.com/forums/1208/"
+        },
+        {
+          "id": 627,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 4,
+          "public_reference": "https://forum.arizona-rp.com/forums/627/"
+        },
+        {
+          "id": 1209,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 14,
+          "public_reference": "https://forum.arizona-rp.com/forums/1209/"
+        },
+        {
+          "id": 1370,
+          "name": "Жалобы на nonRP разводы",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 1,
+          "public_reference": "https://forum.arizona-rp.com/forums/1370/"
+        },
+        {
+          "id": 1201,
+          "name": "Опровержение со слетов",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "related_review",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 5,
+          "public_reference": "https://forum.arizona-rp.com/forums/1201/"
+        },
+        {
+          "id": 1554,
+          "name": "Жалобы на нарушения правил серверных мероприятий",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 497,
+          "public_reference": "https://forum.arizona-rp.com/forums/1554/"
         }
       ],
-      "complaint_child_ids_unclassified": [
-        1202,
-        1207,
-        625,
-        1208,
-        627,
-        1209,
-        1370,
-        1201,
-        1554
-      ],
+      "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
       "auction_candidate_nodes": [],
       "auction_example_topics": [],
@@ -2168,20 +2248,109 @@
           "classification": "parent",
           "live_list_verified": false,
           "public_reference": "https://pawno-help.ru/threads/blok-s-ssylkami.6725/"
+        },
+        {
+          "id": 1203,
+          "name": "Жалобы на администрацию",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 13,
+          "public_reference": "https://forum.arizona-rp.com/forums/1203/"
+        },
+        {
+          "id": 1212,
+          "name": "Жалобы на игроков состоящих в гос.организациях",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 6,
+          "public_reference": "https://forum.arizona-rp.com/forums/1212/"
+        },
+        {
+          "id": 1213,
+          "name": "Жалобы на игроков не сост. в организациях",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 8,
+          "public_reference": "https://forum.arizona-rp.com/forums/1213/"
+        },
+        {
+          "id": 1214,
+          "name": "Жалобы на бандитов",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 3,
+          "public_reference": "https://forum.arizona-rp.com/forums/1214/"
+        },
+        {
+          "id": 632,
+          "name": "Жалобы на мафии",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 3,
+          "public_reference": "https://forum.arizona-rp.com/forums/632/"
+        },
+        {
+          "id": 633,
+          "name": "Жалобы на лидеров",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 2,
+          "public_reference": "https://forum.arizona-rp.com/forums/633/"
+        },
+        {
+          "id": 1679,
+          "name": "Опровержения на слёты",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "related_review",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 840,
+          "public_reference": "https://forum.arizona-rp.com/forums/1679/"
+        },
+        {
+          "id": 1540,
+          "name": "Жалобы на нарушение правил семейных захватов",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 148,
+          "public_reference": "https://forum.arizona-rp.com/forums/1540/"
+        },
+        {
+          "id": 1874,
+          "name": "Жалобы на участников мероприятия операция",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 185,
+          "public_reference": "https://forum.arizona-rp.com/forums/1874/"
+        },
+        {
+          "id": 915,
+          "name": "Жалобы на NonRP разводы/слеты",
+          "source": "ArizonaAI /forum/category/{id}, prior verified parent children",
+          "classification": "complaint",
+          "metadata_verified": true,
+          "live_list_verified": false,
+          "pages_count": 1,
+          "public_reference": "https://forum.arizona-rp.com/forums/915/"
         }
       ],
-      "complaint_child_ids_unclassified": [
-        1203,
-        1212,
-        1213,
-        1214,
-        632,
-        633,
-        1679,
-        1540,
-        1874,
-        915
-      ],
+      "complaint_child_ids_unclassified": [],
       "auction_nodes": [
         {
           "id": 1565,
@@ -3349,7 +3518,13 @@
         "live_result_verified": false
       },
       "status": "missing_from_provider_server_catalog",
-      "poll_enabled": false
+      "poll_enabled": false,
+      "latest_category_search": {
+        "known_at_utc": "2026-12-23T19:33:01.211282+00:00",
+        "query": "Home жалобы",
+        "result": "no matching categories returned by provider",
+        "http": 200
+      }
     },
     {
       "server_key": "mobile:1",
@@ -3405,7 +3580,13 @@
           "source": "https://pawno-help.ru/threads/blok-s-ssylkami.6725/"
         }
       ],
-      "poll_enabled": false
+      "poll_enabled": false,
+      "latest_category_search": {
+        "known_at_utc": "2026-12-23T19:33:01.211282+00:00",
+        "query": "Mobile 2 жалобы",
+        "result": "no matching categories returned by provider",
+        "http": 200
+      }
     },
     {
       "server_key": "mobile:3",
@@ -3432,7 +3613,13 @@
           "source": "https://pawno-help.ru/threads/blok-s-ssylkami.6725/"
         }
       ],
-      "poll_enabled": false
+      "poll_enabled": false,
+      "latest_category_search": {
+        "known_at_utc": "2026-12-23T19:33:01.211282+00:00",
+        "query": "Mobile 3 жалобы",
+        "result": "no matching categories returned by provider",
+        "http": 200
+      }
     },
     {
       "server_key": "vc",
@@ -3452,7 +3639,13 @@
         "live_result_verified": false
       },
       "status": "missing_from_provider_server_catalog",
-      "poll_enabled": false
+      "poll_enabled": false,
+      "latest_category_search": {
+        "known_at_utc": "2026-12-23T19:33:01.211282+00:00",
+        "query": "Vice City жалобы",
+        "result": "no matching categories returned by provider",
+        "http": 200
+      }
     }
   ],
   "methods": {
@@ -3471,12 +3664,12 @@
     "servers_with_roots": 32,
     "servers_with_complaint_nodes": 33,
     "servers_with_auction_nodes": 19,
-    "complaint_nodes": 266,
+    "complaint_nodes": 285,
     "auction_nodes": 21,
     "auction_candidate_nodes": 7,
     "servers_with_auction_nodes_or_candidates": 23,
     "auction_example_topics": 65,
-    "unclassified_child_ids": 19,
+    "unclassified_child_ids": 0,
     "auction_root_search_checked": 20
   },
   "monitoring_rollout": {
@@ -3497,6 +3690,21 @@
       "forum_successful_sources": 6,
       "source_entry_links": 65
     },
-    "note": "poll_enabled flags in the original discovery snapshot describe historic pre-rollout validation; the runtime configuration and healthz now determine enabled and live status. Do not equate discovered node with successfully fetched."
+    "note": "poll_enabled flags in the original discovery snapshot describe historic pre-rollout validation; the runtime configuration and healthz now determine enabled and live status. Do not equate discovered node with successfully fetched.",
+    "pending_version": "0.13.13",
+    "pending_counts": {
+      "complaint": 264,
+      "auction_category": 21,
+      "auction_result_search": 34,
+      "auction_start_search": 13
+    }
+  },
+  "latest_category_discovery": {
+    "checked_at_utc": "2026-12-23T19:41:58Z",
+    "requests": 23,
+    "verified_children": 19,
+    "missing_server_queries": 4,
+    "method": "read-only, sequential >=20s interval",
+    "notes": "Metadata confirmation does not imply live list fetch or all forum data completeness."
   }
 }

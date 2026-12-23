@@ -44,7 +44,11 @@ EXT_FORUM_NODES={3630:'Администрация',3544:'Игроки вне о�
  3547:'Мафии',3548:'Государственные организации',3549:'НРП-разводы',3550:'Опровержения',3551:'Серверные мероприятия'}
 EXT_FORUM_BASE='https://arizona-ai.ru/api/v1/'
 EXT_FORUM_RESULTS=EXT_FORUM_BASE+'forum/search/threads?'+urllib.parse.urlencode(dict(query='Аукцион завершен',nodes=3767,include_children='false',search_type='post',sort='date'))
+EXT_YT_CHANNELS={'UCXotYezBideUT6nfBryO1uw': 'Arizona Games — видео', 'UCilTeYSLWrLaXuE8CNNPeAg': 'Чикардо', 'UCdjP12lbrkYBniQ8HzFZR-A': 'Sanchezics', 'UCuWNmdHbXJ0fUMvfCUC7vdg': 'ХОМЕР', 'UCdm4DqOP4GyHcMl1_SihbJQ': 'хБим.', 'UCBvmDtemcjIGaRET5FZXPBg': 'MONTA', 'UC7WXK9o6Ji0mff2ZPln7jDw': 'treyz!', 'UC9ErqoQCk1ViLjLiBCCb9iA': 'Jayscore', 'UCUnegYVRTamiOhBJxN0I7rw': 'Bobylew', 'UCdkwPZqJGBBH4Ko3kuHHEmA': 'Рина', 'UCBgO4VWzJZhTArw0yAUOm_Q': 'Ernesto Show', 'UC6sLZEmljKETj2E45WCCPKA': 'Waldemar', 'UC5127mnNnKh3tJ_8hNaUaAA': 'Zlappy', 'UCQviKmxQcQexeHHkqH7kBOA': 'DEVDSTVX — Каратель Госки', 'UCYIopnTTpzWoFOFf9vX45Zw': 'Грозная Гантеля — YouTube', 'UChJEc_0Kpbu8Fhqo0zT-E1g': 'Стью — YouTube', 'UCsfJWA_lsGfFUklldG9-m0Q': 'Sergey Lance — YouTube', 'UCPaY06ykUqN5aQ3Z2vj9UVg': 'Vanilka — YouTube', 'UCiHPH2wnHA21DhYT7MBHJXA': 'Маструм — YouTube', 'UCkFDQjKYMsb7mQvpspTV6_A': 'Ринжи — YouTube', 'UCI5WIvTzOMlMpDN3VgUjt7w': 'Black Jesus — YouTube', 'UC91Qqy0dNsW5Fcj0eNgZWdg': 'Денказор — YouTube', 'UCCH5tjTkezWxLdSPQbIVPtg': 'Айдана — YouTube'}
+EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
+EXT_YT_TTL=28*86400
 EXTERNAL_SPECS={
+ **{"youtube."+k:("youtube","YouTube · "+v,"https://www.youtube.com/channel/"+k,3600) for k,v in EXT_YT_CHANNELS.items()},
  **{f'forum.{k}':('forum_thread','Drake · '+v,EXT_FORUM_BASE+f'forum/category/{k}/threads/details?page=1',28800) for k,v in EXT_FORUM_NODES.items()},
  'forum.3767':('forum_thread','Drake · Форумные аукционы',EXT_FORUM_BASE+'forum/category/3767/threads/details?page=1',28800),
  'arzhub.changes':('arzhub_changes','ArzHub · Изменения предметов','https://arzhub.top/items/changes',21600),
@@ -65,11 +69,15 @@ def external_init():
   for col in ('published_label','flags'):
    if col not in {r[1] for r in c.execute('PRAGMA table_info(external_entries)')}:c.execute(f"ALTER TABLE external_entries ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
   c.execute("CREATE TABLE IF NOT EXISTS external_refs(source_id TEXT,provider TEXT,remote_id TEXT,last_seen INTEGER,PRIMARY KEY(source_id,provider,remote_id))")
-  c.executemany("INSERT OR IGNORE INTO external_sources(id,provider,label,url,interval,enabled,status) VALUES(?,?,?,?,?,?,?)",[(k,*v,int(not k.startswith('forum.')),'Нужен ключ / включение' if k.startswith('forum.') else 'pending') for k,v in EXTERNAL_SPECS.items()])
+  c.executemany("INSERT OR IGNORE INTO external_sources(id,provider,label,url,interval,enabled,status) VALUES(?,?,?,?,?,?,?)",[(k,*v,int(not k.startswith(('forum.','youtube.'))),'Нужен ключ / включение' if k.startswith(('forum.','youtube.')) else 'pending') for k,v in EXTERNAL_SPECS.items()])
   c.execute("CREATE TABLE IF NOT EXISTS forum_calls(seq INTEGER PRIMARY KEY,ts INTEGER NOT NULL)")
   c.execute('CREATE INDEX IF NOT EXISTS forum_calls_ts ON forum_calls(ts)')
   c.execute("CREATE TABLE IF NOT EXISTS forum_budget(id INTEGER PRIMARY KEY CHECK(id=1),checked INTEGER DEFAULT 0,remaining INTEGER DEFAULT 0,cooldown INTEGER DEFAULT 0)")
   c.execute('INSERT OR IGNORE INTO forum_budget(id) VALUES(1)')
+  c.execute('CREATE TABLE IF NOT EXISTS youtube_calls(seq INTEGER PRIMARY KEY,ts INTEGER NOT NULL)')
+  c.execute('CREATE INDEX IF NOT EXISTS youtube_calls_ts ON youtube_calls(ts)')
+  c.execute('CREATE TABLE IF NOT EXISTS youtube_budget(id INTEGER PRIMARY KEY CHECK(id=1),cooldown INTEGER DEFAULT 0)')
+  c.execute('INSERT OR IGNORE INTO youtube_budget(id) VALUES(1)')
 external_init()
 VIDEO_STATES={'new','review','await_media','reviewed','discarded'}
 VIDEO_PROVIDERS={'rutube','youtube'}
@@ -81,6 +89,31 @@ def video_init():
    manifest TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL DEFAULT 0,
    PRIMARY KEY(provider,remote_id))""")
 video_init()
+def external_yt_db():
+ c=sqlite3.connect(DATA/'youtube-cache.db',timeout=30)
+ c.execute('PRAGMA journal_mode=WAL');c.execute('PRAGMA secure_delete=ON')
+ return c
+def external_yt_init():
+ with external_yt_db() as c:
+  c.execute("CREATE TABLE IF NOT EXISTS external_entries(provider TEXT,remote_id TEXT,title TEXT,url TEXT,first_seen INTEGER,last_seen INTEGER,revision INTEGER DEFAULT 1,baseline INTEGER DEFAULT 1,published_label TEXT NOT NULL DEFAULT '',flags TEXT NOT NULL DEFAULT '',PRIMARY KEY(provider,remote_id))")
+  c.execute("CREATE TABLE IF NOT EXISTS external_refs(source_id TEXT,provider TEXT,remote_id TEXT,last_seen INTEGER,PRIMARY KEY(source_id,provider,remote_id))")
+  c.execute("CREATE TABLE IF NOT EXISTS video_review(provider TEXT NOT NULL,remote_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'new',note TEXT NOT NULL DEFAULT '',manifest TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(provider,remote_id))")
+external_yt_init()
+def external_yt_purge(now):
+ with external_yt_db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  c.execute('DELETE FROM external_entries WHERE last_seen<?',(now-EXT_YT_TTL,))
+  for table in ('external_refs','video_review'):
+   c.execute('DELETE FROM '+table+' WHERE NOT EXISTS(SELECT 1 FROM external_entries e WHERE e.provider='+table+'.provider AND e.remote_id='+table+'.remote_id)')
+  c.commit()
+  c.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+external_yt_purge(int(time.time()))
+def external_yt_attach(c):
+ # Only needed for combined read views, never put API data into pulse.db.
+ c.execute('ATTACH DATABASE ? AS yt',(str(DATA/'youtube-cache.db'),))
+def external_yt_counts():
+ with external_yt_db() as c:
+  return dict(c.execute('SELECT r.source_id,count(*) FROM external_refs r JOIN external_entries e ON e.provider=r.provider AND e.remote_id=r.remote_id WHERE e.last_seen>=? GROUP BY r.source_id',(int(time.time())-EXT_YT_TTL,)))
 def video_manifest(raw):
  if not isinstance(raw,str) or len(raw)>60000:raise ValueError('invalid manifest')
  v=json.loads(raw)
@@ -104,9 +137,9 @@ def video_manifest(raw):
 def video_change(provider,remote,rev,state,note='',manifest=None,clear=False):
  if provider not in VIDEO_PROVIDERS or state not in VIDEO_STATES or not isinstance(note,str) or len(note)>500:raise ValueError('invalid review')
  if manifest is not None:manifest=video_manifest(manifest)
- with db() as c:
+ with (external_yt_db() if provider=='youtube' else db()) as c:
   c.execute('BEGIN IMMEDIATE')
-  row=c.execute('SELECT revision FROM external_entries WHERE provider=? AND remote_id=?',(provider,remote)).fetchone()
+  row=c.execute("SELECT revision FROM external_entries WHERE provider=? AND remote_id=? AND (provider<>'youtube' OR last_seen>=?)",(provider,remote,int(time.time())-EXT_YT_TTL)).fetchone()
   if not row or row[0]!=rev:raise ValueError('stale or unknown video')
   old=c.execute('SELECT revision,manifest FROM video_review WHERE provider=? AND remote_id=?',(provider,remote)).fetchone()
   retained=old[1] if old and old[0]==rev and not clear else ''
@@ -119,18 +152,19 @@ def video_rows(query):
  raw_page=query.get('p',['1'])[0]
  page=max(1,min(1000,int(raw_page) if re.fullmatch('[0-9]{1,6}',raw_page) else 1))
  like='%'+text.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
- where="e.provider IN ('rutube','youtube') AND (casefold(e.title) LIKE ? ESCAPE '\\' OR casefold(e.remote_id) LIKE ? ESCAPE '\\')"
- args=[like,like]
+ where="e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?) AND (casefold(e.title) LIKE ? ESCAPE '\\' OR casefold(e.remote_id) LIKE ? ESCAPE '\\')"
+ args=[int(time.time())-EXT_YT_TTL,like,like]
  if state in VIDEO_STATES:
   where+=" AND CASE WHEN r.revision=e.revision THEN r.state ELSE 'new' END=?";args.append(state)
  with db() as c:
+  external_yt_attach(c)
   c.create_function('casefold',1,lambda text:(text or '').casefold(),deterministic=True)
-  n=c.execute("SELECT count(*) FROM external_entries e LEFT JOIN video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id WHERE "+where,args).fetchone()[0]
+  n=c.execute("SELECT count(*) FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id WHERE "+where,args).fetchone()[0]
   rows=c.execute("""SELECT e.provider,e.remote_id,e.title,e.url,e.revision,e.baseline,e.published_label,e.flags,
    CASE WHEN r.revision=e.revision THEN r.state ELSE 'new' END,
    coalesce(r.note,''),CASE WHEN r.revision=e.revision THEN coalesce(r.manifest,'') ELSE '' END,
    CASE WHEN r.revision IS NOT NULL AND r.revision<>e.revision THEN 1 ELSE 0 END
-   FROM external_entries e LEFT JOIN video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id WHERE """+where+
+   FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id WHERE """+where+
    " ORDER BY e.baseline,e.first_seen DESC,e.remote_id LIMIT 30 OFFSET ?",args+[(page-1)*30]).fetchall()
  return rows,n,page
 def external_parse_help(raw):
@@ -350,6 +384,103 @@ def external_forum_tick(sid,url,now):
   with db() as c:c.execute('UPDATE forum_budget SET cooldown=? WHERE id=1',(now+3600,))
   external_forum_defer(sid,now,now+3600,'Ошибка API / схема — пауза')
  return True
+def external_yt_key():
+ path=DATA/'youtube-api.key'
+ try:
+  st=path.lstat()
+  if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)&0o077 or st.st_size>256:return ''
+  key=path.read_text().strip()
+  return key if re.fullmatch('[A-Za-z0-9_-]{20,128}',key) else ''
+ except (OSError,ValueError):return ''
+def external_yt_request(method,params,key):
+ if method not in ('channels','playlistItems','videos') or not re.fullmatch('[A-Za-z0-9_-]{20,128}',key):raise ValueError('yt_request')
+ url=EXT_YT_BASE+method+'?'+urllib.parse.urlencode(params)
+ opener=urllib.request.build_opener(ExternalNoRedirect())
+ try:
+  with opener.open(urllib.request.Request(url,headers={'x-goog-api-key':key,'Accept':'application/json','User-Agent':EXT_UA}),timeout=15) as resp:
+   raw=resp.read(EXT_LIMIT+1)
+   if len(raw)>EXT_LIMIT:raise ValueError('yt_response_size')
+   data=json.loads(raw)
+ except urllib.error.HTTPError as e:raise RuntimeError('HTTP '+str(e.code)) from None
+ if not isinstance(data,dict) or not isinstance(data.get('items'),list) or len(data['items'])>50:raise ValueError('yt_response_schema')
+ return data['items']
+def external_yt_collect(channel,key,get=None):
+ if channel not in EXT_YT_CHANNELS:raise ValueError('yt_channel')
+ get=get or external_yt_request
+ rows=get('channels',{'part':'contentDetails','id':channel,'fields':'items(id,contentDetails/relatedPlaylists/uploads)'},key)
+ if len(rows)!=1 or rows[0].get('id')!=channel:raise ValueError('yt_channel_not_found')
+ pl=rows[0].get('contentDetails',{}).get('relatedPlaylists',{}).get('uploads','')
+ if not isinstance(pl,str) or not re.fullmatch('[A-Za-z0-9_-]{12,80}',pl):raise ValueError('yt_playlist')
+ rows=get('playlistItems',{'part':'contentDetails','playlistId':pl,'maxResults':50,'fields':'items(contentDetails/videoId)'},key)
+ ids=[]
+ for row in rows:
+  ident=row.get('contentDetails',{}).get('videoId','')
+  if not isinstance(ident,str) or not re.fullmatch('[A-Za-z0-9_-]{11}',ident):raise ValueError('yt_video_id')
+  if ident not in ids:ids.append(ident)
+ if not ids:return [],ids
+ rows=get('videos',{'part':'snippet,status','id':','.join(ids),'fields':'items(id,snippet(channelId,title,publishedAt,liveBroadcastContent),status/privacyStatus)'},key)
+ items={}
+ for row in rows:
+  ident=row.get('id');sn=row.get('snippet',{})
+  if ident not in ids or sn.get('channelId')!=channel:raise ValueError('yt_owner_or_id')
+  if row.get('status',{}).get('privacyStatus')!='public':continue
+  title=sn.get('title');pub=sn.get('publishedAt')
+  if not isinstance(title,str) or not title.strip() or not isinstance(pub,str) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})',pub):raise ValueError('yt_metadata')
+  az=bool(re.search(r'arizona|аризон',title,re.I))
+  if not az and re.search(r'родин|rodina|grand mobile|гранд мобайл|black russia',title,re.I):continue
+  flags='Аризона' if az else 'Проверить игру'
+  if sn.get('liveBroadcastContent') in ('upcoming','live'):flags+=' · трансляция/премьера'
+  items[ident]=(ident,' '.join(title.split())[:250],'https://www.youtube.com/watch?v='+ident,pub,flags)
+ return list(items.values()),ids
+def external_yt_reserve(now):
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  c.execute('DELETE FROM youtube_calls WHERE ts<=?',(now-86400,))
+  n,old=c.execute('SELECT count(*),min(ts) FROM youtube_calls').fetchone()
+  cooldown=c.execute('SELECT cooldown FROM youtube_budget WHERE id=1').fetchone()[0]
+  due=max(cooldown,(old or 0)+86400 if n+3>2500 else 0)
+  if due>now:return due
+  c.executemany('INSERT INTO youtube_calls(ts) VALUES(?)',[(now,)]*3)
+  return 0
+def external_yt_save(sid,entries,ids,now):
+ with db() as main:
+  main.execute('BEGIN IMMEDIATE')
+  row=main.execute('SELECT enabled,baseline,interval,last_success FROM external_sources WHERE id=?',(sid,)).fetchone()
+  if not row or not row[0]:return False
+  baseline=bool(row[1] and row[3]>=now-EXT_YT_TTL)
+  with external_yt_db() as c:
+   c.execute('BEGIN IMMEDIATE')
+   visible={e[0] for e in entries}
+   for ident in set(ids)-visible:
+    c.execute("DELETE FROM external_entries WHERE provider='youtube' AND remote_id=?",(ident,))
+    c.execute("DELETE FROM external_refs WHERE provider='youtube' AND remote_id=?",(ident,))
+    c.execute("DELETE FROM video_review WHERE provider='youtube' AND remote_id=?",(ident,))
+   for ident,title,url,pub,flags in entries:
+    c.execute("""INSERT INTO external_entries(provider,remote_id,title,url,first_seen,last_seen,baseline,published_label,flags) VALUES('youtube',?,?,?,?,?,?,?,?)
+     ON CONFLICT(provider,remote_id) DO UPDATE SET revision=revision+CASE WHEN title<>excluded.title OR published_label<>excluded.published_label OR flags<>excluded.flags THEN 1 ELSE 0 END,
+      title=excluded.title,last_seen=excluded.last_seen,published_label=excluded.published_label,flags=excluded.flags""",(ident,title,url,now,now,0 if baseline else 1,pub,flags))
+    c.execute("INSERT INTO external_refs VALUES(?,'youtube',?,?) ON CONFLICT(source_id,provider,remote_id) DO UPDATE SET last_seen=excluded.last_seen",(sid,ident,now))
+  main.execute("UPDATE external_sources SET baseline=1,status='OK',last_attempt=?,last_success=?,next_due=?,failures=0 WHERE id=?",(now,now,now+row[2],sid))
+ return True
+def external_yt_tick(sid,now):
+ key=external_yt_key()
+ if not key:external_fail(sid,'Нужен защищённый ключ',now,disable=True);return True
+ due=external_yt_reserve(now)
+ if due:
+  external_forum_defer(sid,now,due,'Пауза бюджета');return True
+ try:
+  entries,ids=external_yt_collect(sid.split('.',1)[1],key)
+  external_yt_save(sid,entries,ids,int(time.time()))
+ except RuntimeError as e:
+  if str(e) in ('HTTP 401','HTTP 403','HTTP 429'):
+   with db() as c:c.execute('UPDATE youtube_budget SET cooldown=? WHERE id=1',(now+21600,))
+   external_forum_defer(sid,now,now+21600,'API отказ / квота — пауза')
+  else:external_fail(sid,'YouTube API error',now,retry=3600)
+ except Exception:external_fail(sid,'YouTube API/schema error',now,retry=3600)
+ return True
+def external_yt_enable(enabled):
+ if enabled and not external_yt_key():raise ValueError('youtube key required')
+ with db() as c:c.execute("UPDATE external_sources SET enabled=?,status=?,next_due=0 WHERE id LIKE 'youtube.%'",(int(enabled),'pending' if enabled else 'paused'))
 def external_fail(sid,status,now,retry=0,disable=False):
  with db() as c:
   row=c.execute('SELECT failures,enabled FROM external_sources WHERE id=?',(sid,)).fetchone()
@@ -378,6 +509,7 @@ def external_tick():
  sid,url,etag,modified,baseline,interval=row
  if sid not in EXTERNAL_SPECS or url!=EXTERNAL_SPECS[sid][2]:external_fail(sid,'endpoint_not_approved',now,disable=True);return True
  if sid.startswith('forum.'):return external_forum_tick(sid,url,now)
+ if sid.startswith('youtube.'):return external_yt_tick(sid,now)
  try:
   permitted=external_allowed(url,now)
   if permitted is False:external_fail(sid,'robots_denied',now,disable=True);return True
@@ -401,8 +533,13 @@ def external_tick():
  except Exception as e:external_fail(sid,type(e).__name__+(':'+str(e)[:80] if isinstance(e,ValueError) else ''),now)
  return True
 async def external_worker():
+ last_purge=0
  while True:
-  try:await asyncio.to_thread(external_tick)
+  try:
+   now=int(time.time())
+   if now-last_purge>=3600:
+    await asyncio.to_thread(external_yt_purge,now);last_purge=now
+   await asyncio.to_thread(external_tick)
   except Exception as e:print('External:',type(e).__name__,flush=True)
   await asyncio.sleep(30)
 def external_forum_enable(enabled):
@@ -411,6 +548,7 @@ def external_forum_enable(enabled):
 def external_toggle(sid,enabled):
  if sid not in EXTERNAL_SPECS:raise ValueError('unknown source')
  if enabled and sid.startswith('forum.') and not external_forum_key():raise ValueError('forum key required')
+ if enabled and sid.startswith('youtube.') and not external_yt_key():raise ValueError('youtube key required')
  with db() as c:c.execute("UPDATE external_sources SET enabled=?,status=?,next_due=0 WHERE id=?",(int(enabled),'pending' if enabled else 'paused',sid))
 def media_kind(m):
  if m.sticker or m.gif:return 'ignored'
@@ -582,6 +720,7 @@ class Panel(BaseHTTPRequestHandler):
    elif self.path=='/import':import_catalog(f['catalog'][0])
    elif self.path=='/external-toggle':external_toggle(f['id'][0],f['enabled'][0]=='1')
    elif self.path=='/forum-enable':external_forum_enable(f['enabled'][0]=='1')
+   elif self.path=='/youtube-enable':external_yt_enable(f['enabled'][0]=='1')
    elif self.path=='/video-review':
     video_change(f['provider'][0],f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0],clear=f.get('clear',[''])[0]=='1')
    elif self.path=='/video-import':
@@ -599,7 +738,7 @@ class Panel(BaseHTTPRequestHandler):
       c.execute('DELETE FROM subscriptions WHERE lower(name)=lower(?)',(name,))
    else:raise ValueError()
   except (ValueError,KeyError,TypeError,OverflowError,IndexError):self.send_error(400);return
-  self.send_response(303);self.send_header('Location','/?page=external' if self.path in ('/external-toggle','/forum-enable') else '/?page=video' if self.path in ('/video-review','/video-import') else '/');self.end_headers()
+  self.send_response(303);self.send_header('Location','/?page=external' if self.path in ('/external-toggle','/forum-enable','/youtube-enable') else '/?page=video' if self.path in ('/video-review','/video-import') else '/');self.end_headers()
  def do_GET(self):
   if self.path=='/healthz':
    # Local operational counters ONLY. No credentials, names/IDs of Telegram chats, content or paths.
@@ -611,11 +750,14 @@ class Panel(BaseHTTPRequestHandler):
     tg=c.execute("SELECT count(*),sum(CASE WHEN status='Опрос OK' THEN 1 ELSE 0 END) FROM sources").fetchone()
     forum_used=c.execute('SELECT count(*) FROM forum_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
     lifetime=c.execute('SELECT coalesce(sum(CASE WHEN deleted=0 AND revision>1 THEN 1 ELSE 0 END),0),coalesce(sum(deleted),0) FROM message_lifecycle').fetchone()
+    external_yt_attach(c)
+    youtube_used=c.execute('SELECT count(*) FROM youtube_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
     video=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN r.revision=e.revision AND r.state='reviewed' THEN 1 ELSE 0 END),0),
      coalesce(sum(CASE WHEN r.revision=e.revision AND r.manifest<>'' THEN 1 ELSE 0 END),0)
-     FROM external_entries e LEFT JOIN video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id
-     WHERE e.provider IN ('rutube','youtube')""").fetchone()
-   payload=json.dumps({'version':'0.13.6','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'forum_calls_24h':forum_used,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+     FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
+     WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
+   yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
+   payload=json.dumps({'version':'0.13.7','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -645,9 +787,12 @@ class Panel(BaseHTTPRequestHandler):
   elif page=='external':
    with db() as c:
     ext=c.execute("SELECT id,label,url,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY label").fetchall()
-    links=c.execute('SELECT title,url,first_seen,last_seen,revision,baseline,published_label,flags FROM external_entries ORDER BY baseline,first_seen DESC,remote_id DESC LIMIT 100').fetchall()
+    external_yt_attach(c)
+    links=c.execute("SELECT title,url,first_seen,last_seen,revision,baseline,published_label,flags FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) WHERE provider<>'youtube' OR last_seen>=? ORDER BY baseline,first_seen DESC,remote_id DESC LIMIT 100",(int(time.time())-EXT_YT_TTL,)).fetchall()
+    youtube_used=c.execute('SELECT count(*) FROM youtube_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
     forum_used=c.execute('SELECT count(*) FROM forum_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
-   body+=external_table(ext,links,hidden,bool(external_forum_key()),forum_used)
+   yc=external_yt_counts();ext=[(*r[:7],yc.get(r[0],r[7])) for r in ext]
+   body+=external_table(ext,links,hidden,bool(external_forum_key()),forum_used,bool(external_yt_key()),youtube_used)
   elif page=='video':
    videos,total,pageno=video_rows(query);body+=video_table(videos,total,pageno,query,hidden)
   elif page=='catalog':body+=catalog_html(catalog)

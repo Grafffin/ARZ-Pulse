@@ -51,7 +51,9 @@ EXT_YT_INTERVALS={'UCarrYQ4limkwZPE4rAdIZcQ': 21600, 'UCv5LkQONbUy9IJqE_rw75Tg':
 EXT_YT_DISCOVERY={'Pakemaker': ('forHandle', 'pakemakergamechannel'), 'LennyFirst': ('forUsername', 'LennyFirst'), 'Young Seller': ('forHandle', 'YoungSellerSAMP'), 'Smoke Rivero': ('forHandle', 'Smoke_Rivero'), 'Leonardo Toren': ('forHandle', 'yumatoren'), 'Алик Лезгин': ('forHandle', 'alik.lezgin'), 'Рекс?': ('id', 'UC5hQyIjhY8o7Vqxni791log')}
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
+EXT_VK_HANDLES={'arizonastaterp': {'label': 'Arizona Role Play', 'interval': 3600, 'category': 'official'}, 'arizona_mob': {'label': 'Arizona Mobile', 'interval': 7200, 'category': 'official'}, 'az_free': {'label': 'Arizona RP — свободная группа', 'interval': 14400, 'category': 'community'}, 'ag_workshop': {'label': 'Мастерская Arizona Games', 'interval': 7200, 'category': 'official'}, 'agm_workshop': {'label': 'Мастерская Arizona Mobile', 'interval': 7200, 'category': 'official'}, 'games_arizona': {'label': 'Arizona Games — компания', 'interval': 7200, 'category': 'official'}, 'forumnick': {'label': 'Форумник GTA — VK', 'interval': 7200, 'category': 'news'}, 'arizonarphot': {'label': 'Arizona RP HOT — VK', 'interval': 7200, 'category': 'news'}, 'taynoe_logovo': {'label': 'Тайное Логово — VK', 'interval': 7200, 'category': 'news'}, 'azrpnovosti': {'label': 'ARIZONA INSIDE — VK', 'interval': 7200, 'category': 'news'}, 'arizona1phoenix': {'label': 'Arizona Phoenix', 'interval': 14400, 'category': 'server'}, 'ariztucson': {'label': 'Arizona Tucson', 'interval': 14400, 'category': 'server'}, 'azrpscottdale': {'label': 'Arizona Scottdale', 'interval': 14400, 'category': 'server'}, 'azrpchandler': {'label': 'Arizona Chandler', 'interval': 14400, 'category': 'server'}, 'brainburg_arizona': {'label': 'Arizona Brainburg', 'interval': 14400, 'category': 'server'}, 'saint_rose_official': {'label': 'Arizona Saint Rose', 'interval': 14400, 'category': 'server'}, 'arizonarpmesa7': {'label': 'Arizona Mesa', 'interval': 14400, 'category': 'server'}, 'arizonarpyuma': {'label': 'Arizona Yuma', 'interval': 14400, 'category': 'server'}, 'prescottazrp': {'label': 'Arizona Prescott — VK', 'interval': 14400, 'category': 'server'}, 'glendalearz': {'label': 'Arizona Glendale', 'interval': 14400, 'category': 'server'}, 'kingman13': {'label': 'Arizona Kingman', 'interval': 14400, 'category': 'server'}, 'showlowazrp': {'label': 'Arizona Show Low', 'interval': 14400, 'category': 'server'}, 'casagrandearizona': {'label': 'Arizona Casa Grande', 'interval': 14400, 'category': 'server'}, 'azrppage': {'label': 'Arizona Page', 'interval': 14400, 'category': 'server'}, 'arzsedona22': {'label': 'Arizona Sedona', 'interval': 14400, 'category': 'server'}, 'arzholiday23': {'label': 'Arizona Holiday', 'interval': 14400, 'category': 'server'}, 'arz24wednesday': {'label': 'Arizona Wednesday', 'interval': 14400, 'category': 'server'}, 'arzfaraway': {'label': 'Arizona Faraway — VK', 'interval': 14400, 'category': 'server'}, 'miragearz29': {'label': 'Arizona Mirage', 'interval': 14400, 'category': 'server'}, 'arizonalove30': {'label': 'Arizona Love', 'interval': 14400, 'category': 'server'}, 'arzdrake31': {'label': 'Arizona Drake', 'interval': 3600, 'category': 'server'}, 'azrpredrock': {'label': 'Arizona Red-Rock', 'interval': 14400, 'category': 'server'}, 'arizonapayson15': {'label': 'Arizona Payson', 'interval': 14400, 'category': 'server'}, 'arzspace32': {'label': 'Arizona Space', 'interval': 14400, 'category': 'server'}, 'arizonagilbert16': {'label': 'Arizona Gilbert', 'interval': 14400, 'category': 'server'}, 'arizonaqueen21': {'label': 'Arizona Queen Creek', 'interval': 14400, 'category': 'server'}, 'arizona_sun20': {'label': 'Arizona Sun City', 'interval': 14400, 'category': 'server'}, 'arzmobile1': {'label': 'Arizona Mobile 1 — VK', 'interval': 14400, 'category': 'server'}, 'arizonamob2': {'label': 'Arizona Mobile 2 — VK', 'interval': 14400, 'category': 'server'}}
 EXTERNAL_SPECS={
+ **{"vk."+k:("vk_wall","VK · "+v["label"],"https://vk.com/"+k,v["interval"]) for k,v in EXT_VK_HANDLES.items()},
  **{"youtube."+k:("youtube","YouTube · "+v,"https://www.youtube.com/channel/"+k,EXT_YT_INTERVALS.get(k,3600)) for k,v in EXT_YT_CHANNELS.items()},
  **{sid:('forum_result' if spec['kind']=='result' else 'forum_candidate' if spec['kind']=='start' else 'forum_thread',spec['server']+' · '+spec['label'],
   external_forum_url(spec),spec['interval']) for sid,spec in EXT_FORUM_CONFIG.items()},
@@ -72,7 +74,7 @@ def external_init():
   for col in ('published_label','flags'):
    if col not in {r[1] for r in c.execute('PRAGMA table_info(external_entries)')}:c.execute(f"ALTER TABLE external_entries ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
   c.execute("CREATE TABLE IF NOT EXISTS external_refs(source_id TEXT,provider TEXT,remote_id TEXT,last_seen INTEGER,PRIMARY KEY(source_id,provider,remote_id))")
-  c.executemany("INSERT OR IGNORE INTO external_sources(id,provider,label,url,interval,enabled,status) VALUES(?,?,?,?,?,?,?)",[(k,*v,int(not k.startswith(('forum.','youtube.'))),'Нужен ключ / включение' if k.startswith(('forum.','youtube.')) else 'pending') for k,v in EXTERNAL_SPECS.items()])
+  c.executemany("INSERT OR IGNORE INTO external_sources(id,provider,label,url,interval,enabled,status) VALUES(?,?,?,?,?,?,?)",[(k,*v,int(not k.startswith(('forum.','youtube.','vk.'))),'Нужен ключ / включение' if k.startswith(('forum.','youtube.','vk.')) else 'pending') for k,v in EXTERNAL_SPECS.items()])
   c.executemany('UPDATE external_sources SET provider=?,label=?,url=?,interval=? WHERE id=?',[(v[0],v[1],v[2],v[3],k) for k,v in EXTERNAL_SPECS.items() if k.startswith(('forum.','youtube.'))])
   c.execute("CREATE TABLE IF NOT EXISTS forum_calls(seq INTEGER PRIMARY KEY,ts INTEGER NOT NULL)")
   c.execute('CREATE INDEX IF NOT EXISTS forum_calls_ts ON forum_calls(ts)')
@@ -86,6 +88,10 @@ def external_init():
   c.execute('CREATE INDEX IF NOT EXISTS youtube_calls_ts ON youtube_calls(ts)')
   c.execute('CREATE TABLE IF NOT EXISTS youtube_budget(id INTEGER PRIMARY KEY CHECK(id=1),cooldown INTEGER DEFAULT 0)')
   c.execute('INSERT OR IGNORE INTO youtube_budget(id) VALUES(1)')
+  c.execute('CREATE TABLE IF NOT EXISTS vk_calls(seq INTEGER PRIMARY KEY,ts INTEGER NOT NULL)')
+  c.execute('CREATE TABLE IF NOT EXISTS vk_budget(id INTEGER PRIMARY KEY CHECK(id=1),cooldown INTEGER DEFAULT 0)')
+  c.execute('INSERT OR IGNORE INTO vk_budget(id) VALUES(1)')
+  c.execute('CREATE TABLE IF NOT EXISTS vk_verified(source_id TEXT PRIMARY KEY,group_id INTEGER NOT NULL,checked INTEGER NOT NULL)')
 external_init()
 def editorial_init():
  with db() as c:
@@ -948,6 +954,104 @@ def external_forum_tick(sid,url,now):
   with db() as c:c.execute('UPDATE forum_budget SET cooldown=? WHERE id=1',(now+300,))
   external_forum_defer(sid,now,now+3600,'Ошибка API / схема — пауза')
  return True
+def external_vk_key():
+ path=DATA/'vk-api.key'
+ try:
+  st=path.lstat()
+  if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid() or stat.S_IMODE(st.st_mode)&0o077 or st.st_size>600:return ''
+  key=path.read_text().strip()
+  return key if re.fullmatch(r'[A-Za-z0-9._-]{20,512}',key) else ''
+ except (OSError,ValueError):return ''
+def external_vk_request(method,params,key):
+ if method not in ('groups.getById','wall.get') or not re.fullmatch(r'[A-Za-z0-9._-]{20,512}',key):raise ValueError('vk_request')
+ payload=urllib.parse.urlencode(dict(params,v='5.199',access_token=key)).encode()
+ opener=urllib.request.build_opener(ExternalNoRedirect())
+ try:
+  req=urllib.request.Request('https://api.vk.com/method/'+method,data=payload,headers={'Accept':'application/json','Content-Type':'application/x-www-form-urlencoded','User-Agent':EXT_UA},method='POST')
+  with opener.open(req,timeout=20) as resp:
+   raw=resp.read(EXT_LIMIT+1)
+   if len(raw)>EXT_LIMIT:raise ValueError('vk_response_size')
+   obj=json.loads(raw)
+ except urllib.error.HTTPError as e:raise RuntimeError('HTTP '+str(e.code)) from None
+ if not isinstance(obj,dict):raise ValueError('vk_schema')
+ if 'error' in obj:
+  err=obj['error'];code=err.get('error_code') if isinstance(err,dict) else None
+  if type(code) is not int:raise ValueError('vk_error_schema')
+  raise RuntimeError('VK '+str(code))
+ if 'response' not in obj:raise ValueError('vk_response')
+ return obj['response']
+def external_vk_group(response,handle):
+ if not isinstance(response,dict) or not isinstance(response.get('groups'),list) or len(response['groups'])!=1:raise ValueError('vk_group_schema')
+ g=response['groups'][0]
+ if not isinstance(g,dict) or type(g.get('id')) is not int or g['id']<=0:raise ValueError('vk_group_id')
+ if g.get('is_closed')!=0 or g.get('deactivated') or g.get('type') not in ('group','page','event'):raise PermissionError('nonpublic_group')
+ if not isinstance(g.get('screen_name'),str) or g['screen_name'].casefold()!=handle.casefold():raise ValueError('vk_group_identity')
+ return g['id']
+def external_vk_posts(response,gid):
+ if not isinstance(response,dict) or not isinstance(response.get('items'),list) or len(response['items'])>20:raise ValueError('vk_wall_schema')
+ rows={}
+ for post in response['items']:
+  if not isinstance(post,dict):raise ValueError('vk_post_schema')
+  # Only posts published by the identified public community, no personal profile or visitor posts.
+  if post.get('owner_id')!=-gid or post.get('from_id')!=-gid:continue
+  pid=post.get('id');ts=post.get('date');body=post.get('text','')
+  if type(pid) is not int or pid<=0 or type(ts) is not int or not 0<=ts<=4102444800 or not isinstance(body,str):raise ValueError('vk_post_fields')
+  # Store a bounded source label, not a copied full publication; strip contact details/link text.
+  first=next((x.strip() for x in body.splitlines() if x.strip()),'')
+  first=re.sub(r'https?://\S+|(?:[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,})|(?:\+?\d[\d ()-]{8,}\d)','[ссылка/контакт]',first)
+  label=' '.join(first.split())[:160] or 'Публичная запись с вложением'
+  marker='Публичная запись сообщества'
+  if post.get('copy_history'):marker+=' · возможный репост; не независимое доказательство'
+  if post.get('is_pinned'):marker+=' · закреплено'
+  remote=f'-{gid}_{pid}'
+  rows[remote]=(remote,label,'https://vk.com/wall'+remote,datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),marker)
+ return list(rows.values())
+def external_vk_reserve(now,units):
+ if units not in (1,2):raise ValueError('vk units')
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  c.execute('DELETE FROM vk_calls WHERE ts<=?',(now-86400,))
+  count,old=c.execute('SELECT count(*),min(ts) FROM vk_calls').fetchone()
+  cooldown=c.execute('SELECT cooldown FROM vk_budget WHERE id=1').fetchone()[0]
+  due=max(cooldown,(old or 0)+86400 if count+units>500 else 0)
+  if due>now:return due
+  c.executemany('INSERT INTO vk_calls(ts) VALUES(?)',[(now,)]*units)
+  return 0
+def external_vk_tick(sid,now):
+ handle=sid.split('.',1)[1]
+ if handle not in EXT_VK_HANDLES:return False
+ key=external_vk_key()
+ if not key:external_fail(sid,'Нужен защищённый VK ключ',now,disable=True);return True
+ with db() as c:cache=c.execute('SELECT group_id,checked FROM vk_verified WHERE source_id=?',(sid,)).fetchone()
+ cached=bool(cache and cache[1]>=now-86400)
+ due=external_vk_reserve(now,1 if cached else 2)
+ if due:external_forum_defer(sid,now,due,'VK · пауза бюджета');return True
+ try:
+  if cached:gid=cache[0]
+  else:
+   gid=external_vk_group(external_vk_request('groups.getById',{'group_ids':handle},key),handle)
+   with db() as c:c.execute('INSERT INTO vk_verified VALUES(?,?,?) ON CONFLICT(source_id) DO UPDATE SET group_id=excluded.group_id,checked=excluded.checked',(sid,gid,now))
+  # Reconfirm membership and owner even when group mapping is cached.
+  entries=external_vk_posts(external_vk_request('wall.get',{'owner_id':-gid,'filter':'owner','count':20,'extended':0},key),gid)
+  external_save(sid,entries,{},int(time.time()))
+ except PermissionError:external_fail(sid,'VK · закрытое сообщество, не собирается',now,disable=True)
+ except RuntimeError as e:
+  err=str(e)
+  if err in ('VK 5','VK 14','VK 27','VK 28','HTTP 401','HTTP 403'):
+   with db() as c:c.execute("UPDATE external_sources SET enabled=0,status='VK · требуется проверить ключ/разрешение' WHERE id LIKE 'vk.%'")
+  elif err in ('VK 6','VK 29','HTTP 429'):
+   with db() as c:c.execute('UPDATE vk_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+3600,))
+   external_forum_defer(sid,now,now+3600,'VK · пауза частоты')
+  elif err in ('VK 15','VK 18','HTTP 404'):
+   external_fail(sid,'VK · источник недоступен',now,disable=True)
+  else:external_fail(sid,'VK · ошибка API',now,retry=3600)
+ except Exception:external_fail(sid,'VK · схема/идентичность не подтверждена',now,retry=3600)
+ return True
+def external_vk_enable(enabled):
+ if enabled and not external_vk_key():raise ValueError('vk key required')
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE');external_provider_enable(c,'vk',enabled,int(time.time()))
+
 def external_yt_key():
  path=DATA/'youtube-api.key'
  try:
@@ -1082,6 +1186,7 @@ def external_yt_tick(sid,now):
 def external_provider_order(provider):
  if provider=='forum':return list(EXT_FORUM_CONFIG)
  if provider=='youtube':return ['youtube.'+k for k in EXT_YT_CHANNELS]
+ if provider=='vk':return ['vk.'+k for k in EXT_VK_HANDLES]
  raise ValueError('unknown provider')
 def external_provider_enable(c,provider,enabled,now):
  ids=external_provider_order(provider)
@@ -1141,17 +1246,18 @@ def external_save(sid,entries,headers,now):
 def external_tick(prefer_youtube=False):
  now=int(time.time())
  with db() as c:
-  select="SELECT id,url,etag,modified,baseline,interval FROM external_sources WHERE enabled=1 AND next_due<=? AND (id NOT LIKE 'forum.%' OR (SELECT cooldown FROM forum_budget WHERE id=1)<=?) AND (id NOT LIKE 'youtube.%' OR (SELECT cooldown FROM youtube_budget WHERE id=1)<=?)"
+  select="SELECT id,url,etag,modified,baseline,interval FROM external_sources WHERE enabled=1 AND next_due<=? AND (id NOT LIKE 'forum.%' OR (SELECT cooldown FROM forum_budget WHERE id=1)<=?) AND (id NOT LIKE 'youtube.%' OR (SELECT cooldown FROM youtube_budget WHERE id=1)<=?) AND (id NOT LIKE 'vk.%' OR (SELECT cooldown FROM vk_budget WHERE id=1)<=?)"
   row=None
   if prefer_youtube:
-   row=c.execute(select+" AND id LIKE 'youtube.%' ORDER BY next_due,id LIMIT 1",(now,now,now)).fetchone()
+   row=c.execute(select+" AND id LIKE 'youtube.%' ORDER BY next_due,id LIMIT 1",(now,now,now,now)).fetchone()
   # Default keeps cross-provider fairness; a reserved YouTube turn avoids starvation during initial forum scan.
-  if not row:row=c.execute(select+' ORDER BY next_due,id LIMIT 1',(now,now,now)).fetchone()
+  if not row:row=c.execute(select+' ORDER BY next_due,id LIMIT 1',(now,now,now,now)).fetchone()
  if not row or not capacity():return False
  sid,url,etag,modified,baseline,interval=row
  if sid not in EXTERNAL_SPECS or url!=EXTERNAL_SPECS[sid][2]:external_fail(sid,'endpoint_not_approved',now,disable=True);return True
  if sid.startswith('forum.'):return external_forum_tick(sid,url,now)
  if sid.startswith('youtube.'):return external_yt_tick(sid,now)
+ if sid.startswith('vk.'):return external_vk_tick(sid,now)
  try:
   permitted=external_allowed(url,now)
   if permitted is False:external_fail(sid,'robots_denied',now,disable=True);return True
@@ -1197,6 +1303,7 @@ def external_forum_enable(enabled):
  with db() as c:
   c.execute('BEGIN IMMEDIATE');external_provider_enable(c,'forum',enabled,int(time.time()))
 def external_toggle(sid,enabled):
+ if enabled and sid.startswith('vk.') and not external_vk_key():raise ValueError('vk key required')
  if sid not in EXTERNAL_SPECS:raise ValueError('unknown source')
  if enabled and sid.startswith('forum.') and not external_forum_key():raise ValueError('forum key required')
  if enabled and sid.startswith('youtube.') and not external_yt_key():raise ValueError('youtube key required')
@@ -1374,6 +1481,7 @@ class Panel(BaseHTTPRequestHandler):
    elif self.path=='/external-toggle':external_toggle(f['id'][0],f['enabled'][0]=='1')
    elif self.path=='/forum-enable':external_forum_enable(f['enabled'][0]=='1')
    elif self.path=='/youtube-enable':external_yt_enable(f['enabled'][0]=='1')
+   elif self.path=='/vk-enable':external_vk_enable(f['enabled'][0]=='1')
    elif self.path=='/editorial-review':
     editorial_change(f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0])
    elif self.path=='/video-review':
@@ -1404,7 +1512,7 @@ class Panel(BaseHTTPRequestHandler):
       c.execute('DELETE FROM subscriptions WHERE lower(name)=lower(?)',(name,))
    else:raise ValueError()
   except (ValueError,KeyError,TypeError,OverflowError,IndexError):self.send_error(400);return
-  self.send_response(303);self.send_header('Location','/?page=external' if self.path in ('/external-toggle','/forum-enable','/youtube-enable') else '/?page=editorial' if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token','/video-link') else '/');self.end_headers()
+  self.send_response(303);self.send_header('Location','/?page=external' if self.path in ('/external-toggle','/forum-enable','/youtube-enable','/vk-enable') else '/?page=editorial' if self.path=='/editorial-review' else '/?page=video' if self.path in ('/video-review','/video-import','/video-worker-token','/video-link') else '/');self.end_headers()
  def worker_import(self):
   try:
    auth=self.headers.get('Authorization','')
@@ -1439,13 +1547,14 @@ class Panel(BaseHTTPRequestHandler):
     lifetime=c.execute('SELECT coalesce(sum(CASE WHEN deleted=0 AND revision>1 THEN 1 ELSE 0 END),0),coalesce(sum(deleted),0) FROM message_lifecycle').fetchone()
     external_yt_attach(c)
     youtube_used=c.execute('SELECT count(*) FROM youtube_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
+    vk_used=c.execute('SELECT count(*) FROM vk_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
     unique_external=dict(c.execute("SELECT provider,count(*) FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) WHERE provider<>'youtube' OR last_seen>=? GROUP BY provider",(int(time.time())-EXT_YT_TTL,)))
     video=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN r.revision=e.revision AND r.state='reviewed' THEN 1 ELSE 0 END),0),
      coalesce(sum(CASE WHEN r.revision=e.revision AND r.manifest<>'' THEN 1 ELSE 0 END),0)
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.18','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.19','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -1478,13 +1587,14 @@ class Panel(BaseHTTPRequestHandler):
     external_yt_attach(c)
     links=c.execute("SELECT title,url,first_seen,last_seen,revision,baseline,published_label,flags FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) WHERE provider<>'youtube' OR last_seen>=? ORDER BY baseline,first_seen DESC,remote_id DESC LIMIT 100",(int(time.time())-EXT_YT_TTL,)).fetchall()
     youtube_used=c.execute('SELECT count(*) FROM youtube_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
+    vk_used=c.execute('SELECT count(*) FROM vk_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
     forum_used=c.execute('SELECT count(*) FROM forum_calls WHERE ts>?',(int(time.time())-86400,)).fetchone()[0]
    yc=external_yt_counts();ext=[(*r[:7],yc.get(r[0],r[7])) for r in ext]
    from panel_ui import forum_details_table
    with db() as c:
     details=c.execute("SELECT d.title,s.label,d.phase,d.status,d.reply_url,d.reply_date,d.reply_label FROM forum_details d JOIN external_sources s ON s.id=d.source_id JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision ORDER BY d.updated DESC LIMIT 100").fetchall()
    body+=forum_details_table(details)
-   body+=external_table(ext,links,hidden,bool(external_forum_key()),forum_used,bool(external_yt_key()),youtube_used)
+   body+=external_table(ext,links,hidden,bool(external_forum_key()),forum_used,bool(external_yt_key()),youtube_used,bool(external_vk_key()),vk_used)
   elif page=='editorial':
    from panel_ui import editorial_table
    rows,total,pageno,filters=editorial_rows(query)

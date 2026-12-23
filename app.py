@@ -86,7 +86,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.51'
+APP_VERSION='0.13.52'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1535,14 +1535,51 @@ def external_forum_scope_tick(now):
    c.execute('INSERT OR IGNORE INTO editorial_dirty VALUES(?,?)',(eid,now))
  return True
 
-def external_auction_tick(now):
+def forum_auction_identity_valid(pid,url):
+ return isinstance(pid,str) and bool(re.fullmatch(r'[1-9][0-9]{0,19}',pid)) and isinstance(url,str) and bool(re.fullmatch(r'https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-'+pid,url))
+def forum_auction_sql_guards(c):
+ c.create_function('auction_identity_valid',2,forum_auction_identity_valid,deterministic=True)
+ c.create_function('auction_source_valid',1,lambda sid:EXT_FORUM_CONFIG.get(sid,{}).get('kind')=='result',deterministic=True)
+def external_auction_backfill(c,now):
+ # Called only in the existing auction-primary slot when no due direct check.
+ # Reuse known results with enabled provenance, one job, never another listing
+ # request, never retry a completed/manual current revision.
+ if c.execute("SELECT count(*) FROM auction_checks WHERE state='queued'").fetchone()[0]>=128:return False
+ c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
+ forum_auction_sql_guards(c)
+ rows=c.execute("""SELECT e.remote_id,e.title,e.url,e.published_label,e.flags,e.revision,min(s.id) AS source
+  FROM external_entries e JOIN external_refs r ON r.provider=e.provider AND r.remote_id=e.remote_id
+  JOIN external_sources s ON s.id=r.source_id AND s.enabled=1 AND s.provider='forum_result'
+  LEFT JOIN auction_checks a ON a.post_id=e.remote_id AND a.revision=e.revision
+  WHERE e.provider='forum_result' AND a.post_id IS NULL AND auction_identity_valid(e.remote_id,e.url) AND auction_source_valid(s.id)
+  GROUP BY e.remote_id
+  ORDER BY CASE WHEN e.first_seen<=? THEN 0 ELSE 1 END,
+   CASE WHEN e.first_seen<=? THEN e.first_seen ELSE 0 END,
+   CASE WHEN editorial_stamp(e.published_label)<=? THEN editorial_stamp(e.published_label) ELSE 0 END DESC,e.remote_id
+  LIMIT 128""",(now-86400,now-86400,now)).fetchall()
+ for pid,title,url,date,flags,rev,sid in rows:
+  if EXT_FORUM_CONFIG.get(sid,{}).get('kind')!='result':continue
+  if not forum_auction_identity_valid(pid,url):continue
+  external_auction_enqueue(c,sid,[(pid,title,url,date,flags)],False,now)
+  if c.execute("SELECT 1 FROM auction_checks WHERE post_id=? AND revision=? AND state='queued'",(pid,rev)).fetchone():return True
+ return False
+def external_auction_primary_tick(now):return external_auction_tick(now,allow_backfill=True)
+def external_auction_tick(now,allow_backfill=False):
  if not capacity():return False
  key=external_forum_key()
  if not key:return False
  with db() as c:
-  row=c.execute("""SELECT a.post_id,a.thread_id,a.source_id,a.revision,a.failures,e.flags
-   FROM auction_checks a JOIN external_sources s ON s.id=a.source_id JOIN external_entries e ON e.provider='forum_result' AND e.remote_id=a.post_id AND e.revision=a.revision
-   WHERE a.state='queued' AND a.due<=? AND s.enabled=1 ORDER BY a.due,a.post_id LIMIT 1""",(now,)).fetchone()
+  # Select and enqueue in the same short local transaction, not during the
+  # shared provider wait; due work always retains precedence.
+  def due_row():
+   return c.execute("""SELECT a.post_id,a.thread_id,a.source_id,a.revision,a.failures,e.flags
+    FROM auction_checks a JOIN external_sources s ON s.id=a.source_id JOIN external_entries e ON e.provider='forum_result' AND e.remote_id=a.post_id AND e.revision=a.revision
+    WHERE a.state='queued' AND a.due<=? AND s.enabled=1 ORDER BY a.due,a.post_id LIMIT 1""",(now,)).fetchone()
+  row=due_row()
+  if not row and allow_backfill:
+   c.execute('BEGIN IMMEDIATE')
+   row=due_row()
+   if not row and external_auction_backfill(c,now):row=due_row()
  if not row:return False
  pid,tid,sid,rev,failures,flags=row
  if external_forum_reserve(now)[0]=='wait':return False
@@ -1686,10 +1723,14 @@ def forum_queue_dashboard(c=None,now=None):
   LEFT JOIN external_sources s ON s.id=a.source_id GROUP BY band""",(now,)).fetchall())
  missing_auction=c.execute("""SELECT count(*) FROM external_entries e LEFT JOIN auction_checks a
   ON a.post_id=e.remote_id AND a.revision=e.revision WHERE e.provider='forum_result' AND a.post_id IS NULL""").fetchone()[0]
+ forum_auction_sql_guards(c)
+ eligible_auction=c.execute("""SELECT count(*) FROM external_entries e LEFT JOIN auction_checks a
+  ON a.post_id=e.remote_id AND a.revision=e.revision WHERE e.provider='forum_result' AND a.post_id IS NULL AND auction_identity_valid(e.remote_id,e.url)
+  AND EXISTS(SELECT 1 FROM external_refs r JOIN external_sources s ON s.id=r.source_id WHERE r.provider=e.provider AND r.remote_id=e.remote_id AND s.provider='forum_result' AND s.enabled=1 AND auction_source_valid(s.id))""").fetchone()[0]
  completed_hour=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN d.reply_url<>'' THEN 1 ELSE 0 END),0)
   FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
   WHERE d.phase='done' AND d.updated BETWEEN ? AND ?""",(now-3600,now)).fetchone()
- return dict(states=states,auction_states=auction,auction_without_check=missing_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
+ return dict(states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
 
 def external_forum_detail_tick(now):
  if not capacity():return False
@@ -2287,7 +2328,7 @@ async def external_worker():
    turn+=1
    worked=False
    if turn%4==0:
-    first,second=(external_auction_tick,external_forum_detail_tick) if turn%8==4 else (external_forum_detail_tick,external_auction_tick)
+    first,second=(external_auction_primary_tick,external_forum_detail_tick) if turn%8==4 else (external_forum_detail_tick,external_auction_tick)
     worked=await asyncio.to_thread(first,now) or await asyncio.to_thread(second,now)
    if not worked and turn%8==6:worked=await asyncio.to_thread(external_forum_scope_tick,now)
    if not worked and turn%6==1:worked=await asyncio.to_thread(external_yt_discovery_tick,now)

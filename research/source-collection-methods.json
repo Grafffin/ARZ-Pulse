@@ -4,8 +4,8 @@
   "source": "research/ARZ-Pulse-master.json",
   "total": 436,
   "operational_state_counts": {
-    "candidate": 275,
-    "manual_or_permission_required": 52,
+    "candidate": 274,
+    "manual_or_permission_required": 53,
     "forum_already_mapped": 6,
     "disabled_market_default": 15,
     "excluded": 10,
@@ -15,13 +15,13 @@
   "method_profile_counts": {
     "telegram": 145,
     "official_help": 1,
-    "manual": 30,
+    "manual": 31,
     "forum": 6,
     "vk": 89,
     "youtube": 37,
     "twitch": 14,
     "market_aggregate": 2,
-    "public_html": 2,
+    "public_html": 1,
     "discord": 76,
     "paused_arzdata": 2,
     "kick": 1,
@@ -1527,7 +1527,8 @@
       "rights_status": "not_confirmed_for_automated_editorial_reuse",
       "enabled": false,
       "market_default_inactive": false,
-      "paused_discord": false
+      "paused_discord": false,
+      "research_note": "Related public /items/changes HTTP 200 from cloud after robots check, 177 item-link candidates, 7 date headings. Separate route, no property live claim. Related official site-linked TG @arzhubtop not yet added to master. Permission for scheduled editorial use pending."
     },
     {
       "source_id": "web:https://livegg.io/samp/arizona/",
@@ -1544,10 +1545,11 @@
       "operational_state": "manual_or_permission_required",
       "technical_evidence": "documented_not_live_verified",
       "access_category_original": "E",
-      "rights_status": "not_confirmed_for_automated_editorial_reuse",
+      "rights_status": "site_terms_prohibit_mass_page_downloads; use primary platform or ask for supported access",
       "enabled": false,
       "market_default_inactive": false,
-      "paused_discord": false
+      "paused_discord": false,
+      "research_note": "LiveGG /samp/arizona/news/ mirrors official TG, /videos/ and /bloggers/ aggregate providers. Public API announced not available."
     },
     {
       "source_id": "web:https://livegg.io/samp/arizona/bloggers/",
@@ -1564,10 +1566,11 @@
       "operational_state": "manual_or_permission_required",
       "technical_evidence": "documented_not_live_verified",
       "access_category_original": "E",
-      "rights_status": "not_confirmed_for_automated_editorial_reuse",
+      "rights_status": "site_terms_prohibit_mass_page_downloads; use primary platform or ask for supported access",
       "enabled": false,
       "market_default_inactive": false,
-      "paused_discord": false
+      "paused_discord": false,
+      "research_note": "LiveGG /samp/arizona/news/ mirrors official TG, /videos/ and /bloggers/ aggregate providers. Public API announced not available."
     },
     {
       "source_id": "web:https://gta-rp.ru/novosti/",
@@ -1764,10 +1767,11 @@
       "operational_state": "manual_or_permission_required",
       "technical_evidence": "documented_not_live_verified",
       "access_category_original": "E",
-      "rights_status": "not_confirmed_for_automated_editorial_reuse",
+      "rights_status": "site_terms_prohibit_mass_page_downloads; use primary platform or ask for supported access",
       "enabled": false,
       "market_default_inactive": false,
-      "paused_discord": false
+      "paused_discord": false,
+      "research_note": "LiveGG /samp/arizona/news/ mirrors official TG, /videos/ and /bloggers/ aggregate providers. Public API announced not available."
     },
     {
       "source_id": "web:https://livegg.io/bloggers/bobylew/",
@@ -1784,10 +1788,11 @@
       "operational_state": "manual_or_permission_required",
       "technical_evidence": "documented_not_live_verified",
       "access_category_original": "E",
-      "rights_status": "not_confirmed_for_automated_editorial_reuse",
+      "rights_status": "site_terms_prohibit_mass_page_downloads; use primary platform or ask for supported access",
       "enabled": false,
       "market_default_inactive": false,
-      "paused_discord": false
+      "paused_discord": false,
+      "research_note": "LiveGG /samp/arizona/news/ mirrors official TG, /videos/ and /bloggers/ aggregate providers. Public API announced not available."
     },
     {
       "source_id": "web:https://livegg.io/bloggers/rina/",
@@ -1804,10 +1809,11 @@
       "operational_state": "manual_or_permission_required",
       "technical_evidence": "documented_not_live_verified",
       "access_category_original": "E",
-      "rights_status": "not_confirmed_for_automated_editorial_reuse",
+      "rights_status": "site_terms_prohibit_mass_page_downloads; use primary platform or ask for supported access",
       "enabled": false,
       "market_default_inactive": false,
-      "paused_discord": false
+      "paused_discord": false,
+      "research_note": "LiveGG /samp/arizona/news/ mirrors official TG, /videos/ and /bloggers/ aggregate providers. Public API announced not available."
     },
     {
       "source_id": "web:https://livegg.io/bloggers/jayscore/",
@@ -1824,10 +1830,11 @@
       "operational_state": "manual_or_permission_required",
       "technical_evidence": "documented_not_live_verified",
       "access_category_original": "E",
-      "rights_status": "not_confirmed_for_automated_editorial_reuse",
+      "rights_status": "site_terms_prohibit_mass_page_downloads; use primary platform or ask for supported access",
       "enabled": false,
       "market_default_inactive": false,
-      "paused_discord": false
+      "paused_discord": false,
+      "research_note": "LiveGG /samp/arizona/news/ mirrors official TG, /videos/ and /bloggers/ aggregate providers. Public API announced not available."
     },
     {
       "source_id": "web:https://livegg.io/bloggers/sanchezics/",
@@ -1844,10 +1851,11 @@
       "operational_state": "manual_or_permission_required",
       "technical_evidence": "documented_not_live_verified",
       "access_category_original": "E",
-      "rights_status": "not_confirmed_for_automated_editorial_reuse",
+      "rights_status": "site_terms_prohibit_mass_page_downloads; use primary platform or ask for supported access",
       "enabled": false,
       "market_default_inactive": false,
-      "paused_discord": false
+      "paused_discord": false,
+      "research_note": "LiveGG /samp/arizona/news/ mirrors official TG, /videos/ and /bloggers/ aggregate providers. Public API announced not available."
     },
     {
       "source_id": "tg:excellent_gta",
@@ -3400,14 +3408,15 @@
       "server": "Все",
       "priority": "P1",
       "external_id": null,
-      "method_profile": "public_html",
-      "operational_state": "candidate",
-      "technical_evidence": "http_200_listing_observed",
+      "method_profile": "manual",
+      "operational_state": "manual_or_permission_required",
+      "technical_evidence": "public_listing_previously_200_but_terms_restrict_automation",
       "access_category_original": "E",
-      "rights_status": "not_confirmed_for_automated_editorial_reuse",
+      "rights_status": "site_terms_prohibit_automated_collection_and_limit_use_to_personal_noncommercial_without_permission",
       "enabled": false,
       "market_default_inactive": false,
-      "paused_discord": false
+      "paused_discord": false,
+      "research_note": "Advertised discount RSS https://arz-wiki.com/feed/donate-discounts/ purpose-specific; retrieval unverified and editorial use requires clarification. Related existing TG source tg:arizona_wiki."
     },
     {
       "source_id": "tg:arizona_wiki",
@@ -4244,10 +4253,11 @@
       "operational_state": "manual_or_permission_required",
       "technical_evidence": "documented_not_live_verified",
       "access_category_original": "E",
-      "rights_status": "not_confirmed_for_automated_editorial_reuse",
+      "rights_status": "site_terms_prohibit_mass_page_downloads; use primary platform or ask for supported access",
       "enabled": false,
       "market_default_inactive": false,
-      "paused_discord": false
+      "paused_discord": false,
+      "research_note": "LiveGG /samp/arizona/news/ mirrors official TG, /videos/ and /bloggers/ aggregate providers. Public API announced not available."
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uc5hqyijhy8o7vqxni791log",

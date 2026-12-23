@@ -17,7 +17,7 @@ with db() as c:
  c.execute('CREATE TABLE IF NOT EXISTS seen(chat INTEGER,id INTEGER,PRIMARY KEY(chat,id)) WITHOUT ROWID')
  c.execute('INSERT OR IGNORE INTO seen SELECT chat,id FROM messages')
 with db() as c:
- for col,typ in [('cursor','INTEGER'),('checked','INTEGER DEFAULT 0'),('success','INTEGER DEFAULT 0'),('interval','INTEGER DEFAULT 300')]:
+ for col,typ in [('cursor','INTEGER'),('checked','INTEGER DEFAULT 0'),('success','INTEGER DEFAULT 0'),('interval','INTEGER DEFAULT 300'),('next_due','INTEGER DEFAULT 0')]:
   if col not in {r[1] for r in c.execute('PRAGMA table_info(sources)')}:c.execute(f'ALTER TABLE sources ADD COLUMN {col} {typ}')
  c.execute('CREATE TABLE IF NOT EXISTS catalog(id TEXT PRIMARY KEY, platform TEXT, payload TEXT)')
  c.execute('CREATE TABLE IF NOT EXISTS removed_sources(name TEXT PRIMARY KEY COLLATE NOCASE)')
@@ -238,7 +238,7 @@ async def main():
  async def refresh():
   entities={}
   while True:
-   with db() as c:rows=c.execute('SELECT name,peer,history,cursor FROM sources WHERE coalesce(checked,0)+interval<=strftime("%s","now") ORDER BY checked,name').fetchall()
+   with db() as c:rows=c.execute('SELECT name,peer,history,cursor FROM sources WHERE CASE WHEN coalesce(next_due,0)>0 THEN next_due ELSE coalesce(checked,0)+interval END<=cast(strftime("%s","now") as integer) ORDER BY CASE WHEN coalesce(next_due,0)>0 THEN next_due ELSE coalesce(checked,0)+interval END,name').fetchall()
    with db() as c:active.intersection_update({r[0] for r in c.execute("SELECT peer FROM sources")})
    for name,peer,history,cursor in rows:
     if not capacity():break
@@ -263,6 +263,7 @@ async def main():
        else:
         await store(peer,m)
         with db() as c:c.execute('INSERT OR IGNORE INTO attachments VALUES(?,?,?,NULL)',(peer,m.id,kind))
+     partial=False
      if cursor is None:
       latest=await client.get_messages(entity,limit=1)
       cursor=latest[0].id if latest else 0
@@ -270,20 +271,29 @@ async def main():
        complete=True
        async for m in client.iter_messages(entity,limit=history,max_id=cursor+1):
         if not await store(peer,m):complete=False;break
-       if not complete:break
-      with db() as c:c.execute('UPDATE sources SET cursor=?,history=0 WHERE name=?',(cursor,name))
+       if not complete:partial=True
+      if not partial:
+       with db() as c:c.execute('UPDATE sources SET cursor=?,history=0 WHERE name=?',(cursor,name))
      else:
-      async for m in client.iter_messages(entity,min_id=cursor,reverse=True,limit=200):
-       if not await store(peer,m):break
-       cursor=m.id
+      # Read one sentinel beyond the page, never advance the cursor past stored data.
+      processed=0
+      async for m in client.iter_messages(entity,min_id=cursor,reverse=True,limit=201):
+       if processed>=200 or not await store(peer,m):
+        partial=True;break
+       cursor=m.id;processed+=1
        with db() as c:c.execute('UPDATE sources SET cursor=? WHERE name=?',(cursor,name))
-     with db() as c:c.execute('UPDATE sources SET peer=?,status=?,checked=?,success=? WHERE name=?',(peer,'Опрос OK',int(time.time()),int(time.time()),name))
+     now=int(time.time())
+     with db() as c:
+      if partial:
+       c.execute('UPDATE sources SET peer=?,status=?,checked=?,next_due=? WHERE name=?',(peer,'Очередь: продолжение',now,now+15,name))
+      else:
+       c.execute('UPDATE sources SET peer=?,status=?,checked=?,success=?,next_due=0 WHERE name=?',(peer,'Опрос OK',now,now,name))
     except errors.FloodWaitError as e:
      with db() as c:c.execute('UPDATE sources SET status=? WHERE name=?',(f'FloodWait {e.seconds}s',name))
      await asyncio.sleep(e.seconds+5)
     except Exception as e:
      entities.pop(name,None)
-     with db() as c:c.execute('UPDATE sources SET status=?,checked=? WHERE name=?',(type(e).__name__,int(time.time()),name))
+     with db() as c:c.execute('UPDATE sources SET status=?,checked=?,next_due=0 WHERE name=?',(type(e).__name__,int(time.time()),name))
     await asyncio.sleep(2)
    await asyncio.sleep(15)
  async def maintenance():

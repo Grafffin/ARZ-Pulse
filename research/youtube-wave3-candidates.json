@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "checked_utc": "2026-12-23T21:17:00Z",
+  "status": "indexed_primary_video_pending_data_api",
+  "method": "Batch videos.list then channels.list, same quota reserve and ownership validation, no automatic activation",
+  "candidates": [
+    {
+      "name": "ROMERO",
+      "video_id": "iNDLTtcwgDc",
+      "url": "https://www.youtube.com/watch?v=iNDLTtcwgDc",
+      "indexed_published": "2026-08-13",
+      "category": "gameplay_entertainment",
+      "server": "Casa Grande (self-description at sample)",
+      "note": "Original video description explicitly says actions can be staged/actors; never treat as verified incident",
+      "priority": "P2"
+    },
+    {
+      "name": "HitOk",
+      "video_id": "o4tZOjK-_8M",
+      "url": "https://www.youtube.com/watch?v=o4tZOjK-_8M",
+      "indexed_published": "2026-06-05",
+      "category": "commentary_gameplay",
+      "server": "Mesa (sample self-description)",
+      "note": "Commentary/opinions require source corroboration",
+      "priority": "P2"
+    },
+    {
+      "name": "Richi",
+      "video_id": "9e1l7aumlOk",
+      "url": "https://www.youtube.com/watch?v=9e1l7aumlOk",
+      "indexed_published": "2022-12-09",
+      "category": "gameplay_archive",
+      "server": null,
+      "note": "Primary sample old, secondary sites indicate 2026 activity unconfirmed; verify current playlist",
+      "priority": "P3"
+    },
+    {
+      "name": "ВЕРТЕИЧ",
+      "video_id": "Z3A8eNCtz8s",
+      "url": "https://www.youtube.com/watch?v=Z3A8eNCtz8s",
+      "indexed_published": null,
+      "category": "gameplay_entertainment",
+      "server": null,
+      "note": "Search index ~3 months; direct web open not accessible, verify official Data API",
+      "priority": "P2"
+    },
+    {
+      "name": "DANTE",
+      "video_id": "paBvUG2vlmI",
+      "url": "https://www.youtube.com/watch?v=paBvUG2vlmI",
+      "indexed_published": "2025-11-23",
+      "category": "gameplay_roleplay_series",
+      "server": "Casa Grande (sample self-description)",
+      "note": "Roleplay series not independently verified facts",
+      "priority": "P3"
+    },
+    {
+      "name": "MALFOY",
+      "video_id": "74ZAXhpe9jU",
+      "url": "https://www.youtube.com/watch?v=74ZAXhpe9jU",
+      "indexed_published": "2026-12-02",
+      "category": "economy_gameplay",
+      "server": "Casa Grande (sample self-description)",
+      "note": "Recent economy series; claims/figures need gameplay verification",
+      "priority": "P1"
+    }
+  ],
+  "unverified_separate": [
+    {
+      "name": "Derit",
+      "url": "https://www.youtube.com/@derit228",
+      "sample": "https://www.youtube.com/watch?v=sATQE3LmpF4",
+      "status": "third_party_reference_only; direct open unavailable; do not activate"
+    }
+  ],
+  "not_added": [
+    "TheBathorya",
+    "Felliny",
+    "Delorenzy",
+    "Brulyov",
+    "Lightjoker"
+  ],
+  "notes": "Six candidates checked against 48 configured names only; canonical ID dedupe still required. Unknown metrics remain null. Primary indexed videos indicate game topic, not truth of what the content claims. Do not copy raw video or comments."
+}

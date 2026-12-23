@@ -81,7 +81,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.45'
+APP_VERSION='0.13.46'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -460,6 +460,16 @@ def editorial_tg_url(url):
  m=re.fullmatch(r'https://t\.me/([A-Za-z][A-Za-z0-9_]{3,31})/([1-9][0-9]{0,9})',url)
  if not m or int(m[2])>2**31-1 or m[1].lower() in ('joinchat','share','login','proxy','socks','addstickers','addemoji','iv','boost','giftcode'):raise ValueError('public Telegram post URL required')
  return m[1].lower(),int(m[2])
+# Exact public-post policies from research/ARZ-Pulse-master.json blob 139050e6135b1ae157c60ff3d33116d2fc4d5eb7.
+# Legacy seed rows lack ingest_mode; use this snapshot only for absent policies.
+# It never adds sources, changes catalog data or overrides an explicit policy/exclusion.
+TG_EDITORIAL_LEGACY_ALLOWLIST=frozenset(["alexeyfitz","arizona_faraway26","arizona_mobile","arizona_rpcom","arizona_wiki","arizonaboosty","arizonagta","arizonanewsarizona","arizonapng","arizonarphot","arz18casa","arz_mcr","arzboosty","arzmarket_dev","arzprescott","arztools_tech","arzwalker","arzyava","azwinslow","barrytg","blackjesus1337","bobylewtelega","bratoklive","callmeisynory","chicardos","cnr13arz","dapo_show","dark_ray325","denkazorclub","depsapi","devinrodina","dextersamper","dianabeckerarz","dikiysamper","dnevnik_perekupa_mesa","doubletapinside","ernestoshow","ettoregta","excellent_gta","fam_norton","farm_arz","feldan9","forumnick","gta5ka","hatredina","hitokchannel","hoggta","ifrenoff","jeezlytg","johnystargta","katalinau","klimteamklim","kudrevafk","lchironakata","lezginoff","livemobb","livesamp","lmikeb","logovosweezy","lovecstew","luigi_west","malfoysquad","marasbunker","marasrofls","meetenshow","merchikspub","moonjirosamp","mvdhelper","new13gg","news_arizona","noroleave","nverteich","oldmnf","oraneytt","piskaedinoroga","psihokidsqqqq","quincyney","revazzoff","richigalliani","rinamorales","riveroz","romerolive","romkadit","sammasonarz","seansizelizergin","seller_cfg","senyagame","shgshgame","shinikmod","silencemafia7","sparkscrew","star1ks","stich_vlog","tadzheek_stream","taynoe_logovo","thatswasrex","totchristmas","tp_arizona","treyzgram","vanches1337","vanilkatg","vennitg","vprikolapi","vprikolnews","waldemargta","whitepawq","youngseller_epta","yt_thebathorya","ytferrari","ythomer","ytlance","yumatoren","zaporoshskiyedit","zlappychsamp"])
+def editorial_tg_policy(item,handle):
+ if not isinstance(item,dict) or item.get('platform')!='tg' or item.get('id')!='tg:'+handle or item.get('status') in (None,'excluded','private'):return None
+ if not isinstance(item.get('handle'),str) or item['handle'].lower()!=handle or not isinstance(item.get('url'),str) or item['url'].lower()!='https://t.me/'+handle:return None
+ if item.get('ingest_mode')=='public_posts_only':return 'explicit'
+ if 'ingest_mode' not in item and handle in TG_EDITORIAL_LEGACY_ALLOWLIST and item.get('status')=='candidate':return 'legacy_master'
+ return None
 def editorial_tg_public_peer(c,handle):
  # Only a configured, observed broadcast with an explicit public-catalog policy.
  # No remote resolution or fetch; old rows must be observed in normal collection first.
@@ -471,8 +481,7 @@ def editorial_tg_public_peer(c,handle):
  if not cat:return None
  try:item=json.loads(cat[0])
  except (ValueError,TypeError):return None
- if not isinstance(item,dict) or item.get('platform')!='tg' or item.get('id')!='tg:'+handle or item.get('status') in (None,'excluded','private') or item.get('ingest_mode')!='public_posts_only':return None
- if not isinstance(item.get('handle'),str) or item['handle'].lower()!=handle or not isinstance(item.get('url'),str) or item['url'].lower()!='https://t.me/'+handle:return None
+ if not editorial_tg_policy(item,handle):return None
  return sources[0][0]
 def editorial_tg_current(c,handle,peer,mid,now):
  if editorial_tg_public_peer(c,handle)!=peer:return None
@@ -482,7 +491,7 @@ def editorial_tg_current(c,handle,peer,mid,now):
  try:date=datetime.datetime.fromtimestamp(row[0],datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
  except (ValueError,OverflowError,OSError):return None
  return row[1],date
-def editorial_tg_add(eid,revision,url,confirmed):
+def editorial_tg_add(eid,revision,url,confirmed,seen_revision=None):
  if confirmed is not True or not editorial_event_id_valid(eid) or type(revision) is not int or not 1<=revision<=2**31-1:raise ValueError('manual confirmation required')
  handle,mid=editorial_tg_url(url);now=int(time.time())
  with db() as c:
@@ -490,11 +499,47 @@ def editorial_tg_add(eid,revision,url,confirmed):
   peer=editorial_tg_public_peer(c,handle)
   current=editorial_tg_current(c,handle,peer,mid,now) if peer is not None else None
   if current is None:raise ValueError('public post unavailable in local hot collection')
+  if seen_revision is not None and (type(seen_revision) is not int or seen_revision!=current[0]):raise ValueError('message changed, verify again')
   old=c.execute('SELECT event_revision,message_revision,handle FROM editorial_tg_pointers WHERE event_id=? AND peer=? AND message_id=?',(eid,peer,mid)).fetchone()
   if old==(revision,current[0],handle):return
   if not old and c.execute('SELECT count(*) FROM editorial_tg_pointers WHERE event_id=?',(eid,)).fetchone()[0]>=20:raise ValueError('pointer limit')
   c.execute("""INSERT INTO editorial_tg_pointers VALUES(?,?,?,?,?,?,?) ON CONFLICT(event_id,peer,message_id) DO UPDATE SET
    event_revision=excluded.event_revision,message_revision=excluded.message_revision,handle=excluded.handle,created=excluded.created""",(eid,peer,mid,revision,current[0],handle,now))
+def editorial_tg_choose(url,query):
+ handle,mid=editorial_tg_url(url)
+ if not isinstance(query,str) or len(query)>120:raise ValueError('query')
+ query=query.strip();now=int(time.time())
+ with db() as c:
+  c.execute('BEGIN')
+  peer=editorial_tg_public_peer(c,handle);current=editorial_tg_current(c,handle,peer,mid,now) if peer is not None else None
+  if current is None:raise ValueError('public post unavailable')
+  candidates=[]
+  if len(query)>=3:
+   needle=query.casefold();c.create_function('casefold',1,lambda v:(v or '').casefold(),deterministic=True)
+   rows=c.execute("""SELECT e.event_id,e.revision,e.kind,e.title,e.scope,e.verification FROM editorial_events e
+    WHERE e.verification<>'unavailable' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)
+     AND (instr(casefold(e.title),?)>0 OR instr(casefold(e.event_id),?)>0)
+    ORDER BY (casefold(e.event_id)=?) DESC,e.updated DESC,e.event_id LIMIT 20""",(needle,needle,needle)).fetchall()
+   for row in rows:
+    try:editorial_current_for_relation(c,row[0],row[1])
+    except ValueError:continue
+    candidates.append(dict(event_id=row[0],revision=row[1],kind=row[2],title_as_source_label=row[3],scope=row[4],verification=row[5]))
+    if len(candidates)>=10:break
+  return dict(url='https://t.me/'+handle+'/'+str(mid),publication_date=current[1],message_revision=current[0],query=query,candidates=candidates)
+def editorial_tg_feed_links(c,rows):
+ # Rows come from an already rendered authenticated feed/radar, never fetch text here.
+ # Bound work to 300 displayed messages and cache the public source gate per handle.
+ now=int(time.time());links={};peers={}
+ for peer,mid,user in rows[:300]:
+  if not isinstance(user,str):continue
+  try:handle,parsed=editorial_tg_url('https://t.me/'+user+'/'+str(mid))
+  except ValueError:continue
+  if handle not in peers:peers[handle]=editorial_tg_public_peer(c,handle)
+  if peers[handle]!=peer:continue
+  row=c.execute("""SELECT m.id FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+   WHERE m.chat=? AND m.id=? AND coalesce(l.deleted,0)=0 AND m.ts BETWEEN 1 AND ?""",(peer,mid,now+3600)).fetchone()
+  if row:links[(peer,mid)]='/editorial-tg-choose?'+urllib.parse.urlencode(dict(url='https://t.me/'+handle+'/'+str(parsed)))
+ return links
 def editorial_tg_remove(eid,revision,url):
  if not editorial_event_id_valid(eid) or type(revision) is not int or not 1<=revision<=2**31-1:raise ValueError('invalid event')
  handle,mid=editorial_tg_url(url)
@@ -2347,7 +2392,7 @@ class Panel(BaseHTTPRequestHandler):
      editorial_relation_remove(f['id'][0],int(f['revision'][0]),int(f['link_id'][0]))
     else:raise ValueError('relation action')
    elif self.path=='/editorial-tg':
-    if f.get('action',[''])[0]=='add':editorial_tg_add(f['id'][0],int(f['revision'][0]),f['url'][0],f.get('confirmed',[''])[0]=='1')
+    if f.get('action',[''])[0]=='add':editorial_tg_add(f['id'][0],int(f['revision'][0]),f['url'][0],f.get('confirmed',[''])[0]=='1',int(f['message_revision'][0]) if 'message_revision' in f else None)
     elif f.get('action',[''])[0]=='remove':editorial_tg_remove(f['id'][0],int(f['revision'][0]),f['url'][0])
     else:raise ValueError('pointer action')
    elif self.path=='/manual-video-add':manual_video_add(f['url'][0],f.get('note',[''])[0])
@@ -2379,9 +2424,10 @@ class Panel(BaseHTTPRequestHandler):
       c.execute('DELETE FROM sources WHERE lower(name)=lower(?)',(name,))
       c.execute('DELETE FROM subscriptions WHERE lower(name)=lower(?)',(name,))
    else:raise ValueError()
-  except (ValueError,KeyError,TypeError,OverflowError,IndexError):self.send_error(400);return
+  except (ValueError,KeyError,TypeError,OverflowError,IndexError):
+   self.send_error(400,'Public post, current revisions and manual confirmation required' if self.path=='/editorial-tg' else 'Bad Request');return
   if self.path in ('/editorial-check','/editorial-relation','/editorial-tg'):
-   self.send_response(303);self.send_header('Location','/editorial-brief?'+urllib.parse.urlencode(dict(id=f['id'][0],revision=int(f['revision'][0]))));self.end_headers();return
+   self.send_response(303);self.send_header('Location','/editorial-brief?'+urllib.parse.urlencode(dict(id=f['id'][0],revision=int(f['revision'][0])))+('#telegram-pointers' if self.path=='/editorial-tg' else ''));self.end_headers();return
   external_location='/?page=external'
   if self.path=='/external-toggle':
    external_location='/?'+urllib.parse.urlencode(dict(page='external',**{k:f[k][0][:200] for k in ('platform','state','view','q','p') if k in f}))
@@ -2442,6 +2488,15 @@ class Panel(BaseHTTPRequestHandler):
    payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_coverage':forum_coverage,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-tg-choose':
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=4)
+    if len(q.get('url',[]))!=1 or len(q.get('q',[]))>1:raise ValueError()
+    item=editorial_tg_choose(q['url'][0],q.get('q',[''])[0])
+   except (ValueError,TypeError):self.send_error(400,'Use a current public post from the configured feed');return
+   from panel_ui import editorial_tg_choose_html
+   payload=editorial_tg_choose_html(item,CSRF).encode()
+   self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-packet':
    try:
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=9)
@@ -2488,6 +2543,7 @@ class Panel(BaseHTTPRequestHandler):
    catalog_count=c.execute('SELECT count(*) FROM catalog').fetchone()[0]; n=c.execute('SELECT count(*) FROM messages').fetchone()[0]; a=c.execute("SELECT value FROM counters WHERE name='archived'").fetchone()
    rows=c.execute('SELECT m.chat,m.id,m.text,m.ts,coalesce(i.title,cast(m.chat as text)),i.username,a.path,a.kind,coalesce(l.revision,1) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id LEFT JOIN channel_info i ON i.peer=m.chat LEFT JOIN attachments a ON a.chat=m.chat AND a.id=m.id ORDER BY m.ts DESC LIMIT 50').fetchall() if page=='feed' else []
    sources=c.execute('SELECT name,status,peer,(SELECT count(*) FROM seen WHERE chat=sources.peer) FROM sources ORDER BY name').fetchall() if page=='sources' else []
+   tg_feed_links=editorial_tg_feed_links(c,[(r[0],r[1],r[5]) for r in rows]) if page=='feed' else {}
   esc=html.escape
   with db() as c:
    catalog=[json.loads(r[0]) for r in c.execute('SELECT payload FROM catalog ORDER BY platform,id')] if page in ('sources','catalog') else []
@@ -2531,9 +2587,15 @@ class Panel(BaseHTTPRequestHandler):
   for score,cat,summary,members in (events_rows if page=='radar' else []):
    ids=json.loads(members); body+=f'<article><small>{esc(cat)} · Приоритет {score}/100 · Сообщений {len(ids)} · Каналов {len(set(x[0] for x in ids))}</small>\n{esc(summary)}'
    with db() as c:
+    refs=[]
     for peer,mid in ids[:10]:
      info=c.execute('SELECT username,title FROM channel_info WHERE peer=?',(peer,)).fetchone()
-     if info and info[0] and re.fullmatch(r'[A-Za-z0-9_]+',info[0]):body+=f'<div><a style="color:#9dbaff" href="https://t.me/{info[0]}/{mid}" target="_blank" rel="noopener noreferrer">{esc(info[1] or info[0])} · {mid}</a></div>'
+     if info and info[0] and re.fullmatch(r'[A-Za-z0-9_]+',info[0]):refs.append((peer,mid,info[0],info[1]))
+    choose=editorial_tg_feed_links(c,[(peer,mid,user) for peer,mid,user,_ in refs])
+    for peer,mid,user,title in refs:
+     body+=f'<div><a style="color:#9dbaff" href="https://t.me/{user}/{mid}" target="_blank" rel="noopener noreferrer">{esc(title or user)} · {mid}</a>'
+     if (peer,mid) in choose:body+=f' · <a style="color:#a7e6cc" href="{esc(choose[(peer,mid)],quote=True)}">Связать с событием</a>'
+     body+='</div>'
    body+='</article>'
   if page=='feed':body+='<h2>Последние сообщения</h2>' 
   for chat,mid,text,ts,title,user,path,kind,revision in (rows if page=='feed' else []):
@@ -2541,6 +2603,7 @@ class Panel(BaseHTTPRequestHandler):
    stamp=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).strftime('%d.%m.%Y %H:%M UTC')
    body+=f'<article><small>{esc(title)} · {stamp}{f" · Исправлено (версия {revision})" if revision>1 else ""}</small>\n{esc(text or ("" if path else "[вложение]"))}'
    if link:body+=f' <a style="color:#9dbaff" href="{link}" target="_blank" rel="noopener noreferrer">Оригинал</a>'
+   if (chat,mid) in tg_feed_links:body+=f' <a style="color:#a7e6cc" href="{esc(tg_feed_links[(chat,mid)],quote=True)}">Связать с событием</a>'
    if path:body+=f'<div><a href="/media/{esc(path)}"><img loading="lazy" style="max-width:100%;max-height:420px;border-radius:8px" src="/media/{esc(path)}"></a></div>'
    if path:
     with db() as c: recognized=c.execute('SELECT text FROM image_ocr WHERE path=?',(path,)).fetchone()

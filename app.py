@@ -98,6 +98,7 @@ def external_init():
  with db() as c:
   c.execute("CREATE TABLE IF NOT EXISTS external_sources(id TEXT PRIMARY KEY,provider TEXT,label TEXT,url TEXT,interval INTEGER,enabled INTEGER DEFAULT 1,status TEXT DEFAULT 'pending',last_attempt INTEGER DEFAULT 0,last_success INTEGER DEFAULT 0,next_due INTEGER DEFAULT 0,etag TEXT DEFAULT '',modified TEXT DEFAULT '',baseline INTEGER DEFAULT 0,failures INTEGER DEFAULT 0)")
   c.execute("CREATE TABLE IF NOT EXISTS external_schedule_migrations(name TEXT PRIMARY KEY)")
+  c.execute("CREATE TABLE IF NOT EXISTS forum_error_counts(stage TEXT NOT NULL,reason TEXT NOT NULL,count INTEGER NOT NULL,last_seen INTEGER NOT NULL,PRIMARY KEY(stage,reason))")
   c.execute("CREATE TABLE IF NOT EXISTS external_entries(provider TEXT,remote_id TEXT,title TEXT,url TEXT,first_seen INTEGER,last_seen INTEGER,revision INTEGER DEFAULT 1,baseline INTEGER DEFAULT 1,PRIMARY KEY(provider,remote_id))")
   for col in ('published_label','flags'):
    if col not in {r[1] for r in c.execute('PRAGMA table_info(external_entries)')}:c.execute(f"ALTER TABLE external_entries ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
@@ -907,16 +908,37 @@ def external_forum_request(url,key):
    if len(raw)>EXT_LIMIT:raise ValueError('forum_response_too_large')
    return resp.status,resp.headers,raw
  except urllib.error.HTTPError as e:return e.code,e.headers,b''
+FORUM_ERROR_STAGES={'listing','search_result','search_start','detail_thread','detail_posts','detail_post','auction','scope'}
+FORUM_ERROR_REASONS={'forum_endpoint','forum_key','forum_response_too_large','forum_schema','forum_response_top','forum_response_status','forum_response_data','forum_response_count','forum_row','forum_metadata','forum_thread_id','forum_title','forum_prefix','forum_closed_flag','forum_date','forum_result_schema','forum_search_row','forum_search_meta','thread_shape','thread_prefix','posts_shape','post_shape','post_identity','post_link','post_date','detail_http','detail_response','auction_http','auction_identity','auction_url','auction_metadata','category_response','category_shape','category_id','category_ambiguous','json_decode','network','timeout','schema_unknown','internal','http_401','http_403','http_404','http_429','http_other'}
+def forum_error_reason(exc):
+ if isinstance(exc,json.JSONDecodeError):return 'json_decode'
+ if isinstance(exc,TimeoutError):return 'timeout'
+ if isinstance(exc,urllib.error.URLError):return 'timeout' if isinstance(exc.reason,TimeoutError) else 'network'
+ if isinstance(exc,OSError):return 'network'
+ if isinstance(exc,ValueError):
+  reason=str(exc)
+  return reason if reason in FORUM_ERROR_REASONS else 'schema_unknown'
+ return 'internal'
+def forum_record_error(c,stage,reason,now):
+ if stage not in FORUM_ERROR_STAGES or reason not in FORUM_ERROR_REASONS:return
+ c.execute("""INSERT INTO forum_error_counts VALUES(?,?,1,?) ON CONFLICT(stage,reason)
+ DO UPDATE SET count=count+1,last_seen=excluded.last_seen""",(stage,reason,now))
 def external_forum_data(raw):
  v=json.loads(raw)
- if not isinstance(v,dict) or v.get('status')!='success' or not isinstance(v.get('data'),list) or len(v['data'])>50:raise ValueError('forum_schema')
+ if not isinstance(v,dict):raise ValueError('forum_response_top')
+ if v.get('status')!='success':raise ValueError('forum_response_status')
+ if not isinstance(v.get('data'),list):raise ValueError('forum_response_data')
+ if len(v['data'])>50:raise ValueError('forum_response_count')
  return v['data']
 def external_forum_list(raw,auction=False,server='Drake'):
  items={}
  for row in external_forum_data(raw):
   if not isinstance(row,dict):raise ValueError('forum_row')
   ident=row.get('thread_id');title=row.get('thread_title');prefix=row.get('prefix') or ''
-  if type(ident) is not int or ident<=0 or not isinstance(title,str) or not isinstance(prefix,str) or type(row.get('is_closed')) is not bool:raise ValueError('forum_metadata')
+  if type(ident) is not int or ident<=0:raise ValueError('forum_thread_id')
+  if not isinstance(title,str):raise ValueError('forum_title')
+  if not isinstance(prefix,str):raise ValueError('forum_prefix')
+  if type(row.get('is_closed')) is not bool:raise ValueError('forum_closed_flag')
   title=' '.join(title.split())[:250];prefix=' '.join(prefix.split())[:80]
   if not title or prefix.lower() in ('правила','важно') and re.search(r'правил|информаци|оформлен',title,re.I):continue
   if auction and not re.search(r'аукцион',title,re.I):continue
@@ -1102,8 +1124,11 @@ def external_forum_scope_tick(now):
   elif code==404:result=('unavailable',None,'')
   elif code==200:result=external_forum_category_parse(raw)
   else:result=('retry',None,'');delay=3600
- except ValueError:pass
- except Exception:result=('retry',None,'');delay=3600
+ except ValueError as exc:
+  with db() as c:forum_record_error(c,'scope',forum_error_reason(exc),now)
+ except Exception as exc:
+  result=('retry',None,'');delay=3600
+  with db() as c:forum_record_error(c,'scope',forum_error_reason(exc),now)
  with db() as c:
   c.execute('BEGIN IMMEDIATE')
   if result[0] in ('access_denied','schema_unknown'):
@@ -1151,8 +1176,9 @@ def external_auction_tick(now):
    if valid:c.execute('UPDATE auction_checks SET state=?,winner=?,amount=?,currency=?,closed=?,post_date=?,updated=?,failures=0 WHERE post_id=? AND revision=? AND state=\'queued\'',(state,*direct,int(closed),stamp,now,pid,rev))
    if valid:editorial_mark_post(c,'forum_result',pid,now)
   return True
- except Exception:
+ except Exception as exc:
   with db() as c:
+   forum_record_error(c,'auction',forum_error_reason(exc),now)
    c.execute("UPDATE auction_checks SET failures=failures+1,state=CASE WHEN failures>=2 THEN 'manual' ELSE state END,due=?,updated=? WHERE post_id=? AND revision=? AND state='queued'",(now+min(3600,300*2**failures),now,pid,rev))
    c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+60,))
   return True
@@ -1242,9 +1268,11 @@ def external_forum_detail_tick(now):
     c.execute('UPDATE forum_details SET '+','.join(k+'=?' for k in patch)+',failures=0,due=?,updated=? WHERE thread_id=? AND revision=? AND phase=?',(*patch.values(),now+15,now,tid,rev,phase))
     editorial_mark_post(c,provider,tid,now)
   return True
- except Exception:
+ except Exception as exc:
+  reason=forum_error_reason(exc)
   with db() as c:
-   c.execute("UPDATE forum_details SET failures=failures+1,phase=CASE WHEN failures>=2 THEN 'manual' ELSE phase END,due=?,updated=?,reply_label='Не удалось проверить ответ' WHERE thread_id=? AND revision=? AND phase=?",(now+min(3600,300*2**failures),now,tid,rev,phase))
+   forum_record_error(c,'detail_'+phase,reason,now)
+   c.execute("UPDATE forum_details SET failures=failures+1,phase=CASE WHEN failures>=2 THEN 'manual' ELSE phase END,due=?,updated=?,reply_label=? WHERE thread_id=? AND revision=? AND phase=?",(now+min(3600,300*2**failures),now,'Не удалось проверить ответ · '+reason,tid,rev,phase))
    c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+60,))
   return True
 
@@ -1284,9 +1312,14 @@ def external_forum_tick(sid,url,now):
    meta=EXT_FORUM_CONFIG[sid]
    entries=external_forum_results(raw,meta['server']) if meta['kind']=='result' else external_forum_start(raw,meta['server']) if meta['kind']=='start' else external_forum_list(raw,meta['kind']=='auction',meta['server'])
    external_save(sid,entries,{},now)
- except Exception:
-  with db() as c:c.execute('UPDATE forum_budget SET cooldown=? WHERE id=1',(now+300,))
-  external_forum_defer(sid,now,now+3600,'Ошибка API / схема — пауза')
+ except Exception as exc:
+  reason=forum_error_reason(exc)
+  kind=EXT_FORUM_CONFIG.get(sid,{}).get('kind')
+  stage='search_result' if kind=='result' else 'search_start' if kind=='start' else 'listing'
+  with db() as c:
+   forum_record_error(c,stage,reason,now)
+   c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+300,))
+  external_forum_defer(sid,now,now+3600,'Ошибка API / схема — пауза · '+reason)
  return True
 def external_vk_key():
  path=DATA/'vk-api.key'
@@ -2089,6 +2122,7 @@ class Panel(BaseHTTPRequestHandler):
     ext=c.execute("SELECT id,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY id").fetchall()
     counts=dict(c.execute("SELECT status,count(*) FROM media_jobs GROUP BY status"))
     forum_details=dict(c.execute("SELECT phase,count(*) FROM forum_details GROUP BY phase"))
+    forum_errors=[dict(stage=x[0],reason=x[1],count=x[2],last_seen=x[3]) for x in c.execute('SELECT stage,reason,count,last_seen FROM forum_error_counts ORDER BY last_seen DESC,stage,reason').fetchall()]
     auction_checks=dict(c.execute("SELECT state,count(*) FROM auction_checks GROUP BY state"))
     editorial_counts=dict(c.execute("SELECT verification,count(*) FROM editorial_events GROUP BY verification"))
     editorial_pending=c.execute('SELECT count(*) FROM editorial_dirty').fetchone()[0]
@@ -2109,7 +2143,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.35','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.36','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':

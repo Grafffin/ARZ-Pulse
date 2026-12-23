@@ -272,7 +272,7 @@ def config(): return json.loads((ROOT/'config.json').read_text())
 def archive():
  cutoff=int(time.time())-3*86400
  with db() as c:
-  rows=c.execute('SELECT * FROM messages WHERE ts<? ORDER BY ts LIMIT 10000',(cutoff,)).fetchall()
+  rows=c.execute('SELECT * FROM messages WHERE ts<? ORDER BY ts LIMIT 2000',(cutoff,)).fetchall()
   if not rows:return
   p=DATA/f'archive-{time.time_ns()}.jsonl.gz'; tmp=p.with_suffix('.tmp')
   with gzip.open(tmp,'wt',encoding='utf8') as f:
@@ -282,7 +282,58 @@ def archive():
   c.executemany('DELETE FROM messages WHERE chat=? AND id=?',[(r[0],r[1]) for r in rows])
   c.execute('DELETE FROM media_jobs WHERE NOT EXISTS(SELECT 1 FROM messages m WHERE m.chat=media_jobs.chat AND m.id=media_jobs.id)')
   c.execute("INSERT INTO counters VALUES('archived',?) ON CONFLICT(name) DO UPDATE SET value=value+excluded.value",(len(rows),))
+MIB=1024**2
+_resource_lock=threading.Lock()
+_resource_cache=(0,None)
+_resource_prev='normal'
+def memory_probe(proc=Path('/proc'),cgroup=Path('/sys/fs/cgroup')):
+ def number(path):
+  try:return int(path.read_text().strip())
+  except (OSError,ValueError):return None
+ available=rss=None
+ try:
+  for line in (proc/'meminfo').read_text().splitlines():
+   if line.startswith('MemAvailable:'):available=int(line.split()[1])*1024
+  for line in (proc/'self/status').read_text().splitlines():
+   if line.startswith('VmRSS:'):rss=int(line.split()[1])*1024
+ except (OSError,ValueError,IndexError):pass
+ used=limit=headroom=oom=None
+ try:
+  cg=next(x.split(':',2)[2] for x in (proc/'self/cgroup').read_text().splitlines() if x.startswith('0::'))
+  root=cgroup.resolve();own=(root/cg.lstrip('/')).resolve()
+  if not own.is_relative_to(root):raise ValueError('invalid cgroup')
+  used=number(own/'memory.current');limit=number(own/'memory.max')
+  for path in (own,*own.parents):
+   if not path.is_relative_to(root):break
+   mx,cur=number(path/'memory.max'),number(path/'memory.current')
+   if mx is not None and cur is not None:
+    remaining=max(0,mx-cur);headroom=remaining if headroom is None else min(headroom,remaining)
+  try:
+   oom=int(dict(x.split() for x in (own/'memory.events').read_text().splitlines()).get('oom_kill','0'))
+  except (OSError,ValueError):pass
+ except (OSError,ValueError,StopIteration,IndexError):pass
+ return dict(host_available=available,rss=rss,cgroup_used=used,cgroup_limit=limit,cgroup_headroom=headroom,oom_kill=oom)
+def memory_policy(snap,previous='normal'):
+ # Hysteresis prevents repeated stop/start due to transient page cache.
+ host,cg=snap['host_available'],snap['cgroup_headroom']
+ if host is None:return 'unknown'
+ if host<384*MIB or (cg is not None and cg<96*MIB):return 'critical'
+ if previous=='critical' and (host<512*MIB or (cg is not None and cg<160*MIB)):return 'critical'
+ if host<768*MIB or (cg is not None and cg<256*MIB):return 'heavy_paused'
+ if previous in ('heavy_paused','critical','unknown') and (host<1024*MIB or (cg is not None and cg<320*MIB)):return 'heavy_paused'
+ return 'normal'
+def resource_snapshot(force=False):
+ global _resource_cache,_resource_prev
+ with _resource_lock:
+  now=time.monotonic()
+  if not force and _resource_cache[1] is not None and now-_resource_cache[0]<5:return _resource_cache[1].copy()
+  snap=memory_probe();state=memory_policy(snap,_resource_prev)
+  _resource_prev=state;snap['state']=state
+  _resource_cache=(now,snap)
+  return snap.copy()
+def heavy_ok():return resource_snapshot(force=True)['state']=='normal'
 def capacity():
+ if resource_snapshot()['state']=='critical':return False
  return sum(p.stat().st_size for p in DATA.rglob('*') if p.is_file())<5*1024**3 and shutil.disk_usage(DATA).free>8*1024**3
 def add_sources(values, history=0):
  with db() as c:
@@ -354,7 +405,7 @@ class Panel(BaseHTTPRequestHandler):
      coalesce(sum(CASE WHEN r.revision=e.revision AND r.manifest<>'' THEN 1 ELSE 0 END),0)
      FROM external_entries e LEFT JOIN video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube')""").fetchone()
-   payload=json.dumps({'version':'0.13.2','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.3','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if self.path.startswith('/media/'):
@@ -376,7 +427,7 @@ class Panel(BaseHTTPRequestHandler):
   from panel_ui import header, source_table, external_table, video_table
   query=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
   page=query.get('page',['sources'])[0]
-  body=header(page,n,a[0] if a else 0,shutil.disk_usage(DATA).free/1024**3,resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,os.getloadavg()[0],capacity())
+  body=header(page,n,a[0] if a else 0,shutil.disk_usage(DATA).free/1024**3,resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/1024,os.getloadavg()[0],capacity(),resource_snapshot())
   if page=='sources':
    body+=source_table(sources,catalog,joined,managed,timing,hidden,query,titles)
    body+=f'<details class="panel"><summary>Добавить источник / импорт каталога</summary><form method=post action=/import>{hidden}<textarea name=catalog placeholder="JSON каталога"></textarea><button>Импорт</button></form><form method=post action=/add>{hidden}<textarea name=sources placeholder="@канал или ссылка"></textarea><input type=number name=history min=0 max=1000 value=20><button>Добавить</button></form></details>'
@@ -422,6 +473,7 @@ async def main():
  if not (DATA/'sources.initialized').exists():
   add_sources(cfg.get('sources',[]));(DATA/'sources.initialized').touch()
  active=set()
+ heavy_lock=asyncio.Lock()
  provider_until=0.0
  def pause_provider(seconds):
   nonlocal provider_until
@@ -519,6 +571,7 @@ async def main():
    raw=await asyncio.wait_for(client.download_media(m,file=bytes),timeout=120)
    if not raw:media_retry(peer,mid,attempts,'empty_download');return True
    if len(raw)>12*1024**2:media_finish(peer,mid,'too_large');return True
+   if not heavy_ok():media_retry(peer,mid,attempts,'memory_pressure',30);return True
    encoded=await asyncio.to_thread(encode_image,raw)
    if not encoded:media_finish(peer,mid,'unsupported');return True
    if not capacity():media_retry(peer,mid,attempts,'capacity',30);return True
@@ -535,7 +588,9 @@ async def main():
   return True
  async def media_worker():
   while True:
-   try:await media_tick()
+   try:
+    async with heavy_lock:
+     if heavy_ok():await media_tick()
    except Exception as e:print('Media worker:',type(e).__name__,flush=True)
    await asyncio.sleep(10)
  @client.on(events.NewMessage())
@@ -593,13 +648,23 @@ async def main():
    await asyncio.sleep(15)
  async def maintenance():
   while True:
-   if shutil.disk_usage(DATA).free>8*1024**3:await asyncio.to_thread(archive)
+   async with heavy_lock:
+    if heavy_ok() and shutil.disk_usage(DATA).free>8*1024**3:await asyncio.to_thread(archive)
    await asyncio.sleep(300)
  async def analyze():
   while True:
    try:
-    await asyncio.to_thread(radar.run,db)
-    if capacity():await asyncio.to_thread(ocr.run,db,MEDIA)
+    async with heavy_lock:
+     if heavy_ok():
+      await asyncio.to_thread(radar.run,db)
+      if capacity() and heavy_ok():await asyncio.to_thread(ocr.run,db,MEDIA)
+     else:
+      # Release only the idle optional model; keep database and collectors intact.
+      if getattr(semantic,'_encoder',None) is not None:
+       semantic._encoder=None
+       semantic.status='Пауза: нехватка памяти'
+       import gc
+       await asyncio.to_thread(gc.collect)
    except Exception as e:print('Radar:',type(e).__name__,flush=True)
    await asyncio.sleep(60)
  tasks=[asyncio.create_task(refresh()),asyncio.create_task(subscriptions()),asyncio.create_task(maintenance()),asyncio.create_task(analyze()),asyncio.create_task(media_worker()),asyncio.create_task(external_worker())]

@@ -6,7 +6,7 @@ def header(page,n,a,disk,ram,cpu,ok,memory=None):
  status={'normal':'Норма','heavy_paused':'Тяжёлые задачи на паузе','critical':'Критическая память','unknown':'Нет замера'}
  nav=''.join(f'<a class="{"selected" if page==k else ""}" href="/?page={k}">{v}</a>' for k,v in [('sources','Источники'),('feed','Лента'),('radar','Радар'),('external','Внешние'),('forum','Форум'),('editorial','Редакция'),('video','Видео'),('catalog','Каталог')])
  return f'''<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse</title><style>
- *{{box-sizing:border-box}}body{{margin:0;background:#10131a;color:#e8edf7;font:14px system-ui}}aside{{position:fixed;width:210px;height:100vh;background:#171c27;padding:24px 16px;border-right:1px solid #293142}}aside a{{display:block;padding:12px;margin:6px 0;border-radius:8px;color:#aab8cf;text-decoration:none}}aside a:hover,aside .selected{{background:#293751;color:white}}main{{margin-left:210px;padding:28px;max-width:1600px}}h1,h2{{margin:0 0 16px}}small,.muted{{color:#a1aec4}}a{{color:#9dbaff}}.metrics{{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:24px}}.metric,.panel,section,article{{background:#1a202c;border:1px solid #30394c;border-radius:12px;padding:16px;margin-bottom:12px}}.metric{{flex:1;min-width:120px}}.metric b{{display:block;font-size:21px}}table{{width:100%;border-collapse:collapse}}td,th{{text-align:left;padding:12px 8px;border-bottom:1px solid #30394c}}th{{color:#a1aec4;font-weight:500}}input,select,textarea,button,.action{{background:#222c40;color:#e8edf7;border:1px solid #43516c;border-radius:7px;padding:8px;text-decoration:none}}button{{cursor:pointer}}.danger{{color:#f3a5a5;border-color:#75474e}}textarea{{width:100%;margin:8px 0}}.toolbar{{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}}.good{{color:#7ed6aa}}.warn{{color:#f1c47b}}article{{white-space:pre-wrap;overflow-wrap:anywhere}}summary{{cursor:pointer}}.tablewrap{{overflow-x:auto}}@media(max-width:700px){{aside{{position:static;width:auto;height:auto}}aside a{{display:inline-block}}main{{margin:0;padding:12px}}}}</style><body><aside><h2>ARZ PULSE</h2><small>Редакционный центр · 0.13.17</small>{nav}</aside><main><div class="metrics">'''+''.join(f'<div class="metric"><small>{k}</small><b>{v}</b></div>' for k,v in [('Сообщения',n),('Архив',a),('Свободно',f'{disk:.1f} ГБ'),('RAM процесса',mb(memory.get('rss'))),('RAM сервиса',mb(memory.get('cgroup_used'))+' / '+mb(memory.get('cgroup_limit'))),('Свободная RAM VPS',mb(memory.get('host_available'))),('Ресурсы',status.get(memory.get('state'),'—')),('RAM пик',f'{ram:.0f} МБ'),('CPU load',f'{cpu:.2f}'),('Сбор','Активен' if ok else 'Пауза')])+'</div>'
+ *{{box-sizing:border-box}}body{{margin:0;background:#10131a;color:#e8edf7;font:14px system-ui}}aside{{position:fixed;width:210px;height:100vh;background:#171c27;padding:24px 16px;border-right:1px solid #293142}}aside a{{display:block;padding:12px;margin:6px 0;border-radius:8px;color:#aab8cf;text-decoration:none}}aside a:hover,aside .selected{{background:#293751;color:white}}main{{margin-left:210px;padding:28px;max-width:1600px}}h1,h2{{margin:0 0 16px}}small,.muted{{color:#a1aec4}}a{{color:#9dbaff}}.metrics{{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:24px}}.metric,.panel,section,article{{background:#1a202c;border:1px solid #30394c;border-radius:12px;padding:16px;margin-bottom:12px}}.metric{{flex:1;min-width:120px}}.metric b{{display:block;font-size:21px}}table{{width:100%;border-collapse:collapse}}td,th{{text-align:left;padding:12px 8px;border-bottom:1px solid #30394c}}th{{color:#a1aec4;font-weight:500}}input,select,textarea,button,.action{{background:#222c40;color:#e8edf7;border:1px solid #43516c;border-radius:7px;padding:8px;text-decoration:none}}button{{cursor:pointer}}.danger{{color:#f3a5a5;border-color:#75474e}}textarea{{width:100%;margin:8px 0}}.toolbar{{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}}.good{{color:#7ed6aa}}.warn{{color:#f1c47b}}article{{white-space:pre-wrap;overflow-wrap:anywhere}}summary{{cursor:pointer}}.tablewrap{{overflow-x:auto}}@media(max-width:700px){{aside{{position:static;width:auto;height:auto}}aside a{{display:inline-block}}main{{margin:0;padding:12px}}}}</style><body><aside><h2>ARZ PULSE</h2><small>Редакционный центр · 0.13.18</small>{nav}</aside><main><div class="metrics">'''+''.join(f'<div class="metric"><small>{k}</small><b>{v}</b></div>' for k,v in [('Сообщения',n),('Архив',a),('Свободно',f'{disk:.1f} ГБ'),('RAM процесса',mb(memory.get('rss'))),('RAM сервиса',mb(memory.get('cgroup_used'))+' / '+mb(memory.get('cgroup_limit'))),('Свободная RAM VPS',mb(memory.get('host_available'))),('Ресурсы',status.get(memory.get('state'),'—')),('RAM пик',f'{ram:.0f} МБ'),('CPU load',f'{cpu:.2f}'),('Сбор','Активен' if ok else 'Пауза')])+'</div>'
 def state(status,joined):
  if status=='Опрос OK':return ('public' if joined==0 else 'ok','Без подписки' if joined==0 else 'Сбор работает','good')
  if status in ('ChannelPrivateError','ChatAdminRequiredError') and joined!=1:return ('join','Требуется доступ','warn')
@@ -52,7 +52,7 @@ def external_table(sources,links,hidden,forum_ready=False,forum_calls=0,youtube_
   return url if u.scheme=='https' and u.netloc=='chatwoot.arizona-rp.com' and re.fullmatch(r'/hc/arizona-rp/(?:ru/categories/(?:updates|patchnotes)|articles/[0-9]{6,20}-[A-Za-z0-9_-]+)',u.path) and not u.query and not u.fragment else ''
  out='<h1>Внешние источники</h1><p class="muted">Официальные ссылки, форумные метаданные и видео. Бесплатный мониторинг. Полные исходные тексты не копируются и не отправляются в AI.</p>'
  out+=f'<section><a class="action" href="/?page=forum">Открыть форумную редакцию</a><p></p><b>Форум ArizonaAI · все подтверждённые серверы</b><p class=muted>{"Ключ настроен" if forum_ready else "Нужен защищённый серверный ключ (первый цикл запустится автоматически)"} · Запросов за последние 24ч: {forum_calls} (отдельно от AI-квоты). Жалобы и результаты поиска требуют проверки.</p><form method=post action="/forum-enable">{hidden}<button name=enabled value=1 {"disabled" if not forum_ready else ""}>Включить форум</button> <button name=enabled value=0>Пауза форума</button></form></section>'
- out+=f'<section><b>YouTube · 35 каналов</b><p class=muted>{"Ключ настроен" if youtube_ready else "Нужен серверный API key (первый цикл запустится автоматически)"} · Резерв запросов за 24ч: {youtube_calls}/2500. Кэш метаданных обновляется либо удаляется за 28 дней. Видео не скачиваются автоматически.</p><form method=post action="/youtube-enable">{hidden}<button name=enabled value=1 {"disabled" if not youtube_ready else ""}>Включить YouTube</button> <button name=enabled value=0>Пауза YouTube</button></form></section>'
+ out+=f'<section><b>YouTube · 37 каналов</b><p class=muted>{"Ключ настроен" if youtube_ready else "Нужен серверный API key (первый цикл запустится автоматически)"} · Резерв запросов за 24ч: {youtube_calls}/2500. Кэш метаданных обновляется либо удаляется за 28 дней. Видео не скачиваются автоматически.</p><form method=post action="/youtube-enable">{hidden}<button name=enabled value=1 {"disabled" if not youtube_ready else ""}>Включить YouTube</button> <button name=enabled value=0>Пауза YouTube</button></form></section>'
  out+='<div class="panel tablewrap"><table><tr><th>Источник</th><th>Статус</th><th>Записей</th><th>Последняя проверка</th><th>Следующая</th><th>Сбор</th></tr>'
  for sid,label,url,enabled,status,success,due,count in sources:
   link=official_link(url);name=f'<a target="_blank" rel="noopener noreferrer" href="{E(link)}">{E(label)}</a>' if link else E(label)
@@ -65,23 +65,29 @@ def external_table(sources,links,hidden,forum_ready=False,forum_calls=0,youtube_
  return out
 
 
-def video_table(rows,total,page,query,hidden,links=None,suggestions=None):
+def video_table(rows,total,page,query,hidden,links=None,suggestions=None,source_choices=None):
  links=links or {};suggestions=suggestions or {}
  labels={'new':'Не просмотрено','review':'На проверке','await_media':'Нужен разрешённый исходник','reviewed':'Проверено редактором','discarded':'Неинтересно'}
  colors={'new':'warn','review':'warn','await_media':'muted','reviewed':'good','discarded':'muted'}
- q=query.get('q',[''])[0][:200];state=query.get('state',['all'])[0]
+ q=query.get('q',[''])[0][:200];state=query.get('state',['all'])[0];source=query.get('source',[''])[0];game=query.get('game',['all'])[0];fresh=query.get('fresh',['all'])[0]
+ extra=dict(source=source,game=game,fresh=fresh)
  out='<h1>Видеоразведка</h1><p class="muted">Новые ролики и архив источников. Само видео не скачивается; добавляйте результаты локальной обработки только при наличии права на материал.</p>'
  out+=f'<div class="panel"><form method=get class=toolbar><input type=hidden name=page value=video><input name=q placeholder="Найти ролик" value="{E(q)}"><select name=state>'
  for key,label in [('all','Все статусы')]+list(labels.items()):
   out+=f'<option value="{key}" {"selected" if key==state else ""}>{E(label)}</option>'
- out+=f'</select><button>Найти</button><a class=action href="/?page=video">Сброс</a></form><small>Найдено: {total} · Страница {page}</small></div>'
- for provider,ident,title,url,revision,baseline,published,flags,st,note,manifest,stale in rows:
+ out+='</select>'
+ for name,current,options in [('source',source,[('','Все каналы')]+(source_choices or [])),('game',game,[('all','Любая тематика'),('arizona','Явно Arizona RP'),('unknown','Тема требует проверки')]),('fresh',fresh,[('all','Любая дата'),('day','Последние сутки'),('week','Неделя'),('archive','Старые'),('unknown','Дата неизвестна')])]:
+  out+=f'<select name="{name}">'+''.join(f'<option value="{E(k)}" {"selected" if k==current else ""}>{E(v)}</option>' for k,v in options)+'</select>'
+ out+=f'<button>Найти</button><a class=action href="/?page=video">Сброс</a></form><small>Найдено: {total} · Страница {page}</small></div>'
+ for row in rows:
+  provider,ident,title,url,revision,baseline,published,flags,st,note,manifest,stale=row[:12]
+  source_label=row[12] if len(row)>12 else provider.upper()
   if provider=='rutube' and re.fullmatch('[a-f0-9]{32}',ident):link='https://rutube.ru/video/'+ident+'/'
   elif provider=='youtube' and re.fullmatch('[A-Za-z0-9_-]{11}',ident):link='https://www.youtube.com/watch?v='+ident
   else:link=''
   target=f'<a target="_blank" rel="noopener noreferrer" href="{E(link)}">{E(title)}</a>' if link else E(title)
   inputs=f'{hidden}<input type=hidden name=provider value="{E(provider)}"><input type=hidden name=id value="{E(ident)}"><input type=hidden name=revision value="{revision}">'
-  out+=f'<div class=panel><small>{E(provider.upper())} · {"Архив" if baseline else "Новая публикация"} · {E(published)} · {E(flags)}</small><h2 style="margin:8px 0">{target}</h2><p class="{colors.get(st,"muted")}">{E(labels.get(st,st))}</p>'
+  out+=f'<div class=panel><small>{E(source_label)} · {"Первичный снимок" if baseline else "Новая публикация"} · {E(published)} · {E(flags)}</small><h2 style="margin:8px 0">{target}</h2><p class="{colors.get(st,"muted")}">{E(labels.get(st,st))}</p>'
   if stale:out+='<p class=warn>Метаданные изменились. Требуется повторная проверка; прежний результат не считается актуальным.</p>'
   if manifest:
    try:m=json.loads(manifest)
@@ -90,7 +96,7 @@ def video_table(rows,total,page,query,hidden,links=None,suggestions=None):
     out+=f'<div class=panel><b>Импорт локальной разметки</b><p class=muted>{len(m["candidates"])} кандидатов · {m["duration"]:.1f} с · не подтверждённые новости</p>'
     for x in m['candidates']:
      def mmss(secs):return f'{int(secs)//60:02d}:{int(secs)%60:02d}'
-     href='/?'+urllib.parse.urlencode(dict(page='video',state=state,q=q,p=page,suggest_provider=provider,suggest_video=ident,suggest_segment=x['id']))
+     href='/?'+urllib.parse.urlencode(dict(page='video',state=state,q=q,p=page,**extra,suggest_provider=provider,suggest_video=ident,suggest_segment=x['id']))
      out+=f'<div style="padding:8px 0;border-bottom:1px solid #30394c"><b>{mmss(x["start"])}–{mmss(x["end"])}</b> · {E(", ".join(x["topics"]))}{" · низкая уверенность" if x["low_confidence"] else ""} · <a href="{E(href)}">Найти связанные события</a></div>'
      key=(provider,ident,x['id'])
      if key in suggestions:
@@ -116,7 +122,7 @@ def video_table(rows,total,page,query,hidden,links=None,suggestions=None):
  if not rows:out+='<section>Нет роликов по этому фильтру.</section>'
  for idx,label in [(page-1,'Назад'),(page+1,'Дальше')]:
   if 1<=idx<=(total+29)//30:
-   href='/?'+urllib.parse.urlencode(dict(page='video',state=state,q=q,p=idx))
+   href='/?'+urllib.parse.urlencode(dict(page='video',state=state,q=q,p=idx,**extra))
    out+=f'<a class=action style="margin-right:8px" href="{E(href)}">{label}</a>'
  return out
 

@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "checked_utc": "2026-12-23T21:20:00Z",
+  "checked_utc": "2026-12-23T21:25:00Z",
   "source": "research/ARZ-Pulse-master.json",
   "total": 48,
   "canonical_ids": 48,
@@ -413,14 +413,20 @@
       "priority": "P1",
       "editorial_value": 8,
       "method": "youtube_data_api",
-      "live_test": "production_error_pending_retry",
+      "live_test": "production_error_playlist_not_found",
       "enabled": true,
       "canonical_url": "https://www.youtube.com/channel/UCblhOXdqbl59oDR_-HEDCLw",
       "identity_evidence": [
         "https://telemetr.io/en/channels/2095441565-riveroz"
       ],
       "interval_seconds": 7200,
-      "live_check_utc": "2026-12-23T21:20:00Z"
+      "live_check_utc": "2026-12-23T21:25:00Z",
+      "live_error": {
+        "method": "playlistItems",
+        "http": 404,
+        "reason": "playlistNotFound",
+        "next_retry": "scheduled_6h"
+      }
     },
     {
       "source_id": "youtube:https://www.youtube.com/channel/uchjec_0kpbu8fhqo0zt-e1g",

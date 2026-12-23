@@ -26,6 +26,17 @@ with tempfile.TemporaryDirectory() as d:
  assert calls[0][0]=='channels' and len(set(calls[0][1])&{'id','forHandle','forUsername'})==1
  rows=m.external_yt_discovery_rows();assert sum(x[1]=='resolved' for x in rows)==1 and 'DO NOT STORE' not in repr(rows)
  with m.db() as c:assert c.execute('SELECT count(*) FROM youtube_calls').fetchone()==(1,)
+ # Reserved scheduler turns keep new YouTube checks from being starved by the 332-node forum scan.
+ fkey=m.DATA/'forum-api.key';fkey.write_text('b'*32);fkey.chmod(0o600);m.external_forum_enable(True)
+ f='forum.3767';yt='youtube.'+active[1];m.capacity=lambda:True
+ with m.db() as c:
+  c.execute('UPDATE external_sources SET next_due=?',(now+86400,))
+  c.execute('UPDATE external_sources SET next_due=? WHERE id=?',(now-1000,f))
+  c.execute('UPDATE external_sources SET next_due=? WHERE id=?',(now-100,yt))
+ picked=[]
+ m.external_forum_tick=lambda sid,url,now:picked.append(sid) or True
+ m.external_yt_tick=lambda sid,now:picked.append(sid) or True
+ assert m.external_tick(True) and m.external_tick(False) and picked==[yt,f]
  assert m.external_yt_discovery_parse([])==('not_found','','')
  for bad in ([dict(id='invalid',snippet=dict(title='x'))],[dict(id=cid,snippet=dict(title='x')),dict(id=cid,snippet=dict(title='y'))]):
   try:m.external_yt_discovery_parse(bad);assert False

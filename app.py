@@ -65,9 +65,10 @@ EXT_YT_WAVE2={
 EXT_YT_WAVE3={'ROMERO':('video','iNDLTtcwgDc'),'HitOk':('video','o4tZOjK-_8M'),
  'Richi':('video','9e1l7aumlOk'),'ВЕРТЕИЧ':('video','Z3A8eNCtz8s'),
  'DANTE':('video','paBvUG2vlmI'),'MALFOY':('video','74ZAXhpe9jU')}
-EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3}
+EXT_YT_WAVE4={'Dapo Show':('id','UCiJdH5T5QkawTXbkY6iUybA'),'Revazz':('id','UCAlh_R_OMBbNGE1Dqk7RWtw'),'Мунжиро':('video','ZOlHBojL_no'),'Фэлдан':('video','ISptfEmHgjE')}
+EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3,**EXT_YT_WAVE4}
 # Explicit alternate game names; preserve Arizona comparisons and unknown titles for human triage.
-VIDEO_OTHER_GAME=re.compile(r'(?<![A-Za-zА-Яа-яЁё0-9])(?:RMRP|Grand[ _-]*Mobile|Black[ _-]*Russia|Majestic(?:[ _-]*RP)?|Radmir(?:[ _-]*RP)?|Rodina(?:[ _-]*RP)?|Amazing[ _-]*RP|Next[ _-]*RP|GTA[ _-]*[5V][ _-]*RP|ГТА[ _-]*5[ _-]*РП|РМРП|Гранд[ _-]*Мобайл|Блэк[ _-]*Раша|Маджестик|Радмир|Родина[ _-]*РП)(?![A-Za-zА-Яа-яЁё0-9])',re.I)
+VIDEO_OTHER_GAME=re.compile(r'(?<![A-Za-zА-Яа-яЁё0-9])(?:RMRP|Grand[ _-]*Mobile|Black[ _-]*Russia|Russia[ _-]*Online|Roblox|Rob[ _-]*Run|Majestic(?:[ _-]*RP)?|Radmir(?:[ _-]*RP)?|Rodina(?:[ _-]*RP)?|Amazing[ _-]*RP|Next[ _-]*RP|GTA[ _-]*[5V][ _-]*RP|ГТА[ _-]*5[ _-]*РП|РМРП|Гранд[ _-]*Мобайл|Блэк[ _-]*Раша|Россия[ _-]*Онлайн|Роблокс|Маджестик|Радмир|Родина[ _-]*РП)(?![A-Za-zА-Яа-яЁё0-9])',re.I)
 def video_game_scope(title):
  if not isinstance(title,str):return 'unknown'
  if EXT_WAVE2_GAME.search(title):return 'arizona'
@@ -75,7 +76,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.41'
+APP_VERSION='0.13.42'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1122,6 +1123,25 @@ def external_forum_start(raw,server,issues=None):
   stamp=forum_listing_stamp(date,issues)
   items[str(ident)]=(str(ident),' '.join(title.split())[:250],f'https://forum.arizona-rp.com/threads/{ident}/',stamp,server+' · Поисковый кандидат аукциона, статус не подтверждён')
  return list(items.values())
+def forum_coverage_matrix(c=None,now=None):
+ # This is configuration and successful poll coverage, never proof that every
+ # complaint or auction in a server was collected. No network or raw content.
+ now=int(time.time()) if now is None else now
+ if c is None:
+  with db() as conn:return forum_coverage_matrix(conn,now)
+ groups={};kinds=('complaint','auction','result','start')
+ for spec in EXT_FORUM_CONFIG.values():
+  group=groups.setdefault(spec['server'],{k:dict(configured=0,enabled=0,ever_ok=0,fresh_ok=0) for k in kinds})
+  group[spec['kind']]['configured']+=1
+ for sid,enabled,status,last,interval in c.execute("SELECT id,enabled,status,last_success,interval FROM external_sources WHERE id LIKE 'forum.%'"):
+  spec=EXT_FORUM_CONFIG.get(sid)
+  if not spec:continue
+  block=groups[spec['server']][spec['kind']]
+  block['enabled']+=int(bool(enabled));block['ever_ok']+=int(bool(last and last>0))
+  good=isinstance(status,str) and (status=='OK' or status=='304 unchanged' or status.startswith('OK · даты:'))
+  block['fresh_ok']+=int(bool(enabled and good and last and 0<=now-last<=2*interval))
+ return [dict(server=server,kinds=groups[server],**{metric:sum(x[metric] for x in groups[server].values()) for metric in ('configured','enabled','ever_ok','fresh_ok')}) for server in sorted(groups,key=str.casefold)]
+
 def forum_rows(query):
  servers=sorted({x['server'] for x in EXT_FORUM_CONFIG.values()},key=str.casefold)
  server=query.get('server',[''])[0];server=server if server in servers else ''
@@ -2273,6 +2293,7 @@ class Panel(BaseHTTPRequestHandler):
     editorial_pending=c.execute('SELECT count(*) FROM editorial_dirty').fetchone()[0]
     yt_intervals=[r[0] for r in c.execute("SELECT interval FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchall()]
     yt_projected=sum(2*((86400+max(1,v)-1)//max(1,v))+1 for v in yt_intervals)+len(EXT_YT_DISCOVERY)+2
+    forum_coverage=forum_coverage_matrix(c)
     scope_conflicts=c.execute("SELECT count(*) FROM editorial_events WHERE verification='conflict' AND instr(scope,', ')>0").fetchone()[0]
     scope_checks=dict(c.execute('SELECT state,count(*) FROM forum_scope_checks GROUP BY state'))
     manual_video_counts=dict(c.execute('SELECT state,count(*) FROM manual_video_links GROUP BY state'))
@@ -2288,7 +2309,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_coverage':forum_coverage,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-packet':
@@ -2359,7 +2380,7 @@ class Panel(BaseHTTPRequestHandler):
   elif page=='forum':
    from panel_ui import forum_table
    rows,total,pageno,filters,servers,coverage=forum_rows(query)
-   body+=forum_table(rows,total,pageno,filters,servers,coverage)
+   body+=forum_table(rows,total,pageno,filters,servers,coverage,forum_coverage_matrix())
   elif page=='video':
    from panel_ui import youtube_discovery_table,video_worker_controls,manual_video_table
    videos,total,pageno=video_rows(query)

@@ -86,7 +86,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.49'
+APP_VERSION='0.13.50'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1614,15 +1614,48 @@ def external_forum_detail_label(body):
  for pattern,label in ((r'^аукцион\s+заверш[её]н\b','В тексте: аукцион завершён'),(r'^жалоба\s+(?:одобрена|принята)\b','В тексте: жалоба принята'),(r'^жалоба\s+(?:отклонена|отказана)\b','В тексте: жалоба отклонена'),(r'^отказано\b','В тексте: отказано'),(r'^одобрено\b','В тексте: одобрено')):
   if re.search(pattern,text,re.I):return label+' · требует проверки полномочий автора'
  return 'Решение не распознано · читать оригинал'
+def forum_detail_date_band(source_date,now):
+ ts=editorial_source_stamp(source_date,now)
+ if not ts or ts>now:return 'unknown'
+ age=now-ts
+ return 'day' if age<=86400 else 'three_days' if age<=3*86400 else 'week' if age<=7*86400 else 'older'
+def forum_detail_priority(source_date,source_id,due,now):
+ # Only the first phase is ranked. Age of a due job (not article age) eventually
+ # outranks any new job; unknown dates never acquire freshness from collection time.
+ band=forum_detail_date_band(source_date,now)
+ fresh={'day':24,'three_days':16,'week':8,'older':0,'unknown':0}[band]
+ category=EXT_FORUM_CONFIG.get(source_id,{}).get('kind')
+ auction=4 if fresh and category in ('auction','start') else 0
+ waiting=max(0,now-due)//900 if type(due) is int else 0
+ # Hard FIFO band at seven hours: freshness cannot starve an older due job.
+ if waiting>=28:return 1000+min(48,waiting)
+ return fresh+auction+waiting
+def forum_detail_select(c,now):
+ c.create_function('forum_detail_priority',3,lambda date,sid,due:forum_detail_priority(date,sid,due,now),deterministic=True)
+ return c.execute("""SELECT d.thread_id,d.source_id,d.provider,d.revision,d.phase,d.pages,d.original_id,d.post_id,d.failures,d.status
+   FROM forum_details d JOIN external_sources s ON s.id=d.source_id JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+   WHERE s.enabled=1 AND d.phase IN ('thread','posts','post') AND d.due<=?
+   ORDER BY CASE d.phase WHEN 'post' THEN 0 WHEN 'posts' THEN 1 ELSE 2 END,
+   CASE WHEN d.phase='thread' THEN forum_detail_priority(e.published_label,d.source_id,d.due) ELSE 0 END DESC,d.due,d.thread_id LIMIT 1""",(now,)).fetchone()
+def forum_detail_triage(c,now):
+ # Bounded by existing queue cap. Aggregates only, never raw bodies or thread IDs.
+ bands={k:0 for k in ('day','three_days','week','older','unknown')}
+ classes={'auction':0,'complaint':0,'other':0};aged=0
+ rows=c.execute("""SELECT e.published_label,d.source_id,d.due FROM forum_details d JOIN external_sources s ON s.id=d.source_id
+   JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+   WHERE s.enabled=1 AND d.phase='thread' AND d.due<=? ORDER BY d.due LIMIT 513""",(now,)).fetchall()
+ for date,sid,due in rows[:512]:
+  bands[forum_detail_date_band(date,now)]+=1
+  category=EXT_FORUM_CONFIG.get(sid,{}).get('kind')
+  classes['auction' if category in ('auction','start') else 'complaint' if category=='complaint' else 'other']+=1
+  aged+=int(now-due>=7*3600)
+ return dict(due_thread_count=sum(bands.values()),source_date_bands=bands,category_counts=classes,waiting_7h_or_more=aged,truncated=len(rows)>512,method='freshness_age_v1')
 def external_forum_detail_tick(now):
  if not capacity():return False
  key=external_forum_key()
  if not key:return False
  with db() as c:
-  row=c.execute("""SELECT d.thread_id,d.source_id,d.provider,d.revision,d.phase,d.pages,d.original_id,d.post_id,d.failures,d.status
-   FROM forum_details d JOIN external_sources s ON s.id=d.source_id JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
-   WHERE s.enabled=1 AND d.phase IN ('thread','posts','post') AND d.due<=?
-   ORDER BY CASE d.phase WHEN 'post' THEN 0 WHEN 'posts' THEN 1 ELSE 2 END,d.due,d.thread_id LIMIT 1""",(now,)).fetchone()
+  row=forum_detail_select(c,now)
  if not row:return False
  tid,sid,provider,rev,phase,pages,orig,pid,failures,thread_status=row
  mode,due=external_forum_reserve(now)
@@ -2534,6 +2567,7 @@ class Panel(BaseHTTPRequestHandler):
     ext=c.execute("SELECT id,enabled,status,last_success,next_due,(SELECT count(*) FROM external_refs r WHERE r.source_id=external_sources.id) FROM external_sources ORDER BY id").fetchall()
     counts=dict(c.execute("SELECT status,count(*) FROM media_jobs GROUP BY status"))
     forum_details=dict(c.execute("SELECT phase,count(*) FROM forum_details GROUP BY phase"))
+    forum_triage=forum_detail_triage(c,int(time.time()))
     forum_errors=[dict(stage=x[0],reason=x[1],count=x[2],last_seen=x[3]) for x in c.execute('SELECT stage,reason,count,last_seen FROM forum_error_counts ORDER BY last_seen DESC,stage,reason').fetchall()]
     auction_checks=dict(c.execute("SELECT state,count(*) FROM auction_checks GROUP BY state"))
     editorial_counts=dict(c.execute("SELECT verification,count(*) FROM editorial_events GROUP BY verification"))
@@ -2558,7 +2592,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_coverage':forum_coverage,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_coverage':forum_coverage,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-video-context':

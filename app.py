@@ -86,7 +86,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.54'
+APP_VERSION='0.13.55'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -534,6 +534,98 @@ def editorial_tg_choose(url,query):
     candidates.append(dict(event_id=row[0],revision=row[1],kind=row[2],title_as_source_label=row[3],scope=row[4],verification=row[5]))
     if len(candidates)>=10:break
   return dict(url='https://t.me/'+handle+'/'+str(mid),publication_date=current[1],message_revision=current[0],query=query,candidates=candidates)
+EDITORIAL_FORUM_LINK_URL = re.compile(r'(?<![A-Za-z0-9_@/.=?&%+-])https://forum\.arizona-rp\.com/threads/[^\s<>"\'\[\](){},;]{1,512}', re.I)
+EDITORIAL_FORUM_LINK_THREAD = re.compile(r'/threads/(?:[A-Za-z0-9_%.-]{1,240}\.)?([1-9][0-9]{0,19})(?:/(?:post-([1-9][0-9]{0,19})/?|page-[1-9][0-9]{0,5}/?)?)?')
+EDITORIAL_FORUM_LINK_FRAGMENT = re.compile(r'post-([1-9][0-9]{0,19})')
+def editorial_forum_references(text):
+    if not isinstance(text,str):return set()
+    out=set()
+    for match in EDITORIAL_FORUM_LINK_URL.finditer(text[:16000]):
+        # A clipped / truncated token is not proven. Reject noncanonical host,
+        # queries, redirector URLs, invalid percent encodings, mismatching post anchors.
+        if len(match.group())>=len('https://forum.arizona-rp.com/threads/')+512:continue
+        parsed=urllib.parse.urlsplit(match.group())
+        if parsed.scheme!='https' or parsed.netloc.lower()!='forum.arizona-rp.com' or parsed.query:continue
+        if re.search(r'%(?![0-9a-fA-F]{2})',parsed.path) or re.search(r'%2[fF]|%5[cC]|%00|%3[fF]|%23',parsed.path):continue
+        path=EDITORIAL_FORUM_LINK_THREAD.fullmatch(parsed.path.rstrip('.!?'))
+        if not path:continue
+        post_id=path[2]
+        if parsed.fragment:
+            fragment=EDITORIAL_FORUM_LINK_FRAGMENT.fullmatch(parsed.fragment.rstrip('.!?'))
+            if not fragment or post_id and post_id!=fragment[1]:continue
+            post_id=fragment[1]
+        out.add((path[1],post_id))
+        if len(out)>=20:break
+    return out
+
+def editorial_forum_match_known(text,event_id,known_post_ids):
+    if not isinstance(event_id,str) or not re.fullmatch('forum:[1-9][0-9]{0,19}',event_id):return []
+    known_post_ids={p for p in known_post_ids if isinstance(p,str) and re.fullmatch('[1-9][0-9]{0,19}',p)}
+    thread=event_id.split(':',1)[1]
+    matches=editorial_forum_references(text)
+    result=[]
+    for tid,pid in sorted(matches,key=lambda item:(item[0],item[1] or '')):
+        if tid!=thread:continue
+        result.append({'thread_id':tid,'post_id':pid if pid in known_post_ids else None,'kind':'same_known_post' if pid in known_post_ids else 'same_thread_reference','independent_confirmation':False})
+    # canonical dedup, retains a thread-only citation alongside known explicit post
+    return [dict(t) for t in {tuple(item.items()):None for item in result}]
+
+EDITORIAL_TG_REFERENCE_LOCK=threading.Lock()
+def editorial_tg_references(event_id,revision,now=None):
+ if not EDITORIAL_TG_REFERENCE_LOCK.acquire(blocking=False):raise BlockingIOError('reference search busy')
+ try:return editorial_tg_references_impl(event_id,revision,now)
+ finally:EDITORIAL_TG_REFERENCE_LOCK.release()
+def editorial_tg_references_impl(event_id,revision,now=None):
+ if not isinstance(event_id,str) or not re.fullmatch(r'forum:[1-9][0-9]{0,19}',event_id) or type(revision) is not int or not 1<=revision<=2**31-1:raise ValueError('forum event required')
+ now=int(time.time()) if now is None else now
+ if type(now) is not int:raise ValueError('clock')
+ result=dict(event_id=event_id,revision=revision,candidates=[],channels=0,scanned=0,scan_limit=4000,per_channel_limits=True,window_days=30,reason=None,method='exact_forum_citation_local_v1',cost='0_API_calls',independent_confirmation=False,human_review_required=True)
+ with db() as c:
+  c.execute('BEGIN')
+  try:editorial_current_for_relation(c,event_id,revision)
+  except ValueError as exc:raise RuntimeError('event changed') from exc
+  brief=editorial_brief_read(c,event_id,revision)
+  result['title_as_source_label']=brief['headline_as_source_label']
+  if not capacity() or not heavy_ok():
+   result['reason']='resource_guard';return result
+  known=set()
+  for record in brief['source_records']:
+   for url in (record.get('url'),record.get('reply_url')):
+    m=re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+event_id.split(':')[1]+r'/post-([1-9][0-9]{0,19})',url) if isinstance(url,str) else None
+    if m:known.add(m[1])
+  handles=[name for name, in c.execute("""SELECT DISTINCT lower(s.name) FROM sources s JOIN channel_info i ON i.peer=s.peer
+   WHERE i.public_broadcast=1 AND lower(i.username)=lower(s.name) AND s.success>0 ORDER BY lower(s.name) LIMIT 513""")]
+  # No unbounded source fanout. Public policy is rechecked rather than inferred.
+  peers=[]
+  for handle in handles[:512]:
+   peer=editorial_tg_public_peer(c,handle)
+   if peer is not None:peers.append((handle,peer))
+  result['channels']=len(peers);result['channels_truncated']=len(handles)>512
+  if not peers:
+   result['reason']='no_eligible_channels';return result
+  per,extra=divmod(result['scan_limit'],len(peers));out=[]
+  linked={x['url'] for x in brief.get('telegram_pointers',[]) if x['current']}
+  for i,(handle,peer) in enumerate(peers):
+   batch=c.execute("""SELECT m.id,m.ts,substr(m.text,1,16000),coalesce(l.revision,1)
+    FROM (SELECT id,chat,ts,text FROM messages WHERE chat=? ORDER BY id DESC LIMIT ?) m
+    LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+    WHERE coalesce(l.deleted,0)=0 AND m.ts BETWEEN ? AND ?""",(peer,per+int(i<extra),max(1,now-30*86400),now+3600)).fetchall()
+   result['scanned']+=len(batch)
+   for mid,ts,body,rev in batch:
+    matches=editorial_forum_match_known(body,event_id,known)
+    if not matches:continue
+    try:canonical='https://t.me/'+handle+'/'+str(mid);parsed=editorial_tg_url(canonical)
+    except ValueError:continue
+    if parsed!=(handle,mid) or type(rev) is not int or not 1<=rev<=2**31-1:continue
+    if type(ts) is not int:continue
+    try:date=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    except (ValueError,OverflowError,OSError):continue
+    exact=sorted({match['post_id'] for match in matches if match['kind']=='same_known_post'})
+    out.append(dict(url=canonical,publication_date=date,message_revision=rev,known_post_ids=exact,
+     kind='same_known_post' if exact else 'same_thread_reference',already_linked=canonical in linked,independent_confirmation=False))
+  out.sort(key=lambda r:(bool(r['known_post_ids']),r['publication_date'],r['url']),reverse=True)
+  result['candidates']=out[:20];result['matches_truncated']=len(out)>20
+ return result
 def editorial_tg_feed_links(c,rows):
  # Rows come from an already rendered authenticated feed/radar, never fetch text here.
  # Bound work to 300 displayed messages and cache the public source gate per handle.
@@ -2777,6 +2869,19 @@ class Panel(BaseHTTPRequestHandler):
    else:
     from panel_ui import editorial_video_context_html
     payload=editorial_video_context_html(item).encode();mime='text/html; charset=utf-8'
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-tg-reference':
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=4)
+    if len(q.get('id',[]))!=1 or len(q.get('revision',[]))!=1 or not re.fullmatch(r'[1-9][0-9]{0,9}',q['revision'][0]):raise ValueError()
+    item=editorial_tg_references(q['id'][0],int(q['revision'][0]))
+   except (ValueError,TypeError):self.send_error(400);return
+   except BlockingIOError:self.send_error(429,'Reference search already running');return
+   except RuntimeError:self.send_error(409,'Evidence changed or recheck pending');return
+   if q.get('format',['html'])[0]=='json':payload=json.dumps(item,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
+   else:
+    from panel_ui import editorial_tg_reference_html
+    payload=editorial_tg_reference_html(item).encode();mime='text/html; charset=utf-8'
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-tg-choose':
    try:

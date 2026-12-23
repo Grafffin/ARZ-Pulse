@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory() as d:
  assert m.external_auto_activate(1000)==['forum','youtube']
  with m.db() as c:
   assert c.execute("SELECT id FROM external_sources WHERE id LIKE 'forum.%' ORDER BY next_due,id LIMIT 3").fetchall()==[('forum.3767',),('forum.results',),('forum.3630',)]
-  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(23,)
+  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(len(m.EXT_YT_CHANNELS),)
   before=c.execute("SELECT id,next_due FROM external_sources WHERE id LIKE 'youtube.%' ORDER BY id").fetchall()
  assert m.external_auto_activate(2000)==[]
  with m.db() as c:assert c.execute("SELECT id,next_due FROM external_sources WHERE id LIKE 'youtube.%' ORDER BY id").fetchall()==before

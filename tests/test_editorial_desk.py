@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as d:
  def get(path):
   return urllib.request.urlopen(urllib.request.Request(base+path,headers=auth)).read().decode()
  try:
-  assert m.APP_VERSION in get('/?page=editorial') and 'YouTube · 54 каналов' in get('/?page=external')
+  assert m.APP_VERSION in get('/?page=editorial') and f'YouTube · {len(m.EXT_YT_CHANNELS)} каналов' in get('/?page=external')
   body=get('/?page=editorial&focus=signals&fresh=day');assert 'Рабочий стол редакции' in body and 'Свежие основания' in body and 'Патч' in body and 'Отель первый' not in body
   body=get('/editorial-brief?'+urllib.parse.urlencode(dict(id='forum:111',revision=1,find='Отель')))
   assert 'Найти другую карточку' in body and 'Отель &lt;script&gt;' in body and 'name=target_id value="forum:222"' in body and '<script>' not in body

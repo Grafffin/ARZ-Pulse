@@ -18,6 +18,9 @@ TOPICS = {
     "экономика": r"экономик|подорожа|подешеве|курс валют|цена вырос",
     "серверное событие": r"открыти[ея] сервер|ивент|событи[ея]|турнир",
     "проблема": r"баг\b|ошибк|откат|не работает|краш",
+    "итоги игрового эксперимента": r"(?:за|открыли|открыто) (?:\d+|тысяч[аи]?) (?:[\w-]+ ){0,3}(?:кейс|монет)[\w]*|выпало (?:\d+|[\w]+) (?:монет|предмет)",
+    "затраты и прибыль": r"было потрачено|чист[а-я]+ профит|точный [\w ]{0,20}профит|(?:\d+|\w+) миллион[а-я]* за штуку|затрат[а-я]* (?:\d+|[а-я]+) миллиард",
+    "вывод по механике": r"имейте в виду|не имеет смысла|сомнительн[а-я]+ идея|решать конечно вам",
 }
 MAX_DURATION = 4 * 3600
 MAX_INPUT = 20 * 1024**3
@@ -86,51 +89,41 @@ def transcribe(path, model, threads):
                 for s in segments for w in (s.words or [])]
 
 def candidates(words, duration):
-    # Evaluate speech windows rather than video titles. Merge overlapping windows.
-    hits = []
-    for i in range(0, len(words), 12):
-        batch = words[i:i+24]
-        # Never construct a phrase across a long discontinuity in speech.
-        groups = [[]]
-        for word in batch:
-            if groups[-1] and word["start"]-groups[-1][-1]["end"] > 5:
-                groups.append([])
-            groups[-1].append(word)
-        for group in groups:
-            if not group:
-                continue
-            consider(group, hits, duration)
-    hits.sort(key=lambda hit:(hit["start"],hit["end"]))
-    starts = [w["start"] for w in words]
-    for i, hit in enumerate(hits, 1):
-        hit["id"] = i
-        hit["start"] = round(hit["start"],3)
-        hit["end"] = round(hit["end"],3)
-        hit["context"] = " ".join(w["word"] for w in words[bisect.bisect_left(starts,hit["start"]):bisect.bisect_right(starts,hit["end"])])[:2000]
+    # Anchor windows to matches in speech, not to the start of an arbitrary batch.
+    spans=[];groups=[[]]
+    for word in words:
+        if groups[-1] and word["start"]-groups[-1][-1]["end"]>5:
+            groups.append([])
+        groups[-1].append(word)
+    for group in groups:
+        offsets=[];length=0
+        for word in group:
+            offsets.append(length);length+=len(word["word"])+1
+        phrase=" ".join(w["word"] for w in group)
+        for label,pattern in TOPICS.items():
+            for match in re.finditer(pattern,phrase,re.I):
+                a=max(0,bisect.bisect_right(offsets,match.start())-1)
+                b=max(a,bisect.bisect_right(offsets,match.end()-1)-1)
+                lo=max(0,group[a]["start"]-8)
+                hi=min(duration,group[b]["end"]+12)
+                if hi-lo>45:hi=min(hi,lo+45)
+                confidence=[w["probability"] for w in group[a:b+1] if w["probability"] is not None]
+                spans.append({"start":lo,"end":hi,"topics":[label],"low_confidence":not confidence or sum(confidence)/len(confidence)<.65,
+                              "status":"requires_review"})
+    hits=[]
+    for hit in sorted(spans,key=lambda h:(h["start"],h["end"])):
+        if hits and hit["start"]<=hits[-1]["end"] and max(hit["end"],hits[-1]["end"])-hits[-1]["start"]<=45:
+            hits[-1]["end"]=max(hit["end"],hits[-1]["end"])
+            hits[-1]["topics"]=sorted(set(hits[-1]["topics"]+hit["topics"]))
+            hits[-1]["low_confidence"] |= hit["low_confidence"]
+        else:hits.append(hit)
+    starts=[w["start"] for w in words]
+    for i,hit in enumerate(hits,1):
+        hit["id"]=i
+        hit["start"]=round(hit["start"],3)
+        hit["end"]=round(hit["end"],3)
+        hit["context"]=" ".join(w["word"] for w in words[bisect.bisect_left(starts,hit["start"]):bisect.bisect_right(starts,hit["end"])])[:2000]
     return hits
-
-def consider(batch, hits, duration):
-        phrase = " ".join(x["word"] for x in batch)
-        tags = [label for label, pattern in TOPICS.items() if re.search(pattern, phrase, re.I)]
-        if not tags:
-            return
-        lo = max(0, batch[0]["start"] - 8)
-        hi = min(duration, batch[-1]["end"] + 12)
-        # Split huge pauses rather than extracting minutes of dead air.
-        if hi-lo > 75:
-            for i in range(0,len(batch),6):
-                part=batch[i:i+6]
-                if part[-1]["end"]-part[0]["start"]<50:consider(part,hits,duration)
-            return
-        confidence = [x["probability"] for x in batch if x["probability"] is not None]
-        low = not confidence or sum(confidence)/len(confidence) < .65
-        if hits and lo <= hits[-1]["end"] and max(hi,hits[-1]["end"])-hits[-1]["start"] <= 90:
-            hits[-1]["end"] = max(hi, hits[-1]["end"])
-            hits[-1]["topics"] = sorted(set(hits[-1]["topics"] + tags))
-            hits[-1]["low_confidence"] |= low
-        else:
-            hits.append({"start":lo,"end":hi,"topics":tags,"low_confidence":low,
-                         "status":"requires_review"})
 
 def write_json(path, value):
     with path.open("x", encoding="utf-8") as f:

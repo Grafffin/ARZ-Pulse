@@ -1,0 +1,57 @@
+{
+  "checked_utc": "2026-12-23T22:56:00Z",
+  "stage": "discovery_only_pending_official_api",
+  "candidates": [
+    {
+      "name": "Arizona RP Christmas",
+      "sample": "Fo5iUDkBe3o",
+      "sample_url": "https://www.youtube.com/watch?v=Fo5iUDkBe3o",
+      "channel_candidate": "UCMue2XRlD21o5ARH7rAYQzg",
+      "evidence": "https://www.youtube.com/channel/UCMue2XRlD21o5ARH7rAYQzg",
+      "category": "server_community",
+      "activity": "October 2026 streaming observed; channel self-identifies as official, affiliation not independently verified"
+    },
+    {
+      "name": "Дядя Ярик",
+      "sample": "kj_fCQRB4XI",
+      "sample_url": "https://www.youtube.com/watch?v=kj_fCQRB4XI",
+      "evidence": "https://kanalium.com/en/channel/yarik_mart/",
+      "category": "creator_gameplay_economy_updates",
+      "activity": "directory indicates recent Arizona video on December 22, API verification pending"
+    },
+    {
+      "name": "Jeezly",
+      "sample": "W34eVHz_Vi0",
+      "sample_url": "https://www.youtube.com/watch?v=W34eVHz_Vi0",
+      "channel_candidate": "UCEUKU0O5xb_iU0lY7p5mhEQ",
+      "evidence": "https://socialdiscovery.app/ru/youtube/channel/jeezly",
+      "primary_crosslink": "https://t.me/s/jeezlytg?before=69",
+      "category": "creator_economy",
+      "activity": "directory sample December 22, official API pending"
+    },
+    {
+      "name": "Fasty",
+      "sample": "vULG4CWO5us",
+      "sample_url": "https://www.youtube.com/watch?v=vULG4CWO5us",
+      "channel_candidate": "UCSWO5e0-qSCagNoUZVdjKnw",
+      "evidence": "https://socialdiscovery.app/ru/youtube/channel/fasty",
+      "category": "creator_gameplay_economy",
+      "activity": "directory sample December 22, official API pending"
+    }
+  ],
+  "deferred": [
+    {
+      "name": "MINEPOC",
+      "evidence": "https://t.me/s/m1nepoc",
+      "reason": "recent own feed predominantly RMRP/GTA5; historical Arizona content not enough to enable"
+    },
+    {
+      "name": "Ися",
+      "evidence": "https://www.youtube.com/watch?v=fC6Arv0VN8M",
+      "reason": "April Arizona sample only; previous recent research showed alternate game; not enabled"
+    }
+  ],
+  "method": "official videos.list snippet/status for exact public samples, channels.list for current channel and uploads identity, 2 quota units in normal budget, no search.list; no activation until checks",
+  "enabled_before": 58,
+  "enabled_after": 58
+}

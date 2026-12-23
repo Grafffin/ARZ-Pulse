@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2026-12-23T11:53:38.249654+00:00",
+  "updated_at_utc": "2026-12-23T12:00:43.849747+00:00",
   "source": "ArizonaAI live category/server lookup; supplemental public historical links separately verified",
   "scope": "33 PC + Mobile 1–3 + Vice City; categories only; no permanent polling",
   "poll_enabled": false,
@@ -84,6 +84,7 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -94,6 +95,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -162,6 +164,7 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -172,6 +175,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -247,6 +251,7 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -257,6 +262,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -346,6 +352,7 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -356,6 +363,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -439,6 +447,7 @@
           "live_list_verified": false
         }
       ],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -517,17 +526,45 @@
         }
       ],
       "complaint_child_ids_unclassified": [],
-      "auction_nodes": [],
-      "auction_example_topics": [],
+      "auction_nodes": [
+        {
+          "id": 1484,
+          "name": "Недвижимость",
+          "source": "ArizonaAI search completion post -> thread category",
+          "classification": "mixed_or_general",
+          "live_list_verified": false,
+          "example_thread_id": 2762904
+        }
+      ],
+      "auction_candidate_nodes": [
+        {
+          "id": 1571,
+          "name": "РАЗДЕЛ: Магазин от администрации",
+          "source": "ArizonaAI category search",
+          "classification": "possible_mixed_trade",
+          "live_list_verified": false,
+          "review_required": true
+        }
+      ],
+      "auction_example_topics": [
+        {
+          "thread_id": 2762904,
+          "title": "[ Аукцион ] Лот № 2 - Дом № 541",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/2762904/post-17232638"
+        }
+      ],
       "auction_search": {
         "node_ids": [
-          1469
+          1484
         ],
         "include_children": true,
-        "scope": "server_root",
-        "live_result_verified": false
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": true,
+        "fallback_root_node_id": 1469
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 8,
       "poll_enabled": false
     },
     {
@@ -603,6 +640,7 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -613,6 +651,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -680,6 +719,16 @@
           "source": "ArizonaAI category search",
           "classification": "trade_mixed",
           "live_list_verified": false
+        }
+      ],
+      "auction_candidate_nodes": [
+        {
+          "id": 1706,
+          "name": "РАЗДЕЛ: Магазин от администрации",
+          "source": "ArizonaAI category search",
+          "classification": "possible_mixed_trade",
+          "live_list_verified": false,
+          "review_required": true
         }
       ],
       "auction_example_topics": [],
@@ -775,6 +824,16 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [
+        {
+          "id": 1788,
+          "name": "РАЗДЕЛ: Эксклюзивный магазин администрации",
+          "source": "ArizonaAI category search",
+          "classification": "possible_mixed_trade",
+          "live_list_verified": false,
+          "review_required": true
+        }
+      ],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -785,6 +844,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -868,6 +928,7 @@
           "live_list_verified": false
         }
       ],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -962,6 +1023,16 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [
+        {
+          "id": 2052,
+          "name": "РАЗДЕЛ: Магазин от администрации",
+          "source": "ArizonaAI category search",
+          "classification": "possible_mixed_trade",
+          "live_list_verified": false,
+          "review_required": true
+        }
+      ],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -972,6 +1043,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -1039,17 +1111,42 @@
         }
       ],
       "complaint_child_ids_unclassified": [],
-      "auction_nodes": [],
-      "auction_example_topics": [],
+      "auction_nodes": [
+        {
+          "id": 2279,
+          "name": "Недвижимость",
+          "source": "ArizonaAI search completion post -> thread category",
+          "classification": "mixed_or_general",
+          "live_list_verified": false,
+          "example_thread_id": 7273084
+        }
+      ],
+      "auction_candidate_nodes": [],
+      "auction_example_topics": [
+        {
+          "thread_id": 7273084,
+          "title": "[ Аукцион ] БИЗНЕС \" Ферма №2\"",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/7273084/post-40404474"
+        },
+        {
+          "thread_id": 7066039,
+          "title": "[ Аукцион ] Дом \"Особняк на Санта-Марии\" [389]",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/7066039/post-39412382"
+        }
+      ],
       "auction_search": {
         "node_ids": [
-          2134
+          2279
         ],
         "include_children": true,
-        "scope": "server_root",
-        "live_result_verified": false
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": true,
+        "fallback_root_node_id": 2134
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 5,
       "poll_enabled": false
     },
     {
@@ -1111,6 +1208,16 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [
+        {
+          "id": 2361,
+          "name": "РАЗДЕЛ: Недвижимость",
+          "source": "ArizonaAI category search",
+          "classification": "possible_mixed_trade",
+          "live_list_verified": false,
+          "review_required": true
+        }
+      ],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -1121,6 +1228,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -1202,17 +1310,36 @@
         }
       ],
       "complaint_child_ids_unclassified": [],
-      "auction_nodes": [],
-      "auction_example_topics": [],
+      "auction_nodes": [
+        {
+          "id": 2527,
+          "name": "Магазин администрации",
+          "source": "ArizonaAI search completion post -> thread category",
+          "classification": "mixed_or_general",
+          "live_list_verified": false,
+          "example_thread_id": 8361298
+        }
+      ],
+      "auction_candidate_nodes": [],
+      "auction_example_topics": [
+        {
+          "thread_id": 8361298,
+          "title": "Аукцион на новый грузовик PERTERBILT 359 (аналог DFT)",
+          "forum": "Магазин администрации",
+          "url": "https://forum.arizona-rp.com/threads/8361298/post-45725954"
+        }
+      ],
       "auction_search": {
         "node_ids": [
-          2467
+          2527
         ],
         "include_children": true,
-        "scope": "server_root",
-        "live_result_verified": false
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": true,
+        "fallback_root_node_id": 2467
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 1,
       "poll_enabled": false
     },
     {
@@ -1303,6 +1430,16 @@
           "live_list_verified": false
         }
       ],
+      "auction_candidate_nodes": [
+        {
+          "id": 2566,
+          "name": "РАЗДЕЛ: Магазин редкого имущества от администрации",
+          "source": "ArizonaAI category search",
+          "classification": "possible_mixed_trade",
+          "live_list_verified": false,
+          "review_required": true
+        }
+      ],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -1390,6 +1527,7 @@
           "live_list_verified": false
         }
       ],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -1484,6 +1622,7 @@
           "live_list_verified": false
         }
       ],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -1585,6 +1724,7 @@
           "live_list_verified": false
         }
       ],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -1680,6 +1820,7 @@
           "live_list_verified": false
         }
       ],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -1766,6 +1907,7 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -1776,6 +1918,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -1851,6 +1994,7 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -1861,6 +2005,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -1928,17 +2073,42 @@
         }
       ],
       "complaint_child_ids_unclassified": [],
-      "auction_nodes": [],
-      "auction_example_topics": [],
+      "auction_nodes": [
+        {
+          "id": 894,
+          "name": "Магазин имущества от администрации",
+          "source": "ArizonaAI search completion post -> thread category",
+          "classification": "mixed_or_general",
+          "live_list_verified": false,
+          "example_thread_id": 11388426
+        }
+      ],
+      "auction_candidate_nodes": [],
+      "auction_example_topics": [
+        {
+          "thread_id": 11388426,
+          "title": "Аукцион на частную фракцию \"Yakuza\" ( Завершен )",
+          "forum": "Магазин имущества от администрации",
+          "url": "https://forum.arizona-rp.com/threads/11388426/"
+        },
+        {
+          "thread_id": 11388376,
+          "title": "Аукцион на частную фракцию \"СМИ СФ\" ( Завершен )",
+          "forum": "Магазин имущества от администрации",
+          "url": "https://forum.arizona-rp.com/threads/11388376/"
+        }
+      ],
       "auction_search": {
         "node_ids": [
-          338
+          894
         ],
         "include_children": true,
-        "scope": "server_root",
-        "live_result_verified": false
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": true,
+        "fallback_root_node_id": 338
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 8,
       "poll_enabled": false
     },
     {
@@ -1969,6 +2139,7 @@
         1554
       ],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -1979,6 +2150,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -2009,17 +2181,36 @@
         1874,
         915
       ],
-      "auction_nodes": [],
-      "auction_example_topics": [],
+      "auction_nodes": [
+        {
+          "id": 1565,
+          "name": "Магазин от администрации",
+          "source": "ArizonaAI search completion post -> thread category",
+          "classification": "mixed_or_general",
+          "live_list_verified": false,
+          "example_thread_id": 5975713
+        }
+      ],
+      "auction_candidate_nodes": [],
+      "auction_example_topics": [
+        {
+          "thread_id": 5975713,
+          "title": "#SCOTTDALE | КОНФИСКОВАННЫЙ 165 БАР У НАРУШИТЕЛЯ. [ АУКЦИОН ]",
+          "forum": "Магазин от администрации",
+          "url": "https://forum.arizona-rp.com/threads/5975713/post-33959228"
+        }
+      ],
       "auction_search": {
         "node_ids": [
-          340
+          1565
         ],
         "include_children": true,
-        "scope": "server_root",
-        "live_result_verified": false
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": true,
+        "fallback_root_node_id": 340
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 1,
       "poll_enabled": false
     },
     {
@@ -2103,6 +2294,7 @@
           "live_list_verified": false
         }
       ],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -2197,7 +2389,219 @@
           "live_list_verified": true
         }
       ],
-      "auction_example_topics": [],
+      "auction_candidate_nodes": [],
+      "auction_example_topics": [
+        {
+          "thread_id": 11368231,
+          "title": "Аукцион | Отель №148",
+          "url": "https://forum.arizona-rp.com/threads/11368231/post-61231010",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 11307970,
+          "title": "Аукцион | АЗС/Магазин механики №19",
+          "url": "https://forum.arizona-rp.com/threads/11307970/post-61163895",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 11270812,
+          "title": "Аукцион | Нефтевышка №248",
+          "url": "https://forum.arizona-rp.com/threads/11270812/post-60804728",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 11243120,
+          "title": "Аукцион | Нефтевышка №247",
+          "url": "https://forum.arizona-rp.com/threads/11243120/post-60730461",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 11235251,
+          "title": "Аукцион | Дом №1355 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/11235251/post-60616497",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 11149773,
+          "title": "Аукцион | Дом №1171 (6 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11149773/post-60242034",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 11146188,
+          "title": "Аукцион | Дом №1170 (5 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11146188/post-60184595",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 11140434,
+          "title": "Аукцион | Дом №1169 (4 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11140434/post-60167534",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 11131519,
+          "title": "Аукцион | Дом №1168 (3 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11131519/post-60114713",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 11120848,
+          "title": "Аукцион | Дом №1167 (2 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11120848/post-60099407",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 11108729,
+          "title": "Аукцион | Дом №1166 (1 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11108729/post-60047299",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10932025,
+          "title": "Аукцион | Дом №1354 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/10932025/post-59199765",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10921546,
+          "title": "Аукцион | Дом №1350 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/10921546/post-59144706",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10913270,
+          "title": "Аукцион | Дом №1357 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/10913270/post-59102558",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10902009,
+          "title": "Аукцион | Дом №1356 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/10902009/post-59049409",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10894087,
+          "title": "Аукцион | Дом №1518 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/10894087/post-58997966",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10885582,
+          "title": "Аукцион | Киоск №437 (Шахта)",
+          "url": "https://forum.arizona-rp.com/threads/10885582/post-58959609",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10862699,
+          "title": "Аукцион | Ломбард №329",
+          "url": "https://forum.arizona-rp.com/threads/10862699/post-58892466",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10853170,
+          "title": "Аукцион | Ломбард №330",
+          "url": "https://forum.arizona-rp.com/threads/10853170/post-58809195",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10839065,
+          "title": "Аукцион | Киоск №436 (Шахта)",
+          "url": "https://forum.arizona-rp.com/threads/10839065/post-58757450",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10602375,
+          "title": "Аукцион | Квартира №1680 (Космический остров)",
+          "url": "https://forum.arizona-rp.com/threads/10602375/post-57539163",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10280858,
+          "title": "Аукцион | Эксклюзивная метка дома №1542 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/10280858/post-55822107",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10223675,
+          "title": "Аукцион | Бар №51",
+          "url": "https://forum.arizona-rp.com/threads/10223675/post-55482890",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10213282,
+          "title": "Аукцион | Парковочное место №398",
+          "url": "https://forum.arizona-rp.com/threads/10213282/post-55405993",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10204749,
+          "title": "Аукцион | АЗС №21",
+          "url": "https://forum.arizona-rp.com/threads/10204749/post-55370808",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 10191853,
+          "title": "Аукцион | Нефтевышка №347",
+          "url": "https://forum.arizona-rp.com/threads/10191853/post-55332918",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 9949388,
+          "title": "Аукцион | Ферма №5",
+          "url": "https://forum.arizona-rp.com/threads/9949388/post-54051614",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 9939764,
+          "title": "Аукцион | Дом №205",
+          "url": "https://forum.arizona-rp.com/threads/9939764/post-54001731",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 9922053,
+          "title": "Аукцион | Дом №206",
+          "url": "https://forum.arizona-rp.com/threads/9922053/post-53903431",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        },
+        {
+          "thread_id": 9909822,
+          "title": "Аукцион | Дом №208 (Мэд Дог)",
+          "url": "https://forum.arizona-rp.com/threads/9909822/post-53857963",
+          "forum": "Торговый раздел",
+          "source": "ArizonaAI post search"
+        }
+      ],
       "auction_search": {
         "node_ids": [
           3767
@@ -2275,17 +2679,144 @@
         }
       ],
       "complaint_child_ids_unclassified": [],
-      "auction_nodes": [],
-      "auction_example_topics": [],
+      "auction_nodes": [
+        {
+          "id": 3843,
+          "name": "Недвижимость",
+          "source": "ArizonaAI search completion post -> thread category",
+          "classification": "mixed_or_general",
+          "live_list_verified": false,
+          "example_thread_id": 11714905
+        }
+      ],
+      "auction_candidate_nodes": [],
+      "auction_example_topics": [
+        {
+          "thread_id": 11714905,
+          "title": "Аукцион | Дом №1671 [x2]",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/11714905/post-62693052"
+        },
+        {
+          "thread_id": 11707294,
+          "title": "Аукцион | Дом №249",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/11707294/post-62672070"
+        },
+        {
+          "thread_id": 11608717,
+          "title": "Аукцион | Дом №1166",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/11608717/post-62287594"
+        },
+        {
+          "thread_id": 11399442,
+          "title": "Аукцион | Бизнес №392",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/11399442/post-61371026"
+        },
+        {
+          "thread_id": 11198386,
+          "title": "Аукцион | Бизнес №222 (AZ)",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/11198386/post-60603552"
+        },
+        {
+          "thread_id": 11209705,
+          "title": "Аукцион | Дом №393",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/11209705/post-60480276"
+        },
+        {
+          "thread_id": 11189989,
+          "title": "Аукцион | Бизнес №221 (AZ)",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/11189989/post-60405006"
+        },
+        {
+          "thread_id": 11184380,
+          "title": "Аукцион | Бизнес №220",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/11184380/post-60370240"
+        },
+        {
+          "thread_id": 10968177,
+          "title": "Аукцион | Бизнес №438",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/10968177/post-59379665"
+        },
+        {
+          "thread_id": 10958411,
+          "title": "Аукцион | Бизнес №210",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/10958411/post-59310928"
+        },
+        {
+          "thread_id": 10953988,
+          "title": "Аукцион | Квартира №1482 (Mason Towers)",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/10953988/post-59283267"
+        },
+        {
+          "thread_id": 10945996,
+          "title": "Аукцион | Квартира №1511 (Mason Towers)",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/10945996/post-59253653"
+        },
+        {
+          "thread_id": 10825051,
+          "title": "Аукцион | Бизнес №442",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/10825051/post-58673402"
+        },
+        {
+          "thread_id": 10819341,
+          "title": "Аукцион | Бизнес №261",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/10819341/post-58628825"
+        },
+        {
+          "thread_id": 10807912,
+          "title": "Аукцион | Бизнес №31",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/10807912/post-58601073"
+        },
+        {
+          "thread_id": 10802794,
+          "title": "Аукцион | Бизнес №21",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/10802794/post-58543053"
+        },
+        {
+          "thread_id": 10785365,
+          "title": "Аукцион | Дом №1521 (x2 PayDay)",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/10785365/post-58520806"
+        },
+        {
+          "thread_id": 10771101,
+          "title": "Аукцион | Бизнес №239",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/10771101/post-58433581"
+        },
+        {
+          "thread_id": 10701314,
+          "title": "Аукцион | Бизнес №379",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/10701314/post-58067948"
+        }
+      ],
       "auction_search": {
         "node_ids": [
-          3798
+          3843
         ],
         "include_children": true,
-        "scope": "server_root",
-        "live_result_verified": false
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": true,
+        "fallback_root_node_id": 3798
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 20,
       "poll_enabled": false
     },
     {
@@ -2361,6 +2892,7 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -2371,6 +2903,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 6,
       "poll_enabled": false
     },
     {
@@ -2453,6 +2986,16 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [
+        {
+          "id": 726,
+          "name": "РАЗДЕЛ: Недвижимость",
+          "source": "ArizonaAI category search",
+          "classification": "possible_mixed_trade",
+          "live_list_verified": false,
+          "review_required": true
+        }
+      ],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -2463,6 +3006,7 @@
         "live_result_verified": false
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 0,
       "poll_enabled": false
     },
     {
@@ -2530,17 +3074,84 @@
         }
       ],
       "complaint_child_ids_unclassified": [],
-      "auction_nodes": [],
-      "auction_example_topics": [],
+      "auction_nodes": [
+        {
+          "id": 760,
+          "name": "Недвижимость",
+          "source": "ArizonaAI search completion post -> thread category",
+          "classification": "mixed_or_general",
+          "live_list_verified": false,
+          "example_thread_id": 9904505
+        }
+      ],
+      "auction_candidate_nodes": [],
+      "auction_example_topics": [
+        {
+          "thread_id": 9904505,
+          "title": "АУКЦИОН | Бизнес №276 - Магазин видеокарт ЛС",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/9904505/post-53846256"
+        },
+        {
+          "thread_id": 9658275,
+          "title": "АУКЦИОН | Бизнес №354 - Эликсир Мастер",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/9658275/post-52479441"
+        },
+        {
+          "thread_id": 9471920,
+          "title": "АУКЦИОН | Эксклюзивная метка дома №616",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/9471920/post-51418319"
+        },
+        {
+          "thread_id": 9471910,
+          "title": "АУКЦИОН | Эксклюзивная метка дома №441",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/9471910/post-51418305"
+        },
+        {
+          "thread_id": 9471939,
+          "title": "АУКЦИОН | Эксклюзивная метка дома №858",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/9471939/post-51418298"
+        },
+        {
+          "thread_id": 9471893,
+          "title": "АУКЦИОН | Метка дома №198",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/9471893/post-51406426"
+        },
+        {
+          "thread_id": 9471885,
+          "title": "АУКЦИОН | Метка дома №197",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/9471885/post-51406425"
+        },
+        {
+          "thread_id": 9471923,
+          "title": "АУКЦИОН | Эксклюзивная метка дома №590",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/9471923/post-51373250"
+        },
+        {
+          "thread_id": 9471930,
+          "title": "АУКЦИОН | Эксклюзивная метка дома №857",
+          "forum": "Недвижимость",
+          "url": "https://forum.arizona-rp.com/threads/9471930/post-51354055"
+        }
+      ],
       "auction_search": {
         "node_ids": [
-          753
+          760
         ],
         "include_children": true,
-        "scope": "server_root",
-        "live_result_verified": false
+        "scope": "known_trade_auction_nodes",
+        "live_result_verified": true,
+        "fallback_root_node_id": 753
       },
       "status": "catalog_ids_available",
+      "auction_root_search_result_count": 9,
       "poll_enabled": false
     },
     {
@@ -2617,6 +3228,7 @@
           "live_list_verified": false
         }
       ],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -2704,6 +3316,7 @@
           "live_list_verified": false
         }
       ],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [
@@ -2726,6 +3339,7 @@
       "complaint_nodes": [],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [],
@@ -2754,6 +3368,7 @@
       ],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [],
@@ -2773,6 +3388,7 @@
       "complaint_nodes": [],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [],
@@ -2799,6 +3415,7 @@
       "complaint_nodes": [],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [],
@@ -2825,6 +3442,7 @@
       "complaint_nodes": [],
       "complaint_child_ids_unclassified": [],
       "auction_nodes": [],
+      "auction_candidate_nodes": [],
       "auction_example_topics": [],
       "auction_search": {
         "node_ids": [],
@@ -2851,11 +3469,13 @@
   "stats": {
     "servers_with_roots": 32,
     "servers_with_complaint_nodes": 33,
-    "servers_with_auction_nodes": 12,
+    "servers_with_auction_nodes": 19,
     "complaint_nodes": 266,
-    "auction_nodes": 14,
-    "auction_example_topics": 0,
+    "auction_nodes": 21,
+    "auction_candidate_nodes": 7,
+    "servers_with_auction_nodes_or_candidates": 23,
+    "auction_example_topics": 65,
     "unclassified_child_ids": 19,
-    "auction_root_search_checked": 0
+    "auction_root_search_checked": 20
   }
 }

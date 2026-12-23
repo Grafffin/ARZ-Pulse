@@ -269,6 +269,43 @@ def editorial_rows(query):
   data=c.execute(cte+" SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,"+review_state+",CASE WHEN e.revision=r.revision THEN r.note ELSE '' END,coalesce(m.source_ts,0),coalesce(m.baseline,1),"+score+' AS score'+src+' ORDER BY '+ordering+' LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
   data=[(*row,c.execute('SELECT revision,verification,observed FROM editorial_history WHERE event_id=? ORDER BY revision DESC LIMIT 5',(row[0],)).fetchall()) for row in data]
  return data,total,page,dict(kind=kind,state=state,q=text,sort=sort,fresh=fresh,verification=verification,server=server)
+def editorial_brief(event_id, revision):
+ # On-demand, local fact-check packet for an authenticated human. Not a publication,
+ # not an LLM prompt, never reads raw messages or video/stream transcripts.
+ if not isinstance(event_id,str) or not re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|arzhub:[0-9]{4}-[0-9]{2}-[0-9]{2})',event_id) or type(revision) is not int or not 1<=revision<=2**31-1:
+  raise ValueError('bad event request')
+ with db() as c:
+  c.execute('BEGIN')
+  row=c.execute('SELECT kind,title,scope,verification,revision,evidence,updated FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
+  if not row:raise KeyError('unknown event')
+  kind,title,scope,verification,rev,raw,updated=row
+  if rev!=revision or c.execute('SELECT 1 FROM editorial_dirty WHERE event_id=?',(event_id,)).fetchone():raise RuntimeError('event stale or awaiting verification')
+  evidence=json.loads(raw)
+  if not isinstance(evidence,list) or len(evidence)>500:raise RuntimeError('invalid evidence')
+  records=[]
+  for e in evidence[:50]:
+   if not isinstance(e,dict) or any(not isinstance(e.get(k),str) for k in ('provider','id','url')) or editorial_identity(e['provider'],e['id'],e['url'])!=event_id:continue
+   source=c.execute('SELECT revision,published_label,first_seen FROM external_entries WHERE provider=? AND remote_id=?',(e['provider'],e['id'])).fetchone()
+   if not source or source[0]!=e.get('revision'):raise RuntimeError('source changed')
+   er=dict(provider=e['provider'],url=e['url'],revision=source[0],source_date=source[1] or None,check=e.get('check'),thread_status=e.get('status'),reply_status=e.get('reply_label'),reply_date=e.get('reply_date'))
+   if isinstance(e.get('reply_url'),str) and re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+re.escape(event_id.split(':')[-1])+r'/post-[1-9][0-9]{0,19}',e['reply_url']):er['reply_url']=e['reply_url']
+   if 'source_scopes' in e:er['discovered_sections']=e['source_scopes']
+   # Only explicit outcome fields from the actual matching post, with clear limitations.
+   if e['provider']=='forum_result' and e.get('check') in ('agreement','partial','conflict','body_missing'):
+    direct=c.execute('SELECT state,amount,currency,closed,post_date FROM auction_checks WHERE post_id=? AND revision=?',(e['id'],source[0])).fetchone()
+    if direct:
+     er['direct_result']={'state':direct[0],'amount':direct[1] or None,'currency':direct[2] or None,'closed':None if direct[3] is None else bool(direct[3]),'date':direct[4] or None,'role_verified':False}
+   records.append(er)
+  required={
+   'auction':['Проверить реальный сервер и предмет аукциона по оригинальной теме.','Проверить итог в сообщении уполномоченного администратора, победителя, сумму и валюту.','Не считать два способа получения одного сообщения независимыми подтверждениями.'],
+   'complaint':['Отделить заявление и ответ от доказанного факта.','Проверить полномочия автора ответа, решение и возможный пересмотр.','Закрытие темы не подтверждает нарушение или наказание.'],
+   'official_update':['Прочитать оригинальное объявление, проверить дату вступления изменений в силу.'],
+   'secondary_change':['Сверить изменение с официальным патчноутом или доступной проверкой в игре.']
+  }.get(kind,['Проверить первоисточник.'])
+  if verification=='conflict':required.insert(0,'Не публиковать: источники расходятся.')
+  if not records:required.insert(0,'Нет доступных источников.')
+  return {'schema':'arzpulse.editorial_brief.v1','event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
+
 def editorial_change(event_id,revision,state,note):
  if state not in ('new','review','dismissed') or not isinstance(note,str) or len(note)>500:raise ValueError('review')
  with db() as c:
@@ -1658,9 +1695,24 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':'0.13.22','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':'0.13.23','external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-brief':
+   q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+   try:
+    rev=q.get('revision',[''])[0]
+    if not re.fullmatch('[0-9]{1,10}',rev):raise ValueError()
+    brief=editorial_brief(q.get('id',[''])[0],int(rev))
+   except ValueError:self.send_error(400);return
+   except KeyError:self.send_error(404);return
+   except RuntimeError:self.send_error(409,'Evidence changed or recheck pending');return
+   if q.get('format',['html'])[0]=='json':
+    payload=json.dumps(brief,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
+   else:
+    from panel_ui import editorial_brief_html
+    payload=editorial_brief_html(brief).encode();mime='text/html; charset=utf-8'
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if self.path.startswith('/media/'):
    name=self.path[7:]
    if not re.fullmatch(r'[a-f0-9]{64}\.webp',name):self.send_error(404);return

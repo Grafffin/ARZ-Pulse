@@ -1,0 +1,920 @@
+{
+  "server": "Drake",
+  "checked_at_utc": "2026-12-23T11:40:38.610842+00:00",
+  "tests": [
+    {
+      "thread_id": 11307970,
+      "title": "Аукцион | АЗС/Магазин механики №19",
+      "closed": true,
+      "pages": 3,
+      "first": {
+        "text_len": 77,
+        "html_len": 290,
+        "html_img_tags": 0,
+        "signature_only_pattern": true,
+        "text_sha256": "bce7a5eb814b3c51e82bde406db67051719d75e579ce428b5006499e57f0d29e",
+        "has_completion_phrase": false,
+        "winner_if_explicit": null,
+        "price_if_explicit": null
+      },
+      "last_post_id": "61163895",
+      "last_post_url": "https://forum.arizona-rp.com/posts/61163895/",
+      "last": {
+        "text_len": 77,
+        "html_len": 290,
+        "html_img_tags": 0,
+        "signature_only_pattern": true,
+        "text_sha256": "bce7a5eb814b3c51e82bde406db67051719d75e579ce428b5006499e57f0d29e",
+        "has_completion_phrase": false,
+        "winner_if_explicit": null,
+        "price_if_explicit": null
+      },
+      "same_text_as_first": true
+    },
+    {
+      "thread_id": 11270812,
+      "title": "Аукцион | Нефтевышка №248",
+      "closed": true,
+      "pages": 1,
+      "first": {
+        "text_len": 77,
+        "html_len": 290,
+        "html_img_tags": 0,
+        "signature_only_pattern": true,
+        "text_sha256": "bce7a5eb814b3c51e82bde406db67051719d75e579ce428b5006499e57f0d29e",
+        "has_completion_phrase": false,
+        "winner_if_explicit": null,
+        "price_if_explicit": null
+      },
+      "last_post_id": "60804728",
+      "last_post_url": "https://forum.arizona-rp.com/posts/60804728/",
+      "last": {
+        "text_len": 77,
+        "html_len": 290,
+        "html_img_tags": 0,
+        "signature_only_pattern": true,
+        "text_sha256": "bce7a5eb814b3c51e82bde406db67051719d75e579ce428b5006499e57f0d29e",
+        "has_completion_phrase": false,
+        "winner_if_explicit": null,
+        "price_if_explicit": null
+      },
+      "same_text_as_first": true
+    },
+    {
+      "thread_id": 11146188,
+      "title": "Аукцион | Дом №1170 (5 из 6)",
+      "closed": true,
+      "pages": 1,
+      "first": {
+        "text_len": 77,
+        "html_len": 290,
+        "html_img_tags": 0,
+        "signature_only_pattern": true,
+        "text_sha256": "bce7a5eb814b3c51e82bde406db67051719d75e579ce428b5006499e57f0d29e",
+        "has_completion_phrase": false,
+        "winner_if_explicit": null,
+        "price_if_explicit": null
+      },
+      "last_post_id": "60184595",
+      "last_post_url": "https://forum.arizona-rp.com/posts/60184595/",
+      "last": {
+        "text_len": 77,
+        "html_len": 290,
+        "html_img_tags": 0,
+        "signature_only_pattern": true,
+        "text_sha256": "bce7a5eb814b3c51e82bde406db67051719d75e579ce428b5006499e57f0d29e",
+        "has_completion_phrase": false,
+        "winner_if_explicit": null,
+        "price_if_explicit": null
+      },
+      "same_text_as_first": true
+    }
+  ],
+  "bbcode_test": {
+    "post_id": "61163895",
+    "len": 134,
+    "signature_pattern": true,
+    "completion": false
+  },
+  "completed_at_utc": "2026-12-23T11:43:02.853659+00:00",
+  "search_alternative": [
+    {
+      "query": "Аукцион завершен",
+      "count": 20,
+      "hits": [
+        {
+          "thread_id": 11368231,
+          "title": "Аукцион | Отель №148",
+          "url": "https://forum.arizona-rp.com/threads/11368231/post-61231010",
+          "completion_phrase": true,
+          "winner_if_explicit": "Aitym_Zhakupov",
+          "price_if_explicit": "29.000.000.000$"
+        },
+        {
+          "thread_id": 11307970,
+          "title": "Аукцион | АЗС/Магазин механики №19",
+          "url": "https://forum.arizona-rp.com/threads/11307970/post-61163895",
+          "completion_phrase": true,
+          "winner_if_explicit": "Ervand_Matevosyan",
+          "price_if_explicit": null
+        },
+        {
+          "thread_id": 11270812,
+          "title": "Аукцион | Нефтевышка №248",
+          "url": "https://forum.arizona-rp.com/threads/11270812/post-60804728",
+          "completion_phrase": true,
+          "winner_if_explicit": "Carter_Mercy",
+          "price_if_explicit": null
+        },
+        {
+          "thread_id": 11243120,
+          "title": "Аукцион | Нефтевышка №247",
+          "url": "https://forum.arizona-rp.com/threads/11243120/post-60730461",
+          "completion_phrase": true,
+          "winner_if_explicit": "Serega_Samosval",
+          "price_if_explicit": null
+        },
+        {
+          "thread_id": 11235251,
+          "title": "Аукцион | Дом №1355 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/11235251/post-60616497",
+          "completion_phrase": true,
+          "winner_if_explicit": "Meow_Scarada",
+          "price_if_explicit": "550.000 AZ"
+        },
+        {
+          "thread_id": 11149773,
+          "title": "Аукцион | Дом №1171 (6 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11149773/post-60242034",
+          "completion_phrase": true,
+          "winner_if_explicit": "Ervand_Matevosyan",
+          "price_if_explicit": "12.900.000.000$"
+        },
+        {
+          "thread_id": 11146188,
+          "title": "Аукцион | Дом №1170 (5 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11146188/post-60184595",
+          "completion_phrase": true,
+          "winner_if_explicit": "Ervand_Matevosyan",
+          "price_if_explicit": "4.000.000.000$"
+        },
+        {
+          "thread_id": 11140434,
+          "title": "Аукцион | Дом №1169 (4 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11140434/post-60167534",
+          "completion_phrase": true,
+          "winner_if_explicit": "Ervand_Matevosyan",
+          "price_if_explicit": "10.500.000.000$"
+        },
+        {
+          "thread_id": 11131519,
+          "title": "Аукцион | Дом №1168 (3 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11131519/post-60114713",
+          "completion_phrase": true,
+          "winner_if_explicit": "Ervand_Matevosyan",
+          "price_if_explicit": "4.000.000.000$"
+        },
+        {
+          "thread_id": 11120848,
+          "title": "Аукцион | Дом №1167 (2 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11120848/post-60099407",
+          "completion_phrase": true,
+          "winner_if_explicit": "Ervand_Matevosyan",
+          "price_if_explicit": "6.000.000.000$"
+        },
+        {
+          "thread_id": 11108729,
+          "title": "Аукцион | Дом №1166 (1 из 6)",
+          "url": "https://forum.arizona-rp.com/threads/11108729/post-60047299",
+          "completion_phrase": true,
+          "winner_if_explicit": "Miseri_Corde",
+          "price_if_explicit": "6.500.000.000$"
+        },
+        {
+          "thread_id": 10932025,
+          "title": "Аукцион | Дом №1354 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/10932025/post-59199765",
+          "completion_phrase": true,
+          "winner_if_explicit": "Ervand_Matevosyan",
+          "price_if_explicit": null
+        },
+        {
+          "thread_id": 10921546,
+          "title": "Аукцион | Дом №1350 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/10921546/post-59144706",
+          "completion_phrase": true,
+          "winner_if_explicit": "Ritsu_Servant",
+          "price_if_explicit": null
+        },
+        {
+          "thread_id": 10913270,
+          "title": "Аукцион | Дом №1357 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/10913270/post-59102558",
+          "completion_phrase": true,
+          "winner_if_explicit": "Ervand_Matevosyan",
+          "price_if_explicit": null
+        },
+        {
+          "thread_id": 10902009,
+          "title": "Аукцион | Дом №1356 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/10902009/post-59049409",
+          "completion_phrase": true,
+          "winner_if_explicit": "Gustavo_Snoop",
+          "price_if_explicit": null
+        },
+        {
+          "thread_id": 10894087,
+          "title": "Аукцион | Дом №1518 (x2 PayDay)",
+          "url": "https://forum.arizona-rp.com/threads/10894087/post-58997966",
+          "completion_phrase": true,
+          "winner_if_explicit": "Mark_Rockefeller",
+          "price_if_explicit": null
+        },
+        {
+          "thread_id": 10885582,
+          "title": "Аукцион | Киоск №437 (Шахта)",
+          "url": "https://forum.arizona-rp.com/threads/10885582/post-58959609",
+          "completion_phrase": true,
+          "winner_if_explicit": "Serhii_Protsak",
+          "price_if_explicit": null
+        },
+        {
+          "thread_id": 10862699,
+          "title": "Аукцион | Ломбард №329",
+          "url": "https://forum.arizona-rp.com/threads/10862699/post-58892466",
+          "completion_phrase": true,
+          "winner_if_explicit": "Ivan_Prototype",
+          "price_if_explicit": null
+        },
+        {
+          "thread_id": 10853170,
+          "title": "Аукцион | Ломбард №330",
+          "url": "https://forum.arizona-rp.com/threads/10853170/post-58809195",
+          "completion_phrase": true,
+          "winner_if_explicit": "Ervand_Matevosyan",
+          "price_if_explicit": null
+        },
+        {
+          "thread_id": 10839065,
+          "title": "Аукцион | Киоск №436 (Шахта)",
+          "url": "https://forum.arizona-rp.com/threads/10839065/post-58757450",
+          "completion_phrase": true,
+          "winner_if_explicit": "Youpi_Yoy",
+          "price_if_explicit": null
+        }
+      ]
+    },
+    {
+      "query": "Aitym_Zhakupov",
+      "count": 2,
+      "hits": [
+        {
+          "thread_id": 11368231,
+          "title": "Аукцион | Отель №148",
+          "url": "https://forum.arizona-rp.com/threads/11368231/post-61231010",
+          "completion_phrase": true,
+          "winner_if_explicit": "Aitym_Zhakupov",
+          "price_if_explicit": "29.000.000.000$"
+        },
+        {
+          "thread_id": 11368231,
+          "title": "Аукцион | Отель №148",
+          "url": "https://forum.arizona-rp.com/threads/11368231/post-61203214",
+          "completion_phrase": false,
+          "winner_if_explicit": null,
+          "price_if_explicit": "29kkk"
+        }
+      ]
+    }
+  ],
+  "parsed_auction_search_outcomes": [
+    {
+      "thread_id": 11368231,
+      "title": "Аукцион | Отель №148",
+      "source_url": "https://forum.arizona-rp.com/threads/11368231/post-61231010",
+      "winner": "Aitym_Zhakupov",
+      "price_display": "29.000.000.000$",
+      "explicit_completion": true,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11307970,
+      "title": "Аукцион | АЗС/Магазин механики №19",
+      "source_url": "https://forum.arizona-rp.com/threads/11307970/post-61163895",
+      "winner": "Ervand_Matevosyan",
+      "price_display": null,
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 11270812,
+      "title": "Аукцион | Нефтевышка №248",
+      "source_url": "https://forum.arizona-rp.com/threads/11270812/post-60804728",
+      "winner": "Carter_Mercy",
+      "price_display": "56.000.000.000",
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 11243120,
+      "title": "Аукцион | Нефтевышка №247",
+      "source_url": "https://forum.arizona-rp.com/threads/11243120/post-60730461",
+      "winner": "Serega_Samosval",
+      "price_display": "120.500.000.000",
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 11235251,
+      "title": "Аукцион | Дом №1355 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/11235251/post-60616497",
+      "winner": "Meow_Scarada",
+      "price_display": "550.000 AZ Coins",
+      "explicit_completion": true,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11149773,
+      "title": "Аукцион | Дом №1171 (6 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11149773/post-60242034",
+      "winner": "Ervand_Matevosyan",
+      "price_display": "12.900.000.000$",
+      "explicit_completion": true,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11146188,
+      "title": "Аукцион | Дом №1170 (5 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11146188/post-60184595",
+      "winner": "Ervand_Matevosyan",
+      "price_display": "4.000.000.000$",
+      "explicit_completion": true,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11140434,
+      "title": "Аукцион | Дом №1169 (4 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11140434/post-60167534",
+      "winner": "Ervand_Matevosyan",
+      "price_display": "10.500.000.000$",
+      "explicit_completion": true,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11131519,
+      "title": "Аукцион | Дом №1168 (3 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11131519/post-60114713",
+      "winner": "Ervand_Matevosyan",
+      "price_display": "4.000.000.000$",
+      "explicit_completion": true,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11120848,
+      "title": "Аукцион | Дом №1167 (2 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11120848/post-60099407",
+      "winner": "Ervand_Matevosyan",
+      "price_display": "6.000.000.000$",
+      "explicit_completion": true,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11108729,
+      "title": "Аукцион | Дом №1166 (1 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11108729/post-60047299",
+      "winner": "Miseri_Corde",
+      "price_display": "6.500.000.000$",
+      "explicit_completion": true,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 10932025,
+      "title": "Аукцион | Дом №1354 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/10932025/post-59199765",
+      "winner": "Ervand_Matevosyan",
+      "price_display": null,
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10921546,
+      "title": "Аукцион | Дом №1350 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/10921546/post-59144706",
+      "winner": "Ritsu_Servant",
+      "price_display": null,
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10913270,
+      "title": "Аукцион | Дом №1357 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/10913270/post-59102558",
+      "winner": "Ervand_Matevosyan",
+      "price_display": null,
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10902009,
+      "title": "Аукцион | Дом №1356 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/10902009/post-59049409",
+      "winner": "Gustavo_Snoop",
+      "price_display": null,
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10894087,
+      "title": "Аукцион | Дом №1518 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/10894087/post-58997966",
+      "winner": "Mark_Rockefeller",
+      "price_display": null,
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10885582,
+      "title": "Аукцион | Киоск №437 (Шахта)",
+      "source_url": "https://forum.arizona-rp.com/threads/10885582/post-58959609",
+      "winner": "Serhii_Protsak",
+      "price_display": null,
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10862699,
+      "title": "Аукцион | Ломбард №329",
+      "source_url": "https://forum.arizona-rp.com/threads/10862699/post-58892466",
+      "winner": "Ivan_Prototype",
+      "price_display": null,
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10853170,
+      "title": "Аукцион | Ломбард №330",
+      "source_url": "https://forum.arizona-rp.com/threads/10853170/post-58809195",
+      "winner": "Ervand_Matevosyan",
+      "price_display": null,
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10839065,
+      "title": "Аукцион | Киоск №436 (Шахта)",
+      "source_url": "https://forum.arizona-rp.com/threads/10839065/post-58757450",
+      "winner": "Youpi_Yoy",
+      "price_display": null,
+      "explicit_completion": true,
+      "price_currency_confirmed": false
+    }
+  ],
+  "search_price_alternative": {
+    "query": "Победитель ставка",
+    "count": 20,
+    "outcomes": [
+      {
+        "thread_id": 11368231,
+        "title": "Аукцион | Отель №148",
+        "source_url": "https://forum.arizona-rp.com/threads/11368231/post-61231010",
+        "winner": "Aitym_Zhakupov",
+        "price_display": "29.000.000.000$"
+      },
+      {
+        "thread_id": 11270812,
+        "title": "Аукцион | Нефтевышка №248",
+        "source_url": "https://forum.arizona-rp.com/threads/11270812/post-60804728",
+        "winner": "Carter_Mercy",
+        "price_display": "56.000.000.000"
+      },
+      {
+        "thread_id": 11243120,
+        "title": "Аукцион | Нефтевышка №247",
+        "source_url": "https://forum.arizona-rp.com/threads/11243120/post-60730461",
+        "winner": "Serega_Samosval",
+        "price_display": "120.500.000.000"
+      },
+      {
+        "thread_id": 11235251,
+        "title": "Аукцион | Дом №1355 (x2 PayDay)",
+        "source_url": "https://forum.arizona-rp.com/threads/11235251/post-60616497",
+        "winner": "Meow_Scarada",
+        "price_display": "550.000 AZ Coins"
+      },
+      {
+        "thread_id": 11149773,
+        "title": "Аукцион | Дом №1171 (6 из 6)",
+        "source_url": "https://forum.arizona-rp.com/threads/11149773/post-60242034",
+        "winner": "Ervand_Matevosyan",
+        "price_display": "12.900.000.000$"
+      },
+      {
+        "thread_id": 11146188,
+        "title": "Аукцион | Дом №1170 (5 из 6)",
+        "source_url": "https://forum.arizona-rp.com/threads/11146188/post-60184595",
+        "winner": "Ervand_Matevosyan",
+        "price_display": "4.000.000.000$"
+      },
+      {
+        "thread_id": 11140434,
+        "title": "Аукцион | Дом №1169 (4 из 6)",
+        "source_url": "https://forum.arizona-rp.com/threads/11140434/post-60167534",
+        "winner": "Ervand_Matevosyan",
+        "price_display": "10.500.000.000$"
+      },
+      {
+        "thread_id": 11131519,
+        "title": "Аукцион | Дом №1168 (3 из 6)",
+        "source_url": "https://forum.arizona-rp.com/threads/11131519/post-60114713",
+        "winner": "Ervand_Matevosyan",
+        "price_display": "4.000.000.000$"
+      },
+      {
+        "thread_id": 11120848,
+        "title": "Аукцион | Дом №1167 (2 из 6)",
+        "source_url": "https://forum.arizona-rp.com/threads/11120848/post-60099407",
+        "winner": "Ervand_Matevosyan",
+        "price_display": "6.000.000.000$"
+      },
+      {
+        "thread_id": 11108729,
+        "title": "Аукцион | Дом №1166 (1 из 6)",
+        "source_url": "https://forum.arizona-rp.com/threads/11108729/post-60047299",
+        "winner": "Miseri_Corde",
+        "price_display": "6.500.000.000$"
+      },
+      {
+        "thread_id": 10602375,
+        "title": "Аукцион | Квартира №1680 (Космический остров)",
+        "source_url": "https://forum.arizona-rp.com/threads/10602375/post-57539163",
+        "winner": "Mike_Scofield",
+        "price_display": "32.000.000.000$"
+      },
+      {
+        "thread_id": 10280858,
+        "title": "Аукцион | Эксклюзивная метка дома №1542 (x2 PayDay)",
+        "source_url": "https://forum.arizona-rp.com/threads/10280858/post-55822107",
+        "winner": "Andrey_Prototype",
+        "price_display": "22.500.000.000"
+      },
+      {
+        "thread_id": 10223675,
+        "title": "Аукцион | Бар №51",
+        "source_url": "https://forum.arizona-rp.com/threads/10223675/post-55482890",
+        "winner": "Gustavo_Snoop",
+        "price_display": "20.000.000.000$"
+      },
+      {
+        "thread_id": 10213282,
+        "title": "Аукцион | Парковочное место №398",
+        "source_url": "https://forum.arizona-rp.com/threads/10213282/post-55405993",
+        "winner": "Andreu_Chikatilo",
+        "price_display": "7.000.000.000$"
+      },
+      {
+        "thread_id": 10204749,
+        "title": "Аукцион | АЗС №21",
+        "source_url": "https://forum.arizona-rp.com/threads/10204749/post-55370808",
+        "winner": "Magnat_Hamilton",
+        "price_display": "13.777.052.052$"
+      },
+      {
+        "thread_id": 10191853,
+        "title": "Аукцион | Нефтевышка №347",
+        "source_url": "https://forum.arizona-rp.com/threads/10191853/post-55332918",
+        "winner": "Mike_Scofield",
+        "price_display": "220.000 AZ Coins"
+      },
+      {
+        "thread_id": 9949388,
+        "title": "Аукцион | Ферма №5",
+        "source_url": "https://forum.arizona-rp.com/threads/9949388/post-54051614",
+        "winner": "Bara_Bulka",
+        "price_display": "12.000.000.000"
+      },
+      {
+        "thread_id": 9939764,
+        "title": "Аукцион | Дом №205",
+        "source_url": "https://forum.arizona-rp.com/threads/9939764/post-54001731",
+        "winner": "Kasane_Ezcash",
+        "price_display": "15.000.000.000"
+      },
+      {
+        "thread_id": 9922053,
+        "title": "Аукцион | Дом №206",
+        "source_url": "https://forum.arizona-rp.com/threads/9922053/post-53903431",
+        "winner": null,
+        "price_display": "6.000.001.000"
+      },
+      {
+        "thread_id": 9909822,
+        "title": "Аукцион | Дом №208 (Мэд Дог)",
+        "source_url": "https://forum.arizona-rp.com/threads/9909822/post-53857963",
+        "winner": null,
+        "price_display": "30.000.000.000"
+      }
+    ]
+  },
+  "merged_search_results": [
+    {
+      "thread_id": 11368231,
+      "title": "Аукцион | Отель №148",
+      "source_url": "https://forum.arizona-rp.com/threads/11368231/post-61231010",
+      "winner": "Aitym_Zhakupov",
+      "price_display": "29.000.000.000$",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": true,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11307970,
+      "title": "Аукцион | АЗС/Магазин механики №19",
+      "source_url": "https://forum.arizona-rp.com/threads/11307970/post-61163895",
+      "winner": "Ervand_Matevosyan",
+      "price_display": null,
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 11270812,
+      "title": "Аукцион | Нефтевышка №248",
+      "source_url": "https://forum.arizona-rp.com/threads/11270812/post-60804728",
+      "winner": "Carter_Mercy",
+      "price_display": "56.000.000.000",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 11243120,
+      "title": "Аукцион | Нефтевышка №247",
+      "source_url": "https://forum.arizona-rp.com/threads/11243120/post-60730461",
+      "winner": "Serega_Samosval",
+      "price_display": "120.500.000.000",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 11235251,
+      "title": "Аукцион | Дом №1355 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/11235251/post-60616497",
+      "winner": "Meow_Scarada",
+      "price_display": "550.000 AZ Coins",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11149773,
+      "title": "Аукцион | Дом №1171 (6 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11149773/post-60242034",
+      "winner": "Ervand_Matevosyan",
+      "price_display": "12.900.000.000$",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11146188,
+      "title": "Аукцион | Дом №1170 (5 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11146188/post-60184595",
+      "winner": "Ervand_Matevosyan",
+      "price_display": "4.000.000.000$",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11140434,
+      "title": "Аукцион | Дом №1169 (4 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11140434/post-60167534",
+      "winner": "Ervand_Matevosyan",
+      "price_display": "10.500.000.000$",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11131519,
+      "title": "Аукцион | Дом №1168 (3 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11131519/post-60114713",
+      "winner": "Ervand_Matevosyan",
+      "price_display": "4.000.000.000$",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11120848,
+      "title": "Аукцион | Дом №1167 (2 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11120848/post-60099407",
+      "winner": "Ervand_Matevosyan",
+      "price_display": "6.000.000.000$",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 11108729,
+      "title": "Аукцион | Дом №1166 (1 из 6)",
+      "source_url": "https://forum.arizona-rp.com/threads/11108729/post-60047299",
+      "winner": "Miseri_Corde",
+      "price_display": "6.500.000.000$",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 10932025,
+      "title": "Аукцион | Дом №1354 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/10932025/post-59199765",
+      "winner": "Ervand_Matevosyan",
+      "price_display": null,
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10921546,
+      "title": "Аукцион | Дом №1350 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/10921546/post-59144706",
+      "winner": "Ritsu_Servant",
+      "price_display": null,
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10913270,
+      "title": "Аукцион | Дом №1357 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/10913270/post-59102558",
+      "winner": "Ervand_Matevosyan",
+      "price_display": null,
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10902009,
+      "title": "Аукцион | Дом №1356 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/10902009/post-59049409",
+      "winner": "Gustavo_Snoop",
+      "price_display": null,
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10894087,
+      "title": "Аукцион | Дом №1518 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/10894087/post-58997966",
+      "winner": "Mark_Rockefeller",
+      "price_display": null,
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10885582,
+      "title": "Аукцион | Киоск №437 (Шахта)",
+      "source_url": "https://forum.arizona-rp.com/threads/10885582/post-58959609",
+      "winner": "Serhii_Protsak",
+      "price_display": null,
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10862699,
+      "title": "Аукцион | Ломбард №329",
+      "source_url": "https://forum.arizona-rp.com/threads/10862699/post-58892466",
+      "winner": "Ivan_Prototype",
+      "price_display": null,
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10853170,
+      "title": "Аукцион | Ломбард №330",
+      "source_url": "https://forum.arizona-rp.com/threads/10853170/post-58809195",
+      "winner": "Ervand_Matevosyan",
+      "price_display": null,
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10839065,
+      "title": "Аукцион | Киоск №436 (Шахта)",
+      "source_url": "https://forum.arizona-rp.com/threads/10839065/post-58757450",
+      "winner": "Youpi_Yoy",
+      "price_display": null,
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10602375,
+      "title": "Аукцион | Квартира №1680 (Космический остров)",
+      "source_url": "https://forum.arizona-rp.com/threads/10602375/post-57539163",
+      "winner": "Mike_Scofield",
+      "price_display": "32.000.000.000$",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 10280858,
+      "title": "Аукцион | Эксклюзивная метка дома №1542 (x2 PayDay)",
+      "source_url": "https://forum.arizona-rp.com/threads/10280858/post-55822107",
+      "winner": "Andrey_Prototype",
+      "price_display": "22.500.000.000",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 10223675,
+      "title": "Аукцион | Бар №51",
+      "source_url": "https://forum.arizona-rp.com/threads/10223675/post-55482890",
+      "winner": "Gustavo_Snoop",
+      "price_display": "20.000.000.000$",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 10213282,
+      "title": "Аукцион | Парковочное место №398",
+      "source_url": "https://forum.arizona-rp.com/threads/10213282/post-55405993",
+      "winner": "Andreu_Chikatilo",
+      "price_display": "7.000.000.000$",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 10204749,
+      "title": "Аукцион | АЗС №21",
+      "source_url": "https://forum.arizona-rp.com/threads/10204749/post-55370808",
+      "winner": "Magnat_Hamilton",
+      "price_display": "13.777.052.052$",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 10191853,
+      "title": "Аукцион | Нефтевышка №347",
+      "source_url": "https://forum.arizona-rp.com/threads/10191853/post-55332918",
+      "winner": "Mike_Scofield",
+      "price_display": "220.000 AZ Coins",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": true
+    },
+    {
+      "thread_id": 9949388,
+      "title": "Аукцион | Ферма №5",
+      "source_url": "https://forum.arizona-rp.com/threads/9949388/post-54051614",
+      "winner": "Bara_Bulka",
+      "price_display": "12.000.000.000",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 9939764,
+      "title": "Аукцион | Дом №205",
+      "source_url": "https://forum.arizona-rp.com/threads/9939764/post-54001731",
+      "winner": "Kasane_Ezcash",
+      "price_display": "15.000.000.000",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 9922053,
+      "title": "Аукцион | Дом №206",
+      "source_url": "https://forum.arizona-rp.com/threads/9922053/post-53903431",
+      "winner": null,
+      "price_display": "6.000.001.000",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    },
+    {
+      "thread_id": 9909822,
+      "title": "Аукцион | Дом №208 (Мэд Дог)",
+      "source_url": "https://forum.arizona-rp.com/threads/9909822/post-53857963",
+      "winner": null,
+      "price_display": "30.000.000.000",
+      "source_type": "ArizonaAI forum search snippet",
+      "official_message_manually_verified": false,
+      "price_currency_confirmed": false
+    }
+  ]
+}

@@ -6,6 +6,7 @@
   "poll_enabled": false,
   "forum_specific_limits_verified": false,
   "provider_advertised_limits": {
+    "scope": "AI allowance per owner; not used for forum",
     "per_day": 50,
     "per_minute": 5
   },
@@ -3465,7 +3466,7 @@
     "sort": "date",
     "dedup": "server_key + thread_id + post_id; list changes by thread_id + prefix + last_message_date"
   },
-  "warning": "Category discovery does not confirm visibility or actual live thread list for every node. Unclassified child IDs and missing provider servers must not be blindly enabled.",
+  "warning": "Historical discovery snapshot; operational state in monitoring_rollout. Missing Home, Vice City, Mobile 2/3 are not guessed. Distinguish category IDs from successful list fetch; no AI quota gate; obey provider 429 and access refusals.",
   "stats": {
     "servers_with_roots": 32,
     "servers_with_complaint_nodes": 33,
@@ -3477,5 +3478,25 @@
     "auction_example_topics": 65,
     "unclassified_child_ids": 19,
     "auction_root_search_checked": 20
+  },
+  "monitoring_rollout": {
+    "as_of_utc": "2026-12-23T19:23:00Z",
+    "version": "0.13.10",
+    "scope": "313 configured schedules across 33 server scopes, not all nodes successfully fetched yet",
+    "counts": {
+      "complaint": 245,
+      "auction_category": 21,
+      "auction_result_search": 34,
+      "auction_start_search": 13
+    },
+    "ai_quota_gate": false,
+    "owner_confirmed_ai_quota_only": true,
+    "pace_seconds_min": 15,
+    "worker_interval_seconds": 30,
+    "first_live_health": {
+      "forum_successful_sources": 6,
+      "source_entry_links": 65
+    },
+    "note": "poll_enabled flags in the original discovery snapshot describe historic pre-rollout validation; the runtime configuration and healthz now determine enabled and live status. Do not equate discovered node with successfully fetched."
   }
 }

@@ -26,6 +26,14 @@ with db() as c:
  c.execute('CREATE TABLE IF NOT EXISTS attachments(chat INTEGER,id INTEGER,kind TEXT,path TEXT,PRIMARY KEY(chat,id))')
  c.execute('CREATE TABLE IF NOT EXISTS channel_info(peer INTEGER PRIMARY KEY,title TEXT,username TEXT)')
 MEDIA=DATA/'media'; MEDIA.mkdir(exist_ok=True)
+with db() as c:
+ c.execute("CREATE TABLE IF NOT EXISTS media_jobs(chat INTEGER,id INTEGER,status TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,next_due INTEGER NOT NULL DEFAULT 0,last_error TEXT NOT NULL DEFAULT '',PRIMARY KEY(chat,id))")
+ c.execute('CREATE INDEX IF NOT EXISTS media_jobs_due ON media_jobs(status,next_due)')
+ # Recover incomplete old hot media, including the old NULL placeholder bug.
+ c.execute("""INSERT OR IGNORE INTO media_jobs(chat,id)
+ SELECT m.chat,m.id FROM messages m LEFT JOIN attachments a ON a.chat=m.chat AND a.id=m.id
+ WHERE m.media=1 AND (a.id IS NULL OR (a.kind='photo' AND a.path IS NULL))
+ AND EXISTS(SELECT 1 FROM sources s WHERE s.peer=m.chat)""")
 ocr.init(db)
 def media_kind(m):
  if m.sticker or m.gif:return 'ignored'
@@ -68,6 +76,7 @@ def archive():
   with open(tmp,'rb') as f:os.fsync(f.fileno())
   tmp.rename(p)
   c.executemany('DELETE FROM messages WHERE chat=? AND id=?',[(r[0],r[1]) for r in rows])
+  c.execute('DELETE FROM media_jobs WHERE NOT EXISTS(SELECT 1 FROM messages m WHERE m.chat=media_jobs.chat AND m.id=media_jobs.id)')
   c.execute("INSERT INTO counters VALUES('archived',?) ON CONFLICT(name) DO UPDATE SET value=value+excluded.value",(len(rows),))
 def capacity():
  return sum(p.stat().st_size for p in DATA.rglob('*') if p.is_file())<5*1024**3 and shutil.disk_usage(DATA).free>8*1024**3
@@ -153,7 +162,8 @@ class Panel(BaseHTTPRequestHandler):
    exists=c.execute("SELECT 1 FROM sqlite_master WHERE name='radar_events'").fetchone()
    events_rows=c.execute('SELECT score,category,summary,members FROM radar_events ORDER BY score DESC LIMIT 30').fetchall() if exists else []
    stats=c.execute('SELECT count(*),coalesce(sum(spam),0) FROM radar').fetchone() if exists else (0,0)
-  body+=f'<section>Модель: {esc(semantic.status)} · Обработано: {stats[0]} · Возможная реклама: {stats[1]} · OCR: {esc(ocr.status)}</section>'
+   media_counts=dict(c.execute('SELECT status,count(*) FROM media_jobs GROUP BY status'))
+  body+=f'<section>Модель: {esc(semantic.status)} · Обработано: {stats[0]} · Возможная реклама: {stats[1]} · OCR: {esc(ocr.status)} · Медиа: очередь {media_counts.get("pending",0)+media_counts.get("retry",0)}, ошибок {media_counts.get("failed",0)}, недоступно {media_counts.get("access_denied",0)+media_counts.get("unavailable",0)}</section>'
   for score,cat,summary,members in (events_rows if page=='radar' else []):
    ids=json.loads(members); body+=f'<article><small>{esc(cat)} · Приоритет {score}/100 · Сообщений {len(ids)} · Каналов {len(set(x[0] for x in ids))}</small>\n{esc(summary)}'
    with db() as c:
@@ -176,11 +186,18 @@ class Panel(BaseHTTPRequestHandler):
   self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write((body+'</main></body></html>').encode())
 async def main():
  from telethon import utils, functions, types
- cfg=config(); client=TelegramClient(str(DATA/'telegram'),int(cfg['api_id']),cfg['api_hash']); await client.connect()
+ cfg=config(); client=TelegramClient(str(DATA/'telegram'),int(cfg['api_id']),cfg['api_hash'],flood_sleep_threshold=0); await client.connect()
  if not await client.is_user_authorized(): raise RuntimeError('Run login.py first')
  if not (DATA/'sources.initialized').exists():
   add_sources(cfg.get('sources',[]));(DATA/'sources.initialized').touch()
  active=set()
+ provider_until=0.0
+ def pause_provider(seconds):
+  nonlocal provider_until
+  provider_until=max(provider_until,time.monotonic()+max(0,seconds))
+ async def wait_provider():
+  while provider_until>time.monotonic():
+   await asyncio.sleep(max(0.05,provider_until-time.monotonic()))
  async def organize(entity,peer):
   if not isinstance(entity,types.Channel) or getattr(entity,'left',True):return
   with db() as c:
@@ -194,44 +211,102 @@ async def main():
    try:
     with db() as c: names={r[0].lower() for r in c.execute('SELECT name FROM sources')}
     found=set()
+    await wait_provider()
     async for dialog in client.iter_dialogs():
      entity=dialog.entity
      if isinstance(entity,types.Channel) and (getattr(entity,'username',None) or '').lower() in names:
       found.add(entity.username.lower())
       await organize(entity,utils.get_peer_id(entity))
     with db() as c:c.executemany("INSERT OR REPLACE INTO subscriptions VALUES(?,?)",[(n,int(n in found)) for n in names])
-   except errors.FloodWaitError as e:await asyncio.sleep(e.seconds+5)
+   except errors.FloodWaitError as e:pause_provider(e.seconds+5);await asyncio.sleep(e.seconds+5)
    except Exception as e:print('Subscriptions:',type(e).__name__,flush=True)
    await asyncio.sleep(120)
 
  async def store(peer,m):
-  with db() as c:
-   if not c.execute('SELECT 1 FROM sources WHERE peer=?',(peer,)).fetchone():return False
   kind=media_kind(m)
-  if kind=='ignored' and not m.raw_text:
-   with db() as c:c.execute('INSERT OR IGNORE INTO seen VALUES(?,?)',(peer,m.id))
-   return True
   if not capacity():return False
   with db() as c:
+   c.execute('BEGIN IMMEDIATE')
+   if not c.execute('SELECT 1 FROM sources WHERE peer=?',(peer,)).fetchone():return False
    if c.execute('INSERT OR IGNORE INTO seen VALUES(?,?)',(peer,m.id)).rowcount:
+    if kind=='ignored' and not m.raw_text:return True
     c.execute('INSERT OR IGNORE INTO messages VALUES(?,?,?,?,?)',(peer,m.id,int(m.date.timestamp()),m.raw_text,int(kind not in ('ignored','none'))))
-  if kind=='photo':
-   with db() as c:done=c.execute('SELECT 1 FROM attachments WHERE chat=? AND id=?',(peer,m.id)).fetchone()
-   if not done:
-    try:
-     size=getattr(m.file,'size',None)
-     if size and size<=12*1024**2 and capacity():
-      raw=await client.download_media(m,file=bytes)
-      if raw and len(raw)<=12*1024**2:
-       encoded=await asyncio.to_thread(encode_image,raw)
-       if encoded and capacity():
-        name=hashlib.sha256(encoded).hexdigest()+'.webp'; dest=MEDIA/name
-        if not dest.exists():
-         tmp=MEDIA/(name+'.'+secrets.token_hex(4)+'.tmp');tmp.write_bytes(encoded);os.replace(tmp,dest)
-        with db() as c:c.execute('INSERT OR IGNORE INTO attachments VALUES(?,?,?,?)',(peer,m.id,kind,name))
-    except errors.FloodWaitError:raise
-    except Exception as e:print('Media:',type(e).__name__,flush=True)
+   if kind=='photo':
+    c.execute("""INSERT OR IGNORE INTO media_jobs(chat,id)
+      SELECT ?,? WHERE EXISTS(SELECT 1 FROM messages WHERE chat=? AND id=?)
+      AND NOT EXISTS(SELECT 1 FROM attachments WHERE chat=? AND id=? AND path IS NOT NULL)""",(peer,m.id,peer,m.id,peer,m.id))
+   elif kind not in ('ignored','none'):
+    c.execute('INSERT OR IGNORE INTO attachments SELECT ?,?,?,NULL WHERE EXISTS(SELECT 1 FROM messages WHERE chat=? AND id=?)',(peer,m.id,kind,peer,m.id))
   return True
+ def media_active(c,peer,mid):
+  return bool(c.execute("SELECT 1 FROM messages m WHERE m.chat=? AND m.id=? AND EXISTS(SELECT 1 FROM sources s WHERE s.peer=m.chat)",(peer,mid)).fetchone())
+ def media_retry(peer,mid,attempts,reason,delay=None):
+  # No penalty for an account-wide FloodWait or local capacity pause.
+  if delay is None:
+   attempts+=1;delay=min(600,30*2**(attempts-1))
+  status='failed' if attempts>=5 else 'retry'
+  with db() as c:c.execute("UPDATE media_jobs SET status=?,attempts=?,next_due=?,last_error=? WHERE chat=? AND id=? AND status IN ('pending','retry')",(status,attempts,int(time.time())+delay,reason,peer,mid))
+ def media_finish(peer,mid,status,kind=None,path=None,encoded=None):
+  with db() as c:
+   # Recheck under the same transaction before promoting file/row.
+   c.execute('BEGIN IMMEDIATE')
+   if not media_active(c,peer,mid):
+    c.execute("UPDATE media_jobs SET status='cancelled',last_error='source_or_message_removed' WHERE chat=? AND id=?",(peer,mid));return
+   if path and encoded is not None:
+    dest=MEDIA/path
+    if not dest.exists():
+     tmp=MEDIA/(path+'.'+secrets.token_hex(4)+'.tmp')
+     try:tmp.write_bytes(encoded);os.replace(tmp,dest)
+     finally:
+      if tmp.exists():tmp.unlink()
+   if kind is not None:
+    c.execute('INSERT INTO attachments VALUES(?,?,?,?) ON CONFLICT(chat,id) DO UPDATE SET kind=excluded.kind,path=excluded.path',(peer,mid,kind,path))
+   c.execute("UPDATE media_jobs SET status=?,next_due=0,last_error='' WHERE chat=? AND id=?",(status,peer,mid))
+ async def media_tick():
+  if not capacity():return False
+  with db() as c:
+   row=c.execute("""SELECT j.chat,j.id,j.attempts FROM media_jobs j JOIN messages m ON m.chat=j.chat AND m.id=j.id
+    WHERE j.status IN ('pending','retry') AND j.next_due<=? AND EXISTS(SELECT 1 FROM sources s WHERE s.peer=j.chat)
+    ORDER BY CASE WHEN j.next_due>0 THEN 0 ELSE 1 END,j.next_due,m.ts DESC,j.chat,j.id LIMIT 1""",(int(time.time()),)).fetchone()
+  if not row:return False
+  peer,mid,attempts=row
+  try:
+   await wait_provider()
+   with db() as c:
+    if not media_active(c,peer,mid):return False
+   m=await asyncio.wait_for(client.get_messages(peer,ids=mid),timeout=90)
+   if m is None:media_finish(peer,mid,'unavailable');return True
+   kind=media_kind(m)
+   if kind!='photo':media_finish(peer,mid,'skipped',kind if kind not in ('ignored','none') else None);return True
+   size=getattr(m.file,'size',None)
+   if not size or size<0:media_finish(peer,mid,'size_unknown');return True
+   if size>12*1024**2:media_finish(peer,mid,'too_large');return True
+   if not capacity():media_retry(peer,mid,attempts,'capacity',30);return True
+   await wait_provider()
+   with db() as c:
+    if not media_active(c,peer,mid):return False
+   raw=await asyncio.wait_for(client.download_media(m,file=bytes),timeout=120)
+   if not raw:media_retry(peer,mid,attempts,'empty_download');return True
+   if len(raw)>12*1024**2:media_finish(peer,mid,'too_large');return True
+   encoded=await asyncio.to_thread(encode_image,raw)
+   if not encoded:media_finish(peer,mid,'unsupported');return True
+   if not capacity():media_retry(peer,mid,attempts,'capacity',30);return True
+   name=hashlib.sha256(encoded).hexdigest()+'.webp'
+   media_finish(peer,mid,'done','photo',name,encoded)
+  except errors.FloodWaitError as e:
+   pause_provider(e.seconds+5);media_retry(peer,mid,attempts,'FloodWait',e.seconds+5)
+  except Exception as e:
+   reason=type(e).__name__
+   if reason in ('ChannelPrivateError','ChatAdminRequiredError','UserBannedInChannelError','ChannelInvalidError'):
+    media_finish(peer,mid,'access_denied')
+   else:media_retry(peer,mid,attempts,reason)
+   print('Media:',reason,flush=True)
+  return True
+ async def media_worker():
+  while True:
+   try:await media_tick()
+   except Exception as e:print('Media worker:',type(e).__name__,flush=True)
+   await asyncio.sleep(10)
  @client.on(events.NewMessage())
  async def receive(e):
   if e.chat_id in active:await store(e.chat_id,e.message)
@@ -243,6 +318,7 @@ async def main():
    for name,peer,history,cursor in rows:
     if not capacity():break
     try:
+     await wait_provider()
      entity=entities.get(name)
      if entity is None:
       entity=await client.get_entity(int(name) if name.lstrip('-').isdigit() else name);entities[name]=entity
@@ -251,18 +327,6 @@ async def main():
       if not c.execute('UPDATE sources SET peer=? WHERE name=?',(peer,name)).rowcount:continue
      active.add(peer)
      with db() as c:c.execute('INSERT OR REPLACE INTO channel_info VALUES(?,?,?)',(peer,getattr(entity,'title',name),getattr(entity,'username',None)))
-     with db() as c:old=c.execute('SELECT m.id FROM messages m LEFT JOIN attachments a ON a.chat=m.chat AND a.id=m.id WHERE m.chat=? AND m.media=1 AND a.id IS NULL ORDER BY m.ts DESC LIMIT 10',(peer,)).fetchall()
-     if old:
-      for m in await client.get_messages(entity,ids=[r[0] for r in old]):
-       if m is None:continue
-       kind=media_kind(m)
-       if kind=='ignored':
-        with db() as c:
-         if m.raw_text:c.execute('UPDATE messages SET media=0 WHERE chat=? AND id=?',(peer,m.id))
-         else:c.execute('DELETE FROM messages WHERE chat=? AND id=?',(peer,m.id))
-       else:
-        await store(peer,m)
-        with db() as c:c.execute('INSERT OR IGNORE INTO attachments VALUES(?,?,?,NULL)',(peer,m.id,kind))
      partial=False
      if cursor is None:
       latest=await client.get_messages(entity,limit=1)
@@ -290,7 +354,7 @@ async def main():
        c.execute('UPDATE sources SET peer=?,status=?,checked=?,success=?,next_due=0 WHERE name=?',(peer,'Опрос OK',now,now,name))
     except errors.FloodWaitError as e:
      with db() as c:c.execute('UPDATE sources SET status=? WHERE name=?',(f'FloodWait {e.seconds}s',name))
-     await asyncio.sleep(e.seconds+5)
+     pause_provider(e.seconds+5);await asyncio.sleep(e.seconds+5)
     except Exception as e:
      entities.pop(name,None)
      with db() as c:c.execute('UPDATE sources SET status=?,checked=?,next_due=0 WHERE name=?',(type(e).__name__,int(time.time()),name))
@@ -307,7 +371,7 @@ async def main():
     if capacity():await asyncio.to_thread(ocr.run,db,MEDIA)
    except Exception as e:print('Radar:',type(e).__name__,flush=True)
    await asyncio.sleep(60)
- tasks=[asyncio.create_task(refresh()),asyncio.create_task(subscriptions()),asyncio.create_task(maintenance()),asyncio.create_task(analyze())]
+ tasks=[asyncio.create_task(refresh()),asyncio.create_task(subscriptions()),asyncio.create_task(maintenance()),asyncio.create_task(analyze()),asyncio.create_task(media_worker())]
  try:await client.run_until_disconnected()
  finally:
   for task in tasks:task.cancel()

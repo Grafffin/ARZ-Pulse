@@ -33,5 +33,5 @@ with tempfile.TemporaryDirectory() as d:
  m.external_yt_purge(expiry)
  with m.external_yt_db() as c:assert c.execute('SELECT count(*) FROM channel_uploads').fetchone()==(0,)
  # No change in state of current sources; no key copied to cache.
- with m.db() as c:assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(54,)
+ with m.db() as c:assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(len(m.EXT_YT_CHANNELS),)
  print('PASS 3 cold / 2 warm calls, privacy revalidation, expiry and 404 invalidation, no change to source enablement')

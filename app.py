@@ -7594,19 +7594,22 @@ class Panel(BaseHTTPRequestHandler):
     if set(q)-{'section','q','kind','lane','id','revision','format'} or any(len(v)!=1 for v in q.values()):raise ValueError('workspace fields')
     p={k:v[0] for k,v in q.items()};fmt=p.pop('format','html')
     if fmt not in ('html','json') or p.get('section','desk') not in ('desk','checks','sources','analytics') or len(p.get('q',''))>100 or p.get('kind','all') not in ('all','complaint','auction','official_story','official_update','secondary_change') or p.get('lane','all') not in ('all','primary','research') or ('id' in p)!=('revision' in p):raise ValueError('workspace options')
-    if 'id' in p and (not re.fullmatch(r'forum:[1-9][0-9]{0,19}',p['id']) or not re.fullmatch(r'[1-9][0-9]{0,9}',p['revision'])):raise ValueError('workspace selection')
+    if 'id' in p and not ((re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})',p['id']) and re.fullmatch(r'[1-9][0-9]{0,9}',p['revision'])) or (re.fullmatch(r'story:[a-f0-9]{32}',p['id']) and re.fullmatch(r'[a-f0-9]{64}',p['revision']))):raise ValueError('workspace selection')
     from contextlib import closing
     from types import SimpleNamespace
     from editorial_ui.read import read_workspace
     from editorial_ui.workspace import render
-    adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,forum_coverage_matrix=forum_coverage_matrix,forum_queue_dashboard=forum_queue_dashboard,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN)
+    adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,forum_coverage_matrix=forum_coverage_matrix,forum_queue_dashboard=forum_queue_dashboard,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references)
     with closing(db()) as c:
+     # Existing local metadata cache only; no fetch or creation on GET.
+     cache=DATA/'youtube-cache.db'
+     if cache.is_file():external_yt_attach(c)
      c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
      view=read_workspace(adapter,c,p,int(time.time()));c.rollback()
-    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],primary_count=len(view['desk']['primary']),research_count=len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],primary_count=len(view['desk']['primary']),research_count=len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
     else:
      review=None;queue=None
-     if view['card']:
+     if view['card'] and view['card'].get('schema')=='complaint_research_dto.v1':
       review_rows=[];rp=DATA/'workspace-review-fixture.db'
       if rp.is_file():
        from editorial_ui.review import ReviewJournal
@@ -7624,7 +7627,7 @@ class Panel(BaseHTTPRequestHandler):
      if p.get('section')=='analytics' and ap.is_file() and ap.stat().st_size<=65536:
       from quality.analytics import report
       batch=json.loads(ap.read_text(encoding='utf-8'));analytics=report(batch['rows'],mode=batch['mode'],cohort=batch['cohort'])
-     payload=render(view['desk'],p,card=view['card'],sources=view['sources'],queue=queue,review=review,diagnostics=diagnostics,analytics=analytics,readiness=view['readiness']).encode();mime='text/html; charset=utf-8'
+     payload=render(view['desk'],p,card=view['card'],sources=view['sources'],queue=queue,review=review,diagnostics=diagnostics,analytics=analytics,readiness=view['readiness'],presentation=view['presentation']).encode();mime='text/html; charset=utf-8'
    except (ValueError,TypeError):self.send_error(400);return
    except Exception:self.send_error(503,'Local workspace unavailable');return
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return

@@ -40,6 +40,24 @@ with tempfile.TemporaryDirectory() as tmp:
   assert 'actual_event_execution_unverified' in next(r for r in readiness['rules'] if r['rule']=='F03')['missing']
   assert read_official_readiness(m,c,sid,'0'*64,now) is None
   c.rollback()
+ # Actual authenticated workspace story selection, exact review token.
+ from unittest.mock import patch
+ from urllib.parse import urlencode
+ server=m.ThreadingHTTPServer(('127.0.0.1',0),m.Panel);t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
+ try:
+  with patch.dict(__import__('os').environ,{'ARZPULSE_EDITORIAL_WORKSPACE':'local-db-fixture-v1'}):
+   url=f'http://127.0.0.1:{server.server_port}/editorial-workspace-v1'
+   auth='Basic '+base64.b64encode(b'admin:fixture-password').decode()
+   q='?'+urlencode(dict(id='story:'+sid,revision=packet['review_token'],kind='official_story',lane='all'))
+   def get(q):
+    with urllib.request.urlopen(urllib.request.Request(url+q,headers={'Authorization':auth})) as res:return res.read().decode()
+   result=json.loads(get(q+'&format=json'));assert result['card']['kind']=='official_story' and result['readiness']['rules'][1]['state']=='observed_partial',result
+   from cases.brief.dependencies import digest
+   assert result['card']['digest']==digest({k:v for k,v in result['card'].items() if k!='digest'})
+   h=get(q);assert 'Главное из источников' in h and 'Направления проверки' in h and 'Фактическое исполнение' not in h
+   stale=json.loads(get('?'+urlencode(dict(id='story:'+sid,revision='0'*64,kind='official_story',format='json'))))
+   assert stale['card'] is None
+ finally:server.shutdown();server.server_close();t.join()
  with m.db() as c:
   result=m.editorial_newsdesk_read(c,now);assert all('weak title' not in x['title'] for x in result['primary']+result['research'])
   assert result['legacy_gate_reasons']['no_direct_evidence']==20

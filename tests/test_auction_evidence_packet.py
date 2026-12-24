@@ -63,6 +63,25 @@ with tempfile.TemporaryDirectory() as tmp:
   assert validate_selection(card,dict(refs=[x['ref'] for x in card['facts']],missing=card['missing']))
   assert not validate_selection(card,dict(refs=[x['ref'] for x in card['facts']],missing=[]))
   assert read_event_card(m,c,'forum:101',rev+1,now) is None
+ # The workspace can open the same current auction rather than ejecting
+ # the editor to another page. The unknown currency and ownership stay unknown.
+ import threading,urllib.request,base64,os
+ from unittest.mock import patch
+ from urllib.parse import urlencode
+ server=m.ThreadingHTTPServer(('127.0.0.1',0),m.Panel);t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
+ try:
+  with patch.dict(os.environ,{'ARZPULSE_EDITORIAL_WORKSPACE':'local-db-fixture-v1'}):
+   url=f'http://127.0.0.1:{server.server_port}/editorial-workspace-v1'
+   auth='Basic '+base64.b64encode(b'admin:fixture-password').decode()
+   q='?'+urlencode(dict(id='forum:101',revision=rev,kind='auction',lane='all'))
+   def get(q):
+    with urllib.request.urlopen(urllib.request.Request(url+q,headers={'Authorization':auth})) as res:return res.read().decode()
+   data=json.loads(get(q+'&format=json'));assert data['card']['kind']=='auction',data
+   from cases.brief.dependencies import digest
+   assert data['card']['digest']==digest({k:v for k,v in data['card'].items() if k!='digest'})
+   assert not data['readiness']['authority_verified'] and 'currency_type_unspecified' in next(x for x in data['readiness']['rules'] if x['rule']=='C04')['missing']
+   assert 'тип валюты не указан' in get(q)
+ finally:server.shutdown();server.server_close();t.join()
  brief=m.editorial_brief('forum:101',rev)
  outline=brief['local_editorial_outline'];assert outline['state']=='research_only' and not outline['publication_ready'],outline
  assert 'тип валюты не указан' in outline['facts'][0]['attributed_text']

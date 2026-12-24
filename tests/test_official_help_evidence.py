@@ -52,6 +52,23 @@ with tempfile.TemporaryDirectory() as tmp:
   assert 'publication_date_unknown' in card['missing'] and not card['publication_ready']
   assert validate_selection(card,dict(refs=[x['ref'] for x in card['facts']],missing=card['missing']))
   assert not validate_selection(card,dict(refs=[card['facts'][0]['ref']],missing=card['missing']))
+ import threading,urllib.request,base64,os
+ from unittest.mock import patch
+ from urllib.parse import urlencode
+ server=m.ThreadingHTTPServer(('127.0.0.1',0),m.Panel);t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
+ try:
+  with patch.dict(os.environ,{'ARZPULSE_EDITORIAL_WORKSPACE':'local-db-fixture-v1'}):
+   url=f'http://127.0.0.1:{server.server_port}/editorial-workspace-v1'
+   auth='Basic '+base64.b64encode(b'admin:fixture-password').decode()
+   q='?'+urlencode(dict(id='official:123456',revision=rev,kind='official_update',lane='all'))
+   def get(q):
+    with urllib.request.urlopen(urllib.request.Request(url+q,headers={'Authorization':auth})) as res:return res.read().decode()
+   data=json.loads(get(q+'&format=json'));assert data['card']['kind']=='official_update',data
+   from cases.brief.dependencies import digest
+   assert data['card']['digest']==digest({k:v for k,v in data['card'].items() if k!='digest'})
+   assert 'publication_date_unknown' in data['readiness']['rules'][0]['missing']
+   assert '10 000 000 000 VC$' in get(q)
+ finally:server.shutdown();server.server_close();t.join()
  brief=m.editorial_brief('official:123456',rev)
  outline=brief['local_editorial_outline'];assert outline['state']=='draft_for_review' and not outline['publication_ready'],outline
  assert any('до 10 000 000 000 VC$' in f['attributed_text'] for f in outline['facts'])

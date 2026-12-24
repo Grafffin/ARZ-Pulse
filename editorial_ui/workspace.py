@@ -16,11 +16,13 @@ def href(params,**kw):
     return "/editorial-workspace-v1"+("?" + urlencode(d) if d else "")
 
 def identify(row):
+    wk=row.get("workspace_key")
+    if isinstance(wk,list) and len(wk)==2 and re.fullmatch(r"story:[a-f0-9]{32}",wk[0]) and re.fullmatch(r"[a-f0-9]{64}",wk[1]):return tuple(wk)
     u=urlsplit(row.get("href",""))
     if u.path!="/editorial-brief":return None
     q=parse_qs(u.query)
     id=q.get("id",[""])[0];rev=q.get("revision",[""])[0]
-    return (id,rev) if re.fullmatch(r"forum:[1-9][0-9]{0,19}",id) and re.fullmatch(r"[1-9][0-9]{0,9}",rev) else None
+    return (id,rev) if re.fullmatch(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})",id) and re.fullmatch(r"[1-9][0-9]{0,9}",rev) else None
 
 def only_safe_legacy(link):
     u=urlsplit(link)
@@ -45,7 +47,7 @@ def _rows(desk,params):
     result=[];filtered=visible_rows(desk,params)
     for lane,r in filtered:
         key=identify(r);selected=key and key==(params.get("id"),params.get("revision"))
-        link=href(params,id=key[0],revision=key[1]) if key and r.get("kind")=="complaint" else r.get("href","")
+        link=href(params,id=key[0],revision=key[1]) if key and r.get("kind") in ("complaint","auction","official_update","official_story") else r.get("href","")
         if not (link.startswith("/editorial-workspace-v1?") or only_safe_legacy(link)):continue
         reason=REASONS.get(r.get("reason"),"Нужно проверить источник")
         conflict=r.get("reason")=="complaint_review_required"
@@ -57,8 +59,9 @@ def _rows(desk,params):
 def _fact(f):
     return '<div class="fact"><small>'+e(f["section"])+'</small><p>'+e(f["attributed_text"])+'</p><a href="'+e(f["source_url"])+'" rel="noreferrer">Точный пост</a> <small>'+e(f["source_date"])+'</small></div>'
 
-def _detail(card,params,context=None,review=None,readiness=None):
+def _detail(card,params,context=None,review=None,readiness=None,presentation=None):
     if not card:return empty("Дело недоступно или изменилось","Вернитесь в список и откройте текущую версию.",href(params,id=None,revision=None),"Вернуться")
+    if card.get("schema")=="observed_research_card.v1":return observed_detail(card,params,readiness,presentation)
     back=href(params,id=None,revision=None)
     critical=card["state"]=="conflict_review"
     text='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(card["headline"])+'</h2><p class="muted">Причина интереса: '+e("Ответ с контекстом" if card.get("why_interesting") else "Проверка текущих свидетельств")+'</p></div>'
@@ -106,7 +109,7 @@ def sources_html(sources,diagnostics=None):
         out+='<div class="fact"><strong>'+e(r["id"])+'</strong><p>'+e(r["state"])+'</p><small>'+e(r.get("detail",""))+'</small></div>'
     return out+'</section><a class="button secondary" href="/?page=external">Управление источниками</a>'
 
-def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None,analytics=None,readiness=None):
+def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None,analytics=None,readiness=None,presentation=None):
     section=params.get("section","desk")
     title={"desk":"Сегодня","checks":"Проверки","sources":"Покрытие и сбор","analytics":"Качество и аналитика"}[section]
     body='<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARZ Pulse · '+e(title)+'</title><style>'+CSS+'</style></head><body><div class="shell">'+_nav(section)+'<main class="main"><header class="top"><div><p class="muted">Закрытый локальный стенд · публикация отключена</p><h1>'+e(title)+'</h1></div><div class="actions"><a class="button secondary" href="/editorial-desk">Прежний вид</a></div></header>'
@@ -117,7 +120,7 @@ def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=N
         body+=analytics_html(analytics)+'<section class="card"><h2>Текущий локальный список</h2><p>Приоритет: '+str(len(desk.get("primary",[])))+' · Проверка: '+str(len(desk.get("research",[])))+'</p><p class="muted">Это показанные материалы, не знаменатель обнаружения.</p><a class="button secondary" href="/editorial-workspace-v1?section=sources">Покрытие и расходы</a></section>'
     else:
         selected=bool(params.get("id"))
-        body+=_filter(params)+'<div class="panels'+(' selected-detail' if selected else '')+'"><div class="pane listpane"><div class="sectionhead"><h2>В работе редакции</h2><small class="numbers">'+str(len(visible_rows(desk,params)))+' материалов</small></div>'+_rows(desk,params)+'</div><div class="pane">'+(_detail(card,params,context,review,readiness) if selected else empty("Выберите историю","Откройте карточку, чтобы увидеть основания и следующий шаг."))+'</div></div>'
+        body+=_filter(params)+'<div class="panels'+(' selected-detail' if selected else '')+'"><div class="pane listpane"><div class="sectionhead"><h2>В работе редакции</h2><small class="numbers">'+str(len(visible_rows(desk,params)))+' материалов</small></div>'+_rows(desk,params)+'</div><div class="pane">'+(_detail(card,params,context,review,readiness,presentation) if selected else empty("Выберите историю","Откройте карточку, чтобы увидеть основания и следующий шаг."))+'</div></div>'
     return body+'</main></div></body></html>'
 
 
@@ -175,3 +178,26 @@ def readiness_html(view):
     others=active[4:]+blocked
     if others:out+='<details class="details"><summary>Остальные направления ('+str(len(others))+')</summary>'+''.join('<p class="muted">'+e(RULE_LABELS.get(r["rule"],r["rule"]))+' — '+e("Нужны дополнительные сведения" if r["state"]=="blocked" else "Требуется проверка")+'</p>' for r in others)+'</details>'
     return out+'</section>'
+
+
+def observed_detail(card,params,readiness=None,presentation=None):
+    presentation=presentation or {}
+    back=href(params,id=None,revision=None)
+    out='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(presentation.get("headline",LABEL.get(card["kind"],"История")))+'</h2><p class="muted">Только датированные, текущие наблюдения. Итог и фактическое исполнение отдельно.</p></div>'
+    if card["state"]=="conflict_review":out+='<div class="warning" role="alert"><strong>Сведения противоречат друг другу.</strong><p>Общий вывод не установлен.</p></div>'
+    out+='<section class="card"><h2>Главное из источников</h2>'+''.join(_fact(f) for f in card["facts"][:3])
+    if len(card["facts"])>3:out+='<details class="details"><summary>Остальные сведения ('+str(len(card["facts"])-3)+')</summary>'+''.join(_fact(f) for f in card["facts"][3:])+'</details>'
+    out+='</section><section class="card"><h2>Что ещё проверить</h2><ul class="mutedlist">'+''.join('<li>'+e(MISSING.get(x,x))+'</li>' for x in card["missing"])+'</ul>'
+    for conflict in card["conflicts"]:out+='<p class="warning">'+e(conflict["kind"])+'</p>'
+    out+='<details class="details"><summary>Хронология и источники ('+str(len(card["timeline"]))+')</summary>'+''.join('<div class="fact"><a href="'+e(x["source_url"])+'" rel="noreferrer">Точный источник</a><small> '+e(x["source_date"])+'</small></div>' for x in card["timeline"])+'</details>'
+    if card.get("video_pointers"):
+        out+='<details class="details"><summary>Видео — указатели для проверки</summary>'+''.join('<div class="fact"><a href="'+e(x["url"])+'" rel="noreferrer">Перейти к ролику</a><small> Содержание и независимость не проверены.</small></div>' for x in card["video_pointers"])+'</details>'
+    out+='</section>'
+    if readiness:
+        out+='<section class="card"><h2>Направления проверки</h2>'
+        for r in readiness["rules"]:
+            out+='<div class="fact"><strong>'+e(r["rule"])+'</strong><p>'+e("Часть сведений есть" if r["state"]=="observed_partial" else "Нужны дополнительные доказательства")+'</p><small>'+e("; ".join(r["missing"]))+'</small></div>'
+        out+='</section>'
+    link=presentation.get("legacy_href")
+    if link and only_safe_legacy(link):out+='<a class="button secondary" href="'+e(link)+'">Полная прежняя карточка</a>'
+    return out

@@ -1,21 +1,54 @@
 """Local actual snapshot coordinator for workspace; no source write."""
-from cases.brief.observed import read_complaint_dto
-from cases.brief.dependencies import dependency_map
+from cases.brief.observed import read_complaint_dto,read_event_card,read_story_card
+from cases.brief.dependencies import dependency_map,digest
 from .workspace import visible_rows,identify
+from urllib.parse import urlsplit,parse_qs
+import re
 def read_workspace(app,c,params,now):
     if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0]!=1:raise ValueError("read_only_snapshot")
     desk=app.editorial_newsdesk_read(c,now)
-    card=None;deps=None;readiness=None
+    card=None;deps=None;readiness=None;presentation=None
+    # Current story revision is its exact review token, not a guessed integer.
+    # This is local projection metadata only. The original href remains intact.
+    for _,row in visible_rows(desk,params):
+        if row.get("kind")!="official_story":continue
+        u=urlsplit(row.get("href",""))
+        q=parse_qs(u.query)
+        sid=q.get("id",[""])[0]
+        if u.path!="/editorial-story" or not re.fullmatch(r"[a-f0-9]{32}",sid):continue
+        packet=app.editorial_story_packet(c,sid,now)
+        if packet and re.fullmatch(r"[a-f0-9]{64}",packet["review_token"]):
+            row["workspace_key"]=["story:"+sid,packet["review_token"]]
     if params.get("id"):
         id,rev=params["id"],params["revision"]
-        # Selection is bound to the displayed filtered lane. Direct old links
-        # stay on the legacy route, not a way to resurrect a stale case.
-        if any(identify(r)==(id,rev) for _,r in visible_rows(desk,params)):
-            card=read_complaint_dto(app,c,id,int(rev),now)
-            if card:
-                from radar_v1.rules.observed_readiness import read_complaint_readiness
-                deps=dependency_map(card);readiness=read_complaint_readiness(app,c,id,int(rev),now)
-                if readiness and readiness["source_projection_token"]!=deps["projection_token"]:raise ValueError("readiness_snapshot_mismatch")
+        selected=next((r for _,r in visible_rows(desk,params) if identify(r)==(id,rev)),None)
+        if selected:
+            kind=selected.get("kind")
+            if kind=="complaint":
+                card=read_complaint_dto(app,c,id,int(rev),now)
+                if card:
+                    from radar_v1.rules.observed_readiness import read_complaint_readiness
+                    deps=dependency_map(card);readiness=read_complaint_readiness(app,c,id,int(rev),now)
+                    if readiness and readiness["source_projection_token"]!=deps["projection_token"]:raise ValueError("readiness_snapshot_mismatch")
+            elif kind in ("auction","official_update","official_story"):
+                if kind=="official_story":
+                    card=read_story_card(app,c,id.removeprefix("story:"),rev,now)
+                    if card:
+                        from radar_v1.rules.observed_readiness import read_official_readiness
+                        readiness=read_official_readiness(app,c,id.removeprefix("story:"),rev,now)
+                else:
+                    card=read_event_card(app,c,id,int(rev),now)
+                    if card and kind=="auction":
+                        from radar_v1.rules.observed_readiness import read_auction_readiness
+                        readiness=read_auction_readiness(app,c,id,int(rev),now)
+                    elif card and kind=="official_update":
+                        from radar_v1.rules.observed_readiness import read_official_update_readiness
+                        readiness=read_official_update_readiness(app,c,id,int(rev),now)
+                if card:
+                    if readiness and readiness["source_digest"]!=card["digest"]:raise ValueError("observed_readiness_snapshot_mismatch")
+                    deps=dict(schema="observed_projection_dependencies.v1",projection_token=digest({k:v for k,v in card.items() if k not in ("digest","as_of")}),
+                              source_tokens=sorted({f["source_token"] for f in card["facts"]}),authority_verified=False,publication_ready=False)
+                    presentation=dict(headline=selected["title"],legacy_href=selected["href"])
     sources=[]
     for sid,enabled,status,last_success,failures in c.execute("SELECT id,enabled,status,last_success,failures FROM external_sources ORDER BY id LIMIT 500"):
         state="Отключён" if not enabled else "Ошибка сбора" if failures else "Ещё нет подтверждённого чтения" if not last_success else "Последняя проверка сохранена"
@@ -24,4 +57,4 @@ def read_workspace(app,c,params,now):
     if params.get("section")=="sources":
         coverage=app.forum_coverage_matrix(c,now);queue=app.forum_queue_dashboard(c,now)
         diagnostics=dict(coverage=coverage,queue=queue.get("states",{}),auction=queue.get("auction_states",{}))
-    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,sources=sources,diagnostics=diagnostics)
+    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,presentation=presentation,sources=sources,diagnostics=diagnostics)

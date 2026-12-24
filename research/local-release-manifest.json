@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 720205,
-      "sha256": "fab6ef332ebb1a448d5b22bfb6c19dccd0cc79e9ebf6b2fa5674e0bd46a9e6a0"
+      "bytes": 720857,
+      "sha256": "75f29bf1431df59215fcc77a9d15356762ecae03493c09906ad27f4a9484db42"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -174,8 +174,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 2134,
-      "sha256": "6e695ef9d66f07ca8cb29527626faddd77d0e492a2766f4487ba4c2dc2e427c1"
+      "bytes": 4434,
+      "sha256": "ac67af14465274ed052ff73f24a8d13e0c07afc5df276401624d54b72067575d"
     },
     {
       "path": "editorial_ui/review.py",
@@ -189,8 +189,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 22482,
-      "sha256": "426d31736766e8029ce3ac60a09fc00a99d07b5fbf8f257494e20d9c8dc04be2"
+      "bytes": 25718,
+      "sha256": "f55a1b9ef92d6d4f2c656dda64d6dda23cdbeb209c6be89f8c560fd514ae447d"
     },
     {
       "path": "events/__init__.py",
@@ -379,8 +379,8 @@
     },
     {
       "path": "radar_v1/rules/observed_readiness.py",
-      "bytes": 8797,
-      "sha256": "127dcbf470912f6a25b5cb0c8f759a08884eef7a299e83231d2d9ee447ecbef2"
+      "bytes": 9281,
+      "sha256": "a336e8a47773f05e59f06122d78aabe9a4eba9d8c52b6b31a19f91eeadd9acee"
     },
     {
       "path": "radar_v1/rules/official.py",

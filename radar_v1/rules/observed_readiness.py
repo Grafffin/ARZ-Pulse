@@ -124,3 +124,11 @@ def read_complaint_readiness(app,c,event_id,revision,now):
  out=dict(schema="observed_complaint_readiness.v1",kind="complaint",case_key=event_id,revision=revision,source_projection_token=deps["projection_token"],
           thread_state=thread_state,phase=phase,rules=rules,fixture_policy_applied=False,authority_verified=False,sanction_verified=False,publication_ready=False)
  out["digest"]=digest(out);return out
+
+def read_official_update_readiness(app,c,event_id,revision,now):
+ _require_snapshot(c,now)
+ card=read_event_card(app,c,event_id,revision,now)
+ if not card or card["kind"]!="official_update":return None
+ changes=[f["ref"] for f in card["facts"] if f["section"]=="changes"]
+ date=[f["ref"] for f in card["facts"] if f["section"]=="date"]
+ return _base(card,[_rule("F05",changes+date,["publication_date_unknown","original_article_not_independently_checked","execution_not_verified"])])

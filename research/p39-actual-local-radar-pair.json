@@ -1,0 +1,310 @@
+{
+  "schema": "p39_actual_local_radar_pair.v1",
+  "mode": "synthetic_local_actual_db",
+  "observations": {
+    "first_baseline": {
+      "mode": "synthetic_local_actual_db",
+      "fixture_rows": 23,
+      "same_window_seconds": 900,
+      "legacy_lexical_no_embeddings": {
+        "eligible_pointer_truth": 14,
+        "admitted": 9,
+        "true": 7,
+        "missed": [
+          "exact_known_post",
+          "unknown_thread_pointer",
+          "uncertain_question",
+          "short_auction",
+          "short_promo",
+          "short_ban",
+          "short_outage"
+        ],
+        "non_news_admitted": [
+          "unversioned",
+          "truncated"
+        ]
+      },
+      "read_only_candidate": {
+        "eligible_pointer_truth": 14,
+        "admitted": 15,
+        "true": 14,
+        "missed": [],
+        "non_news_admitted": [
+          "routine_ad_update"
+        ]
+      },
+      "legacy_group_hypotheses": {
+        "known_truth_pairs": 4,
+        "returned_pairs": 1,
+        "false_pairs": 1,
+        "missed_same_episode_pairs": 4
+      },
+      "candidate_grouping": "not_attempted_no_merges",
+      "attention_mismatch": [
+        "exact_known_post",
+        "unknown_thread_pointer",
+        "uncertain_question",
+        "current_edit",
+        "short_auction",
+        "short_promo",
+        "named_server_b",
+        "copy_text_b",
+        "market_report",
+        "short_ban",
+        "short_outage",
+        "long_update",
+        "named_server_a",
+        "copy_text_a"
+      ],
+      "exact_known_case_pointers": 1,
+      "legacy_stale_groups": 1,
+      "sample_copy_count": 1,
+      "timing": {
+        "legacy_cold_write_median_ms": 2.401,
+        "candidate_read_median_ms": 1.023,
+        "not_equivalent_workloads": true
+      },
+      "publication_ready": false,
+      "proof_count": null
+    },
+    "first_after": {
+      "mode": "synthetic_local_actual_db",
+      "fixture_rows": 23,
+      "same_window_seconds": 900,
+      "legacy_lexical_no_embeddings": {
+        "eligible_pointer_truth": 14,
+        "admitted": 9,
+        "true": 7,
+        "missed": [
+          "exact_known_post",
+          "unknown_thread_pointer",
+          "uncertain_question",
+          "short_auction",
+          "short_promo",
+          "short_ban",
+          "short_outage"
+        ],
+        "non_news_admitted": [
+          "unversioned",
+          "truncated"
+        ]
+      },
+      "read_only_candidate": {
+        "eligible_pointer_truth": 14,
+        "admitted": 14,
+        "true": 14,
+        "missed": [],
+        "non_news_admitted": []
+      },
+      "legacy_group_hypotheses": {
+        "known_truth_pairs": 4,
+        "returned_pairs": 1,
+        "false_pairs": 1,
+        "missed_same_episode_pairs": 4
+      },
+      "candidate_grouping": "not_attempted_no_merges",
+      "attention_mismatch": [],
+      "exact_known_case_pointers": 1,
+      "legacy_stale_groups": 1,
+      "sample_copy_count": 1,
+      "timing": {
+        "legacy_cold_write_median_ms": 2.415,
+        "candidate_read_median_ms": 1.145,
+        "not_equivalent_workloads": true
+      },
+      "publication_ready": false,
+      "proof_count": null
+    },
+    "language_before": {
+      "mode": "synthetic_local_actual_db",
+      "fixture_rows": 24,
+      "same_window_seconds": 900,
+      "legacy_lexical_no_embeddings": {
+        "eligible_pointer_truth": 18,
+        "admitted": 2,
+        "true": 0,
+        "missed": [
+          "territory",
+          "unconfirmed_issue",
+          "market_question",
+          "official_card_pointer",
+          "patch",
+          "election",
+          "tournament_result",
+          "rp_case",
+          "season_start",
+          "nerf",
+          "auction_slang",
+          "buff",
+          "gaming_outage",
+          "game_banned",
+          "promo_question",
+          "fix_release",
+          "exploit_rumor",
+          "lag_report"
+        ],
+        "non_news_admitted": [
+          "routine_promotion",
+          "routine_market"
+        ]
+      },
+      "read_only_candidate": {
+        "eligible_pointer_truth": 18,
+        "admitted": 6,
+        "true": 5,
+        "missed": [
+          "territory",
+          "unconfirmed_issue",
+          "election",
+          "tournament_result",
+          "rp_case",
+          "season_start",
+          "auction_slang",
+          "buff",
+          "gaming_outage",
+          "game_banned",
+          "fix_release",
+          "exploit_rumor",
+          "lag_report"
+        ],
+        "non_news_admitted": [
+          "routine_market"
+        ]
+      },
+      "legacy_group_hypotheses": {
+        "known_truth_pairs": 0,
+        "returned_pairs": 0,
+        "false_pairs": 0,
+        "missed_same_episode_pairs": 0
+      },
+      "candidate_grouping": "not_attempted_no_merges",
+      "attention_mismatch": [],
+      "exact_known_case_pointers": 0,
+      "legacy_stale_groups": 0,
+      "sample_copy_count": 0,
+      "timing": {
+        "legacy_cold_write_median_ms": 1.319,
+        "candidate_read_median_ms": 0.976,
+        "not_equivalent_workloads": true
+      },
+      "publication_ready": false,
+      "proof_count": null
+    },
+    "language_after": {
+      "mode": "synthetic_local_actual_db",
+      "fixture_rows": 24,
+      "same_window_seconds": 900,
+      "legacy_lexical_no_embeddings": {
+        "eligible_pointer_truth": 18,
+        "admitted": 2,
+        "true": 0,
+        "missed": [
+          "territory",
+          "unconfirmed_issue",
+          "market_question",
+          "official_card_pointer",
+          "patch",
+          "election",
+          "tournament_result",
+          "rp_case",
+          "season_start",
+          "nerf",
+          "auction_slang",
+          "buff",
+          "gaming_outage",
+          "game_banned",
+          "promo_question",
+          "fix_release",
+          "exploit_rumor",
+          "lag_report"
+        ],
+        "non_news_admitted": [
+          "routine_promotion",
+          "routine_market"
+        ]
+      },
+      "read_only_candidate": {
+        "eligible_pointer_truth": 18,
+        "admitted": 18,
+        "true": 18,
+        "missed": [],
+        "non_news_admitted": []
+      },
+      "legacy_group_hypotheses": {
+        "known_truth_pairs": 0,
+        "returned_pairs": 0,
+        "false_pairs": 0,
+        "missed_same_episode_pairs": 0
+      },
+      "candidate_grouping": "not_attempted_no_merges",
+      "attention_mismatch": [],
+      "exact_known_case_pointers": 0,
+      "legacy_stale_groups": 0,
+      "sample_copy_count": 0,
+      "timing": {
+        "legacy_cold_write_median_ms": 1.066,
+        "candidate_read_median_ms": 0.995,
+        "not_equivalent_workloads": true
+      },
+      "publication_ready": false,
+      "proof_count": null
+    },
+    "reserved_after": {
+      "mode": "synthetic_local_actual_db",
+      "fixture_rows": 16,
+      "same_window_seconds": 900,
+      "legacy_lexical_no_embeddings": {
+        "eligible_pointer_truth": 11,
+        "admitted": 0,
+        "true": 0,
+        "missed": [
+          "exact_thread",
+          "unconfirmed_balance",
+          "client_lag",
+          "expiry_question",
+          "buff_slang",
+          "tournament",
+          "issue",
+          "bonus",
+          "auction_listing",
+          "outage_plural",
+          "appeal_question"
+        ],
+        "non_news_admitted": []
+      },
+      "read_only_candidate": {
+        "eligible_pointer_truth": 11,
+        "admitted": 11,
+        "true": 11,
+        "missed": [],
+        "non_news_admitted": []
+      },
+      "legacy_group_hypotheses": {
+        "known_truth_pairs": 0,
+        "returned_pairs": 0,
+        "false_pairs": 0,
+        "missed_same_episode_pairs": 0
+      },
+      "candidate_grouping": "not_attempted_no_merges",
+      "attention_mismatch": [],
+      "exact_known_case_pointers": 0,
+      "legacy_stale_groups": 0,
+      "sample_copy_count": 0,
+      "timing": {
+        "legacy_cold_write_median_ms": 0.934,
+        "candidate_read_median_ms": 0.94,
+        "not_equivalent_workloads": true
+      },
+      "publication_ready": false,
+      "proof_count": null
+    }
+  },
+  "limitations": [
+    "fixture truth is usefulness of review pointers, not truth of events",
+    "legacy lexical path with embeddings explicitly stubbed empty",
+    "new path does not cluster so no comparative clustering accuracy",
+    "tiny handcrafted fixtures; reserved variation authored prior to tuning on diagnostic, no claim of external blindness",
+    "write versus read timings are not equivalent workloads",
+    "no live data, no production deployment"
+  ]
+}

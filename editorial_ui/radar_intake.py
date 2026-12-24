@@ -8,17 +8,23 @@ import json
 import re
 from .radar_citations import CitationLookup
 PATTERNS={
- "moderation":re.compile(r"(?i)(?<!\w)(?:бан(?:а|ом)?|забан[а-яё]*|блокиров[а-яё]*|разбан[а-яё]*|жалоб[а-яё]*|апелляци[а-яё]*)(?!\w)"),
- "outage":re.compile(r"(?i)(?<!\w)(?:сбой|откат|краш[а-яё]*|фриз[а-яё]*|сервер\s+(?:упал|не\s+работает)|не\s+работает|техработ[а-яё]*)(?!\w)"),
- "auction":re.compile(r"(?i)(?<!\w)(?:аукцион[а-яё]*|переторж[а-яё]*|победител[а-яё]*\s+торгов)(?!\w)"),
- "update":re.compile(r"(?i)(?<!\w)(?:обновлен[а-яё]*|патч[а-яё]*|ивент[а-яё]*|промокод[а-яё]*|лихорадк[а-яё]*|релиз[а-яё]*)(?!\w)"),
+ "moderation":re.compile(r"(?i)(?<!\w)(?:бан(?:а|ом|ы)?|забан[а-яё]*|заблокир[а-яё]*|блокиров[а-яё]*|блокнул[аи]?|разбан[а-яё]*|жалоб[а-яё]*|апелляци[а-яё]*)(?!\w)"),
+ "outage":re.compile(r"(?i)(?<!\w)(?:сбой|откат|краш[а-яё]*|фриз[а-яё]*|дюп[а-яё]*|уязвим[а-яё]*|лаг(?:и|ает|ают|ал|ало|ать|ов)?|(?:сервер[ыа]?|серваки?)\s+(?:упал[аи]?|легл[аи]|лежит|лежат|не\s+работает|не\s+работают)|не\s+работает|техработ[а-яё]*)(?!\w)"),
+ "auction":re.compile(r"(?i)(?<!\w)(?:аукцион[а-яё]*|аук(?:а|и|ов)?|переторж[а-яё]*|победител[а-яё]*\s+торгов)(?!\w)"),
+ "update":re.compile(r"(?i)(?<!\w)(?:обновлен[а-яё]*|патч[а-яё]*|ивент[а-яё]*|промокод[а-яё]*|промик[а-яё]*|лихорадк[а-яё]*|релиз[а-яё]*|фикс(?:ы|а|ов)?|нерф[а-яё]*|баф[а-яё]*|апнул[аи]?|бонус[а-яё]*|(?:старт|начало|конец|окончание)\s+сезона|боев[а-яё]*\s+пропуск[а-яё]*)(?!\w)"),
  "economy":re.compile(r"(?i)(?<!\w)(?:цен[аыу]|рынок|инфляци[а-яё]*|крафт[а-яё]*)(?!\w)"),
+ "community":re.compile(r"(?i)(?<!\w)(?:турнир[а-яё]*|RP[- ]суд[а-яё]*|выборы|(?:финал|итоги)\s+матча|территори[яию]\s+(?:перешла|захвачен[ао]))(?!\w)"),
 }
 ADS=re.compile(r"(?i)(?<!\w)(?:куплю|продам|скупаю|подпишись|вступай)(?!\w)")
+PROMOTION_PREFIX=re.compile(r"(?i)^\s*(?:куплю|продам|скупаю|продаю|покупаю|обменяю|подпишись|вступай)(?!\w)")
+ROUTINE_MARKET_PREFIX=re.compile(r"(?i)^\s*(?:скупка|продажа|покупка)(?!\w)")
+GUIDE_PREFIX=re.compile(r"(?i)^\s*(?:шаблон|гайд|памятка|инструкция)(?:\s*[:—-]|\s+как\b)")
+UNCERTAIN=re.compile(r"(?i)(?<!\w)(?:шутка|пранк|кто знает|правда ли|слух|не подтвержд[её]н[ао]?|возможно)(?!\w)")
+ATTENTION_ORDER={"explicit_reference":0,"short_watch":1,"topic_watch":2,"question_or_uncertain":3}
 HANDLE=re.compile(r"[A-Za-z][A-Za-z0-9_]{3,31}")
 MAX_ROWS=1000
 def _empty(now,reason):
- return dict(schema="observed_radar_intake.v1",as_of=now,available=False,reason=reason,eligible_sources=0,examined=0,short_leads=0,lead_count=0,legacy_current_groups=0,legacy_stale_groups=0,copy_count_sample=0,rows=[],sample_complete=False,publication_ready=False,proof_count=None,main_stream_writes=0)
+ return dict(schema="observed_radar_intake.v1",as_of=now,available=False,reason=reason,eligible_sources=0,examined=0,short_leads=0,lead_count=0,legacy_current_groups=0,legacy_stale_groups=0,copy_count_sample=0,attention_counts={},rows=[],sample_complete=False,publication_ready=False,proof_count=None,main_stream_writes=0)
 def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS):
  if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0]!=1:raise ValueError("read_only_snapshot")
  if type(now) is not int or not 1<=now<=4102444800 or window not in (900,3600,86400) or type(limit) is not int or not 1<=limit<=MAX_ROWS:raise ValueError("bounded_radar_intake")
@@ -40,14 +46,19 @@ def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS):
  for peer,mid,ts,body,media,rev,deleted,edit in rows:
   if type(mid) is not int or not 1<=mid<=2**31-1 or type(ts) is not int or not now-window<ts<=now:diagnostics["invalid_message"]+=1;continue
   if deleted==1:diagnostics["withdrawn"]+=1;continue
-  if type(rev) is not int or rev<1 or type(edit) is not int or edit>now or edit<0:diagnostics["no_current_revision"]+=1;continue
+  if type(rev) is not int or not 1<=rev<=2**31-1 or deleted!=0 or type(edit) is not int or edit>now or edit<0:diagnostics["no_current_revision"]+=1;continue
   if not isinstance(body,str) or not body.strip() or len(body)>16000:diagnostics["unsupported_or_truncated_text"]+=1;continue
   normalized=" ".join(body.casefold().split())
   categories=sorted(k for k,pat in PATTERNS.items() if pat.search(normalized))
   citations=lookup.extract(body) if "https://" in body else []
   if citations and not categories:categories=["source_reference"]
   if not categories:continue
-  if not citations and ADS.search(normalized) and categories==["economy"]:diagnostics["routine_trade"]+=1;continue
+  if not citations and (PROMOTION_PREFIX.search(normalized) or categories==["economy"] and (ADS.search(normalized) or ROUTINE_MARKET_PREFIX.search(normalized))):diagnostics["routine_trade"]+=1;continue
+  if not citations and GUIDE_PREFIX.search(normalized):diagnostics["informational_guide_not_event"]+=1;continue
+  # Treat a direct citation as an actionable pointer, a short term as an
+  # early watch, and a question/uncertain statement as low-context research.
+  # These labels are not confidence, authority or verified news.
+  attention="explicit_reference" if citations else "question_or_uncertain" if "?" in normalized or UNCERTAIN.search(normalized) else "short_watch" if len(normalized)<20 else "topic_watch"
   digest=hashlib.sha256(normalized.encode()).hexdigest()
   url=f"https://t.me/{peers[peer]}/{mid}"
   try:
@@ -56,7 +67,7 @@ def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS):
   counts[digest]+=1
   # Scope remains unknown; identical phrases are propagation only. No raw text,
   # no channel title/person inference, no claim of independent witnesses.
-  records.append(dict(url=url,revision=rev,source_date=ts,categories=categories,short=len(normalized)<20,media_present=bool(media),citations=citations,hash=digest))
+  records.append(dict(url=url,revision=rev,source_date=ts,categories=categories,short=len(normalized)<20,media_present=bool(media),citations=citations,attention=attention,hash=digest))
  # Recheck legacy group membership against current revision/all members, not cached summaries.
  groups_current=groups_stale=0;group_truncated=False
  if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='radar_events'").fetchone():
@@ -77,6 +88,7 @@ def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS):
  for x in records:
   x["same_text_sample_count"]=counts[x.pop("hash")]
   x.update(scope=None,claim_verified=False,independent_confirmation=False)
- # 15m activity and short leads first, then recency; no fake importance score.
- records.sort(key=lambda x:(not x["short"],-x["source_date"],x["url"]))
- return dict(schema="observed_radar_intake.v1",as_of=now,available=True,reason=None,window_seconds=window,eligible_sources=len(peers),examined=len(rows),short_leads=sum(x["short"] for x in records),lead_count=len(records),legacy_current_groups=groups_current,legacy_stale_groups=groups_stale,legacy_group_scan_truncated=group_truncated,copy_count_sample=sum(max(0,n-1) for n in counts.values()),rows=records[:100],citation_scan_truncated=lookup.truncated,sample_complete=False,examined_limit_reached=bounded,diagnostics=dict(diagnostics),publication_ready=False,proof_count=None,main_stream_writes=0)
+ # Exact pointers first, short early watches next, uncertainty last.
+ # Do not present this as editorial importance or probability.
+ records.sort(key=lambda x:(ATTENTION_ORDER[x["attention"]],-x["source_date"],x["url"]))
+ return dict(schema="observed_radar_intake.v1",as_of=now,available=True,reason=None,window_seconds=window,eligible_sources=len(peers),examined=len(rows),short_leads=sum(x["short"] for x in records),lead_count=len(records),legacy_current_groups=groups_current,legacy_stale_groups=groups_stale,legacy_group_scan_truncated=group_truncated,copy_count_sample=sum(max(0,n-1) for n in counts.values()),attention_counts=dict(sorted(collections.Counter(x["attention"] for x in records).items())),rows=records[:100],citation_scan_truncated=lookup.truncated,sample_complete=False,examined_limit_reached=bounded,diagnostics=dict(diagnostics),publication_ready=False,proof_count=None,main_stream_writes=0)

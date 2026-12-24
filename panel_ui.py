@@ -656,6 +656,11 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.55}main{max-width:950px;padding:24px;margin:auto}nav{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:24px}a{color:#a7c5ff}a.button{display:inline-block;text-decoration:none;background:#27344e;border:1px solid #465b7b;border-radius:8px;padding:9px 14px}h1{font-size:clamp(22px,4vw,36px);line-height:1.25;margin:14px 0;overflow-wrap:anywhere}h2{font-size:18px;margin:0 0 8px}p{margin:8px 0}section{border:1px solid #30394c;background:#1a202c;border-radius:13px;padding:18px;margin:14px 0}.meta{color:#a1aec4;font-size:13px}.warning{border-left:4px solid #f1c47b;background:#24242b}.badge{display:inline-block;border:1px solid #715c3f;background:#352d25;color:#ffdca2;border-radius:20px;padding:5px 12px;font-size:13px}progress{width:100%;height:8px;display:block;margin:10px 0 16px;accent-color:#70c3a2}a.jump{color:#a7c5ff;text-decoration:underline;text-underline-offset:3px}.check-state{display:inline-block;font-size:12px;border:1px solid #46536a;border-radius:20px;padding:3px 9px;margin:6px 0 2px;color:#b1bdd4}.check-state.checked{color:#a2e3c9;border-color:#487b67;background:#203d35}.check-state.blocked{color:#ffdaa0;border-color:#83623e;background:#3c3128}button[aria-pressed=true]{border-color:#79b8ff;background:#354d70}li{margin:8px 0}form{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0}button{background:#27344e;border:1px solid #465b7b;border-radius:8px;color:#e8edf7;padding:8px 12px;cursor:pointer}button:focus-visible{outline:2px solid #a7c5ff}#related form{align-items:center}#related label{display:flex;flex-direction:column;gap:4px;max-width:100%;font-size:13px;color:#a1aec4}#related input:not([type=hidden]),#related select{max-width:100%;min-width:0;background:#111720;color:#e8edf7;border:1px solid #465b7b;border-radius:6px;padding:8px}#related input[type=number]{width:100px}#related label:has(input[type=checkbox]){flex-direction:row;align-items:center}article{padding:14px 0;border-bottom:1px solid #30394c;overflow-wrap:anywhere}article:last-child{border:0}footer{color:#a1aec4;font-size:12px;margin:24px 0}@media(max-width:600px){main{padding:14px}section{padding:14px}}</style>'''+BRIEF_STYLE+'''<body><main>'''
  page+=f'<nav><a class=button href="{back}">← К редакции</a><a class=button href="{export}">JSON для локального анализа</a></nav><div class=meta>ARZ PULSE / ФАКТЧЕК · {E(types.get(brief["kind"],brief["kind"]))} · ревизия {brief["revision"]}</div><h1>{title}</h1><p class=meta>Заголовок из источника, не установленный факт · {E(brief["event_id"])}</p><span class=badge>{E(states.get(brief["verification"],brief["verification"]))}</span>'
  page+=f'<nav class="jumpbar"><a href="#checklist">Проверки</a><a href="#evidence">Источники</a><a href="#telegram-pointers">Telegram</a><a href="#related">Связи</a></nav><section class=warning><h2>Публиковать пока нельзя</h2><p>Обязательна ручная проверка оригиналов. Серверы обнаружения: {E(brief["server_labels_not_verified"] or "не определены")}.</p></section>'
+ if brief.get('kind')=='complaint':
+  from quality.current_lead import current_lead
+  from quality.lead_view import render
+  lead=current_lead(brief,int(datetime.datetime.now(datetime.timezone.utc).timestamp()))
+  if lead:page+=render(lead)
  outline=brief.get('local_editorial_outline')
  if outline:
   page+='<section><h2>Редакционный черновик · '+E(outline['heading'])+'</h2><p class=meta>'+('Есть основа для проверки редактором.' if outline['state']=='draft_for_review' else 'Не хватает сведений для цельного рассказа.')+' Это не готовая новость. Каждый факт — атрибутированное утверждение источника.</p>'
@@ -710,7 +715,7 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
   page+='<ul>'+''.join('<li>'+E(reasons.get(x,x))+'</li>' for x in auction['missing'])+'</ul></section>'
  packet=brief.get('forum_editorial_packet')
  if packet:
-  page+='<section><h2>Черновой редакционный план</h2><p class=meta>Документ для расследования игрового события, не готовый текст новости. Полномочия автора и итог не подтверждены.</p>'
+  page+='<section><details><summary>Черновой редакционный план</summary><p class=meta>Документ для расследования игрового события, не готовый текст новости. Полномочия автора и итог не подтверждены.</p>'
   sections={'original_claim':'Что сказано в исходном заявлении','observed_replies':'Что сказано в наблюдавшихся ответах','unresolved':'Что требуется подтвердить'}
   reasons={'authority_unverified':'Полномочия автора ответа','independent_confirmation_missing':'Независимое подтверждение','original_specific_context_missing':'Конкретика исходного заявления','inconsistent_reply_statements':'Противоречащие ответы','explicit_disposition_missing':'Явная формулировка решения'}
   labels={'outcome_phrase_mentioned':'Утверждение об исходе','administrative_statement_mentioned':'Утверждение о действии или статусе','penalty_duration_mentioned':'Упомянутый срок','rule_reference_mentioned':'Упомянутый пункт правил','game_amount_mentioned':'Упомянутая игровая сумма'}
@@ -721,10 +726,10 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
     f=lookup[ref];page+='<p>'+E(labels.get(f['kind'],'Сведение'))+' · '+safe_link(f['source_url'],'Источник')+' · '+E(ref[:8])+'</p>'
    for reason in section.get('missing',[]):page+='<p class=meta>'+E(reasons.get(reason,reason))+'</p>'
    page+='</article>'
-  page+='</section>'
+  page+='</details></section>'
  case=brief.get('forum_case_timeline')
  if case:
-  page+='<section><h2>Хронология наблюдавшихся сообщений темы</h2><p class=meta>Это отдельные утверждения источников, а не установленное нарушение или окончательный вердикт. Полномочия автора не подтверждены.</p>'
+  page+='<section><details><summary>Хронология наблюдавшихся сообщений темы</summary><p class=meta>Это отдельные утверждения источников, а не установленное нарушение или окончательный вердикт. Полномочия автора не подтверждены.</p>'
   page+='<p class=badge>'+('Тема закрыта' if case['thread_closed'] else 'Тема не подтверждена закрытой')+'</p>'
   prefix={'approved':'Одобрено','accepted':'Принято','rejected':'Отказано / отклонено','reviewed':'Рассмотрено'}.get(case['listing_prefix_signal'])
   if prefix:page+='<p class=meta>Наблюдаемый префикс темы: '+E(prefix)+' (не независимое решение).</p>'
@@ -737,7 +742,7 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
    for fact in post['facts']:page+='<p>'+E(kinds.get(fact['kind'],'Сведение'))+': '+E(values.get(fact['value'],fact['value']))+'</p>'
    if not post['facts']:page+='<p class=meta>Нет однозначно извлечённых сведений.</p>'
    page+='</article>'
-  page+='</section>'
+  page+='</details></section>'
  if brief.get('forum_source_statements'):
   page+='<section><details><summary>Извлечённые сведения из форума</summary><p class="meta">Слова одного исходного сообщения, сверены по двум представлениям текста. Не подтверждают нарушение, решение или полномочия автора.</p>'
   roles={'original_statement':'Исходное заявление','reply_statement':'Наблюдавшийся ответ','auction_result_statement':'Пост с итогом аукциона'}

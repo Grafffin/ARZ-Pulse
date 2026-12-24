@@ -1,0 +1,39 @@
+import datetime,importlib.util,pathlib,shutil,sys,tempfile,time,types
+sys.path.insert(0,str(pathlib.Path.cwd()))
+with tempfile.TemporaryDirectory() as tmp:
+ d=pathlib.Path(tmp);shutil.copy2('app.py',d/'app.py');(d/'telegram-sources.json').write_text('{"sources":[]}');(d/'panel.password').write_text('fixture-password')
+ sys.modules['semantic']=types.SimpleNamespace(status='fixture');sys.modules['telethon']=types.SimpleNamespace(TelegramClient=None,events=None,errors=None);sys.modules['radar']=types.SimpleNamespace();sys.modules['ocr']=types.SimpleNamespace(init=lambda db:None,status='fixture')
+ spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.capacity=lambda:True
+ key=m.DATA/'forum-api.key';key.write_text('a'*32);key.chmod(0o600);m.external_forum_enable(True)
+ now=int(time.time());root='https://forum.arizona-rp.com/threads/'
+ def stamp(delta):return datetime.datetime.fromtimestamp(now+delta,datetime.timezone.utc).isoformat()
+ m.external_save('forum.3630',[(str(i),f'weak title {i}',root+str(i)+'/',stamp(-50),'Drake · Жалоба: заявление, не доказанный факт · Открыта') for i in range(100,101)],{},now)
+ m.editorial_reconcile(now)
+ with m.db() as c:
+  c.execute("INSERT OR REPLACE INTO forum_details(thread_id,source_id,provider,revision,title,phase,due,updated,original_id,post_id,status,reply_date,reply_url,reply_label) VALUES('100','forum.3630','forum_thread',1,'fixture','done',?,?,'10','11','Закрыта',?,?,?)",(now,now,stamp(-10),root+'100/post-11','В тексте: жалоба принята · требует проверки полномочий автора'))
+  for pid,role,body in [('10','original_statement','Бан на 30 дней. Пункт 2.3.'),('11','reply_statement','Жалоба принята.')]:
+   data=dict(text_content=body,html_content='<p>'+body+'</p>',create_date=now-int(50 if pid=='10' else 10))
+   token=m.knowledge_forum_ingest(c,'forum_thread','100',pid,1,role,data,now)
+   if pid=='11':m.forum_case_reply_store(c,token,data,'same','same_label',now)
+  m.editorial_mark_post(c,'forum_thread','100',now)
+ m.editorial_reconcile(now)
+ with m.db() as c:rev=c.execute("SELECT revision FROM editorial_events WHERE event_id='forum:100'").fetchone()[0]
+ brief=m.editorial_brief('forum:100',rev)
+ from quality.current_lead import current_lead
+ from panel_ui import editorial_brief_html
+ card=current_lead(brief,now)
+ html=editorial_brief_html(brief)
+ assert card['next_check']=='authority'
+ assert 'блокировка на 30 дн.' in html and 'Пункт правил 2.3' in html and 'жалоба принята' in html
+ assert html.count('<details')==html.count('</details>')
+ for patch in [dict(forum_recheck_pending=True),dict(verification='conflict'),dict(truncated_sources=True)]:
+  assert current_lead(dict(brief,**patch),now)['timeline']==[]
+ assert current_lead(brief,now+604801)['timeline']==[]
+ case=brief['forum_case_timeline']
+ for change in [dict(outcome_conflict=True),dict(source_revision=2),dict(thread_closed=False)]:
+  assert not current_lead(dict(brief,forum_case_timeline=dict(case,**change)),now)['timeline']
+ case['posts'][1]['selected_reply']=False
+ assert current_lead(brief,now)['next_check']=='extract'
+ case['posts'][1]['url']=root+'101/post-11'
+ assert current_lead(brief,now)['next_check']=='scope'
+

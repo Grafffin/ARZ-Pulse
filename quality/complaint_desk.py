@@ -23,7 +23,7 @@ ACTIONS = {
 }
 
 
-def _lead(item, now):
+def _lead(item, now, *, current_timeline=False):
     links = item['links']
     observations = item['observations']
     if not links or len(links)>6 or len(observations)>4:
@@ -51,7 +51,10 @@ def _lead(item, now):
         if not date or o['date_kind']!='source_post_date':
             return card
         parsed = dt.datetime.fromisoformat(date.replace('Z','+00:00'))
-        seen = o['observed_at']
+        # The live transaction binds each post to the current source revision.
+        # It provides no fetch timestamp. Only enforce the source-date window
+        # there. Offline exports must additionally pass the observation bound.
+        seen = now if current_timeline else o['observed_at']
         if (parsed.tzinfo is None or type(seen) is not int or
                 not now-604800 <= parsed.timestamp() <= seen <= now):
             return card

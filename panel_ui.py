@@ -561,6 +561,14 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  page+=f'<nav><a class=button href="{back}">← К редакции</a><a class=button href="{export}">JSON для локального анализа</a></nav><div class=meta>ARZ PULSE / ФАКТЧЕК · {E(types.get(brief["kind"],brief["kind"]))} · ревизия {brief["revision"]}</div><h1>{title}</h1><p class=meta>Заголовок из источника, не установленный факт · {E(brief["event_id"])}</p><span class=badge>{E(states.get(brief["verification"],brief["verification"]))}</span>'
  page+=f'<section class=warning><h2>Публиковать пока нельзя</h2><p>Обязательна ручная проверка оригиналов. Серверы обнаружения: {E(brief["server_labels_not_verified"] or "не определены")}.</p></section>'
  page+=editorial_revision_changes_html(brief.get('revision_changes',{}))
+ context=brief.get('official_mechanic_context',[])
+ if context:
+  page+='<section><h2>Справочный контекст игровой механики</h2><p class=meta>Общий явно упомянутый игровой механизм и предшествующая дата изменения. Это не доказательство связи с жалобой или причиной события.</p>'
+  for row in context:
+   page+='<article><b>'+E(row['mechanic_label'])+'</b> · '+E(row['effective_date'])+'<p>'+safe_link(row['forum_url'],'Упомянутая механика в теме')+' · '+safe_link(row['official_url'],row['official_title'])+'</p>'
+   for n in row['claim']['numerics']:page+='<p class=meta>'+('До ' if n['qualifier']=='upper_bound_mentioned' else '')+E(str(n['value']))+' '+E(n['unit'])+' в официальной карточке</p>'
+   page+='</article>'
+  page+='</section>'
  official_help=brief.get('official_help_packet')
  if official_help:
   page+='<section><h2>Изменения из официальной карточки обновления</h2><p>'+safe_link(official_help['url'],'Оригинальная статья')+'</p><p class=meta>Сведения получены из публичного списка официальных статей, не из независимого источника.</p>'
@@ -1088,6 +1096,21 @@ def editorial_newsdesk_html(result):
    if re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',url):page+='<div class=source><a href="'+E(url)+'" target="_blank" rel="noopener noreferrer">Исторический снимок</a> · '+E(src['published_at'])+'<br>'+''.join(knowledge_fact_html(f) for f in src['facts'][:12])+'</div>'
   page+='</details>'
  if not result.get('history'):page+='<p class=meta>История пока не найдена.</p>'
+ if result.get('official_history'):
+  page+='<details class=lane '+('open' if result.get('history_query') else '')+'><summary>Архив официальных изменений · '+str(len(result['official_history']))+'</summary><p class=meta>Справочный материал, не свежие новости. Дата публикации не установлена.</p>'
+  official_subjects={'sim_auction':'SIM-аукцион','item_market':'Item Market','interserver':'Межсерверные перелёты','anticheat':'Античит','battle_pass':'Боевой пропуск','mining':'Майнинг','auction':'Аукционы','family':'Семьи','transport':'Транспорт','inventory':'Предметы','market':'Рынок','performance':'Производительность','premium':'Премиум','bonus':'Бонусы','quest':'Задания','snow':'Снег','skin':'Скины','bundle':'Наборы','penalty':'Наказания'}
+  for row in result['official_history']:
+   url=row['url']
+   if not re.fullmatch(r'https://chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+',url):continue
+   page+='<article><h3><a href="'+E(url)+'" target="_blank" rel="noopener noreferrer">'+E(row['title'])+'</a></h3><p class=meta>Выделено фрагментов: '+str(int(row['claim_count']))+'</p>'
+   if row['effective_date']:page+='<p class=meta>Указанная дата доступности: '+E(row['effective_date'])+'</p>'
+   elif row['title_date']:page+='<p class=meta>Дата только в заголовке: '+E(row['title_date'])+'</p>'
+   page+='<p>'+E(', '.join(official_subjects.get(x,x) for x in row['subjects']))+'</p>'
+   for claim in row['matching_claims']:
+    for n in claim['numerics']:page+='<span class=tag>'+('до ' if n['qualifier']=='upper_bound_mentioned' else '')+E(str(n['value']))+' '+E(n['unit'])+'</span>'
+   page+='</article>'
+  page+='</details>'
+
  page+='</div><details><summary>Почему остальной поток не показан</summary>'
  names={'no_direct_evidence':'Нет прямого свидетельства','basis_missing_or_invalid':'Неясное основание','official_title_date_only':'Дата только в заголовке','outside_window':'Старые','conflict':'Расхождения','secondary_only':'Вторичный источник','dirty':'На перепроверке','scope_unconfirmed':'Сервер не подтверждён','stale_or_other':'Устаревшие'}
  for k,v in sorted(result['legacy_gate_reasons'].items(),key=lambda x:-x[1]):page+='<p>'+E(names.get(k,k))+': '+str(int(v))+'</p>'

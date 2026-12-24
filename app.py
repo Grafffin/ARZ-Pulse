@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.100'
+APP_VERSION='0.13.101'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -608,6 +608,13 @@ def editorial_concrete_summary(c,now):
   reasons[why]=reasons.get(why,0)+n
  return counts,reasons
 def editorial_concrete_counts(c,now):return editorial_concrete_summary(c,now)[0]
+def editorial_visible_packet_summary(c,now):
+ # Bounded actual desk output; not full DB totals or number of news-ready stories.
+ desk=editorial_newsdesk_read(c,now)
+ from collections import Counter
+ return dict(method='visible_desk_sample_v1',primary=dict(Counter(x['reason'] for x in desk['primary'])),research=dict(Counter(x['reason'] for x in desk['research'])),
+  current_visible=len(desk['primary'])+len(desk['research']),official_history_visible=len(desk.get('official_history',[])),publication_ready=False)
+
 def editorial_diagnostics(c,now):
  # T1 Opus audit. All outputs use fixed vocabulary and aggregate integers.
  # This function performs SELECTs only; never emits IDs, text, URLs or actors.
@@ -663,7 +670,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),official_help_listing=dict(c.execute('SELECT source_id,body_count FROM official_help_ingest_state')),official_help_shapes=dict(c.execute('SELECT h.shape,count(*) FROM official_help_evidence h JOIN external_entries e ON e.provider=\'official_help\' AND e.remote_id=h.article_id AND e.revision=h.revision GROUP BY h.shape')),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),visible_packet_summary=editorial_visible_packet_summary(c,now),official_help_listing=dict(c.execute('SELECT source_id,body_count FROM official_help_ingest_state')),official_help_shapes=dict(c.execute('SELECT h.shape,count(*) FROM official_help_evidence h JOIN external_entries e ON e.provider=\'official_help\' AND e.remote_id=h.article_id AND e.revision=h.revision GROUP BY h.shape')),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -1484,7 +1491,7 @@ def editorial_newsdesk_read(c,now,query=''):
     source_count=len(current),facts=facts[:10],href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='literal_statement_no_authority',publication_ready=False))
  primary=sorted(primary,key=lambda x:-x['interest'])[:10]
  research=sorted(research,key=lambda x:-x['interest'])[:max(0,10-len(primary))]
- return dict(primary=primary,research=research,history=knowledge_history_desk(c,query,now),history_query=query,
+ return dict(primary=primary,research=research,history=knowledge_history_desk(c,query,now),official_history=official_help_history_read(c,query,now),history_query=query,
   legacy_gate_reasons=reasons,legacy_ready=sum(concrete.values()),publication_ready=False,method='source_backed_newsdesk_v1')
 
 def knowledge_official_summary(c):
@@ -1991,6 +1998,7 @@ def editorial_brief(event_id, revision):
    brief['forum_case_timeline']=forum_case_timeline(c,event_id,int(time.time()))
    brief['forum_editorial_packet']=forum_case_editorial_packet(brief['forum_case_timeline'],int(time.time())) if brief['kind']=='complaint' else None
    brief['auction_editorial_packet']=auction_editorial_packet(c,event_id,int(time.time())) if brief['kind']=='auction' else None
+   brief['official_mechanic_context']=forum_official_mechanic_context(c,event_id,int(time.time()))
   if brief['kind']=='official_update' and brief['verification']!='unavailable':brief['official_help_packet']=official_help_packet(c,event_id,int(time.time()))
   return brief
 def editorial_brief_read(c,event_id,revision):
@@ -3286,6 +3294,8 @@ def video_rows(query):
  return rows,n,page
 # Public first-party category cards may include the article body inside
 # the same already-polled hyperlink. No extra article request or stored prose.
+HELP_CONTEXT_MECHANICS={'sim_auction','item_market','interserver','anticheat','battle_pass','mining'}
+HELP_MECHANIC_LABELS={'sim_auction':'SIM-аукцион','item_market':'Item Market','interserver':'Межсерверные перелёты','anticheat':'Античит','battle_pass':'Боевой пропуск','mining':'Майнинг'}
 HELP_CHANGE_SUBJECTS={
  'sim_auction':r'(?:сим|sim)[- ]?карт', 'item_market':r'item market|айтем маркет', 'interserver':r'межсерверн', 'anticheat':r'античит',
  'battle_pass':r'боевой пропуск|боевого пропуска', 'family':r'семейн|семья|семьи|семью', 'auction':r'аукцион|торги',
@@ -3408,6 +3418,60 @@ def official_help_packet(c,eid,now):
  if not isinstance(claims,list) or len(claims)>60 or not claims:return None
  effective=editorial_basis_stamp(effective_date,'official',now)
  return dict(method='official_listing_evidence_v1',url=url,source_revision=rev,source_token=token,title=title,title_date=title_date or None,effective_date=effective_date or None,updated_label=updated or None,publication_date=None,observed=observed,claims=claims,meaning='official_category_card_not_independent_article_fetch',recent_explicit_effective=bool(effective and now-7*86400<=effective<=now),publication_ready=False)
+
+def official_help_history_read(c,query,now):
+ # Source still listed in a recent public category response; older effective
+ # dates are historical game context, not fresh events. Search only titles
+ # and controlled mechanic/topic labels, never full raw content.
+ if not isinstance(query,str) or len(query)>100:raise ValueError('query')
+ q=' '.join(query.casefold().split())
+ tags={k for k,pat in HELP_CHANGE_SUBJECTS.items() if re.search(pat,q,re.I)}
+ tags.update(k for k,label in HELP_MECHANIC_LABELS.items() if q and q in label.casefold())
+ rows=c.execute("""SELECT DISTINCT e.remote_id FROM external_entries e JOIN official_help_evidence h ON h.article_id=e.remote_id AND h.revision=e.revision
+ WHERE e.provider='official_help' ORDER BY max(h.effective_date,h.title_date,h.updated_label) DESC LIMIT 200""").fetchall()
+ out=[]
+ for aid, in rows:
+  packet=official_help_packet(c,'official:'+aid,now)
+  if not packet:continue
+  match_subject=tags&{tag for f in packet['claims'] for tag in f['subjects']}
+  if q and q not in packet['title'].casefold() and not match_subject:continue
+  matching=[x for x in packet['claims'] if not q or set(x['subjects'])&match_subject]
+  out.append(dict(title=packet['title'],url=packet['url'],effective_date=packet['effective_date'],title_date=packet['title_date'],updated_label=packet['updated_label'],
+   claim_count=len(packet['claims']),subjects=sorted({t for f in matching for t in f['subjects']})[:12],matching_claims=matching[:5],historical_context_only=True,publication_ready=False))
+  if len(out)>=20:break
+ return out
+
+def forum_official_mechanic_context(c,eid,now):
+ # A precise common topic and prior explicit effective date provides context
+ # only, never evidence that a patch caused the complaint or auction outcome.
+ case=forum_case_timeline(c,eid,now)
+ if not case:return []
+ mentions={}
+ for post in case['posts']:
+  if post['role']=='reply_statement' and post.get('status_crosscheck')!='same':continue
+  ts=post['source_time']
+  for claim in post['facts']:
+   if claim['kind']=='game_mechanic_mentioned' and claim['value'] in HELP_CONTEXT_MECHANICS:
+    mentions.setdefault(claim['value'],(ts,post['url'],claim['ref']))
+ if not mentions:return []
+ rows=c.execute("""SELECT DISTINCT e.remote_id FROM external_entries e JOIN official_help_evidence h ON h.article_id=e.remote_id AND h.revision=e.revision
+ WHERE e.provider='official_help' AND h.effective_date<>'' ORDER BY h.effective_date DESC LIMIT 200""").fetchall()
+ out=[];used=set()
+ for aid, in rows:
+  packet=official_help_packet(c,'official:'+aid,now)
+  if not packet or not packet['effective_date']:continue
+  stamp=editorial_basis_stamp(packet['effective_date'],'official',now)
+  for claim in packet['claims']:
+   keys=set(claim['subjects'])&mentions.keys()
+   for key in sorted(keys):
+    ts,forum_url,ref=mentions[key]
+    if (aid,key) in used or not ts-90*86400<=stamp<(ts//86400)*86400:continue
+    used.add((aid,key))
+    out.append(dict(mechanic=key,mechanic_label=HELP_MECHANIC_LABELS[key],forum_url=forum_url,forum_ref=ref,official_url=packet['url'],official_title=packet['title'],
+     effective_date=packet['effective_date'],claim=dict(action=claim['action'],subjects=claim['subjects'],numerics=claim['numerics'],offset=claim['offset'],source_hash=claim['source_hash']),
+     relation='earlier_common_game_mechanic_context_only',causation_proven=False,independent_confirmation=False,publication_ready=False))
+    if len(out)>=3:return out
+ return out
 
 def external_parse_rutube(raw,cid):
  data=json.loads(raw)
@@ -4270,7 +4334,7 @@ def forum_reply_representation(text_body,html_body):
  if tr:return 'Решение не распознано · читать оригинал','text_only_signal'
  return text,'no_recognized_signal' if own is not None else 'html_unavailable'
 
-FORUM_FACT_EXTRACTOR='forum_source_statements_v4'
+FORUM_FACT_EXTRACTOR='forum_source_statements_v5'
 def forum_statement_literals(text):
  if not isinstance(text,str) or not 1<=len(text)<=64000:return {}
  found={}
@@ -4303,6 +4367,9 @@ def forum_statement_literals(text):
   add('penalty_duration_mentioned',kind+':'+m[2]+':'+unit,m)
  for m in re.finditer(r'(?i)\b(?:пункт|п\.)\s*([1-9][0-9]{0,2}(?:\.[0-9]{1,3}){1,3})(?!\d|\.\d)',text):
   add('rule_reference_mentioned',m[1],m)
+ for key in sorted(HELP_CONTEXT_MECHANICS):
+  m=re.search(HELP_CHANGE_SUBJECTS[key],text,re.I)
+  if m:add('game_mechanic_mentioned',key,m)
  return found
 
 def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):

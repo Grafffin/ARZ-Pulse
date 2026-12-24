@@ -39,6 +39,23 @@ with tempfile.TemporaryDirectory() as tmp:
   packet=m.official_help_packet(c,'official:123456',now+5)
   assert packet['source_revision']==initial+1 and any(n['value']==11000000000 for f in packet['claims'] for n in f['numerics'])
   assert c.execute("SELECT count(*) FROM official_help_evidence WHERE article_id='123456'").fetchone()[0]==2
+  assert m.official_help_history_read(c,'Item Market',now+5)
+  assert not m.official_help_history_read(c,'несуществующий_термин',now+5)
+  assert all(x['historical_context_only'] and not x['publication_ready'] for x in m.official_help_history_read(c,'',now+5))
+ # A separate public case mentions the same precise game mechanic, not a person.
+ key=m.DATA/'forum-api.key';key.write_text('a'*32);key.chmod(0o600);m.external_forum_enable(True)
+ root='https://forum.arizona-rp.com/threads/303/'
+ assert m.external_save('forum.3630',[('303','fixture complaint',root,datetime.datetime.fromtimestamp(now,datetime.timezone.utc).isoformat(),'Drake · Жалоба: заявление, не доказанный факт · Закрыта')],{},now+5)
+ with m.db() as c:
+  c.execute("INSERT OR REPLACE INTO forum_details(thread_id,source_id,provider,revision,title,phase,due,updated,original_id,post_id,status) VALUES('303','forum.3630','forum_thread',1,'fixture','done',?,?, '31','32','Закрыта')",(now,now))
+  body='Жалоба на работу Item Market.'
+  m.knowledge_forum_ingest(c,'forum_thread','303','31',1,'original_statement',dict(text_content=body,html_content='<p>'+body+'</p>',create_date=now-10),now)
+  links=m.forum_official_mechanic_context(c,'forum:303',now+5)
+  assert links and links[0]['mechanic']=='item_market' and not links[0]['causation_proven'] and not links[0]['publication_ready'],links
+  assert all(x['mechanic']!='sim_auction' for x in links)
+  # Disable source: nothing stale is offered as contextual evidence.
+
   c.execute("UPDATE external_sources SET enabled=0 WHERE id='official.patchnotes'")
   assert not m.official_help_packet(c,'official:123456',now+5)
+  assert not m.forum_official_mechanic_context(c,'forum:303',now+5)
  print('Official listing PASS: existing HTML poll only, strict date semantics, 10bn VC$ upper-bound, changed body new revision, old article not fresh, no raw text, source disabled guard; $0')

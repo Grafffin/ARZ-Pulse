@@ -1,0 +1,145 @@
+{
+  "snapshot": "a2e29c56027dbf84a23a15f996394346ab2bf1b2",
+  "included": [
+    {
+      "path": "AGENTS.md",
+      "scope": "full",
+      "source_sha256": "b7900d68a081102efa19c49e49aedff234a7c321e4c047b4a86526266d200724",
+      "bytes": 1669
+    },
+    {
+      "path": "docs/DEPLOY-LIVE-0.13.82-RU.md",
+      "scope": "full",
+      "source_sha256": "0ac77d792e156d3e1e9e5459522cd13d43316c46c8d148016a12d1aecb30b4c7",
+      "bytes": 1964
+    },
+    {
+      "path": "docs/DEPLOY-LIVE-0.13.81-RU.md",
+      "scope": "full",
+      "source_sha256": "9d58c94958e4bd2f47b92f3da7a2f6e0697fd9234c5b65937b817e120d00abe0",
+      "bytes": 1490
+    },
+    {
+      "path": "docs/EDITORIAL-KNOWLEDGE-ROADMAP-RU.md",
+      "scope": "full",
+      "source_sha256": "a72832b1634c3fe89aa11af4da5ff4b0be912f22f9e5baf923e2139eaef20857",
+      "bytes": 8525
+    },
+    {
+      "path": "docs/EDITORIAL-QUALITY-CROSSLINKS-0.13.82-RU.md",
+      "scope": "full",
+      "source_sha256": "df87d6397cca7b8c8c982852bf03e275a3c92f101048bfd2d86ac9f61f37dda8",
+      "bytes": 4834
+    },
+    {
+      "path": "app.py",
+      "scope": "current source: schema, event identity/reconcile, evidence gates, relations, exact forum links",
+      "source_sha256": "2e59802165b10a42fd97080dcbdec5717d638ba5335753767a65864166d6d91b",
+      "bytes": 24860
+    },
+    {
+      "path": "app.py",
+      "scope": "current source: brief, chronological packet, exact opaque model preview, announcement context, model review desk",
+      "source_sha256": "2e59802165b10a42fd97080dcbdec5717d638ba5335753767a65864166d6d91b",
+      "bytes": 30894
+    },
+    {
+      "path": "research/model-eval/runtime_adapter.py",
+      "scope": "full",
+      "source_sha256": "7c0eb72292ccf782547fd3975604fcdb19125b4b077874a2b9f61fbde8e23962",
+      "bytes": 11253
+    },
+    {
+      "path": "research/model-eval/editorial_policy.py",
+      "scope": "full",
+      "source_sha256": "e79b96c4cc070b6005ef27fbadf5a5feb3df4621e9d55b768512bbe0dff3062e",
+      "bytes": 10965
+    },
+    {
+      "path": "research/model-eval/model_budget_ledger.py",
+      "scope": "full",
+      "source_sha256": "43541f6c14e0ae4f00dd6b7b289772f799759bfcd6b4429aeba467f82a5263cc",
+      "bytes": 7807
+    },
+    {
+      "path": "research/model-eval/editorial_worker.py",
+      "scope": "full",
+      "source_sha256": "34930ddc3c745993a23659896acfe15710ee1a50efb64cf98caa4bf9787d19e4",
+      "bytes": 8035
+    },
+    {
+      "path": "app.py",
+      "scope": "source: forum primary/reply, budget, YouTube metadata, exact video pointer, message edit invalidation",
+      "source_sha256": "2e59802165b10a42fd97080dcbdec5717d638ba5335753767a65864166d6d91b",
+      "bytes": 25506
+    },
+    {
+      "path": "docs/EDITORIAL-MODEL-SERVICE-0.13.77-RU.md",
+      "scope": "full",
+      "source_sha256": "6b207e0a42b98edc64924a065456ed67e5c0883f06be0a444d4ff71d9b85f841",
+      "bytes": 6194
+    },
+    {
+      "path": "docs/VIDEO-PASSIVE-REVIEW-0.5-RU.md",
+      "scope": "full",
+      "source_sha256": "e6fd1aa29c5fdf29cd989cf3dd5593cbeaec0f8f4fd187b46a05ed369f2fe182",
+      "bytes": 5428
+    },
+    {
+      "path": "docs/OPENROUTER-MODEL-SELECTION-RU.md",
+      "scope": "full",
+      "source_sha256": "7cb58c68b114f815184654675df6370c0fa366834cb3c5fc3855d7a030618b1b",
+      "bytes": 7148
+    },
+    {
+      "path": "docs/FORUM-PRIMARY-CONTEXT-0.13.75-RU.md",
+      "scope": "full",
+      "source_sha256": "6f64c79a3849be5a0156b390051d8b6698a1a8fdf35acdea19ffc923aafc4b12",
+      "bytes": 5566
+    },
+    {
+      "path": "docs/FORUM-REPLY-QUALITY-0.13.73-RU.md",
+      "scope": "full",
+      "source_sha256": "0ed087fac53a2d21b02bedddbc9ecc0189fd6ed566ae250f1c5cdba9bc208c7a",
+      "bytes": 5555
+    },
+    {
+      "path": "research/video-pilot/review_cycle.py",
+      "scope": "full",
+      "source_sha256": "78dff31240a15ddca956f345720439d521740a7cccafd3c78abfc91c6ba7e9b0",
+      "bytes": 6808
+    },
+    {
+      "path": "research/video-pilot/local_queue.py",
+      "scope": "full",
+      "source_sha256": "45966c3aefbbc8f75c3cc1a998958861166975018e23d331742818bf02a3c85c",
+      "bytes": 11199
+    },
+    {
+      "path": "research/video-pilot/combined_review.py",
+      "scope": "full",
+      "source_sha256": "308cfea11f7164913097a24c481d96ac0dcdee7878ec769f490bd9abc99fccc3",
+      "bytes": 11364
+    }
+  ],
+  "omitted_by_cap": [
+    "radar.py: full",
+    "ocr.py: full",
+    "research/video-pilot/semantic_review.py: full",
+    "research/video-pilot/upload_review.py: full",
+    "panel_ui.py: source: current model review and crosslink UI",
+    "docs/EDITORIAL-OFFICIAL-CONTEXT-0.13.78-RU.md: full",
+    "docs/EDITORIAL-CHRONOLOGY-0.13.44-RU.md: full",
+    "docs/VIDEO-COMBINED-REVIEW-0.4-RU.md: full",
+    "docs/EDITORIAL-PACKET-0.13.39-RU.md: full",
+    "docs/EDITORIAL-EVIDENCE-0.13.21-RU.md: full",
+    "docs/VIDEO-WORKER-LINK-0.13.15-RU.md: full",
+    "docs/RESEARCH-HANDOFF-RU.md: full",
+    "docs/MORNING-2026-12-24-0554-RU.md: full",
+    "tests/test_editorial_model_runtime.py: full",
+    "tests/test_editorial_tg_references.py: full",
+    "research/video-pilot/test_review_cycle.py: full"
+  ],
+  "pack_bytes": 236136,
+  "sha256": "2e878827e8c3ad4a2a0931418f136dca78ddc6235d9801c9bdc30f9406d583ae"
+}

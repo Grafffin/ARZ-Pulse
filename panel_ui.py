@@ -519,6 +519,9 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  page+=f'<section class=warning><h2>Публиковать пока нельзя</h2><p>Обязательна ручная проверка оригиналов. Серверы обнаружения: {E(brief["server_labels_not_verified"] or "не определены")}.</p></section>'
  page+=editorial_revision_changes_html(brief.get('revision_changes',{}))
  page+=editorial_original_context_html(brief.get('original_statement_context'))
+ model_preview=E('/editorial-model-preview?'+urllib.parse.urlencode(dict(id=brief['event_id'],revision=brief['revision'])))
+ page+=f'<section><h2>ИИ-редактор · подготовка</h2><p class=meta>Локальный обезличенный пакет: только тип события, темы, статус проверки и условные ссылки S1/S2. Внешние модели не вызываются, платные запросы выключены.</p><a class=button href="{model_preview}">Посмотреть пакет для классификатора (JSON)</a></section>'
+
  page+='<section id=checklist><h2>Чек-лист редактора</h2><p><a class=jump href="#evidence">К первоисточникам ↓</a></p><p class=meta>Отмечайте только лично проверенные пункты. При изменении источника отметки не переносятся. Даже полностью проверенный чек-лист не является разрешением на публикацию.</p>'
  checks=brief.get('checklist',[])
  count=sum(x['state']=='checked' for x in checks)

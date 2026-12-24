@@ -112,7 +112,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.75'
+APP_VERSION='0.13.76'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1397,6 +1397,94 @@ def editorial_packet(event_id,revision,selected):
   tg,tg_truncated=editorial_tg_packet(cards)
   chronology=editorial_packet_timeline(list(references.values()),video_pointers,now,tg)
   return dict(schema='arzpulse.editorial_packet.v1',source_chronology=chronology,telegram_pointers=tg,telegram_pointer_count=len(tg),telegram_pointers_truncated=tg_truncated,video_pointers=video_pointers,video_pointer_count=len(video_pointers),video_pointers_truncated=video_truncated,anchor_event_id=event_id,anchor_revision=revision,generated_at=now,event_count=len(cards),unique_reference_count=len(references),events=cards,relationships=relations,references=list(references.values()),independent_confirmation=False,human_review_required=True,publication_ready=False,limitations=['Карточки объединены вручную для проверки, это не объединение доказанных фактов.','Один URL считается одной ссылкой, разные URL не доказывают независимость.','Заголовок и сервер — метки источников, а не установленные факты.','Проверьте оригиналы, контекст, даты, полномочия и противоречия до редакционного решения.'])
+
+# Read-only model boundary. The HTTP preview never invokes a provider and never
+# contains raw titles, URL strings, authors, actors, IDs, transcripts, or free text.
+EDITORIAL_MODEL_KINDS={'auction','complaint','official_update','secondary_change'}
+EDITORIAL_MODEL_STATES={'needs_review','reply_available','same_post_agreement','conflict','official_reference','secondary_reference','unavailable'}
+EDITORIAL_MODEL_REASONS={'ready','dismissed','conflict','unavailable','dirty','secondary_only','no_direct_evidence','stale_or_other','scope_unconfirmed','official_title_date_only','basis_missing_or_invalid','outside_window'}
+EDITORIAL_MODEL_CONTRACT='opaque_review.v1'
+def editorial_model_action(kind,reason,verification):
+ if reason=='conflict' or verification=='conflict':return 'check_conflict'
+ if reason in ('dirty','stale_or_other','unavailable') or verification=='unavailable':return 'wait_refresh'
+ if reason=='dismissed':return 'discard'
+ if reason=='scope_unconfirmed':return 'check_scope'
+ if reason in ('official_title_date_only','basis_missing_or_invalid'):return 'review_date' if kind=='official_update' else 'review_original'
+ if reason=='outside_window':return 'hold_archive'
+ if reason=='secondary_only':return 'find_primary'
+ if verification in ('same_post_agreement','reply_available'):return 'review_authority'
+ return 'review_original'
+def editorial_model_preview(event_id,revision,now=None):
+ if not editorial_event_id_valid(event_id) or type(revision) is not int or not 1<=revision<=2**31-1:raise ValueError('bad review request')
+ now=int(time.time()) if now is None else now
+ with db() as c:
+  c.execute('BEGIN')
+  return editorial_model_preview_read(c,event_id,revision,now)
+def editorial_model_preview_read(c,event_id,revision,now):
+ editorial_basis_register(c,now)
+ row=c.execute(EDITORIAL_SOURCE_CTE+' SELECT e.kind,e.verification,e.revision,e.evidence,'+EDITORIAL_GATE_REASON+
+ ' FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id WHERE e.event_id=?',(event_id,)).fetchone()
+ if not row:raise KeyError('unknown event')
+ kind,verification,current,raw,reason=row
+ if current!=revision or reason in ('dirty','stale_or_other') or c.execute('SELECT 1 FROM editorial_dirty WHERE event_id=?',(event_id,)).fetchone():raise RuntimeError('event stale or awaiting verification')
+ if kind not in EDITORIAL_MODEL_KINDS or verification not in EDITORIAL_MODEL_STATES or reason not in EDITORIAL_MODEL_REASONS:raise RuntimeError('invalid gate')
+ action=editorial_model_action(kind,reason,verification)
+ def result(status,payload=None):
+  # Digest binds exact payload and local contract; no source or local event ID in
+  # preview output. Production would bind event/revision separately in a ledger.
+  digest=hashlib.sha256(json.dumps(payload,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest() if payload else None
+  return dict(contract=EDITORIAL_MODEL_CONTRACT,status=status,payload=payload,payload_sha256=digest,external_calls=0,model_enabled=False,human_review_required=True,publication_ready=False,independent_confirmation=False)
+ if action in ('discard','hold_archive','wait_refresh') or verification=='unavailable':return result('local_only')
+ try:evidence=json.loads(raw)
+ except (TypeError,ValueError):raise RuntimeError('invalid evidence')
+ if not isinstance(evidence,list) or not 1<=len(evidence)<=50:return result('needs_source_review')
+ # Enforce every evidence route, including exact URL and enabled ref. A paused
+ # or malformed route is not silently discarded to present a rosier packet.
+ allowed={'forum_thread','forum_candidate','forum_result','official_help','arzhub_changes'}
+ sources=[];known=set();records=[]
+ def add(typ,url,date):
+  if url in known:return
+  known.add(url)
+  precision=editorial_packet_date(date,now)
+  precision='exact' if precision and precision.get('precision')=='second' else 'day' if precision and precision.get('precision')=='day' else 'unknown'
+  # All current sources in a single event grouped conservatively: alternate
+  # routes or posts within one forum thread cannot establish independence.
+  sources.append(dict(ref='S'+str(len(sources)+1),type=typ,date_precision=precision,same_origin_group=1))
+ for e in evidence:
+  if not isinstance(e,dict) or not all(isinstance(e.get(k),str) for k in ('provider','id','url')) or e['provider'] not in allowed or editorial_identity(e['provider'],e['id'],e['url'])!=event_id:return result('needs_source_review')
+  row=c.execute("""SELECT x.revision,x.published_label FROM external_entries x
+   WHERE x.provider=? AND x.remote_id=? AND x.url=? AND EXISTS(SELECT 1 FROM external_refs z JOIN external_sources s ON s.id=z.source_id AND s.enabled=1 AND s.provider=x.provider WHERE z.provider=x.provider AND z.remote_id=x.remote_id)""",(e['provider'],e['id'],e['url'])).fetchone()
+  if not row or e.get('revision')!=row[0]:return result('needs_source_review')
+  records.append(dict(provider=e['provider'],revision=row[0],url=e['url']))
+  add(e['provider'],e['url'],row[1])
+  reply=e.get('reply_url')
+  if reply:
+   # Current detail source, exact original and reply ID, canonical link; no
+   # independent proof assigned even if the statement and response differ.
+   tid=event_id.split(':')[-1]
+   detail=c.execute("""SELECT d.original_id,d.post_id,d.reply_date FROM forum_details d
+    JOIN external_sources s ON s.id=d.source_id AND s.enabled=1 AND s.provider=d.provider
+    WHERE d.thread_id=? AND d.provider=? AND d.revision=? AND d.phase='done'
+    AND d.reply_url=? AND EXISTS(SELECT 1 FROM external_refs z WHERE z.source_id=d.source_id AND z.provider=d.provider AND z.remote_id=d.thread_id)""",(tid,e['provider'],row[0],reply)).fetchone()
+   if not detail or not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in detail[:2]) or detail[0]==detail[1] or reply!=f'https://forum.arizona-rp.com/threads/{tid}/post-{detail[1]}':return result('needs_source_review')
+   add('forum_reply_reference',reply,detail[2])
+ # Primary context is only present when the same exact enabled revision and
+ # two representations support the coarse topic. It is not a verdict.
+ original=forum_primary_current(c,event_id,records,now)
+ topics=original['topics'] if original else []
+ # No new source type in the v1 model contract. Topic indicates local first
+ # post context; related reference remains internal and is never exported.
+ if not 1<=len(sources)<=12:return result('needs_source_review')
+ if reason in ('no_direct_evidence','secondary_only','official_title_date_only'):
+  # Topic alone is not freshness. Only a recent exact original statement is
+  # useful for potential news when there is no concrete evidentiary basis.
+  stamp=editorial_source_stamp(original['source_date'],now) if original else 0
+  if not topics or not stamp or not now-7*86400<=stamp<=now:return result('local_only')
+ if not topics and len(sources)==1 and reason!='conflict':return result('local_only')
+ packet=dict(kind=kind,gate_reason=reason,verification=verification,topics=sorted(set(topics)),sources=sources,
+  required_action=action,has_video_pointer=False,independent_confirmation=False,publication_ready=False)
+ if len(json.dumps(packet,ensure_ascii=False).encode())>5000:return result('needs_source_review')
+ return result('preview_only',packet)
 
 def editorial_change(event_id,revision,state,note):
  if state not in ('new','review','dismissed') or not isinstance(note,str) or len(note)>500:raise ValueError('review')
@@ -4043,6 +4131,16 @@ class Panel(BaseHTTPRequestHandler):
     from panel_ui import editorial_packet_html
     payload=editorial_packet_html(packet,q['include']).encode();mime='text/html; charset=utf-8'
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-model-preview':
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=2)
+    if set(q)!={'id','revision'} or any(len(v)!=1 for v in q.values()) or not re.fullmatch('[1-9][0-9]{0,9}',q['revision'][0]):raise ValueError()
+    item=editorial_model_preview(q['id'][0],int(q['revision'][0]))
+   except ValueError:self.send_error(400,'Invalid model preview');return
+   except KeyError:self.send_error(404);return
+   except RuntimeError:self.send_error(409,'Evidence changed or recheck pending');return
+   payload=json.dumps(item,ensure_ascii=False,indent=2).encode()
+   self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-brief':
    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
    try:

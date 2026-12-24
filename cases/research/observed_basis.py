@@ -31,7 +31,6 @@ def read_current_basis(app,c,key,now):
     _require_snapshot(c,now)
     if not valid_key(key):raise ValueError("case_key")
     if key.startswith("story:"):
-        if "yt" not in {r[1] for r in c.execute("PRAGMA database_list")}:return None
         sid=key[6:];packet=app.editorial_story_packet(c,sid,now)
         if not packet:return None
         rev=packet["review_token"];card=read_story_card(app,c,sid,rev,now)

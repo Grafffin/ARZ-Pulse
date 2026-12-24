@@ -1416,7 +1416,10 @@ def knowledge_story_sync(c,now):
 def knowledge_video_pointer_state(c,url,now):
  match=re.fullmatch(r'https://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{11})',url or '')
  if not match:return 'invalid'
- if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:external_yt_attach(c)
+ if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:
+  if c.execute('PRAGMA query_only').fetchone()[0]:
+   if not workspace_read_yt_attach(c):return 'citation_only'
+  else:external_yt_attach(c)
  row=c.execute("""SELECT e.last_seen,coalesce(v.state,'new'),EXISTS(SELECT 1 FROM yt.external_refs r JOIN main.external_sources s ON s.id=r.source_id AND s.enabled=1 WHERE r.provider='youtube' AND r.remote_id=e.remote_id)
  FROM yt.external_entries e LEFT JOIN yt.video_review v ON v.provider=e.provider AND v.remote_id=e.remote_id AND v.revision=e.revision
  WHERE e.provider='youtube' AND e.remote_id=? AND e.url=?""",(match[1],url)).fetchone()
@@ -3415,7 +3418,10 @@ def youtube_official_pointer_rows(c,targets,now):
  # source URLs, not guessed titles. No descriptions or video contents read.
  valid=sorted(set(x for x in targets if isinstance(x,str) and any(u==x for k,u in official_direct_reference(x))))[:50]
  if not valid:return []
- if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:external_yt_attach(c)
+ if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:
+  if c.execute('PRAGMA query_only').fetchone()[0]:
+   if not workspace_read_yt_attach(c):return []
+  else:external_yt_attach(c)
  rows=c.execute("""SELECT f.video_id,f.kind,f.target_url,e.title,e.url,e.revision,e.published_label,f.checked
  FROM yt.youtube_official_citations f JOIN yt.external_entries e ON e.provider='youtube' AND e.remote_id=f.video_id AND e.revision=f.revision
  JOIN yt.youtube_description_check d ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
@@ -3545,6 +3551,22 @@ external_yt_purge(int(time.time()))
 def external_yt_attach(c):
  # Only needed for combined read views, never put API data into pulse.db.
  c.execute('ATTACH DATABASE ? AS yt',(str(DATA/'youtube-cache.db'),))
+def workspace_read_db():
+ # Local preview snapshot: read-only at SQLite open, not only after connect.
+ return sqlite3.connect((DATA/'pulse.db').resolve().as_uri()+'?mode=ro',uri=True,timeout=30)
+def workspace_read_yt_attach(c):
+ if 'yt' in {r[1] for r in c.execute('PRAGMA database_list')}:return True
+ path=DATA/'youtube-cache.db'
+ if not path.is_file():return False
+ uri=path.resolve().as_uri()+'?mode=ro'
+ required={'external_entries','external_refs','video_review','youtube_forum_citations','youtube_official_citations','youtube_description_check'}
+ try:
+  from contextlib import closing
+  with closing(sqlite3.connect(uri,uri=True,timeout=2)) as r:
+   if not required<={x[0] for x in r.execute("SELECT name FROM sqlite_master WHERE type='table'")}:return False
+  c.execute('ATTACH DATABASE ? AS yt',(uri,))
+  return True
+ except (sqlite3.Error,OSError):return False
 def youtube_citation_stats(now=None):
  now=int(time.time()) if now is None else now
  with external_yt_db() as c:
@@ -3678,7 +3700,10 @@ def video_priority_shortlist(now=None):
 
 def video_priority_shortlist_read(c,now):
  # Shared with the newsdesk, bounded current metadata, no network or media.
- if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:external_yt_attach(c)
+ if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:
+  if c.execute('PRAGMA query_only').fetchone()[0]:
+   if not workspace_read_yt_attach(c):return dict(items=[],candidates=None,groups=None,scanned=0,truncated=False,available=False,reason='video_cache_unavailable',publication_ready=False)
+  else:external_yt_attach(c)
  c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
  c.create_function('video_scope',1,video_game_scope,deterministic=True)
  rows=c.execute("""SELECT e.remote_id,e.title,e.revision,e.published_label,e.url,
@@ -7358,8 +7383,8 @@ class Panel(BaseHTTPRequestHandler):
     from cases.research.observed_pilot import discover_candidates,read_admission_basis,pilot_cycle
     adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,editorial_observed_tg_handles=editorial_observed_tg_handles,editorial_tg_public_peer=editorial_tg_public_peer,editorial_tg_url=editorial_tg_url,editorial_forum_references=editorial_forum_references,official_direct_reference=official_direct_reference,editorial_current_for_relation=editorial_current_for_relation,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references,forum_official_mechanic_context=forum_official_mechanic_context)
     def read_case(key,now):
-     with closing(db()) as c:
-      if (DATA/'youtube-cache.db').is_file():external_yt_attach(c)
+     with closing(workspace_read_db()) as c:
+      workspace_read_yt_attach(c)
       c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
       return read_current_basis(adapter,c,key,now)
     qp=DATA/'workspace-observed-queue-fixture.db'
@@ -7379,13 +7404,13 @@ class Panel(BaseHTTPRequestHandler):
        work_one(q,read_case,clock)
      else:
       def discover(excluded,now,limit):
-       with closing(db()) as c:
-        if (DATA/'youtube-cache.db').is_file():external_yt_attach(c)
+       with closing(workspace_read_db()) as c:
+        workspace_read_yt_attach(c)
         c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
         return discover_candidates(adapter,c,now,excluded,limit)
       def admission(lead,now):
-       with closing(db()) as c:
-        if (DATA/'youtube-cache.db').is_file():external_yt_attach(c)
+       with closing(workspace_read_db()) as c:
+        workspace_read_yt_attach(c)
         c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
         return read_admission_basis(adapter,c,lead,now)
       pilot_cycle(ObservedQueue(qp),discover,read_case,clock,read_admission=admission)
@@ -7412,8 +7437,8 @@ class Panel(BaseHTTPRequestHandler):
     from types import SimpleNamespace
     from editorial_ui.review import ReviewJournal
     adapter=SimpleNamespace(EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references)
-    with closing(db()) as c:
-     if (DATA/'youtube-cache.db').is_file():external_yt_attach(c)
+    with closing(workspace_read_db()) as c:
+     workspace_read_yt_attach(c)
      c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
      now=int(time.time());current=current_target(adapter,c,p['id'],now)
      if not current:self.send_error(404);return
@@ -7679,10 +7704,9 @@ class Panel(BaseHTTPRequestHandler):
     from editorial_ui.read import read_workspace
     from editorial_ui.workspace import render
     adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,forum_coverage_matrix=forum_coverage_matrix,forum_queue_dashboard=forum_queue_dashboard,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references,editorial_observed_tg_handles=editorial_observed_tg_handles,editorial_tg_public_peer=editorial_tg_public_peer,editorial_tg_url=editorial_tg_url,editorial_forum_references=editorial_forum_references,official_direct_reference=official_direct_reference,editorial_current_for_relation=editorial_current_for_relation,forum_official_mechanic_context=forum_official_mechanic_context)
-    with closing(db()) as c:
+    with closing(workspace_read_db()) as c:
      # Existing local metadata cache only; no fetch or creation on GET.
-     cache=DATA/'youtube-cache.db'
-     if cache.is_file():external_yt_attach(c)
+     workspace_read_yt_attach(c)
      c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
      now=int(time.time())
      view=read_workspace(adapter,c,p,now)

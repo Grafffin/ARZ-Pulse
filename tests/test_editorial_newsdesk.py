@@ -102,6 +102,31 @@ with tempfile.TemporaryDirectory() as tmp:
    assert qwork.sync(sb,now,0)['state']=='queued'
    assert work_one(qwork,read_job,lambda:now)['state']=='done'
    assert work_one(qwork,read_job,lambda:now)['state']=='idle'
+   # The official event is independent of the optional local video cache.
+   # Simulate missing cache only in this disposable fixture.
+   cache=m.DATA/'youtube-cache.db';backup=m.DATA/'youtube-cache.fixture-backup.db'
+   cache.rename(backup)
+   try:
+    without=json.loads(get(q+'&format=json'))
+    assert without['card']['kind']=='official_story' and 'video_cache_not_attached' in without['card']['missing']
+    assert without['card']['video_pointers']==[] and without['draft']['sentences'] and not without['publication_ready']
+    assert without['dependencies']['projection_token']!=review_token
+    selection=json.loads(get('?section=selection&format=json'))['selection']
+    assert not selection['video_cache_available'] and any(r['event_id']==review_key for r in selection['top'])
+    assert not cache.exists(),'read created absent video cache'
+    cache.write_bytes(b'not a fixture sqlite database')
+    damaged=json.loads(get(q+'&format=json'))
+    assert damaged['card']['kind']=='official_story' and 'video_cache_not_attached' in damaged['card']['missing']
+    assert cache.read_bytes()==b'not a fixture sqlite database'
+    cache.unlink()
+   finally:
+    if cache.exists():cache.unlink()
+    backup.rename(cache)
+   with m.workspace_read_db() as ro:
+    assert m.workspace_read_yt_attach(ro)
+    for sql in ('CREATE TABLE fixture_should_not_write(id INTEGER)','CREATE TABLE yt.fixture_should_not_write(id INTEGER)'):
+     try:ro.execute(sql);assert False,'read-only snapshot accepted a write'
+     except __import__('sqlite3').OperationalError:pass
    # Direct review-link access must never reopen a dismissed current story.
    with m.db() as c:
     c.execute("INSERT INTO knowledge_story_review(story_id,review_token,state,updated) VALUES(?,?,'dismissed',?)",(sid,review_revision,now))

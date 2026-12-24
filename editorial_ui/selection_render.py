@@ -23,7 +23,7 @@ def selection_html(view):
         return empty("Подборка недоступна","Нет текущего локального снимка.")
     out='<section class="card"><div class="row"><h2>Параллельная подборка · до 10 дел</h2>'+badge("research_only")+'</div><p class="muted">Сравнение с прежней лентой на одном локальном снимке. Основная выдача не изменена. Баллы — нижние границы поддержанных признаков, не вероятность истинности и не прогноз просмотров.</p><div class="row"><div><small>Проверено кандидатов</small><h2>'+e(view["candidate_pool"])+'</h2></div><div><small>Есть основание для проверки</small><h2>'+e(view["qualified"])+'</h2></div><div><small>Общие с прежней лентой</small><h2>'+e(view["legacy_common_count"])+'</h2></div><div><small>Изменения источника</small><h2>'+e(view["selected_corrections"])+'/'+e(view["correction_count"])+'</h2></div></div>'
     if any(view["pool_limited"].values()):out+='<p class="warning">Достигнут предел проверки части кандидатов. Полнота базы и всех исправлений не установлена.</p>'
-    if not view["story_cache_available"]:out+='<p class="muted">Локальный кэш сюжетов недоступен для этого чтения.</p>'
+    if not view["video_cache_available"]:out+='<p class="muted">Локальный кэш видео недоступен; официальные объявления анализируются отдельно.</p>'
     out+='<p class="muted">Резонанс неизвестен: недостаточно нормированных независимых наблюдений; количество ссылок не считается доказательством.</p></section>'
     old={(x["event_id"],x["revision"]):x for x in view["legacy_visible"]}
     if not view["top"]:out+=empty("Нет текущих проверяемых кандидатов","Это не означает, что в игре нет событий.")

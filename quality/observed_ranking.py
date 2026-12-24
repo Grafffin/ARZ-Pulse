@@ -173,7 +173,7 @@ def read_observed_ranking(app,c,now,*,include_pool=False):
     cache_attached="yt" in {r[1] for r in c.execute("PRAGMA database_list")}
     packets={}
     def story_packet(key):
-        if key not in packets:packets[key]=app.editorial_story_packet(c,key[6:],now) if cache_attached else None
+        if key not in packets:packets[key]=app.editorial_story_packet(c,key[6:],now)
         return packets[key]
     # The legacy story href has no token; obtain its exact current token on
     # the same snapshot. Historical-only/unavailable rows remain incomparable.
@@ -206,7 +206,7 @@ def read_observed_ranking(app,c,now,*,include_pool=False):
     for key,rev,k in edit_rows[:CORRECTION_POOL]:pool[key]=(rev,k)
     stories=c.execute("""SELECT story_id FROM knowledge_story_candidates
         WHERE state='proposed' AND last_publication BETWEEN ? AND ? ORDER BY last_publication DESC,story_id LIMIT ?""",
-        (now-7*86400,now,STORY_POOL+1)).fetchall() if cache_attached else []
+        (now-7*86400,now,STORY_POOL+1)).fetchall()
     limits["official_story"]=len(stories)>STORY_POOL
     for key, in stories[:STORY_POOL]:
         if STORY.fullmatch(key):pool["story:"+key]=(None,"official_story")
@@ -215,7 +215,7 @@ def read_observed_ranking(app,c,now,*,include_pool=False):
         key=row["event_id"]
         if key in pool:continue
         if key.startswith("story:"):
-            if cache_attached:pool[key]=(None,"official_story")
+            pool[key]=(None,"official_story")
         elif row["kind"] in GENRES[:3]:
             pool[key]=(int(row["revision"]),row["kind"])
     if len(pool)>MAX_POOL:raise ValueError("candidate_pool_bounds")
@@ -238,7 +238,7 @@ def read_observed_ranking(app,c,now,*,include_pool=False):
     common_order=rank_observed(common)
     # Comparison does not call an absent candidate 'wrong' or accuracy.
     result=dict(schema="observed_selection_snapshot.v1",as_of=now,candidate_pool=len(pool),qualified=len(scored),
-                drops=dict(sorted(drops.items())),pool_limited=limits,story_cache_available=cache_attached,
+                drops=dict(sorted(drops.items())),pool_limited=limits,video_cache_available=cache_attached,
                 legacy_visible=legacy,legacy_visible_all=old_visible_total,legacy_unsupported_or_duplicate=old_visible_total-len(legacy),legacy_common_count=len(common),
                 common_new_order=[r["event_id"] for r in common_order],new_only_top=[r["event_id"] for r in chosen if (r["event_id"],r["revision"]) not in legacy_by],
                 top=chosen,correction_count=sum(r["priority"]=="correction_review" for r in scored),

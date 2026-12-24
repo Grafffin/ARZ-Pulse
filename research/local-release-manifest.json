@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 730416,
-      "sha256": "bc5964b379cec35fc883291debf25635e86b6ac0b622f0871c44024ddf18985f"
+      "bytes": 731655,
+      "sha256": "386344a057b4bff35acca178decbac9b7dfabedd4a69801235f52386a81299c9"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -49,8 +49,8 @@
     },
     {
       "path": "cases/brief/observed.py",
-      "bytes": 21290,
-      "sha256": "465ee48b9598d95c48cca5374f88a4038bdff7dd016b02c432c0e1edb45d00ab"
+      "bytes": 21326,
+      "sha256": "aa619bbe4a1bc11b36baea4caf31624982303454e8b872bcd99f7eb486634045"
     },
     {
       "path": "cases/brief/observed_context.py",
@@ -149,8 +149,8 @@
     },
     {
       "path": "cases/research/observed_basis.py",
-      "bytes": 3503,
-      "sha256": "b7a39d06fea8503033cb3d85e6932e2dac0fc7b123659e468e1b8b7fb78967d6"
+      "bytes": 3418,
+      "sha256": "99c8bbe7ff40e6c22a8afddfc793439c147f6ad32226da4399e47c3d01466c37"
     },
     {
       "path": "cases/research/observed_pilot.py",
@@ -254,8 +254,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 9830,
-      "sha256": "d52aa18a1948d9a4eb53f0d24cf78f18928dc974f90a0403a2e61d1e342e04ef"
+      "bytes": 9759,
+      "sha256": "c8bc5d9cf59f356f2a8c36aade7b229374b980f996648b0cd9b212aa024aa24c"
     },
     {
       "path": "editorial_ui/review.py",
@@ -264,13 +264,13 @@
     },
     {
       "path": "editorial_ui/review_targets.py",
-      "bytes": 3405,
-      "sha256": "6cd7b02df94078efaee51e07b8910bffefc671e9271a6568c3210e78dd275920"
+      "bytes": 3334,
+      "sha256": "1868a26e54bfccdb825725e64c09e0093b343294d5744d3b279dfecbf00f0557"
     },
     {
       "path": "editorial_ui/selection_render.py",
-      "bytes": 6739,
-      "sha256": "292a80316bc01912ba8f9c1450eac188490ab6c1e5011367b5b57be83d10f57c"
+      "bytes": 6793,
+      "sha256": "d85726654c7ac897d8f2a72bcc0fae31190e27554c728731dcc415b4d3c835fe"
     },
     {
       "path": "editorial_ui/tokens.py",
@@ -369,8 +369,8 @@
     },
     {
       "path": "quality/observed_ranking.py",
-      "bytes": 16551,
-      "sha256": "b3872f7cca75a55e14c44c9a7d044c2c2070545838aa05e63316c0bb9e3d9b63"
+      "bytes": 16479,
+      "sha256": "679d23235fe2795bc9b47eca7787854a1283e775d8cba88e2e5f3ba6d5ceba1e"
     },
     {
       "path": "quality/original_gap.py",

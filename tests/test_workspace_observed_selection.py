@@ -44,7 +44,8 @@ class ObservedSelection(unittest.TestCase):
  def tearDown(self):
   self.m.c.close();self.tmp.cleanup()
  def read(self):
-  with self.m.db() as c:
+  with self.m.workspace_read_db() as c:
+   self.m.workspace_read_yt_attach(c)
    c.execute("PRAGMA query_only=ON");c.execute("BEGIN")
    return read_observed_ranking(self.m,c,self.now)
  def test_rare_edit_and_genre_diversity(self):

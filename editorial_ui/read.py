@@ -53,7 +53,7 @@ def read_workspace(app,c,params,now):
             # filtered/limited desk. Only the exact current review packet
             # authorizes opening it; stale or dismissed stories stay closed.
             sid=id.removeprefix("story:")
-            packet=app.editorial_story_packet(c,sid,now) if "yt" in {r[1] for r in c.execute("PRAGMA database_list")} else None
+            packet=app.editorial_story_packet(c,sid,now)
             if packet and packet.get("review_token")==rev and packet.get("current_refs"):
                 from urllib.parse import urlencode
                 selected=dict(kind="official_story",title=packet["title"],href="/editorial-story?"+urlencode(dict(id=sid)))

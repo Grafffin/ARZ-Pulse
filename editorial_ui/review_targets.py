@@ -15,7 +15,7 @@ def current_target(app,c,key,now):
         sid=key.removeprefix("story:")
         exists=c.execute("SELECT 1 FROM knowledge_story_candidates WHERE story_id=?",(sid,)).fetchone()
         if not exists:return None
-        packet=app.editorial_story_packet(c,sid,now) if "yt" in {r[1] for r in c.execute("PRAGMA database_list")} else None
+        packet=app.editorial_story_packet(c,sid,now)
         token=packet.get("review_token") if packet else None
         if not isinstance(token,str) or not valid_revision(key,token):return dict(key=key,revision=None,projection=None)
         card=read_story_card(app,c,sid,token,now)

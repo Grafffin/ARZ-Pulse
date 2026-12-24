@@ -36,8 +36,8 @@
       "possible_source_edits": false,
       "official_story": false
     },
-    "old_median_ms": 7.339,
-    "new_median_ms": 22.587,
+    "old_median_ms": 8.665,
+    "new_median_ms": 24.861,
     "runs_each": 8,
     "same_db_snapshot": true,
     "new_includes_old_desk": true,
@@ -73,8 +73,8 @@
       "possible_source_edits": false,
       "official_story": false
     },
-    "old_median_ms": 12.717,
-    "new_median_ms": 29.593,
+    "old_median_ms": 12.577,
+    "new_median_ms": 30.876,
     "runs_each": 8,
     "same_db_snapshot": true,
     "new_includes_old_desk": true,

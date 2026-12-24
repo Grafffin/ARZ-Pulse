@@ -8,7 +8,8 @@ F=runpy.run_path("tests/performance/bench_history.py")
 def measure(m,now,repeats=8):
  def one(new):
   t=time.perf_counter()
-  with m.db() as c:
+  with m.workspace_read_db() as c:
+   m.workspace_read_yt_attach(c)
    c.execute("PRAGMA query_only=ON");c.execute("BEGIN")
    v=read_observed_ranking(m,c,now) if new else m.editorial_newsdesk_read(c,now)
   return v,(time.perf_counter()-t)*1000

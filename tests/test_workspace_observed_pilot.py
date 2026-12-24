@@ -21,8 +21,8 @@ class Pilot(unittest.TestCase):
    S["message"](c,PEER,4,self.now,"https://forum.arizona-rp.com.evil.invalid/threads/9025/")
  def tearDown(self):self.fixture.tearDown()
  def snapshot(self,fn,*args):
-  with self.m.db() as c:
-   if (self.m.DATA/"youtube-cache.db").is_file():self.m.external_yt_attach(c)
+  with self.m.workspace_read_db() as c:
+   self.m.workspace_read_yt_attach(c)
    c.execute("PRAGMA query_only=ON");c.execute("BEGIN")
    return fn(self.m,c,*args)
  def discover(self,excluded,now,limit):return self.snapshot(discover_candidates,now,excluded,limit)

@@ -173,8 +173,6 @@ def read_story_card(app,c,story_id,review_token,now):
     _require_snapshot(c,now)
     if not isinstance(story_id,str) or not 1<=len(story_id)<=120 or not isinstance(review_token,str):
         return None
-    if "yt" not in {r[1] for r in c.execute("PRAGMA database_list")}:
-        raise ValueError("read_only_video_cache_required")
     p=app.editorial_story_packet(c,story_id,now)
     if not p or p["review_token"]!=review_token:return None
     # Keep current-only claim refs, never implicitly carry a historical claim.
@@ -192,7 +190,10 @@ def read_story_card(app,c,story_id,review_token,now):
     for item in p["conflicts"]:
         # Even a conflict we cannot format remains a blocker.
         conflicts.append(dict(kind=item["kind"],refs=sorted(set(item["refs"])&set(known))))
-    return _card(story_id,review_token,"official_story",facts,list(p["missing"])+["event_execution_not_verified"],conflicts,now,pointers=_pointers(p["video_pointers"],[x["source_url"] for x in facts]))
+    cache="yt" in {r[1] for r in c.execute("PRAGMA database_list")}
+    missing=list(p["missing"])+["event_execution_not_verified"]
+    if not cache:missing.append("video_cache_not_attached")
+    return _card(story_id,review_token,"official_story",facts,missing,conflicts,now,pointers=_pointers(p["video_pointers"],[x["source_url"] for x in facts]) if cache else [])
 
 def validate_selection(card,selection):
     """Conservative local/model selection: reorder refs, never supply prose."""

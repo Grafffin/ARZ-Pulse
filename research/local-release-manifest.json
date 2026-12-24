@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 724069,
-      "sha256": "c03c7a301b45dee9d1b508db4713eb9def3a7ace4b913de796095432bdfe8967"
+      "bytes": 724349,
+      "sha256": "3a56d5abdaacbfa0ba4264fc61bc0eca490bb7fc6f272ac92cc5981787b7b215"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -51,6 +51,11 @@
       "path": "cases/brief/observed.py",
       "bytes": 20804,
       "sha256": "347fe891c0aa7e0f0af8f804b5c93a7f51951ed18b7b8e69db5b477e8e14c500"
+    },
+    {
+      "path": "cases/brief/observed_context.py",
+      "bytes": 6679,
+      "sha256": "fa0a83be05b0ec7609981e8d14fb8f1e3a171672aafdf139a14af72647dcdd8b"
     },
     {
       "path": "cases/brief/observed_drafts.py",
@@ -143,6 +148,11 @@
       "sha256": "25dc477d371ccfb9c663450e11a75061f629e9412216a00adcb723e3ccf7e9bf"
     },
     {
+      "path": "cases/research/observed_plan.py",
+      "bytes": 8671,
+      "sha256": "855c70ac4328237c5c141e5dd976785eb86bb4aa0cddd0b716a8565900487c51"
+    },
+    {
       "path": "cases/research/plan.py",
       "bytes": 7199,
       "sha256": "eec7d1a26e9fcc43ff2ad94a4c5d63edfa13f9368420c872d77b3efe630ffcbb"
@@ -198,6 +208,11 @@
       "sha256": "ceeb45b53cf73cb89d17f555ab2bd3f50cec029d453419692a5aa73c611d1c4b"
     },
     {
+      "path": "editorial_ui/observed_research_render.py",
+      "bytes": 8438,
+      "sha256": "f3151f758cb2aa26a5859cd9ae18cc0d9b193359446e8f4e917e856cf2386e18"
+    },
+    {
       "path": "editorial_ui/radar_citations.py",
       "bytes": 4229,
       "sha256": "f794dee246e1de0120dc563f5047bab49673d68ba202d8636995dd48f37b77e7"
@@ -214,8 +229,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 7425,
-      "sha256": "99907ed5dc72c0d7ecfbae60a8e701f9284a055dd5a48f016dc847bbc988b5f6"
+      "bytes": 8306,
+      "sha256": "a882818a818278ce664613c4e7664c46120ae99992bb1414db33d38cd904e670"
     },
     {
       "path": "editorial_ui/review.py",
@@ -229,8 +244,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 35048,
-      "sha256": "2dbaa1d4f02b7b090e2d7e50574838f0fb7fec7547f99f373410fa9804bed93c"
+      "bytes": 35535,
+      "sha256": "aec9bf394803714b161d7fd620dc3205accad8531446b2f0ccb29b6d21e40a77"
     },
     {
       "path": "events/__init__.py",

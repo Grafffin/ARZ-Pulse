@@ -58,6 +58,7 @@ with tempfile.TemporaryDirectory() as tmp:
    d0=result['draft'];assert result['draft_error'] is None and d0['state']=='research_summary',result
    assert any(s['modality']=='announced_calendar_date_not_execution' for s in d0['sentences']),d0
    assert 'event_execution_not_verified' in d0['missing'] and not d0['publication_ready']
+   assert result['plan_error'] is None and 'verify_effective_execution' in {t['operation'] for t in result['research_plan']['tasks']}
    from cases.brief.dependencies import digest
    assert result['card']['digest']==digest({k:v for k,v in result['card'].items() if k!='digest'})
    h=get(q);assert 'Главное из источников' in h and 'Проверки по делу' in h and 'Фактический запуск не подтверждён' in h and 'actual_event_execution_unverified' not in h

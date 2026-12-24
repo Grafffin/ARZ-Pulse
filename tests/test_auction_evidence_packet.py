@@ -83,6 +83,8 @@ with tempfile.TemporaryDirectory() as tmp:
    assert d0['projection_token']==data['dependencies']['projection_token'] and not d0['publication_ready']
    assert any('29 000 000 000 $ (тип валюты не указан)' in s['text'] and s['modality']=='reported_result_amount_not_payment' for s in d0['sentences'])
    assert any(s['modality']=='reported_winner_not_transfer' for s in d0['sentences']) and 'ownership_not_inferred' in d0['missing']
+   assert data['plan_error'] is None and {'verify_auction_result','verify_transfer','verify_lot_and_round'}<={t['operation'] for t in data['research_plan']['tasks']}
+   assert not data['research_plan']['automatic_execution']
    from cases.brief.dependencies import digest
    assert data['card']['digest']==digest({k:v for k,v in data['card'].items() if k!='digest'})
    assert not data['readiness']['authority_verified'] and 'currency_type_unspecified' in next(x for x in data['readiness']['rules'] if x['rule']=='C04')['missing']

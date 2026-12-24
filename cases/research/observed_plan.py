@@ -1,0 +1,100 @@
+"""Deterministic P27 read-only research plan for current observed cards.
+Tasks are suggestions with explicit blockers, never grants or executions.
+"""
+import re
+from cases.brief.dependencies import digest,dependency_map
+from cases.brief.observed_drafts import observed_dependency_map
+URL=re.compile(r"https://(?:forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+|t\.me/arizona_rpcom/[1-9][0-9]{0,9}|www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11})")
+def safe_url(v):return isinstance(v,str) and URL.fullmatch(v) is not None
+def build_plan(card,deps,readiness=None,context=None):
+    if not isinstance(card,dict) or not isinstance(deps,dict):raise ValueError("current_card_required")
+    complaint=card.get("schema")=="complaint_research_dto.v1"
+    expected=dependency_map(card) if complaint else observed_dependency_map(card)
+    if deps!=expected:raise ValueError("stale_plan_projection")
+    key=card["event_id"] if complaint else card["key"];kind="complaint" if complaint else card["kind"];rev=card["revision"]
+    factmap={x["ref"]:x for x in card["facts"]};readiness_basis=None;context_digest=None
+    rules={}
+    if readiness:
+        if readiness.get("digest")!=digest({k:v for k,v in readiness.items() if k!="digest"}) or readiness.get("publication_ready") is not False or readiness.get("authority_verified") is not False or readiness.get("case_key")!=key or readiness.get("revision")!=rev:raise ValueError("unbound_readiness")
+        if complaint:
+            if readiness.get("source_projection_token")!=deps["projection_token"]:raise ValueError("stale_readiness")
+        elif readiness.get("source_digest")!=card["digest"]:raise ValueError("stale_readiness")
+        rules={r["rule"]:r for r in readiness["rules"]}
+        if len(rules)!=len(readiness["rules"]) or any(not isinstance(r.get("evidence_refs",[]),list) or not all(isinstance(q,str) for q in r.get("evidence_refs",[])) for r in rules.values()):raise ValueError("invalid_rule_ref")
+        readiness_basis=digest({k:v for k,v in readiness.items() if k not in ("digest","source_digest")})
+    if context:
+        if not complaint or context.get("digest")!=digest({k:v for k,v in context.items() if k!="digest"}) or context.get("projection_token")!=deps["projection_token"] or context.get("case_key")!=key or context.get("revision")!=rev or context.get("publication_ready") is not False or context.get("causal_relation_verified") is not False:raise ValueError("unbound_context")
+        context_digest=context["digest"]
+    tasks={}
+    def ref(*sections):return [r for r,f in factmap.items() if f["section"] in sections]
+    def rule_refs(*codes):return sorted({q for code in codes for q in rules.get(code,{}).get("evidence_refs",[]) if q in factmap})
+    def add(operation,priority,state,reason,refs=(),target=None,support_urls=()):
+        if operation in tasks:raise ValueError("duplicate_plan_operation")
+        refs=sorted(set(refs))
+        if not set(refs)<=set(factmap):raise ValueError("unknown_plan_ref")
+        urls={factmap[q]["source_url"] for q in refs}
+        urls.update(v for v in support_urls if safe_url(v))
+        if target is not None and not safe_url(target):raise ValueError("invalid_plan_target")
+        if target is not None:urls.add(target)
+        evidence_tokens=sorted({factmap[q]["source_token"] for q in refs})
+        task=dict(operation=operation,priority=priority,state=state,reason=reason,evidence_refs=refs,source_tokens=evidence_tokens,source_urls=sorted(v for v in urls if safe_url(v))[:8],target=target,external_execution_allowed=False)
+        task["task_id"]=digest([key,rev,deps["projection_token"],readiness_basis,context_digest,task])[:24];tasks[operation]=task
+    conflict=card["state"]=="conflict_review" or bool(card.get("review_checks") if complaint else card.get("conflicts"))
+    if conflict:
+        if complaint:
+            tokens={t for x in card["review_checks"] for t in x["source_tokens"]}
+            urls=[u for x in card["review_checks"] for u in x["source_urls"]]
+            refs=[q for q,x in factmap.items() if x["source_token"] in tokens]
+        else:
+            refs=sorted({q for x in card.get("conflicts",[]) for q in x.get("refs",[]) if q in factmap});urls=[]
+        add("review_conflict",100,"manual_review","current_sources_disagree",refs,support_urls=urls)
+    elif complaint:
+        check=card["next_check"]
+        if check=="obtain_original":
+            target=rules.get("A12",{}).get("original_post") or card["source_url"]
+            add("obtain_original",100,"blocked_external","current_original_missing",target=target)
+        if check=="obtain_reply" or "current_reply_observation" in card["missing"]:
+            target=rules.get("A12",{}).get("target_post")
+            add("obtain_reply" if target else "resolve_reply_id",95,"blocked_external","current_reply_missing",target=target or card["source_url"])
+        if check=="extract_current_reply":
+            add("review_current_reply",94,"manual_review","reply_outcome_not_recognized",ref("current_reply"),support_urls=[s["url"] for s in card["sources"] if s["role"]=="current_reply"])
+        if check=="verify_authority" or ref("current_reply"):
+            add("verify_authority",90,"needs_proof","dated_authority_not_established",ref("current_reply"))
+        if any(f.get("typed_kind")=="rule_reference_mentioned" for f in factmap.values()):
+            add("check_rule_version",85,"needs_proof","effective_rule_at_event_unknown",[q for q,f in factmap.items() if f.get("typed_kind")=="rule_reference_mentioned"])
+        if context and context["state"]=="context_found":
+            urls=[e["url"] for x in context["mechanic_context"] for e in (x["forum_evidence"],x["official_evidence"])]
+            add("review_local_mechanic_context",75,"local_ready","historical_mechanic_context_not_causation",support_urls=urls)
+        elif context and context.get("reason")=="no_current_comparable_official_card":
+            add("check_local_mechanic_context",70,"needs_proof","no_matching_observed_card")
+        # No identity join is attempted: a current case-scoped stable proof
+        # would be required before any asset/list/role context could be read.
+        add("verify_case_local_game_scope",65,"needs_proof","exact_case_game_identifier_missing")
+    elif kind=="auction":
+        if rule_refs("C04"):
+            add("verify_auction_result",95,"needs_proof","result_authority_currency_and_round_unverified",rule_refs("C04"))
+            add("verify_transfer",80,"needs_proof","result_not_transfer",rule_refs("C04"))
+        else:add("verify_auction_stage",92,"needs_proof","current_stage_or_result_unknown",rule_refs("C01"))
+        if rule_refs("C02"):
+            add("verify_latest_deadline",90,"needs_proof","first_post_schedule_not_final",rule_refs("C02"))
+        add("verify_lot_and_round",85,"needs_proof","exact_object_round_unverified",rule_refs("C01","C04"))
+    elif kind.startswith("official"):
+        if kind=="official_update":
+            add("verify_patch_implementation",95,"needs_proof","patchnote_not_execution",rule_refs("F05") or ref("changes"))
+            add("verify_original_article",85,"needs_proof","listing_card_not_independent_article",ref("date","changes"))
+        elif rule_refs("F02","F03","F13"):
+            add("verify_effective_execution",95,"needs_proof","announcement_or_effective_date_not_execution",rule_refs("F02","F03","F13"))
+        if rule_refs("F04","F08"):
+            add("verify_conditions",90,"needs_proof","eligibility_or_promo_validity_unknown",rule_refs("F04","F08"))
+        if rule_refs("F13"):
+            add("verify_latest_deadline",83,"needs_proof","exact_deadline_and_extension_unknown",rule_refs("F13"))
+    if not conflict and card.get("video_pointers"):
+        urls=[p["url"] for p in card["video_pointers"] if isinstance(p,dict) and safe_url(p.get("url"))]
+        if urls:add("review_video_pointer",60,"blocked_external","video_content_not_verified",support_urls=urls)
+    ordered=sorted(tasks.values(),key=lambda x:(-x["priority"],x["operation"]))[:10]
+    result=dict(schema="observed_research_plan.v1",kind=kind,key=key,revision=rev,projection_token=deps["projection_token"],readiness_basis=readiness_basis,context_digest=context_digest,
+                tasks=ordered,publication_ready=False,automatic_execution=False,model_used=False,main_stream_writes=0)
+    result["digest"]=digest(result);return result
+def still_valid(previous,*args,**kwargs):
+    try:return previous==build_plan(*args,**kwargs)
+    except (ValueError,TypeError,KeyError,AttributeError):return False

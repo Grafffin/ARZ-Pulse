@@ -11,14 +11,14 @@ def read_workspace(app,c,params,now):
         # Separate bounded read path: do not rebuild editorial/official views
         # or scan queue/storage on every early radar refresh.
         from .radar_intake import read_radar_intake
-        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=read_radar_intake(app,c,now),forum_worklist=None,draft=None,draft_error=None)
+        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=read_radar_intake(app,c,now),forum_worklist=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None)
     if params.get("section")=="checks":
         # The checks page consumes only its bounded current worklist and the
         # separate fixture queue; don't rebuild the desk or source coverage.
         from .forum_worklist import read_forum_worklist
-        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=None,forum_worklist=read_forum_worklist(app,c,now),draft=None,draft_error=None)
+        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=None,forum_worklist=read_forum_worklist(app,c,now),draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None)
     desk=app.editorial_newsdesk_read(c,now)
-    card=None;deps=None;readiness=None;presentation=None;draft=None;draft_error=None;selected=None
+    card=None;deps=None;readiness=None;presentation=None;draft=None;draft_error=None;selected=None;observed_context=None;research_plan=None;plan_error=None
     # Current story revision is its exact review token, not a guessed integer.
     # This is local projection metadata only. The original href remains intact.
     for _,row in visible_rows(desk,params):
@@ -86,6 +86,14 @@ def read_workspace(app,c,params,now):
     if card is not None and deps is not None:
         try:draft=build_observed_draft(card,deps)
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError):draft_error="source_projection_invalid"
+    if card is not None and deps is not None:
+        if card.get("schema")=="complaint_research_dto.v1":
+            from cases.brief.observed_context import read_observed_context
+            try:observed_context=read_observed_context(app,c,card,deps,now)
+            except (ValueError,TypeError,KeyError,AttributeError,OverflowError):plan_error="local_context_unavailable"
+        from cases.research.observed_plan import build_plan
+        try:research_plan=build_plan(card,deps,readiness,observed_context)
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):plan_error="source_projection_invalid"
     sources=[]
     for sid,enabled,status,last_success,failures in c.execute("SELECT id,enabled,status,last_success,failures FROM external_sources ORDER BY id LIMIT 500"):
         state="Отключён" if not enabled else "Ошибка сбора" if failures else "Ещё нет подтверждённого чтения" if not last_success else "Последняя проверка сохранена"
@@ -94,4 +102,4 @@ def read_workspace(app,c,params,now):
     if params.get("section")=="sources":
         coverage=app.forum_coverage_matrix(c,now);queue=app.forum_queue_dashboard(c,now)
         diagnostics=dict(coverage=coverage,queue=queue.get("states",{}),auction=queue.get("auction_states",{}))
-    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,presentation=presentation,sources=sources,diagnostics=diagnostics,intake=None,forum_worklist=None,draft=draft,draft_error=draft_error)
+    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,presentation=presentation,sources=sources,diagnostics=diagnostics,intake=None,forum_worklist=None,draft=draft,draft_error=draft_error,observed_context=observed_context,research_plan=research_plan,plan_error=plan_error)

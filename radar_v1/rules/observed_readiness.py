@@ -32,20 +32,42 @@ def read_auction_readiness(app,c,event_id,revision,now):
  if any(x.get("currency_symbol_unspecified") for x in packet.get("evidence",[])):missing_result.append("currency_type_unspecified")
  rules=[_rule("C01",opening,missing_open),_rule("C02",opening,common+["deadline_unverified","last_extension_unverified"]),
         _rule("C03",opening,common+["sequential_valid_bid_timestamps_missing"]),
-        _rule("C04",result,missing_result),_rule("C05",(),common+["explicit_prior_round_or_cancellation_missing"])]
+        _rule("C04",result,missing_result),_rule("C05",(),common+["explicit_prior_round_or_cancellation_missing"]),
+        _rule("C06",(),["verified_comparable_final_results_missing","bounded_period_unknown"]),
+        _rule("C07",(),["verified_comparable_final_results_missing","bounded_period_unknown"]),
+        _rule("C08",(),["exact_case_relation_to_distinct_lots_missing","explicit_return_acts_missing"]),
+        _rule("C09",(),["current_and_previous_property_states_missing"]),
+        _rule("C10",result if any(x.get("currency")=="AZ" and x.get("complete_fields") for x in packet.get("evidence",[])) else (),["currency_terms_and_round_unverified"]),
+        _rule("C11",(),["exact_bid_time_and_procedure_decision_missing"]),
+        _rule("C12",(),["explicit_asset_transfer_act_missing"])]
  return _base(card,rules)
 
 def read_official_readiness(app,c,story_id,review_token,now):
  _require_snapshot(c,now)
  card=read_story_card(app,c,story_id,review_token,now)
  if not card or card["kind"]!="official_story":return None
- teasers=[f["ref"] for f in card["facts"] if f["section"]=="channel_promo_teaser_level"]
- conditions=[f["ref"] for f in card["facts"] if f["section"] in ("announced_start_date","announced_end_date","bonus_rule")]
+ def refs(*sections):return [f["ref"] for f in card["facts"] if f["section"] in sections]
+ teasers=refs("channel_promo_teaser_level")
+ dates=refs("announced_start_date","announced_end_date")
+ conditions=refs("announced_start_date","announced_end_date","bonus_rule")
+ bonus=refs("bonus_rule")
+ promos=refs("channel_promo_teaser_level","promo_code_issued")
  conflict=bool(card["conflicts"])
  state="conflict_review" if conflict else None
  return _base(card,[_rule("F01",teasers,["developer_role_unverified","media_observation_unverified"],state),
+                    _rule("F02",dates,["roadmap_milestone_identity_unknown","exact_deadline_timezone_unverified"],state),
                     _rule("F03",conditions,["actual_event_execution_unverified","exact_scope_unverified"],state),
-                    _rule("F05",(),["patchnote_individual_change_records_unavailable"],state)])
+                    _rule("F04",bonus,["joint_eligibility_conditions_unverified","exact_scope_unverified"],state),
+                    _rule("F05",(),["patchnote_individual_change_records_unavailable"],state),
+                    _rule("F06",(),["comparable_mechanic_versions_missing"],state),
+                    _rule("F07",(),["exact_cross_project_statement_missing"],state),
+                    _rule("F08",promos,["promo_validity_platform_limit_unknown","official_redemption_method_unknown"],state),
+                    _rule("F09",(),["explicit_deadline_revision_missing"],state),
+                    _rule("F10",(),["independent_matching_observations_missing"],state),
+                    _rule("F11",(),["versioned_patch_and_result_missing"],state),
+                    _rule("F12",(),["season_points_limits_and_end_missing"],state),
+                    _rule("F13",refs("announced_end_date"),["exact_deadline_timezone_unverified","eligibility_and_no_extension_unverified"],state),
+                    _rule("F14",(),["full_question_answer_and_authorized_media_pointer_missing"],state)])
 
 def read_complaint_readiness(app,c,event_id,revision,now):
  """Actual current DTO → investigation hints, not an adjudication.
@@ -131,4 +153,7 @@ def read_official_update_readiness(app,c,event_id,revision,now):
  if not card or card["kind"]!="official_update":return None
  changes=[f["ref"] for f in card["facts"] if f["section"]=="changes"]
  date=[f["ref"] for f in card["facts"] if f["section"]=="date"]
- return _base(card,[_rule("F05",changes+date,["publication_date_unknown","original_article_not_independently_checked","execution_not_verified"])])
+ return _base(card,[_rule("F05",changes+date,["publication_date_unknown","original_article_not_independently_checked","execution_not_verified"]),
+                    _rule("F06",(),["comparable_mechanic_versions_missing"]),
+                    _rule("F10",(),["independent_matching_observations_missing"]),
+                    _rule("F11",(),["versioned_patch_and_result_missing","original_article_not_independently_checked"])])

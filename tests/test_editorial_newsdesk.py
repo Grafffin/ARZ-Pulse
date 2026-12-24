@@ -37,6 +37,9 @@ with tempfile.TemporaryDirectory() as tmp:
   readiness=read_official_readiness(m,c,sid,packet['review_token'],now)
   assert readiness and next(r for r in readiness['rules'] if r['rule']=='F03')['state']=='observed_partial',readiness
   assert all(not r['publication_ready'] for r in readiness['rules'])
+  assert len(readiness['rules'])==14
+  assert next(x for x in readiness['rules'] if x['rule']=='F02')['state']=='observed_partial'
+  assert next(x for x in readiness['rules'] if x['rule']=='F08')['state']=='blocked'
   assert 'actual_event_execution_unverified' in next(r for r in readiness['rules'] if r['rule']=='F03')['missing']
   assert read_official_readiness(m,c,sid,'0'*64,now) is None
   c.rollback()
@@ -51,10 +54,10 @@ with tempfile.TemporaryDirectory() as tmp:
    q='?'+urlencode(dict(id='story:'+sid,revision=packet['review_token'],kind='official_story',lane='all'))
    def get(q):
     with urllib.request.urlopen(urllib.request.Request(url+q,headers={'Authorization':auth})) as res:return res.read().decode()
-   result=json.loads(get(q+'&format=json'));assert result['card']['kind']=='official_story' and result['readiness']['rules'][1]['state']=='observed_partial',result
+   result=json.loads(get(q+'&format=json'));assert result['card']['kind']=='official_story' and next(x for x in result['readiness']['rules'] if x['rule']=='F03')['state']=='observed_partial',result
    from cases.brief.dependencies import digest
    assert result['card']['digest']==digest({k:v for k,v in result['card'].items() if k!='digest'})
-   h=get(q);assert 'Главное из источников' in h and 'Направления проверки' in h and 'Фактическое исполнение' not in h
+   h=get(q);assert 'Главное из источников' in h and 'Проверки по делу' in h and 'Фактический запуск не подтверждён' in h and 'actual_event_execution_unverified' not in h
    stale=json.loads(get('?'+urlencode(dict(id='story:'+sid,revision='0'*64,kind='official_story',format='json'))))
    assert stale['card'] is None
  finally:server.shutdown();server.server_close();t.join()

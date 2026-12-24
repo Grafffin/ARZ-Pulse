@@ -56,6 +56,8 @@ with tempfile.TemporaryDirectory() as tmp:
   ready=read_auction_readiness(m,c,'forum:101',rev,now)
   r4=next(r for r in ready['rules'] if r['rule']=='C04')
   assert r4['state']=='observed_partial' and 'currency_type_unspecified' in r4['missing'] and 'winner_game_id_unverified' in r4['missing'],ready
+  assert len(ready['rules'])==12 and all(r['state']=='blocked' for r in ready['rules'] if r['rule'] in ('C06','C07','C08','C09','C10','C11','C12'))
+  assert all(set(r['evidence_refs'])<={f['ref'] for f in card['facts']} for r in ready['rules'])
   assert not ready['fixture_policy_applied'] and not ready['publication_ready'] and 'Example_Player' not in repr(ready)
   assert any('29 000 000 000' in x['attributed_text'] and 'тип валюты не указан' in x['attributed_text'] for x in card['facts']),card
   assert not card['server_verified'] and not card['publication_ready']
@@ -80,7 +82,7 @@ with tempfile.TemporaryDirectory() as tmp:
    from cases.brief.dependencies import digest
    assert data['card']['digest']==digest({k:v for k,v in data['card'].items() if k!='digest'})
    assert not data['readiness']['authority_verified'] and 'currency_type_unspecified' in next(x for x in data['readiness']['rules'] if x['rule']=='C04')['missing']
-   assert 'тип валюты не указан' in get(q)
+   h=get(q);assert 'тип валюты не указан' in h and 'Объявленные итоги' in h and 'Не установлен раунд торгов' in h and 'round_unverified' not in h and 'Сравнение с аналогичными торгами' in h
  finally:server.shutdown();server.server_close();t.join()
  brief=m.editorial_brief('forum:101',rev)
  outline=brief['local_editorial_outline'];assert outline['state']=='research_only' and not outline['publication_ready'],outline

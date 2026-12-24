@@ -66,8 +66,9 @@ with tempfile.TemporaryDirectory() as tmp:
    data=json.loads(get(q+'&format=json'));assert data['card']['kind']=='official_update',data
    from cases.brief.dependencies import digest
    assert data['card']['digest']==digest({k:v for k,v in data['card'].items() if k!='digest'})
-   assert 'publication_date_unknown' in data['readiness']['rules'][0]['missing']
-   assert '10 000 000 000 VC$' in get(q)
+   assert 'publication_date_unknown' in next(x for x in data['readiness']['rules'] if x['rule']=='F05')['missing']
+   assert next(x for x in data['readiness']['rules'] if x['rule']=='F11')['state']=='blocked'
+   h=get(q);assert '10 000 000 000 VC$' in h and 'Изменения обновления' in h and 'Дата публикации неизвестна' in h and 'publication_date_unknown' not in h
  finally:server.shutdown();server.server_close();t.join()
  brief=m.editorial_brief('official:123456',rev)
  outline=brief['local_editorial_outline'];assert outline['state']=='draft_for_review' and not outline['publication_ready'],outline

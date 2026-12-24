@@ -56,8 +56,9 @@ def _rows(desk,params):
         result.append(empty("Нет совпадений" if desk.get("primary") or desk.get("research") else "Нет новых проверяемых историй","Измените фильтры." if desk.get("primary") or desk.get("research") else "Сбор и наличие событий проверяются отдельно.",href({}),"Сбросить фильтры"))
     return ''.join(result)
 
+SECTION_LABELS={"original":"Исходное заявление","current_reply":"Текущий ответ","other_reply":"Другой ответ","opening":"Условия","result":"Итог из источника","date":"Дата доступности","changes":"Изменения","announced_start_date":"Заявленное начало","announced_end_date":"Заявленное окончание","bonus_rule":"Условия бонуса","channel_promo_teaser_level":"Анонс промокода","promo_code_issued":"Сообщение о выдаче","reward_vehicle_mentioned":"Упомянутая награда"}
 def _fact(f):
-    return '<div class="fact"><small>'+e(f["section"])+'</small><p>'+e(f["attributed_text"])+'</p><a href="'+e(f["source_url"])+'" rel="noreferrer">Точный пост</a> <small>'+e(f["source_date"])+'</small></div>'
+    return '<div class="fact"><small>'+e(SECTION_LABELS.get(f["section"],"Наблюдение"))+'</small><p>'+e(f["attributed_text"])+'</p><a href="'+e(f["source_url"])+'" rel="noreferrer">Точный пост</a> <small>'+e(f["source_date"])+'</small></div>'
 
 def _detail(card,params,context=None,review=None,readiness=None,presentation=None):
     if not card:return empty("Дело недоступно или изменилось","Вернитесь в список и откройте текущую версию.",href(params,id=None,revision=None),"Вернуться")
@@ -69,13 +70,13 @@ def _detail(card,params,context=None,review=None,readiness=None,presentation=Non
     text+='<div class="notice"><strong>Следующее действие</strong><p>'+e(ACTIONS.get(card["next_check"],"Проверить данные"))+'</p><a class="button secondary" href="'+e(card["source_url"])+'" rel="noreferrer">Исходная тема</a></div>'
     text+='<section class="card"><h2>Главное из источников</h2>'+(''.join(_fact(f) for f in card["facts"][:3]) or empty("Нет извлечённых фактов","Сведения ещё не подтверждены."))
     if len(card["facts"])>3:text+='<details class="details"><summary>Остальные сведения ('+str(len(card["facts"])-3)+')</summary>'+''.join(_fact(f) for f in card["facts"][3:])+'</details>'
-    text+='</section><section class="card"><h2>Что ещё проверить</h2><ul class="mutedlist">'+''.join('<li>'+e(MISSING.get(x,x))+'</li>' for x in card["missing"])+'</ul>'
+    text+='</section><section class="card"><h2>Что ещё проверить</h2><ul class="mutedlist">'+''.join('<li>'+e(MISSING.get(x,"Нужна дополнительная проверка"))+'</li>' for x in card["missing"])+'</ul>'
     for check in card["review_checks"]:
-        text+='<p class="warning">'+e(check["reason"])+'</p>'+''.join('<p><a href="'+e(u)+'" rel="noreferrer">Свидетельство конфликта</a></p>' for u in check["source_urls"])
+        text+='<p class="warning">'+e(MISSING.get(check["reason"],"Необходимо сопоставить противоречащие сведения"))+'</p>'+''.join('<p><a href="'+e(u)+'" rel="noreferrer">Свидетельство конфликта</a></p>' for u in check["source_urls"])
     text+='<details class="details"><summary>Хронология и источники ('+str(len(card["sources"]))+')</summary>'+''.join('<div class="fact"><a href="'+e(s["url"])+'" rel="noreferrer">Пост · '+e(s["role"])+'</a><small> '+e(s["source_date"])+'</small></div>' for s in card["sources"])+'</details>'
     if card.get("change"):text+='<div class="notice">Ответ изменился. Предыдущая версия — только история.</div>'
     text+='</section>'
-    if readiness is not None:text+=readiness_html(readiness)
+    if readiness is not None:text+=readiness_html(readiness,card)
     if context is not None:text+=context_html(context)
     if review is not None:text+=review_html(card,review,params)
     old="/editorial-brief?"+urlencode(dict(id=card["event_id"],revision=card["revision"]))
@@ -164,19 +165,33 @@ def diagnostics_html(d):
 
 RULE_LABELS={"A01":"Заявление о блокировке","A02":"Сверка действовавшего правила","A03":"Разница оснований","A04":"Пересмотр решения","A05":"Признание ошибки","A06":"Снятие ограничения","A07":"Изменение срока","A08":"Отдельные пункты жалобы","A09":"Противоречивые сведения","A10":"Процедурный ответ","A11":"Связанное дело","A12":"Закрытая тема без установленного ответа","A13":"Связанный инцидент","A14":"Скачок жалоб","A15":"Мера в отношении сотрудника","A16":"Компенсация"}
 READINESS_MISSING={"game_character_identity":"Подтвердить игровой идентификатор в этом деле","sanction_execution_unverified":"Фактическое исполнение не подтверждено","effective_rule_at_event_missing":"Нужна редакция правила на дату решения","repeat_or_exception_unknown":"Повторность или исключение неизвестны","resolve_current_source_conflict":"Сопоставить актуальные противоречащие источники","direct_reply_not_established":"Нет установленного прямого ответа","availability_of_post_unknown":"Доступность поста не проверена","same_measure_and_start_time_unverified":"Связь сроков с одной мерой и дата начала не подтверждены","future_review_deadline_unverified":"Срок проверки неизвестен","sanction_episode_and_execution_unverified":"Не подтверждена связь с мерой и её исполнение","correction_execution_unverified":"Исполнение исправления не подтверждено"}
-def readiness_html(view):
-    if view.get("schema")!="observed_complaint_readiness.v1" or view.get("fixture_policy_applied") is not False:return ""
+RULE_LABELS.update({"C01":"Условия аукциона","C02":"Время до закрытия","C03":"Динамика ставок","C04":"Объявленные итоги","C05":"Переторжка и отмена","C06":"Сравнение с аналогичными торгами","C07":"Максимум за период","C08":"Связанные лоты","C09":"Освобождение объектов","C10":"Альтернативная валюта","C11":"Процедурная апелляция","C12":"Передача имущества",
+"F01":"Тизер","F02":"Дорожная карта и сроки","F03":"Анонс или старт ивента","F04":"Условия участия","F05":"Изменения обновления","F06":"Сравнение версий","F07":"Аналог другого проекта","F08":"Подарок или промокод","F09":"Изменение сроков","F10":"Сверка с наблюдениями","F11":"Фактическое исправление","F12":"Сезонный прогресс","F13":"Окончание акции","F14":"Ответы разработчиков"})
+READINESS_MISSING.update({
+"lot_object_id_unverified":"Нет подтверждённого ID игрового лота","round_unverified":"Не установлен раунд торгов","authority_unverified":"Нужны полномочия автора на дату сообщения","in_game_address_unverified":"Адрес объекта не подтверждён","schedule_timezone_unverified":"Не установлен точный часовой пояс","eligibility_unverified":"Условия участия неизвестны","rarity_unverified":"Редкость объекта не установлена","opening_statement_missing":"Нет исходных условий","deadline_unverified":"Точная дата закрытия не установлена","last_extension_unverified":"Не проверено продление","sequential_valid_bid_timestamps_missing":"Нет последовательности проверенных ставок","winner_game_id_unverified":"Игровой ID победителя неизвестен","ownership_not_inferred":"Передача собственности не подтверждена","explicit_result_incomplete":"Неполный текст итогов","currency_type_unspecified":"Тип валюты неизвестен","explicit_prior_round_or_cancellation_missing":"Нет связанного раунда или акта отмены","verified_comparable_final_results_missing":"Нет сопоставимых подтверждённых итогов","bounded_period_unknown":"Границы выборки неизвестны","exact_case_relation_to_distinct_lots_missing":"Нет точной связи с отдельными лотами","explicit_return_acts_missing":"Нет актов возврата","current_and_previous_property_states_missing":"Нет двух сопоставимых состояний имущества","currency_terms_and_round_unverified":"Условия альтернативной валюты и раунд не подтверждены","exact_bid_time_and_procedure_decision_missing":"Нужны точное время ставки и решение по процедуре","explicit_asset_transfer_act_missing":"Нет прямого акта передачи",
+"developer_role_unverified":"Полномочия автора не подтверждены","media_observation_unverified":"Содержание медиа не проверено","roadmap_milestone_identity_unknown":"Не установлены конкретные этапы дорожной карты","exact_deadline_timezone_unverified":"Не указаны точное время и часовой пояс","actual_event_execution_unverified":"Фактический запуск не подтверждён","exact_scope_unverified":"Точная область действия неизвестна","joint_eligibility_conditions_unverified":"Совместное выполнение условий не проверено","patchnote_individual_change_records_unavailable":"Нет отдельных утверждений патчноута","comparable_mechanic_versions_missing":"Нет сопоставимых версий механики","exact_cross_project_statement_missing":"Нет прямого заявления о связи проектов","promo_validity_platform_limit_unknown":"Срок, платформа и лимит не установлены","official_redemption_method_unknown":"Не указан точный официальный способ получения","explicit_deadline_revision_missing":"Нет прямого изменения даты","independent_matching_observations_missing":"Нет независимых сопоставимых наблюдений","versioned_patch_and_result_missing":"Нужны версия патча и результат проверки","season_points_limits_and_end_missing":"Не установлены очки, лимиты и срок","eligibility_and_no_extension_unverified":"Не подтверждены условия и отсутствие продления","full_question_answer_and_authorized_media_pointer_missing":"Нет полного вопроса, ответа и проверяемой записи","publication_date_unknown":"Дата публикации неизвестна","original_article_not_independently_checked":"Полная статья отдельно не проверена","execution_not_verified":"Фактическое внедрение не подтверждено"})
+MISSING.update(READINESS_MISSING)
+MISSING.update({"bounded_outline_not_exhaustive":"Показаны только извлечённые сведения","server_scope_not_independently_verified":"Сервер указан источником; независимой сверки нет","same_post_not_independent":"Два представления одного поста не являются двумя источниками","independent_confirmation_missing":"Нет независимого подтверждения","conflicting_outcomes":"Расходятся формулировки итогов","opening_terms_missing":"Условия торгов не извлечены","video_cache_not_attached":"Связанные видео ещё не проверены","original_specific_context_missing":"Не хватает исходного контекста","explicit_disposition_missing":"Нет однозначной формулировки решения"})
+def readiness_html(view,card=None):
+    if view.get("schema") not in ("observed_complaint_readiness.v1","observed_rule_readiness.v1") or view.get("fixture_policy_applied") is not False:return ""
     active=[r for r in view["rules"] if r["state"]!="blocked"];blocked=[r for r in view["rules"] if r["state"]=="blocked"]
     active.sort(key=lambda x:(0 if x["rule"]=="A09" and x["state"]=="conflict_review" else 1 if x["rule"]=="A12" else 2,x["rule"]))
-    out='<section class="card"><h2>Проверки по делу</h2><p class="muted">Наблюдавшиеся признаки, а не установленные решения. '+str(len(active))+' направлений проверки.</p>'
-    for r in active[:4]:
-        out+='<div class="fact"><strong>'+e(RULE_LABELS.get(r["rule"],r["rule"]))+'</strong><p>'+e("; ".join(READINESS_MISSING.get(x,"Требуется подтверждение") for x in r["missing"]))+'</p>'
+    # Exact fact refs only, no generated or third-party search link.
+    facts={f["ref"]:f for f in (card or {}).get("facts",[]) if isinstance(f.get("ref"),str)}
+    def detail(r):
+        out='<div class="fact"><strong>'+e(RULE_LABELS.get(r["rule"],r["rule"]))+'</strong><p>'+e("; ".join(dict.fromkeys(READINESS_MISSING.get(x,"Требуется дополнительное доказательство") for x in r["missing"])))+'</p>'
+        links=sorted({facts[q]["source_url"] for q in r.get("evidence_refs",[]) if q in facts})
+        for url in links[:3]:
+            if re.fullmatch(r"https://(?:forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-[1-9][0-9]{0,19}|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+|t\.me/arizona_rpcom/[1-9][0-9]{0,9})",url):
+                out+='<a href="'+e(url)+'" rel="noreferrer">Свидетельство</a> '
         url=r.get("target_post")
         if isinstance(url,str) and re.fullmatch(r"https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-[1-9][0-9]{0,19}",url):
             out+='<a href="'+e(url)+'" rel="noreferrer">Проверить точный пост</a>'
-        out+='</div>'
+        return out+'</div>'
+    out='<section class="card"><h2>Проверки по делу</h2><p class="muted">Наблюдавшиеся признаки, а не установленные решения. '+str(len(active))+' направлений проверки; '+str(len(blocked))+' без достаточных сведений.</p>'
+    out+=''.join(detail(r) for r in active[:4])
     others=active[4:]+blocked
-    if others:out+='<details class="details"><summary>Остальные направления ('+str(len(others))+')</summary>'+''.join('<p class="muted">'+e(RULE_LABELS.get(r["rule"],r["rule"]))+' — '+e("Нужны дополнительные сведения" if r["state"]=="blocked" else "Требуется проверка")+'</p>' for r in others)+'</details>'
+    if others:out+='<details class="details"><summary>Остальные направления ('+str(len(others))+')</summary>'+''.join(detail(r) for r in others)+'</details>'
     return out+'</section>'
 
 
@@ -187,17 +202,13 @@ def observed_detail(card,params,readiness=None,presentation=None):
     if card["state"]=="conflict_review":out+='<div class="warning" role="alert"><strong>Сведения противоречат друг другу.</strong><p>Общий вывод не установлен.</p></div>'
     out+='<section class="card"><h2>Главное из источников</h2>'+''.join(_fact(f) for f in card["facts"][:3])
     if len(card["facts"])>3:out+='<details class="details"><summary>Остальные сведения ('+str(len(card["facts"])-3)+')</summary>'+''.join(_fact(f) for f in card["facts"][3:])+'</details>'
-    out+='</section><section class="card"><h2>Что ещё проверить</h2><ul class="mutedlist">'+''.join('<li>'+e(MISSING.get(x,x))+'</li>' for x in card["missing"])+'</ul>'
-    for conflict in card["conflicts"]:out+='<p class="warning">'+e(conflict["kind"])+'</p>'
+    out+='</section><section class="card"><h2>Что ещё проверить</h2><ul class="mutedlist">'+''.join('<li>'+e(MISSING.get(x,"Нужна дополнительная проверка"))+'</li>' for x in card["missing"])+'</ul>'
+    for conflict in card["conflicts"]:out+='<p class="warning">'+e(MISSING.get(conflict["kind"],"Различающиеся сведения в актуальных источниках"))+'</p>'
     out+='<details class="details"><summary>Хронология и источники ('+str(len(card["timeline"]))+')</summary>'+''.join('<div class="fact"><a href="'+e(x["source_url"])+'" rel="noreferrer">Точный источник</a><small> '+e(x["source_date"])+'</small></div>' for x in card["timeline"])+'</details>'
     if card.get("video_pointers"):
         out+='<details class="details"><summary>Видео — указатели для проверки</summary>'+''.join('<div class="fact"><a href="'+e(x["url"])+'" rel="noreferrer">Перейти к ролику</a><small> Содержание и независимость не проверены.</small></div>' for x in card["video_pointers"])+'</details>'
     out+='</section>'
-    if readiness:
-        out+='<section class="card"><h2>Направления проверки</h2>'
-        for r in readiness["rules"]:
-            out+='<div class="fact"><strong>'+e(r["rule"])+'</strong><p>'+e("Часть сведений есть" if r["state"]=="observed_partial" else "Нужны дополнительные доказательства")+'</p><small>'+e("; ".join(r["missing"]))+'</small></div>'
-        out+='</section>'
+    if readiness:out+=readiness_html(readiness,card)
     link=presentation.get("legacy_href")
     if link and only_safe_legacy(link):out+='<a class="button secondary" href="'+e(link)+'">Полная прежняя карточка</a>'
     return out

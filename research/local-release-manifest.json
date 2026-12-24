@@ -343,9 +343,24 @@
       "sha256": "da89ad21e9a2477ff6d9484a4bd0fec9273be5dff8138c8a118182c7af8c15ea"
     },
     {
+      "path": "radar_v1/rules/auction_evidence.py",
+      "bytes": 9120,
+      "sha256": "d91f0b3eebea8738597e1cd4942520ee39d59c1e8b0917c99d3ef01b8889265c"
+    },
+    {
       "path": "radar_v1/rules/context_notices.py",
       "bytes": 2193,
       "sha256": "68996631e1d6597db45019a58e5645b433252a5d7483c406a26ae14acb23bfdc"
+    },
+    {
+      "path": "radar_v1/rules/discussion.py",
+      "bytes": 7270,
+      "sha256": "9a08ebd99708ecceb13cfab33d4d53352deefdf4c409582b62217a913f63ca86"
+    },
+    {
+      "path": "radar_v1/rules/incident_evidence.py",
+      "bytes": 8810,
+      "sha256": "16b9f9c90a3380085c168d137b0a98c69c8a31804973bd5ddb4794c5416aad0a"
     },
     {
       "path": "radar_v1/rules/incidents.py",
@@ -354,8 +369,13 @@
     },
     {
       "path": "radar_v1/rules/market.py",
-      "bytes": 5174,
-      "sha256": "f8f8b23261db9ccaf17efc981b31343d11062e50189fade08a49abb2ff7da6df"
+      "bytes": 7434,
+      "sha256": "d045be1c25109d3005bfa85b20daca549591d2f970301f3e4b4d78e4afe5a3a5"
+    },
+    {
+      "path": "radar_v1/rules/observed_readiness.py",
+      "bytes": 3130,
+      "sha256": "98268905277a8eba662849224b6a771972db54520abffdcdf38aaac8d8af37bb"
     },
     {
       "path": "radar_v1/rules/official.py",
@@ -363,9 +383,14 @@
       "sha256": "86c05ceb60276a4f3c5c23c158104be70a01e339b47d3e0f9a0c908367612041"
     },
     {
+      "path": "radar_v1/rules/official_evidence.py",
+      "bytes": 7586,
+      "sha256": "a6f2abde467f281aaf739870f4c3a8ddeeb1aee8c3970b0807d2b22992133252"
+    },
+    {
       "path": "radar_v1/rules/video.py",
-      "bytes": 2093,
-      "sha256": "fd59e2e8ffd036779447d78f4112baa9dcdc5fb1b6ae0fabd080b335e5605ce3"
+      "bytes": 2128,
+      "sha256": "068041c6e9173158975c3d4946acfdbe6b50c14ba5ab218e74425d0372411292"
     },
     {
       "path": "semantic.py",

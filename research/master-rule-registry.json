@@ -288,50 +288,80 @@
       "trigger": "Открыли торги редким объектом",
       "evidence": "Устойчивый ID, адрес в игре, начало, шаг, валюта, окончание и зона времени",
       "output": "Кому доступно и сколько времени осталось",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_policy_matrix.py",
+        "method": "test_C01_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C02",
       "trigger": "До закрытия мало времени",
       "evidence": "Проверить последний перенос, часы и состояние лота",
       "output": "Одно напоминание на ревизию. Закрытый лот немедленно убрать",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_policy_matrix.py",
+        "method": "test_C02_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C03",
       "trigger": "Цена сильно выросла за последние минуты",
       "evidence": "Валидные последовательные ставки, минимальный шаг и отменённые заявки",
       "output": "Разница относительно старта. Не объявлять победителя",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_policy_matrix.py",
+        "method": "test_C03_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C04",
       "trigger": "Опубликован результат аукциона",
       "evidence": "Связать открытие и итог, проверить единственные сумму и победителя, уполномоченный источник",
       "output": "Старт → итог, кратность, валюта. Если передача не известна, так и сказать",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_policy_matrix.py",
+        "method": "test_C04_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C05",
       "trigger": "Переторжка или отмена итога",
       "evidence": "Точный лот, номер раунда, основание и новая дата",
       "output": "Старый итог уходит в историю. Ставки разных раундов не смешивать",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_policy_matrix.py",
+        "method": "test_C05_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C06",
@@ -408,10 +438,16 @@
       "trigger": "Медиана цены предмета упала или выросла",
       "evidence": "Вариант, сервер, валюта, сторона рынка, объём и повторное наблюдение",
       "output": "Процент, абсолютная разница и тип цены. Одиночная заявка не повод",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_policy_matrix.py",
+        "method": "test_D01_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D02",
@@ -438,10 +474,16 @@
       "trigger": "Анонсирована повторная выдача редкости",
       "evidence": "Анонс, сроки, первые снимки до и после, контрольный предмет",
       "output": "Две временные линии. Совпадение по времени не доказывает причину",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_policy_matrix.py",
+        "method": "test_D04_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D05",
@@ -608,10 +650,16 @@
       "trigger": "Разработчик опубликовал тизер",
       "evidence": "Проверить источник, дату и границы увиденного на кадре",
       "output": "«Показали» или «намекнули». Название и дату не выдумывать",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_official_policy_matrix.py",
+        "method": "test_F01_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "F02",
@@ -628,10 +676,16 @@
       "trigger": "Стартовал ивент",
       "evidence": "Сверить анонс с запуском, условия, длительность и область",
       "output": "Что сделать сейчас, кто подходит, что гарантировано",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_official_policy_matrix.py",
+        "method": "test_F03_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "F04",
@@ -648,10 +702,16 @@
       "trigger": "Опубликован патчноут",
       "evidence": "Разложить на независимые изменения, выбрать значимые по влиянию",
       "output": "Одна родительская история и 2–4 обоснованных следствия без спама",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_official_policy_matrix.py",
+        "method": "test_F05_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "F06",
@@ -848,60 +908,96 @@
       "trigger": "Короткая жалоба на недоступность сервера",
       "evidence": "Проверить собственный сбор, независимые сообщения, статус или объявление",
       "output": "Один сигнал в наблюдение. Подтверждённый сбой только с достаточным основанием",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_incident_policy_matrix.py",
+        "method": "test_H01_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "H02",
       "trigger": "Несколько серверов одновременно недоступны",
       "evidence": "Фактические интервалы и независимость проверок, общая инфраструктура источника",
       "output": "Показать число проверенных и затронутых, не весь проект",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_incident_policy_matrix.py",
+        "method": "test_H02_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "H03",
       "trigger": "Сервер восстановился",
       "evidence": "Два последовательных нормальных измерения и состояние объявления",
       "output": "Обновить дело. Длительность давать диапазоном при неполных границах",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_incident_policy_matrix.py",
+        "method": "test_H03_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "H04",
       "trigger": "Жалобы на пропажу прогресса",
       "evidence": "Сопоставимые даты, сервер, перезапуск, ответ администрации",
       "output": "Отделить жалобы от подтверждения отката",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_incident_policy_matrix.py",
+        "method": "test_H04_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "H05",
       "trigger": "Назначены техработы",
       "evidence": "Время, платформа, ожидаемая продолжительность, уведомление о завершении",
       "output": "Плановые работы отдельно от аварий",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_incident_policy_matrix.py",
+        "method": "test_H05_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "H06",
       "trigger": "Объявлена компенсация за сбой",
       "evidence": "Период, условия доступности, способ выдачи, подтверждение начисления",
       "output": "Связать с инцидентом и указать, кому положено",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_incident_policy_matrix.py",
+        "method": "test_H06_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "H07",
@@ -1028,40 +1124,64 @@
       "trigger": "Ролик с точной ссылкой на дело",
       "evidence": "Сопоставить ссылку на форум или официальный документ и дату публикации",
       "output": "Указатель на ролик с проверяемым эпизодом. Заголовок ничего не доказывает",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_discussion_policy_matrix.py",
+        "method": "test_J01_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "J02",
       "trigger": "Во время эфира прозвучало заявление",
       "evidence": "Найти доступную запись, таймкод, контекст до и после, источник полномочий",
       "output": "Короткий пересказ с ролью говорящего. Не трактовать шутку буквально",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_discussion_policy_matrix.py",
+        "method": "test_J02_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "J03",
       "trigger": "Автор ответа выпустил уточнение",
       "evidence": "Связь со старым высказыванием, изменившийся тезис и дата",
       "output": "Что исправлено, что осталось без ответа",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_discussion_policy_matrix.py",
+        "method": "test_J03_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "J04",
       "trigger": "Множественные обсуждения одной темы",
       "evidence": "Группы происхождения, нормализованная скорость, исходное основание",
       "output": "Причина обсуждения и отдельно размер наблюдаемой реакции",
-      "state": "fixture_candidate",
-      "version": "1.0-local",
+      "state": "fixture_five_scenarios",
+      "version": "2.0-local",
       "production_enabled": false,
-      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_discussion_policy_matrix.py",
+        "method": "test_J04_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "J05",

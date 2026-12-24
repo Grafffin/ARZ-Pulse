@@ -23,5 +23,11 @@ class Compare(unittest.TestCase):
         r=json.loads(Path("research/master-rule-registry.json").read_text())
         self.assertEqual(len({x["id"] for x in r["rules"]}),126)
         self.assertFalse(any(x["production_enabled"] for x in r["rules"]))
-        self.assertEqual(sum(x["state"]=="fixture_five_scenarios" for x in r["rules"]),4)
+        self.assertEqual(sum(x["state"]=="fixture_five_scenarios" for x in r["rules"]),24)
+        qualified=[x for x in r["rules"] if x.get("qualification")]
+        self.assertEqual(len(qualified),20)
+        for x in qualified:
+            q=x["qualification"]
+            self.assertEqual(q["scenarios"],5);self.assertEqual(q["scope"],"synthetic_only")
+            self.assertIn("def "+q["method"],Path(q["suite"]).read_text())
 if __name__=="__main__":unittest.main()

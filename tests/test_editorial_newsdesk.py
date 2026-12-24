@@ -18,7 +18,7 @@ with tempfile.TemporaryDirectory() as tmp:
  m.external_save('forum.3630',[(str(i),f'weak title {i}',root+str(i)+'/',stamp(-50),'Drake · Жалоба: заявление, не доказанный факт · Открыта') for i in range(100,120)],{},now)
  with m.db() as c:
   c.execute("INSERT INTO sources(name,peer,status,success) VALUES(?,?,'Опрос OK',?)",(h,peer,now));c.execute("INSERT INTO channel_info(peer,title,username,public_broadcast) VALUES(?,'fixture',?,1)",(peer,h));c.execute("INSERT INTO catalog VALUES(?,?,?)",(item['id'],'tg',json.dumps(item)));assert m.official_tg_observe(c,h,peer,peer,e,now)
-  c.execute("INSERT INTO messages VALUES(?,?,?,?,0)",(peer,11,now-100,'Зимняя лихорадка стартует 23 декабря. x3. 7 дней.'))
+  c.execute("INSERT INTO messages VALUES(?,?,?,?,0)",(peer,11,now-100,'Зимняя лихорадка стартует 23 декабря 2026 года. x3. 7 дней.'))
   m.knowledge_official_sync(c,now);m.knowledge_story_sync(c,now)
   result=m.editorial_newsdesk_read(c,now)
   assert result['primary']==[] and len(result['research'])==1 and result['research'][0]['legacy_sources']==1
@@ -29,6 +29,17 @@ with tempfile.TemporaryDirectory() as tmp:
   assert len(result['primary'])==1 and result['primary'][0]['current_facts']>=2
   assert not result['primary'][0]['publication_ready']
  m.editorial_reconcile(now)
+ with m.db() as c:
+  from radar_v1.rules.observed_readiness import read_official_readiness
+  m.external_yt_attach(c);c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+  sid=c.execute("SELECT story_id FROM knowledge_story_candidates LIMIT 1").fetchone()[0]
+  packet=m.editorial_story_packet(c,sid,now)
+  readiness=read_official_readiness(m,c,sid,packet['review_token'],now)
+  assert readiness and next(r for r in readiness['rules'] if r['rule']=='F03')['state']=='observed_partial',readiness
+  assert all(not r['publication_ready'] for r in readiness['rules'])
+  assert 'actual_event_execution_unverified' in next(r for r in readiness['rules'] if r['rule']=='F03')['missing']
+  assert read_official_readiness(m,c,sid,'0'*64,now) is None
+  c.rollback()
  with m.db() as c:
   result=m.editorial_newsdesk_read(c,now);assert all('weak title' not in x['title'] for x in result['primary']+result['research'])
   assert result['legacy_gate_reasons']['no_direct_evidence']==20

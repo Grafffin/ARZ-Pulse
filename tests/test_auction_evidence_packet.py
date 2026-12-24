@@ -52,6 +52,11 @@ with tempfile.TemporaryDirectory() as tmp:
   assert 'Example_Player' not in repr(sample) and 'PRIVATE_NAME_FIXTURE' not in repr(sample) and 'PRIVATE_FIXTURE_BODY' not in repr(sample)
 
   assert card and card['kind']=='auction' and card['state']=='research_only',card
+  from radar_v1.rules.observed_readiness import read_auction_readiness
+  ready=read_auction_readiness(m,c,'forum:101',rev,now)
+  r4=next(r for r in ready['rules'] if r['rule']=='C04')
+  assert r4['state']=='observed_partial' and 'currency_type_unspecified' in r4['missing'] and 'winner_game_id_unverified' in r4['missing'],ready
+  assert not ready['fixture_policy_applied'] and not ready['publication_ready'] and 'Example_Player' not in repr(ready)
   assert any('29 000 000 000' in x['attributed_text'] and 'тип валюты не указан' in x['attributed_text'] for x in card['facts']),card
   assert not card['server_verified'] and not card['publication_ready']
   assert len(card['video_pointers'])==1 and card['video_pointers'][0]['relationship']=='same_known_post' and not card['video_pointers'][0]['content_verified'] and not card['video_pointers'][0]['merge_allowed'],card
@@ -79,6 +84,7 @@ with tempfile.TemporaryDirectory() as tmp:
   assert m.auction_editorial_packet(c,'forum:101',now) is None
  with m.db() as c:
   c.execute('PRAGMA query_only=ON');c.execute('BEGIN');assert read_event_card(m,c,'forum:101',rev,now) is None
+  assert read_auction_readiness(m,c,'forum:101',rev,now) is None
  # Opening terms from exact first post of a configured auction topic, not last activity.
  auction_sid=next(k for k,v in m.EXT_FORUM_CONFIG.items() if v['kind']=='auction')
  topic='202';first='21';date=datetime.datetime.fromtimestamp(now-200,datetime.timezone.utc).isoformat()

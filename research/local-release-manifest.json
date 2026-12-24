@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 723562,
-      "sha256": "c6cd62c42a330b7b5755092c5c546a47a2eece9dc8ff8db711bdcff27ef15328"
+      "bytes": 723863,
+      "sha256": "240578d1e938c24ac06073d7f8cb6f71c002cb709c0638569255c26588530d00"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -178,19 +178,24 @@
       "sha256": "7c68141a340efbc18634d5e8fbf8aa21a5a5638d61770abeb4d4cbd127a01a9c"
     },
     {
+      "path": "editorial_ui/radar_citations.py",
+      "bytes": 4229,
+      "sha256": "f794dee246e1de0120dc563f5047bab49673d68ba202d8636995dd48f37b77e7"
+    },
+    {
       "path": "editorial_ui/radar_intake.py",
-      "bytes": 6595,
-      "sha256": "6680461ed394eaca161aba4b1af713ea7f203b81de47126e9aeb04921bdeccb6"
+      "bytes": 6876,
+      "sha256": "2895d828c521e2e5d3540aa06e2a3694714cc3a5ff75286c75b0b0d71dcbab00"
     },
     {
       "path": "editorial_ui/radar_render.py",
-      "bytes": 3759,
-      "sha256": "ea5efbce6094a8c81d6a7932f318d795c97946cd8ad647f2634828a16c1eba3c"
+      "bytes": 5512,
+      "sha256": "4ad55675f46edd107fd135cb2f2bce2116547e8b522c0b8dca8a1bb5bb5e9e91"
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 4857,
-      "sha256": "d85e139c84e9ee82fe569dfc6eaa9825110ffd869c9604d2a427cec35035a1fe"
+      "bytes": 5734,
+      "sha256": "1589f582081fb28690d6ba83d9f1ad3efd61b99b794663880cf3b6e33d569dd0"
     },
     {
       "path": "editorial_ui/review.py",
@@ -204,8 +209,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 34414,
-      "sha256": "ce28da17d207935759ee9c3813df35699ab19cb64cbec7698bf922169e546015"
+      "bytes": 34447,
+      "sha256": "07f90553c9677c25ed6bf1dc42b8f9e17589a98b0db0a7e81cb0388224cfb9f5"
     },
     {
       "path": "events/__init__.py",

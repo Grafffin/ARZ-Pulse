@@ -60,6 +60,41 @@ class RadarIntake(unittest.TestCase):
    with m.db() as c:after=(c.execute("SELECT count(*) FROM messages").fetchone()[0],c.execute("SELECT count(*) FROM radar_events").fetchone()[0])
    self.assertEqual(before,after)
   finally:server.shutdown();server.server_close();t.join()
+ def test_exact_citation_to_case_outside_ranked_feed(self):
+  m=self.m;now=self.now
+  f["setup"](m,15,10)
+  with m.db() as c:
+   desk=m.editorial_newsdesk_read(c,now)
+   from editorial_ui.workspace import identify
+   visible={identify(x)[0] for k in ("primary","research") for x in desk[k] if identify(x)}
+   choices=c.execute("SELECT event_id,revision,evidence FROM editorial_events WHERE kind='complaint' AND verification!='unavailable' ORDER BY event_id").fetchall()
+   eid,rev,raw=next(x for x in choices if x[0] not in visible)
+   url=json.loads(raw)[0]["reply_url"];self.assertTrue(url.startswith("https://forum.arizona-rp.com/"))
+   # A URL-only post must survive even without a topic keyword.
+   message(c,P1,20,now,url)
+   message(c,P1,21,now,"https://forum.arizona-rp.com/threads/999999999/")
+   message(c,P1,22,now,"https://forum.arizona-rp.com.evil.invalid/threads/9000/")
+  x=self.read();by={r["url"]:r for r in x["rows"]}
+  q=by["https://t.me/fixture_public_a/20"]["citations"][0]
+  self.assertEqual(q["relationship"],"same_known_post");self.assertEqual((q["case_key"],q["case_revision"]),(eid,rev));self.assertFalse(q["independent_confirmation"])
+  self.assertEqual(by["https://t.me/fixture_public_a/21"]["citations"][0]["relationship"],"current_case_missing")
+  self.assertNotIn("https://t.me/fixture_public_a/22",by)
+  server=m.ThreadingHTTPServer(("127.0.0.1",0),m.Panel);t=threading.Thread(target=server.serve_forever,daemon=True);t.start();base=f"http://127.0.0.1:{server.server_port}/editorial-workspace-v1";auth="Basic "+base64.b64encode(b"admin:fixture-password").decode()
+  def get(path):
+   with urllib.request.urlopen(urllib.request.Request(base+path,headers={"Authorization":auth}),timeout=10) as r:return r.read().decode()
+  try:
+   with patch.dict(os.environ,{"ARZPULSE_EDITORIAL_WORKSPACE":"local-db-fixture-v1"}):
+    h=get("?section=radar");self.assertIn("Открыть текущее дело",h);self.assertIn("Ссылка на известный пост",h)
+    from urllib.parse import urlencode
+    link="?"+urlencode(dict(id=eid,revision=rev,entry="radar",format="json"))
+    card=json.loads(get(link))["card"];self.assertIsNotNone(card);self.assertEqual(card["event_id"],eid)
+    self.assertIsNone(json.loads(get("?"+urlencode(dict(id=eid,revision=rev+1,entry="radar",format="json"))))["card"])
+    with m.db() as c:c.execute("UPDATE external_sources SET enabled=0 WHERE id='forum.3630'")
+    self.assertIsNone(json.loads(get(link))["card"])
+    x=json.loads(get("?section=radar&format=json"))["intake"]
+    q=next(r for r in x["rows"] if r["url"].endswith("/20"))["citations"][0]
+    self.assertEqual(q["relationship"],"current_case_missing")
+  finally:server.shutdown();server.server_close();t.join()
  def test_bounded_and_no_fuzzy_identity(self):
   with self.m.db() as c:
    for i in range(1000,2200):message(c,P1,i,self.now,"Бан")

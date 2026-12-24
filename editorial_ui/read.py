@@ -27,6 +27,16 @@ def read_workspace(app,c,params,now):
     if params.get("id"):
         id,rev=params["id"],params["revision"]
         selected=next((r for _,r in visible_rows(desk,params) if identify(r)==(id,rev)),None)
+        if selected is None and params.get("entry")=="radar" and re.fullmatch(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})",id) and re.fullmatch(r"[1-9][0-9]{0,9}",rev):
+            # Exact case pointer may fall outside the limited editorial feed.
+            # It still must be current, observed and not dismissed.
+            r=c.execute("SELECT kind,title,verification FROM editorial_events WHERE event_id=? AND revision=?",(id,int(rev))).fetchone()
+            if r and r[0] in ("complaint","auction","official_update") and r[2]!="unavailable":
+                try:
+                    app.editorial_current_for_relation(c,id,int(rev))
+                    from urllib.parse import urlencode
+                    selected=dict(kind=r[0],title=r[1],href="/editorial-brief?"+urlencode(dict(id=id,revision=rev)))
+                except (ValueError,TypeError,KeyError):pass
         if selected:
             kind=selected.get("kind")
             if kind=="complaint":

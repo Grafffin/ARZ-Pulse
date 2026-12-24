@@ -61,9 +61,9 @@ def _fact(f):
     return '<div class="fact"><small>'+e(SECTION_LABELS.get(f["section"],"Наблюдение"))+'</small><p>'+e(f["attributed_text"])+'</p><a href="'+e(f["source_url"])+'" rel="noreferrer">Точный пост</a> <small>'+e(f["source_date"])+'</small></div>'
 
 def _detail(card,params,context=None,review=None,readiness=None,presentation=None):
-    if not card:return empty("Дело недоступно или изменилось","Вернитесь в список и откройте текущую версию.",href(params,id=None,revision=None),"Вернуться")
+    if not card:return empty("Дело недоступно или изменилось","Вернитесь в список и откройте текущую версию.",href(params,id=None,revision=None,entry=None),"Вернуться")
     if card.get("schema")=="observed_research_card.v1":return observed_detail(card,params,readiness,presentation)
-    back=href(params,id=None,revision=None)
+    back=href(params,id=None,revision=None,entry=None)
     critical=card["state"]=="conflict_review"
     text='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(card["headline"])+'</h2><p class="muted">Причина интереса: '+e("Ответ с контекстом" if card.get("why_interesting") else "Проверка текущих свидетельств")+'</p></div>'
     if critical:text+='<div class="warning" role="alert"><strong>Сведения расходятся.</strong><p>Общий приговор не установлен. Требуется сверка.</p></div>'
@@ -201,7 +201,7 @@ def readiness_html(view,card=None):
 
 def observed_detail(card,params,readiness=None,presentation=None):
     presentation=presentation or {}
-    back=href(params,id=None,revision=None)
+    back=href(params,id=None,revision=None,entry=None)
     out='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(presentation.get("headline",LABEL.get(card["kind"],"История")))+'</h2><p class="muted">Только датированные, текущие наблюдения. Итог и фактическое исполнение отдельно.</p></div>'
     if card["state"]=="conflict_review":out+='<div class="warning" role="alert"><strong>Сведения противоречат друг другу.</strong><p>Общий вывод не установлен.</p></div>'
     out+='<section class="card"><h2>Главное из источников</h2>'+''.join(_fact(f) for f in card["facts"][:3])

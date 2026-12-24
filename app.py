@@ -7617,16 +7617,16 @@ class Panel(BaseHTTPRequestHandler):
    if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:'+str(self.server.server_port) or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
     self.send_error(403);return
    try:
-    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=7,keep_blank_values=True,strict_parsing=True)
-    if set(q)-{'section','q','kind','lane','id','revision','format'} or any(len(v)!=1 for v in q.values()):raise ValueError('workspace fields')
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=8,keep_blank_values=True,strict_parsing=True)
+    if set(q)-{'section','q','kind','lane','id','revision','format','entry'} or any(len(v)!=1 for v in q.values()):raise ValueError('workspace fields')
     p={k:v[0] for k,v in q.items()};fmt=p.pop('format','html')
-    if fmt not in ('html','json') or p.get('section','desk') not in ('desk','checks','sources','analytics','radar') or len(p.get('q',''))>100 or p.get('kind','all') not in ('all','complaint','auction','official_story','official_update','secondary_change') or p.get('lane','all') not in ('all','primary','research') or ('id' in p)!=('revision' in p):raise ValueError('workspace options')
+    if fmt not in ('html','json') or p.get('section','desk') not in ('desk','checks','sources','analytics','radar') or len(p.get('q',''))>100 or p.get('kind','all') not in ('all','complaint','auction','official_story','official_update','secondary_change') or p.get('lane','all') not in ('all','primary','research') or ('id' in p)!=('revision' in p) or p.get('entry','') not in ('','radar') or (p.get('entry')=='radar' and ('id' not in p or p.get('section','desk')!='desk')):raise ValueError('workspace options')
     if 'id' in p and not ((re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})',p['id']) and re.fullmatch(r'[1-9][0-9]{0,9}',p['revision'])) or (re.fullmatch(r'story:[a-f0-9]{32}',p['id']) and re.fullmatch(r'[a-f0-9]{64}',p['revision']))):raise ValueError('workspace selection')
     from contextlib import closing
     from types import SimpleNamespace
     from editorial_ui.read import read_workspace
     from editorial_ui.workspace import render
-    adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,forum_coverage_matrix=forum_coverage_matrix,forum_queue_dashboard=forum_queue_dashboard,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references,editorial_observed_tg_handles=editorial_observed_tg_handles,editorial_tg_public_peer=editorial_tg_public_peer,editorial_tg_url=editorial_tg_url)
+    adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,forum_coverage_matrix=forum_coverage_matrix,forum_queue_dashboard=forum_queue_dashboard,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references,editorial_observed_tg_handles=editorial_observed_tg_handles,editorial_tg_public_peer=editorial_tg_public_peer,editorial_tg_url=editorial_tg_url,editorial_forum_references=editorial_forum_references,official_direct_reference=official_direct_reference,editorial_current_for_relation=editorial_current_for_relation)
     with closing(db()) as c:
      # Existing local metadata cache only; no fetch or creation on GET.
      cache=DATA/'youtube-cache.db'

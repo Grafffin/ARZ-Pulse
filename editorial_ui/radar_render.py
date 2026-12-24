@@ -1,8 +1,9 @@
 """Private local early-intake view; exact safe links, no raw post body."""
 import datetime as dt
 import re
+from urllib.parse import urlencode
 from .tokens import e,badge,empty
-LABEL={"moderation":"Жалобы и наказания","outage":"Сбои","auction":"Аукционы","update":"Обновления и события","economy":"Экономика"}
+LABEL={"moderation":"Жалобы и наказания","outage":"Сбои","auction":"Аукционы","update":"Обновления и события","economy":"Экономика","source_reference":"Ссылка на источник"}
 def radar_html(view):
  if not view or view.get("schema")!="observed_radar_intake.v1" or not view.get("available"):
   return empty("Нет доступных источников для ранней проверки","Нужны актуальные публичные каналы и сохранённые наблюдения. Отсутствие источников не означает отсутствие новостей.")+'<a class="button secondary" href="/?page=radar">Прежний радар</a>'
@@ -15,8 +16,20 @@ def radar_html(view):
   if not re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",url):continue
   name=" · ".join(LABEL[x] for x in r["categories"] if x in LABEL) or "Тема неизвестна"
   stamp=dt.datetime.fromtimestamp(r["source_date"],dt.timezone.utc).strftime("%d.%m %H:%M UTC")
-  out+='<div class="fact"><div class="row"><strong>'+e(name)+'</strong><small>'+e(stamp)+'</small></div><p class="muted">'+('Короткий сигнал · ' if r["short"] else '')+'Сервер неизвестен · ревизия '+e(r["revision"])+(' · совпадений текста '+e(r["same_text_sample_count"]) if r["same_text_sample_count"]>1 else '')+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a></div>'
+  out+='<div class="fact"><div class="row"><strong>'+e(name)+'</strong><small>'+e(stamp)+'</small></div><p class="muted">'+('Короткий сигнал · ' if r["short"] else '')+'Сервер неизвестен · ревизия '+e(r["revision"])+(' · совпадений текста '+e(r["same_text_sample_count"]) if r["same_text_sample_count"]>1 else '')+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a>'
+  labels={"same_known_post":"Ссылка на известный пост","same_thread_reference":"Ссылка на известную тему","exact_official_card_reference":"Ссылка на официальную карточку","current_case_missing":"Точный источник, в текущей базе нет дела","unresolved_post":"Точный пост, тема не установлена","official_post_pointer":"Ссылка на официальный пост"}
+  for q in r.get("citations",[]):
+   target=q.get("target_url","")
+   if not re.fullmatch(r"https://(?:forum\.arizona-rp\.com/(?:threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|posts/[1-9][0-9]{0,19}/)|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+|t\.me/arizona_rpcom/[1-9][0-9]{0,9})",target):continue
+   out+='<div class="notice"><small>'+e(labels.get(q["relationship"],"Ссылка для проверки"))+' · не независимое подтверждение</small><p><a href="'+e(target)+'" rel="noreferrer">Точный первоисточник</a></p>'
+   key=q.get("case_key");rev=q.get("case_revision")
+   if isinstance(key,str) and re.fullmatch(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})",key) and type(rev) is int and rev>0:
+    href="/editorial-workspace-v1?"+urlencode(dict(id=key,revision=rev,entry="radar"))
+    out+='<a class="button secondary" href="'+e(href)+'">Открыть текущее дело</a>'
+   out+='</div>'
+  out+='</div>'
  out+='</section><section class="card"><h2>Прежние тематические группы</h2><p>Проверено членство: '+e(view["legacy_current_groups"])+' · устаревшие/недоступные: '+e(view["legacy_stale_groups"])+'</p><p class="muted">Группы остаются гипотезами; похожие записи не объединяются в подтверждённое событие.</p>'
  if view.get("legacy_group_scan_truncated"):out+='<p class="muted">Проверена ограниченная часть групп.</p>'
+ if view.get("citation_scan_truncated"):out+='<p class="muted">Ссылки проверены в пределах ограниченной выборки.</p>'
  out+='<a class="button secondary" href="/?page=radar">Прежний радар</a></section>'
  return out

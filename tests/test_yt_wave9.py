@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory() as d:
  m.external_yt_request=req
  assert m.external_yt_discovery_tick(now) and calls==['videos','channels']
  out={r[0]:(r[1],r[2]) for r in m.external_yt_discovery_rows()}
- for n in ids:assert out[n]==('resolved',ids[n])
- assert set(m.EXT_YT_CHANNELS)==existing and len(existing)==70
+ for n in ids:assert out[n]==('already_monitored' if n=='FOZEROV' else 'resolved',ids[n])
+ assert set(m.EXT_YT_CHANNELS)==existing and len(existing)==71
  with m.db() as c:assert c.execute("SELECT COUNT(*) FROM youtube_calls").fetchone()==(2,)
  print('PASS two research-only recent/historical public evidence candidates in one bounded 2-unit batch, unchanged activation')

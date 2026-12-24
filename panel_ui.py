@@ -416,7 +416,32 @@ def editorial_manual_auction_html(brief,csrf):
   out+='<label style="grid-column:1/-1"><input type=checkbox name=confirmed value=1 required> Лично проверил оригинал или попытался открыть именно этот пост</label><label style="grid-column:1/-1"><input type=checkbox name=authority value=1> Проверил полномочия автора (обязательно для итога или отмены)</label><button name=action value=save style="grid-column:1/-1">Сохранить наблюдение</button></form></details>'
  return out+'</section>'
 
-def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
+def editorial_revision_changes_html(history,compact=False):
+ states={'needs_review':'Нужна проверка','reply_available':'Есть ответ','same_post_agreement':'Совпадение полей одного поста','conflict':'Расхождение','official_reference':'Официальная ссылка','secondary_reference':'Вторичный источник','unavailable':'Недоступно'}
+ labels={'source_revision':'Ревизия источника','thread_status':'Статус темы','reply_post_id':'ID ответа (исторический)','detail_phase':'Этап проверки','reply_status':'Метка ответа','reply_date':'Дата ответа','outcome_check':'Проверка итога','outcome_field_count':'Заполнено полей итога','outcome_closed':'Закрытие торгов','outcome_date':'Дата итогового поста'}
+ values={'closed':'Закрыта','open':'Открыта','agreement':'Поля совпали','partial':'Частично','conflict':'Расхождение','body_missing':'Тело недоступно'}
+ def fmt(v):
+  if v is None:return 'Неизвестно'
+  if type(v) is bool:return 'Да' if v else 'Нет'
+  if isinstance(v,dict):return str(v.get('day') or 'Неизвестно')+(' '+v['time_utc']+' UTC' if v.get('time_utc') else ' · без точного времени')
+  return str(values.get(v,v))
+ out='<section><h2>Что изменилось в основаниях</h2><p class=meta>История наблюдений редакции (до 30 дней, максимум 6 переходов), не хронология самого игрового события. Старое состояние не является текущим доказательством.</p>'
+ if not history.get('current_snapshot_matches'):return out+'<p class=meta>Текущий исторический снимок отсутствует или не соответствует карточке.</p></section>'
+ if not history.get('history_complete'):out+='<p class=meta>История частичная: предыдущие снимки отсутствуют, ограничены или некорректны.</p>'
+ if not history.get('transitions'):return out+'<p class=meta>Пока нет сравнимых последовательных ревизий.</p></section>'
+ for change in history['transitions'][:2 if compact else 6]:
+  stamp=datetime.datetime.fromtimestamp(change['observed_at'],datetime.timezone.utc).strftime('%d.%m.%Y %H:%M UTC')
+  out+=f'<article><small class=meta>{E(stamp)} · v{change["from_revision"]} → v{change["to_revision"]}</small><div>{E(states.get(change["verification_before"],change["verification_before"]))} → {E(states.get(change["verification_after"],change["verification_after"]))}</div>'
+  if change['other_metadata_changed']:out+='<p class=meta>Изменились прочие метаданные карточки; конкретное изменение основания не установлено.</p>'
+  for x in change['changes'][:5 if compact else 20]:
+   typ={'reference_added':'Добавлен указатель','reference_removed':'Указатель больше не входит в карточку','metadata_changed':'Изменились метки источника'}[x['type']]
+   out+=f'<p><b>{E(typ)}</b> · <small>{E(x["provider"])} #{E(x["source_id"])}</small></p>'
+   for k,v in x['fields'].items():out+=f'<small class=meta>{E(labels.get(k,k))}: {E(fmt(v["before"]))} → {E(fmt(v["after"]))}</small><br>'
+  if change['truncated'] or compact and change['change_count']>5:out+='<p class=meta>Показана часть изменений.</p>'
+  out+='</article>'
+ return out+'</section>'
+
+def editorial_brief_html(brief,csrf=None,related_options=None,find=''): 
  # Standalone responsive page; JSON export is an explicit human action.
  types={'auction':'Аукцион','complaint':'Жалоба / пересмотр','official_update':'Официальное обновление','secondary_change':'Изменения предметов'}
  states={'needs_review':'Нужна проверка','reply_available':'Есть ответ, проверить решение','same_post_agreement':'Поля двух методов совпали','conflict':'Расхождение','official_reference':'Официальная ссылка','secondary_reference':'Вторичный источник','unavailable':'Недоступно'}
@@ -433,6 +458,7 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.55}main{max-width:950px;padding:24px;margin:auto}nav{display:flex;gap:12px;flex-wrap:wrap;justify-content:space-between;margin-bottom:24px}a{color:#a7c5ff}a.button{display:inline-block;text-decoration:none;background:#27344e;border:1px solid #465b7b;border-radius:8px;padding:9px 14px}h1{font-size:clamp(22px,4vw,36px);line-height:1.25;margin:14px 0;overflow-wrap:anywhere}h2{font-size:18px;margin:0 0 8px}p{margin:8px 0}section{border:1px solid #30394c;background:#1a202c;border-radius:13px;padding:18px;margin:14px 0}.meta{color:#a1aec4;font-size:13px}.warning{border-left:4px solid #f1c47b;background:#24242b}.badge{display:inline-block;border:1px solid #715c3f;background:#352d25;color:#ffdca2;border-radius:20px;padding:5px 12px;font-size:13px}progress{width:100%;height:8px;display:block;margin:10px 0 16px;accent-color:#70c3a2}a.jump{color:#a7c5ff;text-decoration:underline;text-underline-offset:3px}.check-state{display:inline-block;font-size:12px;border:1px solid #46536a;border-radius:20px;padding:3px 9px;margin:6px 0 2px;color:#b1bdd4}.check-state.checked{color:#a2e3c9;border-color:#487b67;background:#203d35}.check-state.blocked{color:#ffdaa0;border-color:#83623e;background:#3c3128}button[aria-pressed=true]{border-color:#79b8ff;background:#354d70}li{margin:8px 0}form{display:flex;flex-wrap:wrap;gap:8px;margin:9px 0}button{background:#27344e;border:1px solid #465b7b;border-radius:8px;color:#e8edf7;padding:8px 12px;cursor:pointer}button:focus-visible{outline:2px solid #a7c5ff}#related form{align-items:center}#related label{display:flex;flex-direction:column;gap:4px;max-width:100%;font-size:13px;color:#a1aec4}#related input:not([type=hidden]),#related select{max-width:100%;min-width:0;background:#111720;color:#e8edf7;border:1px solid #465b7b;border-radius:6px;padding:8px}#related input[type=number]{width:100px}#related label:has(input[type=checkbox]){flex-direction:row;align-items:center}article{padding:14px 0;border-bottom:1px solid #30394c;overflow-wrap:anywhere}article:last-child{border:0}footer{color:#a1aec4;font-size:12px;margin:24px 0}@media(max-width:600px){main{padding:14px}section{padding:14px}}</style><body><main>'''
  page+=f'<nav><a class=button href="{back}">← К редакции</a><a class=button href="{export}">JSON для локального анализа</a></nav><div class=meta>ARZ PULSE / ФАКТЧЕК · {E(types.get(brief["kind"],brief["kind"]))} · ревизия {brief["revision"]}</div><h1>{title}</h1><p class=meta>Заголовок из источника, не установленный факт · {E(brief["event_id"])}</p><span class=badge>{E(states.get(brief["verification"],brief["verification"]))}</span>'
  page+=f'<section class=warning><h2>Публиковать пока нельзя</h2><p>Обязательна ручная проверка оригиналов. Серверы обнаружения: {E(brief["server_labels_not_verified"] or "не определены")}.</p></section>'
+ page+=editorial_revision_changes_html(brief.get('revision_changes',{}))
  page+='<section id=checklist><h2>Чек-лист редактора</h2><p><a class=jump href="#evidence">К первоисточникам ↓</a></p><p class=meta>Отмечайте только лично проверенные пункты. При изменении источника отметки не переносятся. Даже полностью проверенный чек-лист не является разрешением на публикацию.</p>'
  checks=brief.get('checklist',[])
  count=sum(x['state']=='checked' for x in checks)
@@ -665,7 +691,7 @@ def editorial_packet_html(packet,selected):
  timeline=packet.get('source_chronology',{});dated=timeline.get('dated',[]);undated=timeline.get('undated',[])
  page+=f'<section id=chronology><h2>Хронология источников · {timeline.get("dated_count",0)}</h2><p class=meta>Даты публикаций, активности и ответов, а не время игровых событий. Даты без времени не определяют порядок внутри дня. UTC для точных отметок.</p>'
  if timeline.get('truncated'):page+='<p>Показана ограниченная подборка отметок.</p>'
- datekind={'thread_last_activity':'Последняя активность темы','search_thread_date':'Дата темы по поиску','search_post_date':'Дата сообщения по поиску','direct_reply_date':'Дата прямого ответа','direct_result_date':'Дата проверяемого итогового поста','official_source_date':'Дата официального материала','secondary_source_date':'Дата вторичного материала','video_publication_date':'Публикация видео','telegram_publication_date':'Публикация Telegram','source_date':'Дата источника'}
+ datekind={'thread_last_activity':'Последняя активность темы','search_thread_date':'Дата темы по поиску','search_post_date':'Дата сообщения по поиску','direct_reply_date':'Дата прямого ответа','direct_result_date':'Дата проверяемого итогового поста','official_source_date':'Дата официального материала','official_named_update_date':'Дата обновления из заголовка (не публикация)','secondary_source_date':'Дата вторичного материала','video_publication_date':'Публикация видео','telegram_publication_date':'Публикация Telegram','source_date':'Дата источника'}
  def anchors(item):
   ref=item.get('reference_id');links=f'<a class=ref href="#ref-{ref}">#{ref}</a>' if ref else ''
   links+=''.join(f'<a class=ref href="#video-{i}">Видео {i}</a>' for i in item.get('video_pointer_ids',[]))
@@ -694,6 +720,7 @@ def editorial_packet_html(packet,selected):
   relations=[lookup.get(r['relation'],r['relation']) for r in packet['relationships'] if r['other_event_id']==card['event_id']]
   page+=f'<section><p class=meta>{E("Основная карточка" if anchor else ", ".join(relations))} · {E(card["event_id"])} · ревизия {card["revision"]}</p><h2><a href="{href}">{E(card["headline_as_source_label"])}</a></h2><p>{E(states.get(card["verification"],card["verification"]))} · {E(card["server_labels_not_verified"] or "Общее")}</p>'
   page+='<p>Основания: '+''.join(f'<a class=ref href="#ref-{rid}">#{rid}</a>' for rid in card['source_references'])+'</p><ul>'+''.join('<li>'+E(x)+'</li>' for x in card['must_verify'])+'</ul>'
+  if card.get('revision_changes',{}).get('transitions'):page+=editorial_revision_changes_html(card['revision_changes'],compact=True)
   if card.get('manual_auction_observations'):
    page+='<h3>Ручные наблюдения — не независимое подтверждение</h3>'+''.join('<article>'+manual_auction_observation_html(row)+'</article>' for row in card['manual_auction_observations'])
   page+='</section>'

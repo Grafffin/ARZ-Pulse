@@ -71,6 +71,10 @@ EXT_YT_INTERVALS.update({cid:21600 for cid in EXT_YT_WAVE7_CHANNELS})
 EXT_YT_WAVE8_CHANNELS={'UCaFX4qLyWd5g36nqnQZC3dw':'SAM THE ЖTA','UC1JWn8yCrQOeJL9VCihrKQg':'КАТАЛИНА'}
 EXT_YT_CHANNELS.update(EXT_YT_WAVE8_CHANNELS)
 EXT_YT_INTERVALS.update({cid:21600 for cid in EXT_YT_WAVE8_CHANNELS})
+# FOZEROV: recent explicit game sample and exact API identity confirmed 05:52.
+EXT_YT_WAVE9_CHANNELS={'UCa79LlsC_s8TXXoFwCoPN7w':'FOZEROV'}
+EXT_YT_CHANNELS.update(EXT_YT_WAVE9_CHANNELS)
+EXT_YT_INTERVALS.update({cid:21600 for cid in EXT_YT_WAVE9_CHANNELS})
 
 EXT_YT_DISCOVERY={'Pakemaker': ('forHandle', 'pakemakergamechannel'), 'LennyFirst': ('forUsername', 'LennyFirst'), 'Young Seller': ('forHandle', 'YoungSellerSAMP'), 'Smoke Rivero': ('forHandle', 'Smoke_Rivero'), 'Leonardo Toren': ('forHandle', 'yumatoren'), 'Алик Лезгин': ('forHandle', 'alik.lezgin'), 'Рекс?': ('id', 'UC5hQyIjhY8o7Vqxni791log')}
 EXT_WAVE2_VID=re.compile(r'[A-Za-z0-9_-]{11}')
@@ -108,7 +112,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.71'
+APP_VERSION='0.13.72'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1129,6 +1133,66 @@ def editorial_manual_auction_remove(eid,revision,pid):
   c.execute('BEGIN IMMEDIATE')
   if not c.execute('SELECT 1 FROM editorial_events WHERE event_id=? AND revision=?',(eid,revision)).fetchone():raise ValueError('stale event')
   if not c.execute('DELETE FROM editorial_manual_auction WHERE event_id=? AND post_id=?',(eid,pid)).rowcount:raise ValueError('unknown observation')
+EDITORIAL_HISTORY_STATES={'needs_review','reply_available','same_post_agreement','conflict','official_reference','secondary_reference','unavailable'}
+EDITORIAL_HISTORY_REPLY={x+' · требует проверки полномочий автора' for x in ('В тексте: аукцион завершён','В тексте: жалоба принята','В тексте: жалоба отклонена','В тексте: отказано','В тексте: одобрено')}|{'Решение не распознано · читать оригинал','Ответ не классифицирован'}
+def editorial_history_snapshot(raw,event_id,now):
+ # Whitelist structural evidence only; never export raw historical evidence,
+ # original text, titles, profiles, amounts or a possibly stale link.
+ try:items=json.loads(raw)
+ except (TypeError,ValueError):return None
+ if not isinstance(items,list) or len(items)>50:return None
+ out={}
+ for x in items:
+  if not isinstance(x,dict):return None
+  p,i,u=(x.get(k) for k in ('provider','id','url'))
+  if not all(isinstance(v,str) for v in (p,i,u)) or len(i)>20 or len(u)>250 or editorial_identity(p,i,u)!=event_id:return None
+  if p.startswith('forum_') and not re.fullmatch('[1-9][0-9]{0,19}',i):return None
+  if (p,i) in out:return None
+  rev=x.get('revision')
+  if type(rev) is not int or not 1<=rev<=2**31-1:return None
+  status=x.get('status');status='closed' if isinstance(status,str) and (status=='Закрыта' or status.startswith('Закрыта · ')) else 'open' if isinstance(status,str) and (status=='Открыта' or status.startswith('Открыта · ')) else None
+  reply=x.get('reply_url');reply=re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+re.escape(event_id.split(':',1)[1])+r'/post-([1-9][0-9]{0,19})',reply) if isinstance(reply,str) else None
+  phase=x.get('phase');phase=phase if isinstance(phase,str) and phase in ('thread','posts','post','done') else None
+  label=x.get('reply_label');label=label if isinstance(label,str) and label in EDITORIAL_HISTORY_REPLY else None
+  check=x.get('check');check=check if isinstance(check,str) and check in ('agreement','partial','conflict','body_missing') else None
+  count=x.get('direct_fields');count=count if type(count) is int and 0<=count<=3 else None
+  closed=x.get('direct_closed');closed=closed if type(closed) is bool else None
+  out[(p,i)]=dict(source_revision=rev,thread_status=status,reply_post_id=reply[1] if reply else None,reply_status=label,detail_phase=phase,reply_date=editorial_packet_date(x.get('reply_date'),now),
+   outcome_check=check,outcome_field_count=count,outcome_closed=closed,outcome_date=editorial_packet_date(x.get('direct_date'),now))
+ return out
+
+def editorial_revision_changes(c,event_id,revision,current_state,current_raw,now):
+ # Seven snapshots => at most six adjacent changes. Retained 30-day history
+ # is evidence observation time, never an old source fact or event timestamp.
+ rows=c.execute("SELECT revision,verification,evidence,observed FROM editorial_history WHERE event_id=? AND revision<=? ORDER BY revision DESC LIMIT 8",(event_id,revision)).fetchall()
+ result=dict(kind='observed_evidence_changes_not_game_event_time',transitions=[],history_complete=False,limited=False,current_snapshot_matches=False)
+ if not rows or rows[0][:3]!=(revision,current_state,current_raw):return result
+ result['current_snapshot_matches']=True
+ result['limited']=len(rows)>7
+ rows=rows[:7]
+ result['history_complete']=rows[-1][0]==1 and not result['limited']
+ snaps=[]
+ for rev,state,raw,observed in rows:
+  if state not in EDITORIAL_HISTORY_STATES or type(observed) is not int or not 0<observed<=now:
+   snaps.append((rev,None,None,None));result['history_complete']=False
+  else:
+   data=editorial_history_snapshot(raw,event_id,now)
+   if data is None:result['history_complete']=False
+   snaps.append((rev,state,data,observed))
+ for newer,older in zip(snaps,snaps[1:]):
+  nr,ns,ndata,observed=newer;orv,os,odata,_=older
+  if nr!=orv+1 or ndata is None or odata is None:result['history_complete']=False;continue
+  changes=[];added=set(ndata)-set(odata);removed=set(odata)-set(ndata)
+  for key in sorted(added):changes.append(dict(provider=key[0],source_id=key[1],type='reference_added',fields={}))
+  for key in sorted(removed):changes.append(dict(provider=key[0],source_id=key[1],type='reference_removed',fields={}))
+  for key in sorted(set(ndata)&set(odata)):
+   before,after=odata[key],ndata[key]
+   fields={k:dict(before=before[k],after=after[k]) for k in before if before[k]!=after[k]}
+   if fields:changes.append(dict(provider=key[0],source_id=key[1],type='metadata_changed',fields=fields))
+  result['transitions'].append(dict(from_revision=orv,to_revision=nr,observed_at=observed,verification_before=os,verification_after=ns,
+   changes=changes[:20],change_count=len(changes),truncated=len(changes)>20,other_metadata_changed=not changes and ns==os))
+ return result
+
 def editorial_brief(event_id, revision):
  # On-demand, local fact-check packet for an authenticated human. Not a publication,
  # not an LLM prompt, never reads raw messages or video/stream transcripts.
@@ -1175,7 +1239,7 @@ def editorial_brief_read(c,event_id,revision):
  tg=editorial_tg_rows(c,event_id,rev,int(time.time())) if verification!='unavailable' else []
  choices=editorial_manual_auction_choices(event_id,records) if kind=='auction' and verification!='unavailable' else {}
  manual,stale=editorial_manual_auction_rows(c,event_id,rev,choices) if kind=='auction' else ([],[])
- return {'schema':'arzpulse.editorial_brief.v1','manual_auction_choices':choices,'manual_auction_observations':manual,'manual_auction_stale':stale,'telegram_pointers':tg,'telegram_stale_count':sum(not x['current'] for x in tg),'related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
+ return {'schema':'arzpulse.editorial_brief.v1','revision_changes':editorial_revision_changes(c,event_id,rev,verification,raw,int(time.time())),'manual_auction_choices':choices,'manual_auction_observations':manual,'manual_auction_stale':stale,'telegram_pointers':tg,'telegram_stale_count':sum(not x['current'] for x in tg),'related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
 
 def editorial_packet_date(raw,now):
  # Preserve precision and date semantics; never substitute fetch/update time.
@@ -1208,6 +1272,7 @@ def editorial_packet_timeline(references,pointers,now,tg_pointers=()):
   for record in ref['evidence']:
    provider=record['provider'];eid=record['event_id']
    add(labels.get(provider,'source_date'),editorial_packet_date(record.get('source_date'),now),ref['id'],[eid])
+   if record.get('official_title_date'):add('official_named_update_date',editorial_packet_date(record['official_title_date'],now),ref['id'],[eid])
    direct=record.get('direct_result')
    if direct:add('direct_result_date',editorial_packet_date(direct.get('date'),now),ref['id'],[eid])
  # Multiple timecoded clips from one video share a publication timestamp, not an event date.

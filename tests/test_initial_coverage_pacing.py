@@ -36,5 +36,5 @@ with tempfile.TemporaryDirectory() as d:
  with m.db() as c:c.execute("UPDATE external_sources SET last_success=?,status='OK' WHERE id=?",(now,new))
  assert m.external_worker_delay(now)==30
  total=sum(2*((86400+m.EXTERNAL_SPECS['youtube.'+x][3]-1)//m.EXTERNAL_SPECS['youtube.'+x][3])+1 for x in m.EXT_YT_CHANNELS)+len(m.EXT_YT_DISCOVERY)+2
- assert len(m.EXT_YT_CHANNELS)==70 and total==2439 and total<2500
- print('PASS 70 channels, forecast 2439, pending prioritization, guarded 15s initial pace, no rate/cooldown bypass, normal steady 30s')
+ assert len(m.EXT_YT_CHANNELS)==71 and total==2448 and total<2500
+ print('PASS 71 channels, forecast 2448, pending prioritization, guarded 15s initial pace, no rate/cooldown bypass, normal steady 30s')

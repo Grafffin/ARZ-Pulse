@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.109'
+APP_VERSION='0.13.110'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -684,7 +684,7 @@ def editorial_diagnostics(c,now):
    picked='thread_waited_7h' if row and now-row[0]>=7*3600 else 'thread_'+forum_detail_date_band(row[1],now) if row else 'thread_unknown'
  concrete,reasons=editorial_concrete_summary(c,now)
  official=editorial_official_tg_desk(c,now,days=7,include_items=False)
- return dict(method='opus_t1_v1',observed_at=now,cost_usd=0,revision_changes_since_instrumentation=revision_counts,
+ return dict(method='opus_t1_v1',observed_at=now,cost_usd=0,capacity_cache=capacity_diagnostics(),revision_changes_since_instrumentation=revision_counts,
   revision_alignment=dict(alignment),queue=dict(queue),next_selection_band=picked,
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
@@ -1028,8 +1028,87 @@ def official_recheck_error_band(exc,now):
  return reason
 
 def official_model_recheck_finish(peer,mid,now,status):
- if status not in ('observed_current','mismatch','not_returned','provider_error','floodwait','local_db_error','local_io_error','local_store_error','local_deferred'):raise ValueError('recheck status')
+ if status not in ('observed_current','mismatch','not_returned','provider_error','response_shape','floodwait','local_db_error','local_io_error','local_store_error','local_deferred'):raise ValueError('recheck status')
  with db() as c:c.execute('UPDATE official_model_rechecks SET state=?,checked=? WHERE peer=? AND mid=? AND state=\'reserved\'',(status,now,peer,mid))
+def official_recheck_finish_safe(peer,mid,now,status):
+ # A local status-write failure must not escape into the normal poll and
+ # invalidate a successful official channel identity observation.
+ try:
+  official_model_recheck_finish(peer,mid,now,status)
+ except sqlite3.Error:
+  print('Official recheck: local_db_error',flush=True)
+ except OSError:
+  print('Official recheck: local_io_error',flush=True)
+ except Exception:
+  print('Official recheck: local_store_error',flush=True)
+
+async def official_recheck_cycle(entity,peer,fetch,store,peer_of,wait_provider,pause_provider):
+ # One existing six-hour reservation; separate provider fetch from response
+ # validation and local writes. No retry or extra read on partial/missing data.
+ now=int(time.time())
+ if not capacity():return
+ try:ids=official_model_recheck_reserve(peer,now)
+ except Exception:return
+ if not ids:return
+ def finish_all(state):
+  for mid in ids:official_recheck_finish_safe(peer,mid,int(time.time()),state)
+ try:await wait_provider()
+ except Exception:
+  finish_all('local_deferred');return
+ # Source can disappear or proof expire while waiting for provider cooldown.
+ try:
+  with db() as c:authorized=_model_official_peer(c)==peer
+ except Exception:
+  finish_all('local_db_error');return
+ if not authorized or not capacity():finish_all('local_deferred');return
+ try:messages=await asyncio.wait_for(fetch(entity,ids=ids),timeout=45)
+ except Exception as exc:
+  if type(exc).__name__=='FloodWaitError':
+   seconds=getattr(exc,'seconds',0)
+   if type(seconds) in (int,float) and math.isfinite(seconds) and seconds>=0:pause_provider(seconds+5)
+   else:pause_provider(60)
+   official_recheck_error_band(exc,int(time.time()))
+   finish_all('floodwait');return
+  official_recheck_error_band(exc,int(time.time()))
+  finish_all('provider_error');return
+ # Telethon returns a list for an ID list. Tolerate the single-message shape
+ # only for one requested ID; never iterate strings/dictionaries as results.
+ if messages is None:messages=[]
+ elif not isinstance(messages,(list,tuple)):
+  if len(ids)==1 and type(getattr(messages,'id',None)) is int:messages=[messages]
+  else:finish_all('response_shape');return
+ if len(messages)>len(ids):finish_all('response_shape');return
+ found={};duplicate=set()
+ for m in messages:
+  mid=getattr(m,'id',None)
+  try:match=type(mid) is int and mid in ids and peer_of(m.peer_id)==peer and getattr(m,'date',None) is not None
+  except Exception:match=False
+  if match:
+   if mid in found:duplicate.add(mid)
+   found[mid]=m
+ for mid in ids:
+  m=found.get(mid)
+  if mid in duplicate:status='mismatch'
+  elif m is None:status='not_returned'
+  else:
+   try:
+    with db() as c:
+     still_current=_model_official_peer(c)==peer
+     before=c.execute('SELECT ts FROM messages WHERE chat=? AND id=?',(peer,mid)).fetchone() if still_current else None
+    ts=int(m.date.timestamp())
+    if not still_current:status='local_deferred'
+    elif not before or before[0]!=ts:status='mismatch'
+    elif not await store(peer,m):status='local_deferred'
+    else:
+     kind=media_kind(m)
+     with db() as c:
+      row=c.execute('SELECT m.ts,m.text,m.media,l.revision,l.deleted FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=?',(peer,mid)).fetchone()
+     status='observed_current' if row and row[:3]==(ts,m.raw_text,int(kind not in ('ignored','none'))) and row[3]>0 and row[4]==0 else 'mismatch'
+   except sqlite3.Error:status='local_db_error'
+   except OSError:status='local_io_error'
+   except Exception:status='local_store_error'
+  official_recheck_finish_safe(peer,mid,int(time.time()),status)
+
 def official_model_observe_unversioned(c,peer,mid,ts,text,media,ref):
  # Remote message just observed via ordinary source route, exact local
  # content/date/media. Revision 1 means first tracked local snapshot,
@@ -6151,9 +6230,51 @@ def resource_snapshot(force=False):
   _resource_cache=(now,snap)
   return snap.copy()
 def heavy_ok():return resource_snapshot(force=True)['state']=='normal'
+DATA_CAPACITY_LIMIT=5*1024**3
+DATA_CAPACITY_MARGIN=64*MIB
+_capacity_lock=threading.Lock()
+_capacity_cache=(0,None)
+_capacity_archive_active=False
+_capacity_stats={'scans':0,'hits':0,'vanished_files':0,'errors':0,'last_scan_ms':0}
+def data_capacity_probe():
+ # Concurrent archival can remove a path between enumeration and stat.
+ # Missing entries do not count as disk use; other failures fail closed.
+ total=0;vanished=0
+ for p in DATA.rglob('*'):
+  try:st=p.stat()
+  except FileNotFoundError:vanished+=1;continue
+  if stat.S_ISREG(st.st_mode):total+=st.st_size
+ return total,vanished
+def data_capacity_invalidate(archive_active=None):
+ global _capacity_cache,_capacity_archive_active
+ with _capacity_lock:
+  _capacity_cache=(0,None)
+  if archive_active is not None:_capacity_archive_active=bool(archive_active)
+def data_capacity_bytes():
+ global _capacity_cache
+ now=time.monotonic()
+ with _capacity_lock:
+  checked,old=_capacity_cache
+  if not _capacity_archive_active and old is not None and old<DATA_CAPACITY_LIMIT-DATA_CAPACITY_MARGIN and 0<=now-checked<2:
+   _capacity_stats['hits']+=1;return old
+  started=time.monotonic();_capacity_stats['scans']+=1
+  try:
+   total,vanished=data_capacity_probe()
+  except OSError:
+   _capacity_cache=(0,None);_capacity_stats['errors']+=1;return None
+  _capacity_cache=(time.monotonic(),total)
+  _capacity_stats['vanished_files']+=vanished;_capacity_stats['last_scan_ms']=round((time.monotonic()-started)*1000,2)
+  return total
+def capacity_diagnostics():
+ with _capacity_lock:
+  return dict(_capacity_stats,cached_bytes=_capacity_cache[1],limit_bytes=DATA_CAPACITY_LIMIT,archive_active=_capacity_archive_active)
 def capacity():
  if resource_snapshot()['state']=='critical':return False
- return sum(p.stat().st_size for p in DATA.rglob('*') if p.is_file())<5*1024**3 and shutil.disk_usage(DATA).free>8*1024**3
+ try:
+  if shutil.disk_usage(DATA).free<=8*1024**3:return False
+  size=data_capacity_bytes()
+  return size is not None and size<DATA_CAPACITY_LIMIT
+ except OSError:return False
 def add_sources(values, history=0):
  with db() as c:
   for v in values:
@@ -6717,46 +6838,7 @@ async def main():
     c.execute('INSERT OR IGNORE INTO attachments SELECT ?,?,?,NULL WHERE EXISTS(SELECT 1 FROM messages WHERE chat=? AND id=?)',(peer,m.id,kind,peer,m.id))
   return True
  async def official_model_recheck(entity,peer):
-  now=int(time.time())
-  try:ids=official_model_recheck_reserve(peer,now)
-  except Exception:return
-  if not ids:return
-  try:
-   await wait_provider()
-   messages=await client.get_messages(entity,ids=ids)
-   found={}
-   for m in messages or []:
-    mid=getattr(m,'id',None)
-    try:match=type(mid) is int and mid in ids and utils.get_peer_id(m.peer_id)==peer and getattr(m,'date',None) is not None
-    except Exception:match=False
-    if match:found[mid]=m
-   for mid in ids:
-    m=found.get(mid)
-    if m is None:status='not_returned'
-    else:
-     # A failure to persist one message is not a provider failure and must
-     # not abandon the rest of the response. Do not repair by guessing.
-     try:
-      with db() as c:
-       before=c.execute('SELECT ts FROM messages WHERE chat=? AND id=?',(peer,mid)).fetchone()
-      ts=int(m.date.timestamp())
-      if not before or before[0]!=ts:status='mismatch'
-      elif not await store(peer,m):status='local_deferred'
-      else:
-       kind=media_kind(m)
-       with db() as c:
-        row=c.execute('SELECT m.ts,m.text,m.media,l.revision,l.deleted FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=?',(peer,mid)).fetchone()
-       status='observed_current' if row and row[:3]==(ts,m.raw_text,int(kind not in ('ignored','none'))) and row[3]>0 and row[4]==0 else 'mismatch'
-     except sqlite3.Error:status='local_db_error'
-     except OSError:status='local_io_error'
-     except Exception:status='local_store_error'
-    official_model_recheck_finish(peer,mid,int(time.time()),status)
-  except errors.FloodWaitError as e:
-   pause_provider(e.seconds+5)
-   for mid in ids:official_model_recheck_finish(peer,mid,int(time.time()),'floodwait')
-  except Exception as exc:
-   official_recheck_error_band(exc,int(time.time()))
-   for mid in ids:official_model_recheck_finish(peer,mid,int(time.time()),'provider_error')
+  await official_recheck_cycle(entity,peer,client.get_messages,store,utils.get_peer_id,wait_provider,pause_provider)
  def media_active(c,peer,mid):
   return bool(c.execute("SELECT 1 FROM messages m WHERE m.chat=? AND m.id=? AND EXISTS(SELECT 1 FROM sources s WHERE s.peer=m.chat)",(peer,mid)).fetchone())
  def media_retry(peer,mid,attempts,reason,delay=None,generation=None):
@@ -6779,7 +6861,7 @@ async def main():
     dest=MEDIA/path
     if not dest.exists():
      tmp=MEDIA/(path+'.'+secrets.token_hex(4)+'.tmp')
-     try:tmp.write_bytes(encoded);os.replace(tmp,dest)
+     try:tmp.write_bytes(encoded);os.replace(tmp,dest);data_capacity_invalidate()
      finally:
       if tmp.exists():tmp.unlink()
    if kind is not None:
@@ -6922,7 +7004,10 @@ async def main():
  async def maintenance():
   while True:
    async with heavy_lock:
-    if heavy_ok() and shutil.disk_usage(DATA).free>8*1024**3:await asyncio.to_thread(archive)
+    if heavy_ok() and shutil.disk_usage(DATA).free>8*1024**3:
+     data_capacity_invalidate(archive_active=True)
+     try:await asyncio.to_thread(archive)
+     finally:data_capacity_invalidate(archive_active=False)
    await asyncio.sleep(300)
  async def analyze():
   while True:

@@ -99,6 +99,14 @@ with tempfile.TemporaryDirectory() as tmp:
   rev=row[0]
   c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
   card=read_event_card(m,c,'forum:101',rev,now)
+  from quality.sample_plan import export
+  sample=export(c,now=now,limit=60)
+  assert sample['selected']<=60
+  item=next(x for x in sample['items'] if x['kind']=='complaint' and any('101' in r['url'] for r in x['links']))
+  assert any(z['kind']=='outcome_phrase_mentioned' for o in item['observations'] for z in o['facts']),item
+  assert not item['publication_ready'] and not item['authority_verified']
+  assert 'Example_Player' not in repr(sample) and 'PRIVATE_NAME_FIXTURE' not in repr(sample) and 'PRIVATE_FIXTURE_BODY' not in repr(sample)
+
   assert card and card['kind']=='complaint',card
   assert not card['authority_verified'] and 'original_specific_context_missing' in card['missing']
   assert all('PRIVATE_NAME_FIXTURE' not in x['attributed_text'] for x in card['facts'])

@@ -34,6 +34,14 @@ with tempfile.TemporaryDirectory() as tmp:
  with m.db() as c:
   c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
   card=read_event_card(m,c,'official:123456',rev,now)
+  from quality.sample_plan import export
+  sample=export(c,now=now,limit=60)
+  assert sample['selected']<=60
+  item=next(x for x in sample['items'] if x['kind']=='official_update' and any('123456' in r['url'] for r in x['links']))
+  assert any(z['kind']=='official_change_statement' for o in item['observations'] for z in o['facts']),item
+  assert not item['publication_ready'] and not item['authority_verified']
+  assert 'Example_Player' not in repr(sample) and 'PRIVATE_NAME_FIXTURE' not in repr(sample) and 'PRIVATE_FIXTURE_BODY' not in repr(sample)
+
   assert card and card['kind']=='official_update' and all(x['date_kind']=='explicit_effective_date' for x in card['facts']),card
   assert any('до 10 000 000 000 VC$' in x['attributed_text'] for x in card['facts'])
   assert 'publication_date_unknown' in card['missing'] and not card['publication_ready']

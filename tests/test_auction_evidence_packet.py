@@ -43,6 +43,14 @@ with tempfile.TemporaryDirectory() as tmp:
  with m.db() as c:
   m.external_yt_attach(c);c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
   card=read_event_card(m,c,'forum:101',rev,now)
+  from quality.sample_plan import export
+  sample=export(c,now=now,limit=60)
+  assert sample['selected']<=60
+  item=next(x for x in sample['items'] if x['kind']=='auction' and any('101' in r['url'] for r in x['links']))
+  assert any(z['kind']=='auction_stake_mentioned' for o in item['observations'] for z in o['facts']),item
+  assert not item['publication_ready'] and not item['authority_verified']
+  assert 'Example_Player' not in repr(sample) and 'PRIVATE_NAME_FIXTURE' not in repr(sample) and 'PRIVATE_FIXTURE_BODY' not in repr(sample)
+
   assert card and card['kind']=='auction' and card['state']=='research_only',card
   assert any('29 000 000 000' in x['attributed_text'] and 'тип валюты не указан' in x['attributed_text'] for x in card['facts']),card
   assert not card['server_verified'] and not card['publication_ready']

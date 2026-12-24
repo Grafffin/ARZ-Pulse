@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory() as d:
  spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.capacity=lambda:True
  key=m.DATA/'forum-api.key';key.write_text('a'*32);key.chmod(0o600);m.external_forum_enable(True)
  real_time=time.time;now=int(real_time());sid='forum.3767';url=m.EXTERNAL_SPECS[sid][2]
- fixtures=[(b'not-json-secret','json_decode'),(json.dumps({'status':'not-success','message':'private-body-should-not-save'}).encode(),'forum_response_status'),(json.dumps({'status':'success','data':{}}).encode(),'forum_response_data'),(json.dumps({'status':'success','data':[{}]*51}).encode(),'forum_response_count'),(json.dumps({'status':'success','data':[{'thread_id':1,'thread_title':'Аукцион','is_closed':'true'}]}).encode(),'forum_closed_flag')]
+ fixtures=[(b'not-json-secret','json_decode'),(json.dumps({'status':'not-success','message':'private-body-should-not-save'}).encode(),'forum_response_status'),(json.dumps({'status':'success','data':{}}).encode(),'forum_response_data'),(json.dumps({'status':'success','data':[{}]*101}).encode(),'forum_response_count'),(json.dumps({'status':'success','data':[{'thread_id':1,'thread_title':'Аукцион','is_closed':'true'}]}).encode(),'forum_closed_flag')]
  for i,(raw,code) in enumerate(fixtures):
   t=now+i*400; m.time.time=lambda:t; m.external_forum_request=lambda *a:(200,{},raw)
   assert m.external_forum_tick(sid,url,t)

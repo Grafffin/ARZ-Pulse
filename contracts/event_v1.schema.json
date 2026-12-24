@@ -1,0 +1,259 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "event.v1"
+    },
+    "event_id": {
+      "type": "string",
+      "pattern": "^event:[a-f0-9]{32}$"
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.:-]{2,127}$"
+        },
+        "message_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      },
+      "required": [
+        "source_id",
+        "message_id"
+      ]
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "member_keys": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.:-]{2,127}$"
+          },
+          "message_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "source_id",
+          "message_id",
+          "revision"
+        ]
+      },
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^evd:[a-z0-9_-]{3,64}$"
+      },
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "first_seen": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4102444800
+    },
+    "last_changed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4102444800
+    },
+    "new_claim_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^clm:[a-z0-9_-]{3,64}$"
+      },
+      "maxItems": 200,
+      "uniqueItems": true
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "scope",
+              "time",
+              "object",
+              "source_revision",
+              "claim"
+            ]
+          },
+          "member_keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "source_id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_.:-]{2,127}$"
+                },
+                "message_id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 2147483647
+                }
+              },
+              "required": [
+                "source_id",
+                "message_id",
+                "revision"
+              ]
+            },
+            "maxItems": 40,
+            "uniqueItems": true
+          },
+          "state": {
+            "enum": [
+              "open",
+              "resolved"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "member_keys",
+          "state"
+        ]
+      },
+      "maxItems": 40,
+      "uniqueItems": true
+    },
+    "hype_score": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "confidence_score": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "news_value": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "decision": {
+      "enum": [
+        "watch",
+        "research",
+        "draft",
+        "skip"
+      ]
+    },
+    "server": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "world": {
+              "enum": [
+                "pc",
+                "mobile"
+              ]
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "world",
+            "key"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "state": {
+      "enum": [
+        "current",
+        "review",
+        "withdrawn"
+      ]
+    },
+    "publication_ready": {
+      "const": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "event_id",
+    "anchor",
+    "revision",
+    "member_keys",
+    "evidence_refs",
+    "first_seen",
+    "last_changed",
+    "new_claim_refs",
+    "conflicts",
+    "hype_score",
+    "confidence_score",
+    "news_value",
+    "decision",
+    "server",
+    "state",
+    "publication_ready"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "event_v1.schema.json staging proposal"
+}

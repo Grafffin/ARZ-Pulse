@@ -1,0 +1,170 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "signal.v1"
+    },
+    "source_id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.:-]{2,127}$"
+    },
+    "message_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "status": {
+      "enum": [
+        "active",
+        "edited",
+        "deleted"
+      ]
+    },
+    "published_at": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4102444800
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "observed_at": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4102444800
+    },
+    "server": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "world": {
+              "enum": [
+                "pc",
+                "mobile"
+              ]
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "required": [
+            "world",
+            "key"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "origin_group": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.:-]{2,127}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "text_hash": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^evd:[a-z0-9_-]{3,64}$"
+      },
+      "maxItems": 40,
+      "uniqueItems": true
+    },
+    "hype_score": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "modality": {
+      "enum": [
+        "reported",
+        "allegation",
+        "opinion",
+        "announcement",
+        "correction",
+        "reference",
+        "unknown"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "source_id",
+    "message_id",
+    "revision",
+    "status",
+    "published_at",
+    "observed_at",
+    "server",
+    "origin_group",
+    "text_hash",
+    "evidence_refs",
+    "hype_score",
+    "modality"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "status": {
+            "const": "deleted"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "text_hash": {
+            "type": "null"
+          },
+          "hype_score": {
+            "type": "null"
+          },
+          "evidence_refs": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "signal_v1.schema.json staging proposal"
+}

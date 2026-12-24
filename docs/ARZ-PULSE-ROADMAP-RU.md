@@ -168,3 +168,7 @@ V7 live 11 current/retained, +3, legacy 3, V7 0; [срез](V7-LIVE-DIAGNOSTICS-
 ### P0/K4 · Расхождения и история правок после 201112a
 
 Добавлены [причины проверки со ссылками](CASE-RESEARCH-DESK-RU.md), блокировка черновика и перенос спорных карточек из основной подборки. Исправлена воспроизведённая потеря возврата к старой редакции A → B → A. Проверены повтор A → A, смена даты, префикса и исправление ответа. Тесты Windows — 30 целевых, tests/check_current_lead.py, tests/test_forum_original_restore.py, 6 сценариев с локальным адаптером для POSIX (newsdesk, knowledge, resolution, direct recheck, V7/V8). В пяти кешированных Q2 v1 по-прежнему 171 original, 42 extract, 3 reply, 1 revision. Это не оценка точности. Визуальная проверка и Linux остаются открыты. Production без изменений. Следующий контроль — реальная разметка, нагрузка чтения хронологии и объём новых наблюдений при смене версии извлекателя.
+
+
+### 25.12.2026 00:53–00:57 UTC+04 · новый Master Roadmap, P00–P01
+По команде владельца основной план — [Master Roadmap P00–P69](ARZ-Pulse-Master-Roadmap-RU.md), этот файл сохранён как исторический журнал. [P00/P01](MASTER-ROADMAP-P00-P01-RU.md): pinned HEAD 395f8ea, Linux 3.12, 263 unittest без skip после фикса EventV1 schema path, расширенная A→B→A SQLite→HTML проверка PASS, обе replay матрицы PASS. V7/ретро исторические, ADMIN2 offline, production неизменён, $0. Следующий P02.

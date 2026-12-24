@@ -44,6 +44,34 @@ with tempfile.TemporaryDirectory() as tmp:
  assert card['next_check']=='authority'
  assert 'блокировка на 30 дн.' in html and 'Пункт правил 2.3' in html and 'жалоба принята' in html
  assert html.count('<details')==html.count('</details>')
+ # Regression at the real read/render boundary: a single selected reply is
+ # edited in place A -> B -> A. The current lead must not reuse old facts.
+ def edit_selected(body):
+  with m.db() as c:
+   payload=dict(text_content=body,html_content='<p>'+body+'</p>',create_date=now-10)
+   new_token=m.knowledge_forum_ingest(c,'forum_thread','100','11',1,'reply_statement',payload,now)
+   m.forum_case_reply_store(c,new_token,payload,'same',m.forum_reply_representation(body,payload['html_content'])[1],now)
+   c.execute("UPDATE forum_details SET reply_label=? WHERE thread_id='100'",('В тексте: '+body.lower()+' · требует проверки полномочий автора',))
+   m.editorial_mark_post(c,'forum_thread','100',now)
+  m.editorial_reconcile(now)
+  with m.db() as c:
+   current_rev=c.execute("SELECT revision FROM editorial_events WHERE event_id='forum:100'").fetchone()[0]
+  packet=m.editorial_brief('forum:100',current_rev)
+  projection=current_lead(packet,now)
+  rendered=editorial_brief_html(packet)
+  fragment=rendered.split('<section class="complaint-lead">',1)[1].split('</section>',1)[0]
+  assert 'post-11' in fragment and projection['next_check']=='authority'
+  assert not projection['publication_ready'] and not projection['authority_verified']
+  selected=[p for p in packet['forum_case_timeline']['posts'] if p['selected_reply']]
+  assert len(selected)==1 and selected[0]['source_token']==new_token
+  return new_token,packet,fragment
+ original_token=token
+ changed,_,fragment=edit_selected('Жалоба отклонена.')
+ assert changed!=original_token and 'жалоба отклонена' in fragment and 'жалоба принята' not in fragment
+ token,brief,fragment=edit_selected('Жалоба принята.')
+ assert token not in (original_token,changed) and 'жалоба принята' in fragment and 'жалоба отклонена' not in fragment
+ repeated,brief,fragment=edit_selected('Жалоба принята.')
+ assert repeated==token and 'жалоба принята' in fragment
  for patch in [dict(forum_recheck_pending=True),dict(verification='conflict'),dict(truncated_sources=True)]:
   assert current_lead(dict(brief,**patch),now)['timeline']==[]
  assert current_lead(brief,now+604801)['timeline']==[]

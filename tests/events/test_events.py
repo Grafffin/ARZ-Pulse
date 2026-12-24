@@ -224,8 +224,8 @@ class Tests(unittest.TestCase):
     def test_schema(self):
         try:import jsonschema
         except ImportError:self.skipTest("jsonschema missing")
-        path=Path("/tmp/arz-k0/contracts/event_v1.schema.json")
-        if not path.exists():self.skipTest("pinned schema unavailable")
+        path=Path(__file__).resolve().parents[2]/"contracts"/"event_v1.schema.json"
+        self.assertTrue(path.is_file(), "EventV1 schema missing from checkout")
         merge(self.s,self.a,self.b)
         for event in self.s.events():
             jsonschema.validate(event,json.loads(path.read_text()))

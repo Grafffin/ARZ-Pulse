@@ -110,6 +110,14 @@
       "name": "Короли Трех Лавок",
       "evidence": "https://telemetr.io/uz/channels/1196117642-sammasonarz",
       "reason": "Название по упоминанию; точной ссылки нет."
+    },
+    {
+      "name": "Фейкез — Telegram",
+      "evidence": [
+        "https://rutube.ru/video/11354a08efc20a98c62f331b527c6a88/",
+        "https://socprofile.com/ru/catalog/gaming/"
+      ],
+      "reason": "Разные вторичные указатели @fakezoff и @fakez; прямой публичный просмотр не подтверждён, не считать новым источником и не подключать."
     }
   ],
   "excluded": [

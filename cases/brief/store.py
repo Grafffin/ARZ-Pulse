@@ -1,6 +1,7 @@
 """Temporary/offline CaseV1 store. Never initialized by production app."""
 from __future__ import annotations
 import copy, json, sqlite3
+from contextlib import closing, contextmanager
 from pathlib import Path
 from . import digest, validate_packet
 
@@ -13,7 +14,11 @@ class CaseStore:
               CREATE TABLE IF NOT EXISTS case_revisions(
                 case_id TEXT NOT NULL, revision INTEGER NOT NULL, input_digest TEXT NOT NULL,
                 payload TEXT NOT NULL, PRIMARY KEY(case_id,revision));''')
-    def _db(self):return sqlite3.connect(self.path,timeout=10)
+    @contextmanager
+    def _db(self):
+        with closing(sqlite3.connect(self.path, timeout=10)) as connection:
+            with connection:
+                yield connection
     def put(self, packet, current_tokens):
         p=copy.deepcopy(packet);validate_packet(p,current_tokens)
         expected=digest({k:v for k,v in p.items() if k not in ('as_of','revision','input_digest')})

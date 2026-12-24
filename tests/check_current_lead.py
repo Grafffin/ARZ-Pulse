@@ -1,10 +1,17 @@
 import datetime,importlib.util,pathlib,shutil,sys,tempfile,time,types
+if sys.platform == 'win32':
+ # RSS monitoring is outside this SQLite fixture.
+ sys.modules['resource']=types.ModuleType('resource')
 sys.path.insert(0,str(pathlib.Path.cwd()))
 with tempfile.TemporaryDirectory() as tmp:
  d=pathlib.Path(tmp);shutil.copy2('app.py',d/'app.py');(d/'telegram-sources.json').write_text('{"sources":[]}');(d/'panel.password').write_text('fixture-password')
  sys.modules['semantic']=types.SimpleNamespace(status='fixture');sys.modules['telethon']=types.SimpleNamespace(TelegramClient=None,events=None,errors=None);sys.modules['radar']=types.SimpleNamespace();sys.modules['ocr']=types.SimpleNamespace(init=lambda db:None,status='fixture')
  spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.capacity=lambda:True
- key=m.DATA/'forum-api.key';key.write_text('a'*32);key.chmod(0o600);m.external_forum_enable(True)
+ key=m.DATA/'forum-api.key';key.write_text('a'*32);key.chmod(0o600)
+ if sys.platform == 'win32':
+  # NTFS does not implement the production POSIX mode check.
+  m.external_forum_key=lambda: 'a'*32
+ m.external_forum_enable(True)
  now=int(time.time());root='https://forum.arizona-rp.com/threads/'
  def stamp(delta):return datetime.datetime.fromtimestamp(now+delta,datetime.timezone.utc).isoformat()
  m.external_save('forum.3630',[(str(i),f'weak title {i}',root+str(i)+'/',stamp(-50),'Drake · Жалоба: заявление, не доказанный факт · Открыта') for i in range(100,101)],{},now)
@@ -37,3 +44,8 @@ with tempfile.TemporaryDirectory() as tmp:
  case['posts'][1]['url']=root+'101/post-11'
  assert current_lead(brief,now)['next_check']=='scope'
 
+ # SQLite context managers commit but keep file handles open on Windows.
+ c.close()
+ m.c.close()
+ import gc
+ gc.collect()

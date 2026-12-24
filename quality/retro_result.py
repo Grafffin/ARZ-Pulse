@@ -9,6 +9,7 @@ OUTCOMES = frozenset(("paired","schema","identity","state_changed_or_unknown",
     "date_changed_or_unknown","representation_missing","stale_revision",
     "oversize","rate_limit","auth","http_other","network_or_schema"))
 STOP = frozenset(("time_limit","provider_cooldown"))
+TERMINAL_OUTCOMES = frozenset(("auth", "rate_limit", "network_or_schema"))
 METRICS = frozenset(("v7_any","v8_any","v8_only","v7_only","v7_count","v8_count",
     "v7_conflict","v8_conflict","v8_correction","v7_disagreement","v8_disagreement"))
 TOP = frozenset(("method","eligible_in_bounded_pool","pool_limit","selected",
@@ -30,15 +31,24 @@ def summarize(doc):
     if not isinstance(totals,dict) or set(totals)-(OUTCOMES|STOP|METRICS):
         raise ValueError("unknown_result_field")
     t=Counter({k:_counter(v) for k,v in totals.items()})
-    if sum(t[k] for k in OUTCOMES)!=requests or sum(t[k] for k in STOP)>1:
+    if sum(t[k] for k in OUTCOMES)!=requests:
         raise ValueError("inconsistent_requests")
-    if requests<selected and not any(t[k] for k in STOP|{"auth","rate_limit","network_or_schema"}):
+    skipped_request_stops = sum(t[k] for k in STOP)
+    terminal_requests = sum(t[k] for k in TERMINAL_OUTCOMES)
+    if skipped_request_stops + terminal_requests > 1 or (skipped_request_stops and requests == selected):
+        raise ValueError("inconsistent_stop_reason")
+    if requests < selected and not (skipped_request_stops or terminal_requests):
         raise ValueError("missing_stop_reason")
     n=t["paired"]
     if any(t[k]>n for k in METRICS-{"v7_count","v8_count"}):
         raise ValueError("inconsistent_paired_count")
-    if not t["v7_only"]<=t["v7_any"]<=t["v7_count"]<=48*n or not t["v8_only"]<=t["v8_any"]<=t["v8_count"]<=48*n:
-        raise ValueError("inconsistent_extraction")
+    for version in ("v7", "v8"):
+        positive = t[f"{version}_any"]
+        conflicts = t[f"{version}_conflict"]
+        count = t[f"{version}_count"]
+        # An agreeing pair can contribute up to 48 candidates, with at least two for a conflict.
+        if max(t[f"{version}_only"], conflicts) > positive or not positive + conflicts <= count <= 48 * positive:
+            raise ValueError("inconsistent_extraction")
     both=t["v7_any"]-t["v7_only"]
     if both!=t["v8_any"]-t["v8_only"] or both+t["v7_only"]+t["v8_only"]>n:
         raise ValueError("inconsistent_pairing")

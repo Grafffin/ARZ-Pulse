@@ -41,6 +41,20 @@ class Desk(unittest.TestCase):
             self.assertEqual(desk([a,b]),desk([b,a]))
             self.assertEqual(desk([a,b])['cards'][0]['timeline'],[])
 
+    def test_mixed_thread_snapshot_revokes_previous_evidence(self):
+        good = page()
+        bad = copy.deepcopy(good)
+        bad['items'][0]['observations'][1]['url'] = 'https://forum.arizona-rp.com/threads/20/post-3'
+        for delta in (0, 1):
+            bad['as_of'] = good['as_of'] + delta
+            for pages in ([good, bad], [bad, good]):
+                result = desk(pages)
+                self.assertEqual(result['checks'], {'scope': 1})
+                self.assertEqual(result['cards'][0]['timeline'], [])
+                self.assertIsNone(result['cards'][0]['revision'])
+        good['as_of'] += 2
+        self.assertEqual(desk([bad, good])['checks'], {'authority': 1})
+
     def test_invalid_evidence(self):
         for change in (dict(date=None),dict(observed_at=1),dict(date='2026-12-22'),
                        dict(reply_diagnostics={'comparison':'conflicting_labels'})):

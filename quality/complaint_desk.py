@@ -93,6 +93,7 @@ def desk(pages):
     # One snapshot per thread, even across sampling seeds. Never backfill
     # a gap from an older revision or resolve ties by input order.
     current = {}
+    excluded_at = {}
     skipped = 0
     now = max(p['as_of'] for p in pages)
     for page in pages:
@@ -106,6 +107,13 @@ def desk(pages):
                 continue
             card = _lead(item,stamp)
             if card is None:
+                # A malformed new observation must not resurrect an older
+                # decision. Only explicit thread links can revoke a card.
+                for link in item['links']:
+                    match = FORUM.fullmatch(link['url'])
+                    if match and not match[2]:
+                        root = match[0]
+                        excluded_at[root] = max(stamp, excluded_at.get(root, 0))
                 skipped += 1
                 continue
             url = card['url']
@@ -118,6 +126,8 @@ def desk(pages):
             if not old or stamp>=old['as_of']:
                 current[url] = card
     for c in current.values():
+        if excluded_at.get(c['url'], 0) >= c['as_of']:
+            c.update(as_of=excluded_at[c['url']], timeline=[], revision=None, next_check='scope')
         c['action'] = ACTIONS[c['next_check']]
         kinds = {m['kind'] for x in c['timeline'] for m in x['mentions']}
         c['reasons'] = [LABELS[k] for k in sorted(kinds)]

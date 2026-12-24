@@ -15,6 +15,41 @@ class RetroResultTests(unittest.TestCase):
     def test_rate_limit(self):
         d=doc(paired=4,rate_limit=1);d["requests"]=5
         s=summarize(d);self.assertEqual(s["paired"],4);self.assertEqual(s["excluded"],{"rate_limit":1})
+    def test_accept_stop_before_first_request_and_on_last_request(self):
+        stopped = doc(provider_cooldown=1)
+        stopped["requests"] = 0
+        summary = summarize(stopped)
+        self.assertIsNone(summary["replay_coverage"])
+        self.assertIsNone(summary["cohort_yield"]["v8"])
+        self.assertEqual(summary["excluded"], {"provider_cooldown": 1})
+        self.assertEqual(summarize(doc(paired=39, auth=1))["excluded"], {"auth": 1})
+
+    def test_reject_impossible_stops(self):
+        for totals in (
+            {"paired": 38, "rate_limit": 2},
+            {"paired": 38, "auth": 1, "network_or_schema": 1},
+            {"paired": 39, "rate_limit": 1, "provider_cooldown": 1},
+            {"paired": 40, "time_limit": 1},
+        ):
+            with self.subTest(totals=totals), self.assertRaisesRegex(ValueError, "inconsistent_stop_reason"):
+                summarize(doc(**totals))
+
+    def test_reject_impossible_candidate_totals(self):
+        for version in ("v7", "v8"):
+            for positive, count, conflicts in ((0, 1, 0), (1, 49, 0), (1, 2, 2), (3, 4, 2)):
+                with self.subTest(version=version, positive=positive, count=count, conflicts=conflicts):
+                    totals = {f"{version}_any": positive, f"{version}_only": positive,
+                              f"{version}_count": count, f"{version}_conflict": conflicts}
+                    with self.assertRaisesRegex(ValueError, "inconsistent_extraction"):
+                        summarize(doc(paired=40, **totals))
+
+    def test_accept_candidate_limits_and_unmatched_diagnostics(self):
+        summary = summarize(doc(paired=40, v7_any=1, v7_only=1, v7_count=48, v7_conflict=1,
+                                v8_disagreement=1, v8_correction=1))
+        self.assertEqual(summary["paired_outcomes"], {"both": 0, "v7_only": 1, "v8_only": 0, "neither": 39})
+        self.assertEqual(summary["checks"]["v8_disagreement"], 1)
+        self.assertEqual(summary["checks"]["v8_correction"], 1)
+
     def test_no_data(self):
         d=doc();d.update(selected=0,eligible_in_bounded_pool=0,requests=0)
         self.assertIsNone(summarize(d)["cohort_yield"]["v8"])

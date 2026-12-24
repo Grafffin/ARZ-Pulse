@@ -536,70 +536,112 @@
       "trigger": "Необычно низкая цена продажи",
       "evidence": "Сравнимые завершённые торги одного класса и периода",
       "output": "Перцентиль с размером выборки. Убрать «дёшево» при нехватке аналогов",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_extension_matrix.py",
+        "method": "test_C06_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C07",
       "trigger": "Объект объявили рекордным",
       "evidence": "Стабильная категория и полное или явно ограниченное окно истории",
       "output": "«Максимум среди N известных итогов за период». Не «рекорд за всё время»",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_extension_matrix.py",
+        "method": "test_C07_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C08",
       "trigger": "Игрок выиграл несколько связанных лотов",
       "evidence": "Разные объекты, финальные результаты, подтверждённая игровая связь, возвраты",
       "output": "Посчитать победы. Владение и траты требуют отдельных доказательств",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_extension_matrix.py",
+        "method": "test_C08_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C09",
       "trigger": "Одновременно освободились бизнесы или киоски",
       "evidence": "Сверить несколько объектов, статус государства, аукциона и региона",
       "output": "Карта затронутых серверов. Возможный сбой не выдавать за причину",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_extension_matrix.py",
+        "method": "test_C09_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C10",
       "trigger": "Торги идут в альтернативной валюте",
       "evidence": "Условия и тип валюты отдельно от обычной цены имущества",
       "output": "Показывать исходные единицы. Никакого произвольного курса",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_extension_matrix.py",
+        "method": "test_C10_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C11",
       "trigger": "Выигрыш оспорен по процедуре",
       "evidence": "Правило шага, точная дата ставки, часовой пояс, решение ответственного",
       "output": "Связать апелляцию с раундом, не отменять итог самостоятельно",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_extension_matrix.py",
+        "method": "test_C11_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C12",
       "trigger": "Имущество передали, вернули или изъяли",
       "evidence": "Прямой акт, объект, основание и границы действия",
       "output": "Сообщать только про перечисленные активы. Нет акта — нет вывода о судьбе имущества",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_auction_extension_matrix.py",
+        "method": "test_C12_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D01",
@@ -1286,40 +1328,64 @@
       "trigger": "Очередь входа выросла или онлайн достиг пика",
       "evidence": "Сопоставимая метрика одного поставщика, временной ряд и лимит вместимости",
       "output": "Пик за конкретное окно. Не смешивать очередь и число играющих",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_incident_extension_matrix.py",
+        "method": "test_H07_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "H08",
       "trigger": "Жалобы на клиент после обновления",
       "evidence": "Версия, платформа, повторяемость, сообщение поддержки",
       "output": "Разделить ПК и мобильную версию. Не публиковать технические детали злоупотреблений",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_incident_extension_matrix.py",
+        "method": "test_H08_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "H09",
       "trigger": "Открытие, объединение или перенос серверов",
       "evidence": "Официальное объявление, сроки, правила сохранения имущества",
       "output": "План изменений по серверам и отдельная сверка фактического запуска",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_incident_extension_matrix.py",
+        "method": "test_H09_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "H10",
       "trigger": "Всплеск однотипных сообщений о потере игрового имущества",
       "evidence": "Уникальные подтверждённые случаи, даты, признаки общего события",
       "output": "Карточка масштаба и действия поддержки, без неподтверждённых обвинений",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_incident_extension_matrix.py",
+        "method": "test_H10_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "I01",

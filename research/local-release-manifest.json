@@ -348,6 +348,11 @@
       "sha256": "d91f0b3eebea8738597e1cd4942520ee39d59c1e8b0917c99d3ef01b8889265c"
     },
     {
+      "path": "radar_v1/rules/auction_extensions.py",
+      "bytes": 8439,
+      "sha256": "663d7963d96489c3df684888a40a593163dd23562f7ae1babe5d02e92cd612a8"
+    },
+    {
       "path": "radar_v1/rules/complaint_evidence.py",
       "bytes": 16889,
       "sha256": "7302214fec5602ee8994ad4dc4e68ffe973a0df83f4770749872d52a87e19d1f"
@@ -371,6 +376,11 @@
       "path": "radar_v1/rules/incident_evidence.py",
       "bytes": 8810,
       "sha256": "16b9f9c90a3380085c168d137b0a98c69c8a31804973bd5ddb4794c5416aad0a"
+    },
+    {
+      "path": "radar_v1/rules/incident_extensions.py",
+      "bytes": 6723,
+      "sha256": "0c65e18a046bc2900fe974d22bbf6e000f5cdef2d1ea2d5a2bf56424b9e2b471"
     },
     {
       "path": "radar_v1/rules/incidents.py",

@@ -1,0 +1,1783 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "case.v1"
+    },
+    "case_id": {
+      "type": "string",
+      "pattern": "^case:[a-z0-9_-]{3,64}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647
+    },
+    "input_digest": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "mode": {
+      "enum": [
+        "synthetic",
+        "historical",
+        "live"
+      ]
+    },
+    "as_of": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4102444800
+    },
+    "server": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "world": {
+              "enum": [
+                "pc",
+                "mobile"
+              ]
+            },
+            "key": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            "evidence_refs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/evidence_id"
+              },
+              "maxItems": 12,
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "world",
+            "key",
+            "label",
+            "evidence_refs"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "character_ref": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "ref": {
+              "$ref": "#/$defs/subject_id"
+            },
+            "game_id": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "alias": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "method": {
+              "enum": [
+                "stable_game_id",
+                "explicit_case_source",
+                "unresolved"
+              ]
+            },
+            "evidence_refs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/evidence_id"
+              },
+              "maxItems": 20,
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "ref",
+            "game_id",
+            "alias",
+            "method",
+            "evidence_refs"
+          ],
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "method": {
+                    "const": "stable_game_id"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "game_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64
+                  }
+                }
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "method": {
+                    "const": "unresolved"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "game_id": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "participants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ref": {
+            "$ref": "#/$defs/subject_id"
+          },
+          "role": {
+            "enum": [
+              "affected_character",
+              "claimant",
+              "decision_author",
+              "other_game_actor"
+            ]
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidence_id"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "ref",
+          "role",
+          "evidence_refs"
+        ]
+      },
+      "maxItems": 20,
+      "minItems": 0
+    },
+    "trigger": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "complaint",
+            "sanction_statement",
+            "appeal",
+            "discussion",
+            "correction"
+          ]
+        },
+        "anchor": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_.:-]{2,95}$"
+        },
+        "evidence_refs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/evidence_id"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "kind",
+        "anchor",
+        "evidence_refs"
+      ]
+    },
+    "timeline": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "phase": {
+            "enum": [
+              "allegation",
+              "response",
+              "decision",
+              "appeal",
+              "correction",
+              "context",
+              "reaction"
+            ]
+          },
+          "occurred_at": {
+            "$ref": "#/$defs/time"
+          },
+          "claim_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/claim_id"
+            },
+            "maxItems": 40,
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "phase",
+          "occurred_at",
+          "claim_refs"
+        ]
+      },
+      "maxItems": 120,
+      "minItems": 0
+    },
+    "sanction": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/claim_id"
+      },
+      "maxItems": 80,
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "appeal": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/claim_id"
+      },
+      "maxItems": 80,
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "rule_version": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/claim_id"
+      },
+      "maxItems": 80,
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "roles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/claim_id"
+      },
+      "maxItems": 80,
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "assets": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/claim_id"
+      },
+      "maxItems": 80,
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "list_entries": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/claim_id"
+      },
+      "maxItems": 80,
+      "minItems": 0,
+      "uniqueItems": true
+    },
+    "claims": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/claim_id"
+          },
+          "predicate": {
+            "enum": [
+              "sanction",
+              "decision",
+              "appeal",
+              "rule",
+              "role",
+              "achievement",
+              "asset_relation",
+              "asset_valuation",
+              "list_entry",
+              "alias_change",
+              "community_reaction",
+              "video_pointer"
+            ]
+          },
+          "subject": {
+            "$ref": "#/$defs/subject_id"
+          },
+          "value": {
+            "type": "object"
+          },
+          "modality": {
+            "enum": [
+              "statement",
+              "allegation",
+              "opinion",
+              "announced",
+              "decision",
+              "correction",
+              "reference"
+            ]
+          },
+          "state": {
+            "enum": [
+              "reported",
+              "verified",
+              "disputed",
+              "superseded",
+              "withdrawn"
+            ]
+          },
+          "server_key": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "occurred_at": {
+            "$ref": "#/$defs/time"
+          },
+          "valid_from": {
+            "$ref": "#/$defs/time"
+          },
+          "valid_to": {
+            "$ref": "#/$defs/time"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidence_id"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "refuting_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidence_id"
+            },
+            "maxItems": 30,
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "supersedes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/claim_id"
+            },
+            "maxItems": 20,
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "predicate",
+          "subject",
+          "value",
+          "modality",
+          "state",
+          "server_key",
+          "occurred_at",
+          "valid_from",
+          "valid_to",
+          "evidence_refs",
+          "refuting_refs",
+          "supersedes"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "sanction"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "ban",
+                        "mute",
+                        "jail",
+                        "warn",
+                        "other",
+                        "unknown"
+                      ]
+                    },
+                    "duration_value": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 999999
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "duration_unit": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "minutes",
+                            "hours",
+                            "days",
+                            "permanent"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "reason_game": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 240
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "duration_value",
+                    "duration_unit",
+                    "reason_game"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "decision"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "outcome": {
+                      "enum": [
+                        "imposed",
+                        "upheld",
+                        "changed",
+                        "revoked",
+                        "rejected",
+                        "accepted",
+                        "partial",
+                        "procedural",
+                        "no_decision",
+                        "unknown"
+                      ]
+                    },
+                    "scope": {
+                      "enum": [
+                        "sanction",
+                        "complaint",
+                        "unknown"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "outcome",
+                    "scope"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "appeal"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "state": {
+                      "enum": [
+                        "filed",
+                        "acknowledged",
+                        "reviewing",
+                        "resolved",
+                        "withdrawn",
+                        "unknown"
+                      ]
+                    },
+                    "case_link": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 128
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "case_link"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "rule"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "rule_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "version": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "effective_from": {
+                      "$ref": "#/$defs/time"
+                    },
+                    "effective_to": {
+                      "$ref": "#/$defs/time"
+                    },
+                    "comparison": {
+                      "enum": [
+                        "consistent",
+                        "apparent_discrepancy",
+                        "unclear",
+                        "not_checked"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "rule_id",
+                    "version",
+                    "effective_from",
+                    "effective_to",
+                    "comparison"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "role"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "role_game": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "organization": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "state": {
+                      "enum": [
+                        "held",
+                        "appointed",
+                        "left",
+                        "unknown"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "role_game",
+                    "organization",
+                    "state"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "achievement"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 160
+                    },
+                    "state": {
+                      "enum": [
+                        "reported",
+                        "awarded",
+                        "unknown"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "state"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "asset_relation"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "asset_type": {
+                      "enum": [
+                        "house",
+                        "business",
+                        "vehicle",
+                        "item",
+                        "other"
+                      ]
+                    },
+                    "asset_game_id": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 64
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "asset_label": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "relation": {
+                      "enum": [
+                        "owned",
+                        "rented",
+                        "listed",
+                        "bid",
+                        "won_auction",
+                        "transferred",
+                        "unknown"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "asset_type",
+                    "asset_game_id",
+                    "asset_label",
+                    "relation"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "asset_valuation"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "asset_type": {
+                      "enum": [
+                        "house",
+                        "business",
+                        "vehicle",
+                        "item",
+                        "other"
+                      ]
+                    },
+                    "asset_game_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "currency": {
+                      "enum": [
+                        "SA$",
+                        "VC$",
+                        "AZ"
+                      ]
+                    },
+                    "low": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]{0,18}$"
+                    },
+                    "high": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]{0,18}$"
+                    },
+                    "basis": {
+                      "enum": [
+                        "comparable_completed_sale",
+                        "official_fixed_price",
+                        "public_listed_price"
+                      ]
+                    },
+                    "sample_count": {
+                      "anyOf": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 10000
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "asset_type",
+                    "asset_game_id",
+                    "currency",
+                    "low",
+                    "high",
+                    "basis",
+                    "sample_count"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "list_entry"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "list_label": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "expanded_label": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 160
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "organization": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "scope": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "state": {
+                      "enum": [
+                        "reported_included",
+                        "included",
+                        "excluded",
+                        "expired",
+                        "unknown"
+                      ]
+                    },
+                    "reason_game": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "list_label",
+                    "expanded_label",
+                    "organization",
+                    "scope",
+                    "state",
+                    "reason_game"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "alias_change"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "from_alias": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "to_alias": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "game_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    }
+                  },
+                  "required": [
+                    "from_alias",
+                    "to_alias",
+                    "game_id"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "community_reaction"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "discussion",
+                        "criticism",
+                        "support",
+                        "question",
+                        "report",
+                        "unknown"
+                      ]
+                    },
+                    "public_statement": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 240
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "public_statement"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "predicate": {
+                  "const": "video_pointer"
+                }
+              },
+              "required": [
+                "predicate"
+              ]
+            },
+            "then": {
+              "properties": {
+                "value": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "enum": [
+                        "exact_forum_link",
+                        "exact_official_link",
+                        "candidate"
+                      ]
+                    },
+                    "content_verified": {
+                      "const": false
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "content_verified"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      },
+      "maxItems": 200,
+      "minItems": 0
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "$ref": "#/$defs/evidence_id"
+          },
+          "provider": {
+            "enum": [
+              "forum",
+              "telegram",
+              "youtube",
+              "rutube",
+              "official_help",
+              "arzhub",
+              "vk",
+              "fixture"
+            ]
+          },
+          "doc_key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.:-]{2,95}$"
+          },
+          "revision_token": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "source_url": {
+            "type": "string",
+            "pattern": "^https://",
+            "maxLength": 500
+          },
+          "origin_group": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.:-]{2,95}$"
+          },
+          "source_scope": {
+            "enum": [
+              "public_game",
+              "synthetic_fixture"
+            ]
+          },
+          "observed_at": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 4102444800
+          },
+          "published_at": {
+            "$ref": "#/$defs/time"
+          },
+          "state": {
+            "enum": [
+              "current",
+              "historical",
+              "withdrawn",
+              "unavailable"
+            ]
+          },
+          "locator": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "text_span",
+                  "structured_field",
+                  "document_reference"
+                ]
+              },
+              "digest": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "start": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 64000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "end": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 64000
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "field": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "digest",
+              "start",
+              "end",
+              "field"
+            ]
+          },
+          "authority": {
+            "enum": [
+              "unverified",
+              "attested_at_event",
+              "not_applicable"
+            ]
+          },
+          "authority_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidence_id"
+            },
+            "maxItems": 12,
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "doc_key",
+          "revision_token",
+          "source_url",
+          "origin_group",
+          "source_scope",
+          "observed_at",
+          "published_at",
+          "state",
+          "locator",
+          "authority",
+          "authority_refs"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "authority": {
+                  "const": "attested_at_event"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "authority_refs": {
+                  "minItems": 1
+                }
+              }
+            }
+          }
+        ]
+      },
+      "maxItems": 200,
+      "minItems": 1
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "identity",
+              "server",
+              "decision",
+              "duration",
+              "rule",
+              "ownership",
+              "list_state",
+              "source_revision",
+              "other"
+            ]
+          },
+          "claim_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/claim_id"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidence_id"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "uniqueItems": true
+          },
+          "state": {
+            "enum": [
+              "unresolved",
+              "resolved"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "claim_refs",
+          "evidence_refs",
+          "state"
+        ]
+      },
+      "maxItems": 50,
+      "minItems": 0
+    },
+    "missing": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "reason": {
+            "enum": [
+              "not_collected",
+              "not_observed",
+              "permission_not_verified",
+              "source_unavailable",
+              "different_server",
+              "identity_unresolved",
+              "ambiguous",
+              "stale",
+              "conflicting",
+              "not_applicable",
+              "insufficient_sample"
+            ]
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidence_id"
+            },
+            "maxItems": 12,
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "field",
+          "reason",
+          "evidence_refs"
+        ]
+      },
+      "maxItems": 60,
+      "minItems": 0
+    },
+    "news_reasons": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "axis": {
+            "enum": [
+              "novelty",
+              "impact",
+              "stage_change",
+              "explainer_value",
+              "verified_game_context",
+              "audience_signal",
+              "duplicate_penalty"
+            ]
+          },
+          "weight_points": {
+            "type": "integer",
+            "minimum": -20,
+            "maximum": 25
+          },
+          "claim_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/claim_id"
+            },
+            "maxItems": 12,
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidence_id"
+            },
+            "maxItems": 12,
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "axis",
+          "weight_points",
+          "claim_refs",
+          "evidence_refs"
+        ]
+      },
+      "maxItems": 20,
+      "minItems": 0
+    },
+    "scores": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "news_value": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "hype": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "news_value",
+        "hype",
+        "confidence"
+      ]
+    },
+    "next_checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_.:-]{2,95}$"
+          },
+          "kind": {
+            "enum": [
+              "verify_anchor",
+              "read_current_reply",
+              "follow_exact_case_reference",
+              "compare_rule_at_event",
+              "search_local_case_index",
+              "verify_game_scope",
+              "verify_public_case_context",
+              "verify_asset_reference",
+              "verify_list_reference",
+              "verify_video_pointer",
+              "review_conflict"
+            ]
+          },
+          "state": {
+            "enum": [
+              "due",
+              "done",
+              "blocked",
+              "skipped",
+              "waiting"
+            ]
+          },
+          "priority": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/evidence_id"
+            },
+            "maxItems": 12,
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 180
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "state",
+          "priority",
+          "evidence_refs",
+          "reason"
+        ]
+      },
+      "maxItems": 40,
+      "minItems": 0
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "enum": [
+            "watch",
+            "research",
+            "draft",
+            "skip"
+          ]
+        },
+        "reason_codes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "maxItems": 15,
+          "minItems": 1,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "state",
+        "reason_codes"
+      ]
+    },
+    "publication_ready": {
+      "const": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "case_id",
+    "revision",
+    "input_digest",
+    "mode",
+    "as_of",
+    "server",
+    "character_ref",
+    "participants",
+    "trigger",
+    "timeline",
+    "sanction",
+    "appeal",
+    "rule_version",
+    "roles",
+    "assets",
+    "list_entries",
+    "claims",
+    "evidence",
+    "conflicts",
+    "missing",
+    "news_reasons",
+    "scores",
+    "next_checks",
+    "decision",
+    "publication_ready"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/arzpulse/contracts/case-v1.schema.json",
+  "title": "ARZ Pulse CaseV1 (K0 proposal; never a publishing permission)",
+  "description": "Game-case scoped evidence contract, structural validation only. All refs and temporal/provenance checks require local K4 validation. No private profiles.",
+  "$comment": "Synthetic example contains no real player or source. Never publish automatically.",
+  "$defs": {
+    "time": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "utc": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4102444800
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "precision": {
+          "enum": [
+            "second",
+            "day",
+            "month",
+            "unknown"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "explicit_utc",
+            "explicit_zone",
+            "documented_zone",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "utc",
+        "precision",
+        "basis"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "utc": {
+                "type": "null"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "precision": {
+                "const": "unknown"
+              },
+              "basis": {
+                "const": "unknown"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "precision": {
+                "enum": [
+                  "second",
+                  "day",
+                  "month"
+                ]
+              },
+              "basis": {
+                "enum": [
+                  "explicit_utc",
+                  "explicit_zone",
+                  "documented_zone"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "evidence_id": {
+      "type": "string",
+      "pattern": "^evd:[a-z0-9_-]{3,64}$"
+    },
+    "claim_id": {
+      "type": "string",
+      "pattern": "^clm:[a-z0-9_-]{3,64}$"
+    },
+    "subject_id": {
+      "type": "string",
+      "pattern": "^sub:[a-z0-9_-]{3,64}$"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "synthetic"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "properties": {
+                "provider": {
+                  "const": "fixture"
+                },
+                "source_scope": {
+                  "const": "synthetic_fixture"
+                }
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "properties": {
+                "provider": {
+                  "not": {
+                    "const": "fixture"
+                  }
+                },
+                "source_scope": {
+                  "const": "public_game"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

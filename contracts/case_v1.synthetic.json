@@ -1,0 +1,458 @@
+{
+  "schema_version": "case.v1",
+  "case_id": "case:fixture01",
+  "revision": 1,
+  "input_digest": "b7f4cb75e833329660e6082693775508d8963b104a056fd80390d53a65c0022b",
+  "mode": "synthetic",
+  "as_of": 1798092660,
+  "server": {
+    "world": "pc",
+    "key": "pc:fixture",
+    "label": "Синтетический сервер",
+    "evidence_refs": [
+      "evd:original"
+    ]
+  },
+  "character_ref": {
+    "ref": "sub:affected",
+    "game_id": null,
+    "alias": null,
+    "method": "unresolved",
+    "evidence_refs": [
+      "evd:original"
+    ]
+  },
+  "participants": [
+    {
+      "ref": "sub:affected",
+      "role": "affected_character",
+      "evidence_refs": [
+        "evd:original"
+      ]
+    },
+    {
+      "ref": "sub:claimant01",
+      "role": "claimant",
+      "evidence_refs": [
+        "evd:original"
+      ]
+    },
+    {
+      "ref": "sub:decision01",
+      "role": "decision_author",
+      "evidence_refs": [
+        "evd:reply001"
+      ]
+    }
+  ],
+  "trigger": {
+    "kind": "complaint",
+    "anchor": "fixture:original",
+    "evidence_refs": [
+      "evd:original"
+    ]
+  },
+  "timeline": [
+    {
+      "phase": "allegation",
+      "occurred_at": {
+        "utc": 1798092000,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "claim_refs": [
+        "clm:claim001"
+      ]
+    },
+    {
+      "phase": "response",
+      "occurred_at": {
+        "utc": 1798092120,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "claim_refs": [
+        "clm:claim002"
+      ]
+    },
+    {
+      "phase": "appeal",
+      "occurred_at": {
+        "utc": 1798092300,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "claim_refs": [
+        "clm:claim003"
+      ]
+    },
+    {
+      "phase": "correction",
+      "occurred_at": {
+        "utc": 1798092600,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "claim_refs": [
+        "clm:claim004"
+      ]
+    }
+  ],
+  "sanction": [
+    "clm:claim001",
+    "clm:claim002",
+    "clm:claim004"
+  ],
+  "appeal": [
+    "clm:claim003"
+  ],
+  "rule_version": [],
+  "roles": [],
+  "assets": [],
+  "list_entries": [],
+  "claims": [
+    {
+      "id": "clm:claim001",
+      "predicate": "sanction",
+      "subject": "sub:affected",
+      "value": {
+        "kind": "ban",
+        "duration_value": 30,
+        "duration_unit": "days",
+        "reason_game": null
+      },
+      "modality": "allegation",
+      "state": "reported",
+      "server_key": "pc:fixture",
+      "occurred_at": {
+        "utc": 1798092000,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "valid_from": {
+        "utc": null,
+        "precision": "unknown",
+        "basis": "unknown"
+      },
+      "valid_to": {
+        "utc": null,
+        "precision": "unknown",
+        "basis": "unknown"
+      },
+      "evidence_refs": [
+        "evd:original"
+      ],
+      "refuting_refs": [],
+      "supersedes": []
+    },
+    {
+      "id": "clm:claim002",
+      "predicate": "decision",
+      "subject": "sub:affected",
+      "value": {
+        "outcome": "upheld",
+        "scope": "sanction"
+      },
+      "modality": "statement",
+      "state": "reported",
+      "server_key": "pc:fixture",
+      "occurred_at": {
+        "utc": 1798092120,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "valid_from": {
+        "utc": null,
+        "precision": "unknown",
+        "basis": "unknown"
+      },
+      "valid_to": {
+        "utc": null,
+        "precision": "unknown",
+        "basis": "unknown"
+      },
+      "evidence_refs": [
+        "evd:reply001"
+      ],
+      "refuting_refs": [],
+      "supersedes": []
+    },
+    {
+      "id": "clm:claim003",
+      "predicate": "appeal",
+      "subject": "sub:affected",
+      "value": {
+        "state": "filed",
+        "case_link": null
+      },
+      "modality": "statement",
+      "state": "reported",
+      "server_key": "pc:fixture",
+      "occurred_at": {
+        "utc": 1798092300,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "valid_from": {
+        "utc": null,
+        "precision": "unknown",
+        "basis": "unknown"
+      },
+      "valid_to": {
+        "utc": null,
+        "precision": "unknown",
+        "basis": "unknown"
+      },
+      "evidence_refs": [
+        "evd:appeal01"
+      ],
+      "refuting_refs": [],
+      "supersedes": []
+    },
+    {
+      "id": "clm:claim004",
+      "predicate": "decision",
+      "subject": "sub:affected",
+      "value": {
+        "outcome": "revoked",
+        "scope": "sanction"
+      },
+      "modality": "correction",
+      "state": "reported",
+      "server_key": "pc:fixture",
+      "occurred_at": {
+        "utc": 1798092600,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "valid_from": {
+        "utc": null,
+        "precision": "unknown",
+        "basis": "unknown"
+      },
+      "valid_to": {
+        "utc": null,
+        "precision": "unknown",
+        "basis": "unknown"
+      },
+      "evidence_refs": [
+        "evd:revisit1"
+      ],
+      "refuting_refs": [],
+      "supersedes": []
+    }
+  ],
+  "evidence": [
+    {
+      "id": "evd:original",
+      "provider": "fixture",
+      "doc_key": "fixture:original",
+      "revision_token": "e93464a00e9ee1c772a380f97b991f33efd68d8eb8e6442c1b5b573a4a3c7108",
+      "source_url": "https://example.invalid/fixture/original",
+      "origin_group": "fixture:publisher1",
+      "source_scope": "synthetic_fixture",
+      "observed_at": 1798092060,
+      "published_at": {
+        "utc": 1798092000,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "state": "current",
+      "locator": {
+        "kind": "structured_field",
+        "digest": "b111c6e1d318f203063e5c16bab43c108326af0aa2f7b65760c95547a43dbe52",
+        "start": null,
+        "end": null,
+        "field": "statement"
+      },
+      "authority": "unverified",
+      "authority_refs": []
+    },
+    {
+      "id": "evd:reply001",
+      "provider": "fixture",
+      "doc_key": "fixture:reply001",
+      "revision_token": "2da9c43f33e95fd0261aafb6790a4dbf67e89c25e50a153ea1d3a3b1dcceb929",
+      "source_url": "https://example.invalid/fixture/reply001",
+      "origin_group": "fixture:publisher1",
+      "source_scope": "synthetic_fixture",
+      "observed_at": 1798092180,
+      "published_at": {
+        "utc": 1798092120,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "state": "current",
+      "locator": {
+        "kind": "structured_field",
+        "digest": "a9f4b3d22a523fdada41c85c175425bcd15b32b4cd0f54d9433accd52d7195a1",
+        "start": null,
+        "end": null,
+        "field": "response"
+      },
+      "authority": "unverified",
+      "authority_refs": []
+    },
+    {
+      "id": "evd:appeal01",
+      "provider": "fixture",
+      "doc_key": "fixture:appeal01",
+      "revision_token": "7d4caa212295dcb47ce3688940f7894912afe410a878b3c0b15462734235e822",
+      "source_url": "https://example.invalid/fixture/appeal01",
+      "origin_group": "fixture:publisher1",
+      "source_scope": "synthetic_fixture",
+      "observed_at": 1798092360,
+      "published_at": {
+        "utc": 1798092300,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "state": "current",
+      "locator": {
+        "kind": "structured_field",
+        "digest": "da7e2d4b40b63f98e9fc566d7b5145da923c16c638a22c9f1885bf030e4dc72a",
+        "start": null,
+        "end": null,
+        "field": "appeal"
+      },
+      "authority": "unverified",
+      "authority_refs": []
+    },
+    {
+      "id": "evd:revisit1",
+      "provider": "fixture",
+      "doc_key": "fixture:revisit1",
+      "revision_token": "f8153ff5fe381b5801eca8652572305b42c40a1a5fd69a62db80eefd14c299b2",
+      "source_url": "https://example.invalid/fixture/revisit1",
+      "origin_group": "fixture:publisher1",
+      "source_scope": "synthetic_fixture",
+      "observed_at": 1798092660,
+      "published_at": {
+        "utc": 1798092600,
+        "precision": "second",
+        "basis": "explicit_utc"
+      },
+      "state": "current",
+      "locator": {
+        "kind": "structured_field",
+        "digest": "a9f4b3d22a523fdada41c85c175425bcd15b32b4cd0f54d9433accd52d7195a1",
+        "start": null,
+        "end": null,
+        "field": "response"
+      },
+      "authority": "unverified",
+      "authority_refs": []
+    }
+  ],
+  "conflicts": [
+    {
+      "kind": "decision",
+      "claim_refs": [
+        "clm:claim002",
+        "clm:claim004"
+      ],
+      "evidence_refs": [
+        "evd:reply001",
+        "evd:revisit1"
+      ],
+      "state": "unresolved"
+    }
+  ],
+  "missing": [
+    {
+      "field": "character_ref.game_id",
+      "reason": "identity_unresolved",
+      "evidence_refs": []
+    },
+    {
+      "field": "sanction.authority",
+      "reason": "not_observed",
+      "evidence_refs": []
+    },
+    {
+      "field": "rule_version",
+      "reason": "not_collected",
+      "evidence_refs": []
+    },
+    {
+      "field": "roles",
+      "reason": "identity_unresolved",
+      "evidence_refs": []
+    },
+    {
+      "field": "assets",
+      "reason": "identity_unresolved",
+      "evidence_refs": []
+    },
+    {
+      "field": "list_entries",
+      "reason": "identity_unresolved",
+      "evidence_refs": []
+    },
+    {
+      "field": "community_reaction",
+      "reason": "not_observed",
+      "evidence_refs": []
+    }
+  ],
+  "news_reasons": [
+    {
+      "axis": "stage_change",
+      "weight_points": 15,
+      "claim_refs": [
+        "clm:claim002",
+        "clm:claim004"
+      ],
+      "evidence_refs": [
+        "evd:reply001",
+        "evd:revisit1"
+      ]
+    },
+    {
+      "axis": "explainer_value",
+      "weight_points": 10,
+      "claim_refs": [
+        "clm:claim003"
+      ],
+      "evidence_refs": [
+        "evd:appeal01"
+      ]
+    }
+  ],
+  "scores": {
+    "news_value": 25,
+    "hype": null,
+    "confidence": null
+  },
+  "next_checks": [
+    {
+      "id": "check:verify1",
+      "kind": "verify_anchor",
+      "state": "due",
+      "priority": 100,
+      "evidence_refs": [
+        "evd:original",
+        "evd:reply001",
+        "evd:revisit1"
+      ],
+      "reason": "Сверить источник и полномочия в момент решения."
+    },
+    {
+      "id": "check:rules1",
+      "kind": "compare_rule_at_event",
+      "state": "blocked",
+      "priority": 75,
+      "evidence_refs": [],
+      "reason": "Нет применимой версии правила и подтвержденной причины."
+    }
+  ],
+  "decision": {
+    "state": "research",
+    "reason_codes": [
+      "unverified_authority",
+      "inconsistent_source_statements",
+      "unresolved_character"
+    ]
+  },
+  "publication_ready": false
+}

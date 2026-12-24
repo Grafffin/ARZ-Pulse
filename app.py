@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.83'
+APP_VERSION='0.13.84'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -164,6 +164,11 @@ def external_init():
 
   c.execute("CREATE TABLE IF NOT EXISTS forum_details(thread_id TEXT PRIMARY KEY,source_id TEXT NOT NULL,provider TEXT NOT NULL,revision INTEGER NOT NULL,title TEXT NOT NULL,phase TEXT NOT NULL,due INTEGER NOT NULL,updated INTEGER NOT NULL,failures INTEGER DEFAULT 0,pages INTEGER DEFAULT 0,original_id TEXT DEFAULT '',post_id TEXT DEFAULT '',status TEXT DEFAULT '',reply_date TEXT DEFAULT '',reply_url TEXT DEFAULT '',reply_label TEXT DEFAULT '')")
   c.execute('CREATE INDEX IF NOT EXISTS forum_details_due ON forum_details(phase,due)')
+  c.execute("CREATE TABLE IF NOT EXISTS forum_listing_versions(provider TEXT NOT NULL,thread_id TEXT NOT NULL,listing_generation INTEGER NOT NULL,last_activity_at TEXT NOT NULL,source_token INTEGER NOT NULL,pending_since INTEGER NOT NULL,PRIMARY KEY(provider,thread_id))")
+  c.execute("CREATE INDEX IF NOT EXISTS forum_listing_versions_pending ON forum_listing_versions(pending_since)")
+  c.execute("CREATE TABLE IF NOT EXISTS forum_detail_history(provider TEXT NOT NULL,thread_id TEXT NOT NULL,source_token INTEGER NOT NULL,recorded INTEGER NOT NULL,observed INTEGER NOT NULL,phase TEXT,original_id TEXT,post_id TEXT,status TEXT,reply_date TEXT,reply_url TEXT,reply_label TEXT,primary_shape TEXT,primary_date TEXT,primary_topics TEXT,PRIMARY KEY(provider,thread_id,source_token))")
+  c.execute("CREATE INDEX IF NOT EXISTS forum_detail_history_recorded ON forum_detail_history(recorded)")
+  c.execute("CREATE TABLE IF NOT EXISTS forum_primary_hash(provider TEXT NOT NULL,thread_id TEXT NOT NULL,source_token INTEGER NOT NULL,generation INTEGER NOT NULL,text_hash TEXT NOT NULL,html_hash TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(provider,thread_id))")
   # One bounded snapshot per detail task, no raw post body or extra post IDs.
   c.execute("CREATE TABLE IF NOT EXISTS forum_detail_observation(thread_id TEXT PRIMARY KEY,provider TEXT NOT NULL,revision INTEGER NOT NULL,page_size INTEGER,page_order TEXT NOT NULL DEFAULT 'unknown',other_candidates INTEGER NOT NULL DEFAULT 0,status_crosscheck TEXT NOT NULL DEFAULT 'unknown',body_comparison TEXT NOT NULL DEFAULT 'unknown',checked INTEGER NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_primary_observation(thread_id TEXT PRIMARY KEY,provider TEXT NOT NULL,revision INTEGER NOT NULL,original_id TEXT NOT NULL,source_date TEXT NOT NULL,body_shape TEXT NOT NULL,topics TEXT NOT NULL,post_count_hint INTEGER,last_post_hint TEXT,last_page_check TEXT NOT NULL DEFAULT 'pending',checked INTEGER NOT NULL)")
@@ -300,6 +305,9 @@ def editorial_reconcile(now):
     if sources:item['source_scopes']={k:sorted(v) for k,v in sorted(sources.items())}
     if phase=='done':
      item.update(reply_label=reply_label or 'Ответ не классифицирован',reply_date=reply_date or None)
+    if provider in ('forum_thread','forum_candidate'):
+     body_observation=c.execute('SELECT generation FROM forum_primary_hash WHERE provider=? AND thread_id=? AND source_token=?',(provider,remote,rev)).fetchone()
+     if body_observation:item['primary_body_generation']=body_observation[0]
     if check in ('agreement','partial','conflict','body_missing'):
      item.update(direct_fields=fields,direct_closed=None if closed is None else bool(closed),direct_date=post_date or None)
     evidence.append(item)
@@ -329,6 +337,7 @@ def editorial_reconcile(now):
    c.execute('DELETE FROM editorial_dirty WHERE event_id=?',(eid,))
   # Retain short evidence revision history; original source records have independent lifecycles.
   c.execute("DELETE FROM editorial_history WHERE observed<? AND NOT EXISTS(SELECT 1 FROM editorial_events e WHERE e.event_id=editorial_history.event_id AND e.revision=editorial_history.revision)",(now-30*86400,))
+  c.execute('DELETE FROM forum_detail_history WHERE recorded<?',(now-30*86400,))
   c.execute("DELETE FROM editorial_checklist WHERE updated<? AND NOT EXISTS(SELECT 1 FROM editorial_events e WHERE e.event_id=editorial_checklist.event_id AND e.revision=editorial_checklist.revision)",(now-30*86400,))
  return len(jobids)
 def editorial_source_stamp(value,now):
@@ -623,7 +632,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_versions=forum_listing_versions_summary(c),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -1429,7 +1438,17 @@ def editorial_brief(event_id, revision):
   raise ValueError('bad event request')
  with db() as c:
   c.execute('BEGIN')
-  return editorial_brief_read(c,event_id,revision)
+  brief=editorial_brief_read(c,event_id,revision)
+  # Human-only historical view. The shared packet/model path deliberately calls
+  # editorial_brief_read instead; no stale observation becomes current proof.
+  if event_id.startswith('forum:') and brief['verification']!='unavailable':
+   tid=event_id.split(':',1)[1]
+   prior=c.execute("""SELECT h.source_token,h.observed,h.phase,h.status,h.reply_date,h.reply_url,h.reply_label,h.primary_shape
+    FROM forum_detail_history h JOIN external_entries e ON e.provider=h.provider AND e.remote_id=h.thread_id
+    WHERE h.thread_id=? AND h.source_token<e.revision ORDER BY h.recorded DESC,h.source_token DESC LIMIT 5""",(tid,)).fetchall()
+   brief['prior_forum_observations']=[dict(source_revision=r[0],observed_at=r[1],phase=r[2],thread_status=r[3],reply_date=r[4],reply_url=r[5] if re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+tid+r'/post-[1-9][0-9]{0,19}',r[5] or '') else None,reply_label=r[6],primary_shape=r[7],current=False) for r in prior]
+   brief['forum_recheck_pending']=bool(c.execute("SELECT 1 FROM forum_listing_versions WHERE thread_id=? AND pending_since>0 LIMIT 1",(tid,)).fetchone())
+  return brief
 def editorial_brief_read(c,event_id,revision):
  row=c.execute('SELECT kind,title,scope,verification,revision,evidence,updated FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
  if not row:raise KeyError('unknown event')
@@ -3243,6 +3262,56 @@ def external_auction_tick(now,allow_backfill=False):
    c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+60,))
   return True
 
+def forum_listing_version_observe(c,provider,tid,before,title,url,activity,flags,now):
+ # The existing external_entries.revision remains a conservative freshness
+ # token. Content generation and observed activity are independent; a listing
+ # timestamp is not proof of a body edit or an event date.
+ if provider not in ('forum_thread','forum_candidate'):return
+ old=c.execute('SELECT revision FROM external_entries WHERE provider=? AND remote_id=?',(provider,tid)).fetchone()
+ prior_rev=old[0] if old else 0
+ state_change=bool(before and (before[:2]!=(title,url) or before[3].split(' · ',1)[-1]!=flags.split(' · ',1)[-1]))
+ date_change=bool(before and before[2]!=activity)
+ activity_change=provider=='forum_thread' and date_change
+ content_change=state_change or (provider=='forum_candidate' and date_change)
+ changed=state_change or date_change
+ c.execute("""INSERT OR IGNORE INTO forum_listing_versions(provider,thread_id,listing_generation,last_activity_at,source_token,pending_since)
+ VALUES(?,?,1,?,?,0)""",(provider,tid,before[2] if before and provider=='forum_thread' else activity if provider=='forum_thread' else '',prior_rev or 1))
+ if not before:return
+ if changed:
+  # Preserve only metadata of an actual observed response. Never clone an old
+  # reply into the new revision. Snapshot BEFORE the queue resets or cap defers.
+  c.execute("""INSERT OR IGNORE INTO forum_detail_history(provider,thread_id,source_token,recorded,observed,phase,original_id,post_id,status,reply_date,reply_url,reply_label,primary_shape,primary_date,primary_topics)
+   SELECT d.provider,d.thread_id,d.revision,?,d.updated,d.phase,d.original_id,d.post_id,d.status,d.reply_date,d.reply_url,d.reply_label,
+   coalesce(p.body_shape,''),coalesce(p.source_date,''),coalesce(p.topics,'[]')
+   FROM forum_details d LEFT JOIN forum_primary_observation p ON p.thread_id=d.thread_id AND p.provider=d.provider AND p.revision=d.revision
+   WHERE d.provider=? AND d.thread_id=? AND d.revision=? AND (d.phase='done' OR p.thread_id IS NOT NULL)""",(now,provider,tid,prior_rev))
+  c.execute("""UPDATE forum_listing_versions SET listing_generation=listing_generation+?,last_activity_at=?,source_token=?,
+   pending_since=CASE WHEN pending_since>0 THEN pending_since WHEN EXISTS(SELECT 1 FROM forum_details d WHERE d.provider=? AND d.thread_id=?) THEN ? ELSE 0 END
+   WHERE provider=? AND thread_id=?""",(int(content_change),activity if provider=='forum_thread' else '',prior_rev+1,provider,tid,now,provider,tid))
+  c.execute("DELETE FROM forum_detail_history WHERE provider=? AND thread_id=? AND source_token NOT IN (SELECT source_token FROM forum_detail_history WHERE provider=? AND thread_id=? ORDER BY source_token DESC LIMIT 5)",(provider,tid,provider,tid))
+
+def forum_observe_primary_hash(c,provider,tid,rev,data,now):
+ # Only a validated current thread response may establish an observed body
+ # generation. Compare like representations, not text-vs-HTML or missing body.
+ raw=data.get('text_content');visible,_=forum_visible_body(data.get('html_content'))
+ def digest(x):
+  return hashlib.sha256(x.encode('utf-8')).hexdigest() if isinstance(x,str) and x.strip() and len(x)<=64000 else ''
+ text_hash,html_hash=digest(raw),digest(visible)
+ if not text_hash and not html_hash:return
+ old=c.execute('SELECT generation,text_hash,html_hash FROM forum_primary_hash WHERE provider=? AND thread_id=?',(provider,tid)).fetchone()
+ changed=bool(old and ((old[1] and text_hash and old[1]!=text_hash) or (old[2] and html_hash and old[2]!=html_hash)))
+ c.execute("""INSERT INTO forum_primary_hash VALUES(?,?,?,?,?,?,?) ON CONFLICT(provider,thread_id) DO UPDATE SET
+ source_token=excluded.source_token,generation=excluded.generation,text_hash=CASE WHEN excluded.text_hash<>'' THEN excluded.text_hash ELSE text_hash END,
+ html_hash=CASE WHEN excluded.html_hash<>'' THEN excluded.html_hash ELSE html_hash END,observed=excluded.observed""",
+ (provider,tid,rev,(old[0]+int(changed)) if old else 1,text_hash,html_hash,now))
+
+def forum_listing_versions_summary(c):
+ return dict(tracked=c.execute('SELECT count(*) FROM forum_listing_versions').fetchone()[0],
+  pending=c.execute('SELECT count(*) FROM forum_listing_versions WHERE pending_since>0').fetchone()[0],
+  historical_observations=c.execute('SELECT count(*) FROM forum_detail_history').fetchone()[0],
+  listing_changes=c.execute('SELECT coalesce(sum(listing_generation-1),0) FROM forum_listing_versions').fetchone()[0],
+  observed_primary_changes=c.execute('SELECT coalesce(sum(generation-1),0) FROM forum_primary_hash').fetchone()[0])
+
 def external_forum_enqueue(c,sid,entries,baseline,now,changed=()):
  if EXT_FORUM_CONFIG[sid]['kind'] not in ('complaint','auction','start'):return
  provider=EXTERNAL_SPECS[sid][0]
@@ -3447,7 +3516,13 @@ def forum_recent_detail_candidates(c,now,limit=1):
  return c.execute(base+' ORDER BY stamp DESC,e.remote_id,e.provider LIMIT ?',(now-48*3600,now,max(1,min(32,int(limit))))).fetchall()
 def external_forum_detail_backfill(c,now):
  if c.execute("SELECT count(*) FROM forum_details WHERE phase IN ('thread','posts','post')").fetchone()[0]>=512:return False
- rows=forum_recent_detail_candidates(c,now,1)
+ rows=c.execute("""SELECT v.provider,v.thread_id,e.title,e.revision,d.source_id,0
+ FROM forum_listing_versions v JOIN external_entries e ON e.provider=v.provider AND e.remote_id=v.thread_id AND e.revision=v.source_token
+ JOIN forum_details d ON d.thread_id=v.thread_id AND d.provider=v.provider
+ JOIN external_sources s ON s.id=d.source_id AND s.enabled=1 AND s.provider=v.provider
+ WHERE v.pending_since>0 AND d.revision<>v.source_token AND d.phase NOT IN ('thread','posts','post')
+ ORDER BY v.pending_since,v.thread_id LIMIT 1""").fetchall()
+ if not rows:rows=forum_recent_detail_candidates(c,now,1)
  if not rows:return False
  provider,tid,title,rev,sid,_=rows[0]
  c.execute('''INSERT INTO forum_details(thread_id,source_id,provider,revision,title,phase,due,updated)
@@ -3622,6 +3697,7 @@ def external_forum_detail_tick(now,allow_backfill=False):
     changed=c.execute('UPDATE forum_details SET '+','.join(k+'=?' for k in patch)+',failures=0,due=?,updated=? WHERE thread_id=? AND revision=? AND provider=? AND phase=?',(*patch.values(),now+15,now,tid,rev,provider,phase)).rowcount
     if changed:
      if phase=='thread':
+      forum_observe_primary_hash(c,provider,tid,rev,data,now)
       c.execute('DELETE FROM forum_detail_observation WHERE thread_id=?',(tid,))
       c.execute("""INSERT INTO forum_primary_observation(thread_id,provider,revision,original_id,source_date,body_shape,topics,post_count_hint,last_post_hint,checked)
        VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(thread_id) DO UPDATE SET provider=excluded.provider,revision=excluded.revision,original_id=excluded.original_id,source_date=excluded.source_date,body_shape=excluded.body_shape,topics=excluded.topics,post_count_hint=excluded.post_count_hint,last_post_hint=excluded.last_post_hint,checked=excluded.checked,last_page_check='pending'""",(tid,provider,rev,patch['original_id'],*primary_observation,now))
@@ -3643,6 +3719,7 @@ def external_forum_detail_tick(now,allow_backfill=False):
        page_order=CASE WHEN revision=excluded.revision AND provider=excluded.provider THEN page_order ELSE 'unknown' END,
        other_candidates=CASE WHEN revision=excluded.revision AND provider=excluded.provider THEN other_candidates ELSE 0 END,
        provider=excluded.provider,revision=excluded.revision,status_crosscheck=excluded.status_crosscheck,body_comparison=excluded.body_comparison,checked=excluded.checked""",(tid,provider,rev,status_crosscheck,body_comparison,now))
+     if patch.get('phase')=='done':c.execute('UPDATE forum_listing_versions SET pending_since=0 WHERE provider=? AND thread_id=? AND source_token=?',(provider,tid,rev))
      for reason,count in issues.items():forum_record_error(c,'detail_'+phase,reason,now,count)
      editorial_mark_post(c,provider,tid,now)
   return True
@@ -4156,6 +4233,7 @@ def external_save(sid,entries,headers,now,issues=None,listing_count=None):
     elif before[2]!=pub:cause='forum_content_or_state'
     elif before[3]!=flags or not before[4]:cause='forum_scope_only'
     if cause:c.execute("INSERT INTO counters VALUES(?,1) ON CONFLICT(name) DO UPDATE SET value=value+1",('editorial_revision_'+cause,))
+    forum_listing_version_observe(c,provider,remote,before,title,url,pub,flags,now)
    c.execute("""INSERT INTO external_entries(provider,remote_id,title,url,first_seen,last_seen,baseline,published_label,flags) VALUES(?,?,?,?,?,?,?,?,?)
     ON CONFLICT(provider,remote_id) DO UPDATE SET revision=revision+CASE WHEN title<>excluded.title OR url<>excluded.url OR published_label<>excluded.published_label OR (CASE WHEN provider LIKE 'forum_%' AND instr(flags,' · ')>0 AND instr(excluded.flags,' · ')>0 THEN substr(flags,instr(flags,' · ')+3)<>substr(excluded.flags,instr(excluded.flags,' · ')+3) ELSE flags<>excluded.flags END) THEN 1 ELSE 0 END,
     title=excluded.title,url=excluded.url,last_seen=excluded.last_seen,published_label=excluded.published_label,flags=excluded.flags""",(provider,remote,title,url,now,now,0 if baseline else 1,pub,flags))

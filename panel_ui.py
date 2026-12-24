@@ -561,6 +561,14 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  page+=f'<nav><a class=button href="{back}">← К редакции</a><a class=button href="{export}">JSON для локального анализа</a></nav><div class=meta>ARZ PULSE / ФАКТЧЕК · {E(types.get(brief["kind"],brief["kind"]))} · ревизия {brief["revision"]}</div><h1>{title}</h1><p class=meta>Заголовок из источника, не установленный факт · {E(brief["event_id"])}</p><span class=badge>{E(states.get(brief["verification"],brief["verification"]))}</span>'
  page+=f'<section class=warning><h2>Публиковать пока нельзя</h2><p>Обязательна ручная проверка оригиналов. Серверы обнаружения: {E(brief["server_labels_not_verified"] or "не определены")}.</p></section>'
  page+=editorial_revision_changes_html(brief.get('revision_changes',{}))
+ if brief.get('forum_recheck_pending') or brief.get('prior_forum_observations'):
+  page+='<section class="warning"><h2>Предыдущие наблюдения форума</h2><p class="meta">История ранее полученных сведений. Не текущий ответ и не подтверждение решения.</p>'
+  if brief.get('forum_recheck_pending'):page+='<p class="badge">Ожидает повторной проверки</p>'
+  for previous in brief.get('prior_forum_observations',[])[:5]:
+   page+='<article><b>Ревизия '+E(str(previous['source_revision']))+' · историческая</b><p>'+E(previous.get('thread_status') or 'Статус неизвестен')+'</p><p>'+E(previous.get('reply_label') or 'Ответ не наблюдался')+' · '+E(previous.get('reply_date') or 'Дата неизвестна')+'</p>'
+   if previous.get('reply_url'):page+=safe_link(previous['reply_url'],'Ранее наблюдавшийся ответ')
+   page+='</article>'
+  page+='</section>' 
  page+=editorial_original_context_html(brief.get('original_statement_context'))
  model_preview=E('/editorial-model-preview?'+urllib.parse.urlencode(dict(id=brief['event_id'],revision=brief['revision'])))
  state=brief.get('model_state',{})

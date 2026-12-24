@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.84'
+APP_VERSION='0.13.85'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -593,7 +593,7 @@ def editorial_diagnostics(c,now):
  FROM forum_details d LEFT JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id
  LEFT JOIN external_sources s ON s.id=d.source_id LEFT JOIN forum_detail_observation o
  ON o.thread_id=d.thread_id AND o.provider=d.provider AND o.revision=d.revision""").fetchall()
- alignment=Counter();queue=Counter();blockers=Counter();reply_total=0
+ alignment=Counter();queue=Counter();blockers=Counter();unrecognized_shapes=Counter();unrecognized_dates=Counter();reply_total=0
  for drev,erev,phase,due,stamp,sid,enabled,tid,orig,pid,url,status,label,date,body,order in rows:
   if erev is None or drev!=erev:
    alignment['missing_entry' if erev is None else 'revision_mismatch']+=1
@@ -618,6 +618,9 @@ def editorial_diagnostics(c,now):
   elif editorial_basis_stamp(date,'complaint',now)<now-7*86400:reason='outside_window'
   else:reason='recognized_text_signal_not_authority_proof'
   blockers[reason]+=1
+  if reason in ('body_unavailable','unrecognized_outcome','representation_conflict'):
+   unrecognized_shapes[body if body in ('same_label','conflicting_labels','quoted_or_hidden','html_only_signal','text_only_signal','no_recognized_signal','html_unavailable') else 'unknown']+=1
+   unrecognized_dates['exact' if editorial_basis_stamp(date,'complaint',now) else 'missing_or_invalid']+=1
  selected=forum_detail_select(c,now)
  picked='none'
  if selected:
@@ -630,9 +633,9 @@ def editorial_diagnostics(c,now):
  return dict(method='opus_t1_v1',observed_at=now,cost_usd=0,revision_changes_since_instrumentation=revision_counts,
   revision_alignment=dict(alignment),queue=dict(queue),next_selection_band=picked,
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
-  concrete=concrete,editorial_gate_reasons=reasons,
+  concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_versions=forum_listing_versions_summary(c),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -3476,13 +3479,58 @@ def forum_detail_priority(source_date,source_id,due,now):
  # Hard FIFO band at seven hours: freshness cannot starve an older due job.
  if waiting>=28:return 1000+min(48,waiting)
  return fresh+auction+waiting
+# Fair scheduling applies to *starts* of topic checks, not all API calls.
+# A typical thread needs thread + posts + post. Giving starts 60% of total
+# requests could starve the 2 continuation steps; finish started checks first.
+FORUM_DETAIL_WHEEL=('fresh','recheck','fresh','oldest','fresh','recheck','fresh','fresh','oldest','recheck',
+ 'fresh','fresh','recheck','fresh','fresh','oldest','fresh','recheck','fresh','fresh')
+FORUM_DETAIL_LANES=('fresh','recheck','oldest')
+def forum_detail_select_policy(c,now):
+ rows=c.execute("""SELECT d.thread_id,d.source_id,d.provider,d.revision,d.phase,d.pages,d.original_id,d.post_id,d.failures,d.status,
+  d.due,e.published_label,coalesce(v.pending_since,0)
+  FROM forum_details d JOIN external_sources s ON s.id=d.source_id
+  JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+  LEFT JOIN forum_listing_versions v ON v.provider=d.provider AND v.thread_id=d.thread_id AND v.source_token=d.revision
+  WHERE s.enabled=1 AND d.phase IN ('thread','posts','post') AND d.due<=?""",(now,)).fetchall()
+ if not rows:return None,'none','none'
+ active=[r for r in rows if r[4]!='thread']
+ if active:
+  best=min(active,key=lambda r:(0 if r[4]=='post' else 1,r[10],r[0]))
+  return best[:10],'continuation','continuation'
+ seq=c.execute("SELECT value FROM counters WHERE name='forum_fair_start_seq'").fetchone()
+ planned=FORUM_DETAIL_WHEEL[(seq[0] if seq else 0)%len(FORUM_DETAIL_WHEEL)]
+ fresh=[r for r in rows if forum_detail_date_band(r[11],now) in ('day','three_days')]
+ recheck=[r for r in rows if r[12]>0]
+ # Oldest reserves actual FIFO service even when new traffic is continuous.
+ # It selects any oldest waiting task, not unknown dates as fresh content.
+ choices={'fresh':min(fresh,key=lambda r:(-forum_detail_priority(r[11],r[1],now,now),-editorial_source_stamp(r[11],now),r[10],r[0])) if fresh else None,
+  'recheck':min(recheck,key=lambda r:(r[12],r[10],r[0])) if recheck else None,
+  'oldest':min(rows,key=lambda r:(r[10],r[0]))}
+ for lane in dict.fromkeys((planned,'fresh','recheck','oldest')):
+  if choices[lane] is not None:return choices[lane][:10],planned,lane
+ raise AssertionError('due queue without choice')
+
 def forum_detail_select(c,now):
- c.create_function('forum_detail_priority',3,lambda date,sid,due:forum_detail_priority(date,sid,due,now),deterministic=True)
- return c.execute("""SELECT d.thread_id,d.source_id,d.provider,d.revision,d.phase,d.pages,d.original_id,d.post_id,d.failures,d.status
-   FROM forum_details d JOIN external_sources s ON s.id=d.source_id JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
-   WHERE s.enabled=1 AND d.phase IN ('thread','posts','post') AND d.due<=?
-   ORDER BY CASE d.phase WHEN 'post' THEN 0 WHEN 'posts' THEN 1 ELSE 2 END,
-   CASE WHEN d.phase='thread' THEN forum_detail_priority(e.published_label,d.source_id,d.due) ELSE 0 END DESC,d.due,d.thread_id LIMIT 1""",(now,)).fetchone()
+ return forum_detail_select_policy(c,now)[0]
+
+def forum_detail_dispatch_record(c,planned,lane):
+ # Call only after the existing API reservation accepted the attempt.
+ if lane=='continuation':
+  keys=('forum_fair_dispatched_continuation',)
+ elif planned in FORUM_DETAIL_LANES and lane in FORUM_DETAIL_LANES:
+  keys=('forum_fair_start_seq','forum_fair_dispatched_'+lane,'forum_fair_planned_'+planned)
+  if lane!=planned:keys+=('forum_fair_fallback',)
+ else:raise ValueError('invalid forum detail lane')
+ for name in keys:c.execute('INSERT INTO counters VALUES(?,1) ON CONFLICT(name) DO UPDATE SET value=value+1',(name,))
+
+def forum_detail_fair_summary(c,now):
+ allowed={'forum_fair_start_seq','forum_fair_fallback','forum_fair_dispatched_continuation'}|{'forum_fair_'+t+'_'+lane for t in ('dispatched','planned') for lane in FORUM_DETAIL_LANES}
+ counts={k:v for k,v in c.execute("SELECT name,value FROM counters WHERE name LIKE 'forum_fair_%'") if k in allowed}
+ _,planned,lane=forum_detail_select_policy(c,now)
+ return dict(method='weighted_topic_starts_v1',planned_next=planned,actual_next=lane,started=counts.get('forum_fair_start_seq',0),
+  reserved_continuations=counts.get('forum_fair_dispatched_continuation',0),fallbacks=counts.get('forum_fair_fallback',0),
+  planned={x:counts.get('forum_fair_planned_'+x,0) for x in FORUM_DETAIL_LANES},dispatched={x:counts.get('forum_fair_dispatched_'+x,0) for x in FORUM_DETAIL_LANES})
+
 def forum_detail_triage(c,now):
  # Bounded by existing queue cap. Aggregates only, never raw bodies or thread IDs.
  bands={k:0 for k in ('day','three_days','week','older','unknown')}
@@ -3645,17 +3693,18 @@ def external_forum_detail_tick(now,allow_backfill=False):
  key=external_forum_key()
  if not key:return False
  with db() as c:
-  row=forum_detail_select(c,now)
+  row,planned,lane=forum_detail_select_policy(c,now)
   if not row and allow_backfill:
    c.execute('BEGIN IMMEDIATE')
-   row=forum_detail_select(c,now)
-   if not row and external_forum_detail_backfill(c,now):row=forum_detail_select(c,now)
+   row,planned,lane=forum_detail_select_policy(c,now)
+   if not row and external_forum_detail_backfill(c,now):row,planned,lane=forum_detail_select_policy(c,now)
  if not row:return False
  tid,sid,provider,rev,phase,pages,orig,pid,failures,thread_status=row
  mode,due=external_forum_reserve(now)
  if mode=='wait':return False
  uri=f'forum/thread/{tid}' if phase=='thread' else f'forum/thread/{tid}/posts?page={pages}' if phase=='posts' else f'forum/post/{pid}'
  try:
+  with db() as c:forum_detail_dispatch_record(c,planned,lane)
   code,headers,raw=external_forum_request(EXT_FORUM_BASE+uri,key)
   now=int(time.time())
   if code==429:

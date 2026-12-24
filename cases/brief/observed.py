@@ -199,3 +199,106 @@ def validate_selection(card,selection):
     # A selected narrative must include every available section, not erase
     # an original claim while retaining its reply, or the opening of an auction.
     return {facts[r]["section"] for r in refs}=={f["section"] for f in facts.values()}
+
+
+def read_complaint_dto(app,c,event_id,revision,now):
+    """P16: current, private complaint research DTO including incomplete cases.
+
+    Bounded actual-ingest metadata and typed facts only, never raw bodies.
+    Unknown context is not silently filled by the synthetic CaseV1 adapters.
+    This is distinct from the old stricter research outline and does not
+    alter existing HTTP routes or enable production access.
+    """
+    _require_snapshot(c,now)
+    if not isinstance(event_id,str) or not re.fullmatch(r"forum:[1-9][0-9]{0,19}",event_id):
+        return None
+    if type(revision) is not int or revision<1:return None
+    row=c.execute("SELECT kind,revision,verification FROM editorial_events WHERE event_id=?",(event_id,)).fetchone()
+    if not row or row[0]!="complaint" or row[1]!=revision or row[2]=="unavailable":return None
+    tid=event_id.split(":")[1]
+    if c.execute("SELECT 1 FROM editorial_dirty WHERE event_id=?",(event_id,)).fetchone() or c.execute("SELECT 1 FROM forum_listing_versions WHERE thread_id=? AND pending_since>0",(tid,)).fetchone():
+        return None
+    if c.execute("SELECT 1 FROM editorial_review WHERE event_id=? AND state='dismissed'",(event_id,)).fetchone():return None
+    # Bind the card to at least one current enabled source listing for this
+    # exact native topic, never merely an arbitrary editorial member.
+    records=c.execute("""SELECT DISTINCT x.provider,x.revision,x.url,r.source_id
+      FROM editorial_members m JOIN external_entries x ON x.provider=m.provider AND x.remote_id=m.remote_id
+      JOIN external_refs r ON r.provider=x.provider AND r.remote_id=x.remote_id
+      JOIN external_sources s ON s.id=r.source_id AND s.enabled=1
+      WHERE m.event_id=? AND x.remote_id=? AND x.provider IN ('forum_thread','forum_candidate')""",(event_id,tid)).fetchall()
+    root=f"https://forum.arizona-rp.com/threads/{tid}/"
+    if not records or any(x[2]!=root for x in records):return None
+    scopes=sorted({app.EXT_FORUM_CONFIG.get(x[3],{}).get("server") for x in records
+                   if isinstance(app.EXT_FORUM_CONFIG.get(x[3],{}).get("server"),str)})
+    case=app.forum_case_timeline(c,event_id,now)
+    missing={"authority_at_decision_date","game_character_identity","rule_version_at_event","appeal_link","asset_or_list_context"}
+    facts=[];sources=[];checks=[];change=None
+    seen=set()
+    if case:
+        if case.get("source_revision") not in {x[1] for x in records}:return None
+        for p in case.get("posts",[])[:50]:
+            url,token,date=p.get("url"),p.get("source_token"),p.get("source_date")
+            match=FORUM.fullmatch(url or "")
+            if not match or match[1]!=tid or not isinstance(token,str) or not TOKEN.fullmatch(token) or token in seen or p.get("observed_current_revision") is not True:
+                return None
+            if not isinstance(date,str) or not app.editorial_packet_date(date,now):
+                continue
+            seen.add(token)
+            role=p.get("role")
+            if role not in ("original_statement","reply_statement"):return None
+            section="original" if role=="original_statement" else "current_reply" if p.get("selected_reply") else "other_reply"
+            sources.append(dict(url=url,source_token=token,source_date=date,role=section,representation=p.get("shape"),
+                                authority_verified=False,source_state="observed_current"))
+            # Current paired claims only; earlier reply decisions cannot be
+            # used as the present disposition. Other contextual facts stay
+            # attributed to their own post.
+            for f in p.get("facts",[]):
+                kind,value=f.get("kind"),f.get("value")
+                if kind not in ("penalty_duration_mentioned","rule_reference_mentioned","outcome_phrase_mentioned","administrative_statement_mentioned"):
+                    continue
+                if p.get("shape")!="both" or section=="other_reply" and kind in ("outcome_phrase_mentioned","administrative_statement_mentioned"):
+                    continue
+                if section=="original" and kind in ("outcome_phrase_mentioned","administrative_statement_mentioned"):continue
+                if section=="current_reply" and kind=="outcome_phrase_mentioned" and (p.get("status_crosscheck")!="same" or p.get("comparison")!="same_label"):continue
+                if section=="current_reply" and kind=="administrative_statement_mentioned" and p.get("status_crosscheck")!="same":continue
+                text=app.editorial_draft_fact_text(kind,value)
+                if text and len(facts)<100:
+                    prefix={"original":"В исходном заявлении ","current_reply":"В выбранном ответе ","other_reply":"В другом ответе "}[section]
+                    fact=_fact(f["ref"],section,prefix+text.removeprefix("в ответе "),url,token,date,"source_post_date")
+                    fact.update(typed_kind=kind,typed_value=value)
+                    facts.append(fact)
+        for check in case.get("review_checks",[]):
+            refs=[x for x in check.get("source_tokens",[]) if x in seen]
+            checks.append(dict(reason=check["reason"],source_tokens=refs,
+                               source_urls=[s["url"] for s in sources if s["source_token"] in refs]))
+        # P12 change is a historical observation separate from current facts.
+        old=case.get("selected_reply_change")
+        if old and old.get("current_token") in seen:
+            change=dict(kind=old["kind"],source_url=old["url"],current_token=old["current_token"],
+                        previous_token=old["previous_token"],history_only=True,authority_verified=False)
+    original=any(x["role"]=="original" for x in sources)
+    selected=any(x["role"]=="current_reply" for x in sources)
+    current_outcome=any(x["section"]=="current_reply" and (x["typed_kind"]=="outcome_phrase_mentioned" or
+        x["typed_kind"]=="administrative_statement_mentioned" and x["typed_value"] in app.FORUM_SUBSTANTIVE_ADMIN) for x in facts)
+    if not original:missing.add("original_observation")
+    if not selected:missing.add("current_reply_observation")
+    if selected and not current_outcome:missing.add("current_reply_typed_statement")
+    conflict=bool(checks or row[2]=="conflict")
+    if conflict:
+        action="resolve_conflict";headline="Сведения по жалобе расходятся"
+    elif not original:
+        action="obtain_original";headline="Жалоба требует исходного сообщения"
+    elif not selected:
+        action="obtain_reply";headline="Есть исходное заявление, нужен ответ"
+    elif not current_outcome:
+        action="extract_current_reply";headline="Ответ есть, итог требует проверки"
+    else:
+        action="verify_authority";headline="В жалобе наблюдался ответ"
+    card=dict(schema="complaint_research_dto.v1",event_id=event_id,revision=revision,source_url=root,
+              headline=headline,state="conflict_review" if conflict else "research_only",
+              why_interesting="observed_reply_with_context" if original and selected and current_outcome else None,
+              next_check=action,sources=sources,facts=facts,review_checks=checks,change=change,missing=sorted(missing),
+              source_server_labels=scopes,server_verified=False,authority_verified=False,
+              sanction_verified=False,publication_ready=False,model_used=False,as_of=now)
+    card["digest"]=_digest(card)
+    return card

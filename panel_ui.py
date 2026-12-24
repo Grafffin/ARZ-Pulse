@@ -265,23 +265,25 @@ def editorial_table(rows,total,page,filters,hidden,video_links=None,servers=(),d
  out='<h1>Редакция · карта событий</h1><p class=muted>Один инфоповод объединяет ссылки на одну тему. Это кандидаты на новости, не готовая публикация. Две ручки одного поста не считаются независимыми источниками. Приоритет зависит от последней даты темы или связанного ответа, типа и проверки, а не времени первой загрузки; это не вероятность достоверности.</p>'
  if desk is not None:
   out+='<div class=panel><h2 style="margin:0 0 6px">Рабочий стол редакции</h2><p class=muted>Глобальные показатели · помогают выбрать материал, не подтверждают факты. Ссылки из видео ведут к той же теме или известному сообщению, но не подтверждают рассказ.</p><p><a class=action href="/editorial-youtube-citations">Разобрать ссылки из YouTube</a></p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">'
-  cards=[('Все события','total','all','all'),('Свежие основания','signals_today','signals','day'),('Конкретные основания · 7 дней','concrete','concrete','all'),('Есть точная ссылка из YouTube','yt_refs','yt_refs','all'),('На первичную проверку','unchecked','unchecked','all'),('Конфликты','conflicts','conflicts','all'),('Связанные истории','related','related','all'),('Пересборка данных','dirty','dirty','all')]
+  cards=[('Все события','total','all','all'),('Свежие основания','signals_today','signals','day'),('Конкретные основания · 7 дней','concrete','concrete','all'),('Даты в официальных патчноутах','official_titles','official_titles','all'),('Есть точная ссылка из YouTube','yt_refs','yt_refs','all'),('На первичную проверку','unchecked','unchecked','all'),('Конфликты','conflicts','conflicts','all'),('Связанные истории','related','related','all'),('Пересборка данных','dirty','dirty','all')]
   for label,key,focus,fresh in cards:
    href=E('/?'+urllib.parse.urlencode(dict(page='editorial',focus=focus,fresh=fresh)))
    border='#7ea9fa' if filters['focus']==focus and filters['fresh']==fresh else '#30394c'
    out+=f'<a href="{href}" style="display:block;text-decoration:none;padding:12px;border:1px solid {border};border-radius:8px;background:#1a202c;color:#e8edf7"><small>{E(label)}</small><div style="font-size:25px;font-weight:650">{int(desk.get(key,0))}</div></a>'
-  out+=f'<a href="/editorial-official-tg" style="display:block;text-decoration:none;padding:12px;border:1px solid #30394c;border-radius:8px;background:#1a202c;color:#e8edf7"><small>Официальные объявления TG · 7 дней</small><div style="font-size:25px;font-weight:650">{int(desk.get("official_tg",0))}</div></a>'
+  out+=f'<a href="/editorial-official-tg" style="display:block;text-decoration:none;padding:12px;border:1px solid #30394c;border-radius:8px;background:#1a202c;color:#e8edf7"><small>Официальные объявления TG · 3 дня</small><div style="font-size:25px;font-weight:650">{int(desk.get("official_tg",0))}</div></a>'
   out+='</div></div>'
  out+='<div class=panel><form method=get class=toolbar><input type=hidden name=page value=editorial>'
- out+=f'<input name=q value="{E(filters["q"])}" placeholder="Тема, сервер, ID события">'+choose('focus',[('all','Все карточки'),('signals','Есть основания для проверки'),('concrete','Конкретные основания · 7 дней'),('yt_refs','Точные ссылки из YouTube'),('unchecked','Первичная проверка'),('conflicts','Конфликты'),('related','Связанные истории'),('dirty','Пересборка данных')])+choose('kind',[('all','Все типы')]+list(kinds.items()))+choose('state',[('all','Все статусы')]+list(states.items()))+choose('verification',[('all','Любая проверка')]+list(verifications.items()))+choose('server',[('','Все серверы')]+[(v,v) for v in servers])+choose('sort',[('priority','По редакционному приоритету'),('updated','Недавно обнаруженные')])+choose('fresh',[('all','Любая дата'),('day','Последние сутки'),('week','Последняя неделя'),('archive','Старые источники'),('unknown','Дата неизвестна')])+'<button>Поиск</button><a class=action href="/?page=editorial">Сброс</a></form>'
+ out+=f'<input name=q value="{E(filters["q"])}" placeholder="Тема, сервер, ID события">'+choose('focus',[('all','Все карточки'),('signals','Есть основания для проверки'),('concrete','Конкретные основания · 7 дней'),('official_titles','Даты в официальных заголовках'),('yt_refs','Точные ссылки из YouTube'),('unchecked','Первичная проверка'),('conflicts','Конфликты'),('related','Связанные истории'),('dirty','Пересборка данных')])+choose('kind',[('all','Все типы')]+list(kinds.items()))+choose('state',[('all','Все статусы')]+list(states.items()))+choose('verification',[('all','Любая проверка')]+list(verifications.items()))+choose('server',[('','Все серверы')]+[(v,v) for v in servers])+choose('sort',[('priority','По редакционному приоритету'),('updated','Недавно обнаруженные')])+choose('fresh',[('all','Любая дата'),('day','Последние сутки'),('week','Последняя неделя'),('archive','Старые источники'),('unknown','Дата неизвестна')])+'<button>Поиск</button><a class=action href="/?page=editorial">Сброс</a></form>'
  if filters['focus']=='concrete':out+='<p class=muted>Официальная публикация с датой, свежий явный ответ по закрытой жалобе или согласованный итог аукциона с указанными полями. Это приоритет ручной проверки, не доказанный факт. Сервер — метка источника.</p>'
  out+=f'<small>Событий: {total} · Страница {page} из {max(1,(total+29)//30)}</small></div>'
- for eid,kind,title,scope,verification,rev,updated,evidence,state,note,source_ts,baseline,score,basis_ts,history in rows:
+ for eid,kind,title,scope,verification,rev,updated,evidence,state,note,source_ts,baseline,score,basis_ts,title_ts,history in rows:
   claims=json.loads(evidence)
   source_time=datetime.datetime.fromtimestamp(source_ts,datetime.timezone.utc).strftime('%d.%m.%Y %H:%M UTC') if source_ts else 'Дата неизвестна'
   basis_time=datetime.datetime.fromtimestamp(basis_ts,datetime.timezone.utc).strftime('%d.%m.%Y UTC') if basis_ts else ''
   out+=f'<article><small>{E(kinds.get(kind,kind))} · {E(scope or "Общее")} · Редакция {rev} · ID {E(eid)}</small><div style="font-size:16px;margin:6px 0">{E(title)}</div><b class=warn>{E(verifications.get(verification,verification))}</b> · <small>{len(claims)} ссылок-оснований</small><p class=muted style="margin:6px 0">Приоритет {score}/100 · Последняя дата источника: {E(source_time)} · {"Первичный снимок" if baseline else "Новая запись после первого опроса"}</p>'
   if filters['focus']=='concrete' and basis_time:out+=f'<small class=good>Дата конкретного основания: {E(basis_time)} · не дата события</small>'
+  if title_ts and kind=='official_update':
+   out+='<p class=muted>Дата обновления в официальном заголовке: '+E(datetime.datetime.fromtimestamp(title_ts,datetime.timezone.utc).date().isoformat())+' · не дата публикации; отдельно проверить вступление в силу.</p>'
   # Explicit next action, not an automatic verdict.
   if verification=='conflict':next_step='Сверить оригиналы, сервер и тип события; конфликт блокирует публикацию.'
   elif verification=='same_post_agreement':next_step='Проверить полномочия автора, валюту и итог в оригинальном посте. Совпадение двух API не независимо.'
@@ -418,6 +420,7 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  if brief['truncated_sources']:page+='<p class=meta>Показаны первые 50 записей.</p>'
  for r in brief['source_records']:
   page+=f'<article><b>{E(source_types.get(r["provider"],r["provider"]))}</b> · <small class=meta>v{r["revision"]} · {E(r.get("source_date") or "Дата неизвестна")}</small><div>{safe_link(r["url"],"Оригинальный источник")}</div>'
+  if r.get('official_title_date'):page+='<p class=meta>Дата обновления в заголовке: '+E(r['official_title_date'])+' · не дата публикации.</p>'
   if r.get('thread_status'):page+='<div class=meta>'+E(r['thread_status'])+'</div>'
   if r.get('reply_status'):page+='<div>'+E(r['reply_status'])+' · '+E(r.get('reply_date') or '')+' '+safe_link(r.get('reply_url'),'Открыть ответ')+'</div>'
   if r.get('direct_result'):
@@ -691,6 +694,7 @@ def editorial_packet_html(packet,selected):
   source_types={'forum_thread':'Тема','forum_candidate':'Поисковая тема','forum_result':'Поисковый итог','forum_reply_reference':'Ссылка на ответ','official_help':'Официальная публикация','arzhub_changes':'Вторичный источник'}
   for ev in ref['evidence']:
    page+='<p class=meta>'+E(source_types.get(ev['provider'],ev['provider']))+' · '+E(ev['event_id'])+' · Дата источника: '+E(ev.get('source_date') or 'неизвестна')
+   if ev.get('official_title_date'):page+=' · Дата обновления из заголовка (не публикации): '+E(ev['official_title_date'])
    if ev.get('thread_status'):page+=' · '+E(ev['thread_status'])
    if ev.get('reply_status'):page+=' · '+E(ev['reply_status'])
    page+='</p>'

@@ -90,7 +90,9 @@ EXT_YT_WAVE6={'IRINA PLAY':('id','UCBhr4pvjzmiUv1JtKB2ixQg'),'Фейкез':('vi
 # Wave 7: six recent public game-video candidates; direct API validation pending.
 # Existing batch validation only; resolve identity before any activation.
 EXT_YT_WAVE7={'NEKO — Christmas':('video','QfR1rM-xL-E'),'Logan&Lans':('video','Xv1LvV59S3M'),'akioMORI':('video','-bL3m1S6kco'),'sletuchev':('video','pw1u1K6NjEs'),'Визз Кэмптон':('video','X7HhaB3zk9c'),'Maras Cuts':('video','WhNZDJQL7cs')}
-EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3,**EXT_YT_WAVE4,**EXT_YT_WAVE5,**EXT_YT_WAVE6,**EXT_YT_WAVE7}
+# Wave 8: candidate identity check only, no automatic activation or budget expansion.
+EXT_YT_WAVE8={'SAM THE ЖTA':('video','3Mn79D4oWwE'),'SC MASON':('id','UCci6Co7lyyuC2f-QfCn1bJg'),'QUINCY NEY':('video','oPGUA5D1YxY'),'КАТАЛИНА':('id','UC1JWn8yCrQOeJL9VCihrKQg'),'Ися':('video','rGGZDta7b-w')}
+EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3,**EXT_YT_WAVE4,**EXT_YT_WAVE5,**EXT_YT_WAVE6,**EXT_YT_WAVE7,**EXT_YT_WAVE8}
 # Explicit alternate game names; preserve Arizona comparisons and unknown titles for human triage.
 VIDEO_OTHER_GAME=re.compile(r'(?<![A-Za-zА-Яа-яЁё0-9])(?:RMRP|Grand[ _-]*Mobile|Black[ _-]*Russia|Russia[ _-]*Online|Roblox|Rob[ _-]*Run|Majestic(?:[ _-]*RP)?|Radmir(?:[ _-]*RP)?|Rodina(?:[ _-]*RP)?|Amazing[ _-]*RP|Next[ _-]*RP|GTA[ _-]*[5V][ _-]*RP|ГТА[ _-]*5[ _-]*РП|РМРП|Гранд[ _-]*Мобайл|Блэк[ _-]*Раша|Россия[ _-]*Онлайн|Роблокс|Маджестик|Радмир|Родина[ _-]*РП)(?![A-Za-zА-Яа-яЁё0-9])',re.I)
 def video_game_scope(title):
@@ -100,7 +102,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.68'
+APP_VERSION='0.13.69'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -339,9 +341,23 @@ def editorial_basis_stamp(value,kind,now):
  if not exact and not (kind=='official' and re.fullmatch(r'\d{4}-\d{2}-\d{2}',value)):return 0
  ts=editorial_source_stamp(value,now)
  return ts if 0<ts<=now else 0
+def editorial_official_title_stamp(title,now):
+ # Explicit official heading date describes the named patch/update, not
+ # publication time. Never use ID digits, collection time, body, or a range.
+ if not isinstance(title,str) or len(title)>250:return 0
+ clean=re.sub(r'^\W+','',title).casefold()
+ m=re.match(r'(?:обновление|исправления и улучшения)\s+от\s+(\d{2}\.\d{2}\.\d{4})(?![\d.])(?:\b|$)',clean)
+ if not m or len(re.findall(r'(?<!\d)\d{2}\.\d{2}\.\d{4}(?!\d)',clean))!=1:return 0
+ try:
+  date=datetime.datetime.strptime(m[1],'%d.%m.%Y').replace(tzinfo=datetime.timezone.utc)
+  stamp=int(date.timestamp())
+  return stamp if date.year>=2013 and 0<stamp<=now else 0
+ except (ValueError,OverflowError,OSError):return 0
+
 def editorial_basis_register(c,now):
  c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
  c.create_function('editorial_basis_stamp',2,lambda v,k:editorial_basis_stamp(v,k,now),deterministic=True)
+ c.create_function('editorial_official_title_stamp',1,lambda v:editorial_official_title_stamp(v,now),deterministic=True)
  c.create_function('editorial_basis_cutoff',0,lambda:now-7*86400,deterministic=True)
  known={x['server'] for x in EXT_FORUM_CONFIG.values()};c.create_function('editorial_known_scope',1,lambda v:int(v in known),deterministic=True)
  c.create_function('editorial_basis_identity',3,lambda p,r,u:editorial_identity(p,r,u) if all(isinstance(v,str) for v in (p,r,u)) else None,deterministic=True)
@@ -358,6 +374,8 @@ EDITORIAL_SOURCE_CTE="""WITH sources AS (SELECT m.event_id, max(max(
  )) AS source_ts,min(x.baseline) AS baseline,
  max(CASE WHEN x.provider='official_help' AND editorial_basis_identity(x.provider,x.remote_id,x.url)=m.event_id
  AND """+EDITORIAL_ACTIVE_SOURCE+""" THEN editorial_basis_stamp(x.published_label,'official') ELSE 0 END) AS official_basis,
+ max(CASE WHEN x.provider='official_help' AND editorial_basis_identity(x.provider,x.remote_id,x.url)=m.event_id
+ AND """+EDITORIAL_ACTIVE_SOURCE+""" THEN editorial_official_title_stamp(x.title) ELSE 0 END) AS official_title_ts,
  max(CASE WHEN d.phase='done' AND d.post_id<>'' AND d.post_id<>d.original_id
  AND d.reply_url='https://forum.arizona-rp.com/threads/'||d.thread_id||'/post-'||d.post_id
  AND (d.status='Закрыта' OR d.status LIKE 'Закрыта · %') AND d.reply_label IN (
@@ -520,6 +538,7 @@ def editorial_concrete_summary(c,now):
  WHEN e.verification NOT IN ('official_reference','reply_available','same_post_agreement') THEN 'no_direct_evidence'
  WHEN ("""+EDITORIAL_STALE+""") THEN 'stale_or_other'
  WHEN e.kind IN ('complaint','auction') AND editorial_known_scope(e.scope)=0 THEN 'scope_unconfirmed'
+ WHEN e.kind='official_update' AND coalesce(m.official_basis,0)=0 AND coalesce(m.official_title_ts,0)>0 THEN 'official_title_date_only'
  WHEN ("""+EDITORIAL_BASIS_TS+""")=0 THEN 'basis_missing_or_invalid'
  WHEN ("""+EDITORIAL_BASIS_TS+""")<max(1,editorial_basis_cutoff()) THEN 'outside_window'
  ELSE 'stale_or_other' END"""
@@ -531,6 +550,7 @@ def editorial_concrete_summary(c,now):
 def editorial_concrete_counts(c,now):return editorial_concrete_summary(c,now)[0]
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
+ 'official_titles':"e.kind='official_update' AND e.verification='official_reference' AND coalesce(m.official_title_ts,0)>0 AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id) AND NOT "+EDITORIAL_STALE,
  'signals':"e.verification IN ('reply_available','same_post_agreement','official_reference') AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)",
  'unchecked':"e.verification='needs_review' AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)",
  'conflicts':"e.verification='conflict'",
@@ -570,7 +590,7 @@ def editorial_rows(query):
  if focus!='all':where.append('('+EDITORIAL_FOCUS[focus]+')')
  if state!='all':where.append(review_state+'=?');args.append(state)
  if text:where.append('(instr(casefold(e.title),?)>0 OR instr(casefold(e.scope),?)>0 OR instr(casefold(e.event_id),?)>0)');args.extend([text.casefold()]*3)
- date_expr='('+EDITORIAL_BASIS_TS+')' if focus=='concrete' else 'coalesce(m.source_ts,0)'
+ date_expr='('+EDITORIAL_BASIS_TS+')' if focus=='concrete' else 'coalesce(m.official_title_ts,0)' if focus=='official_titles' else 'coalesce(m.source_ts,0)'
  if fresh in ('day','week'):where.append(date_expr+'>=?');args.append(now-(86400 if fresh=='day' else 7*86400))
  elif fresh=='archive':where.append(date_expr+'>0 AND '+date_expr+'<?');args.append(now-7*86400)
  elif fresh=='unknown':where.append(date_expr+'=0')
@@ -585,7 +605,7 @@ def editorial_rows(query):
   editorial_basis_register(c,now)
   c.create_function('editorial_score',4,lambda kind,verification,ts,baseline:editorial_priority(kind,verification,ts,baseline,now),deterministic=True)
   total=c.execute(cte+' SELECT count(*)'+src,args).fetchone()[0];page=min(page,max(1,(total+29)//30))
-  data=c.execute(cte+" SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,"+review_state+",CASE WHEN e.revision=r.revision THEN r.note ELSE '' END,coalesce(m.source_ts,0),coalesce(m.baseline,1),"+score+' AS score,'+EDITORIAL_BASIS_TS+' AS basis_ts'+src+' ORDER BY '+ordering+' LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
+  data=c.execute(cte+" SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,"+review_state+",CASE WHEN e.revision=r.revision THEN r.note ELSE '' END,coalesce(m.source_ts,0),coalesce(m.baseline,1),"+score+' AS score,'+EDITORIAL_BASIS_TS+' AS basis_ts,coalesce(m.official_title_ts,0) AS official_title_ts'+src+' ORDER BY '+ordering+' LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
   data=[(*row,c.execute('SELECT revision,verification,observed FROM editorial_history WHERE event_id=? ORDER BY revision DESC LIMIT 5',(row[0],)).fetchall()) for row in data]
  return data,total,page,dict(kind=kind,state=state,q=text,sort=sort,fresh=fresh,verification=verification,server=server,focus=focus)
 EDITORIAL_CHECKS={
@@ -828,7 +848,9 @@ def editorial_official_tg_desk(c,now,days=3,topic='all',page=1,include_items=Tru
  peer,reason=editorial_official_tg_availability(c)
  proof=c.execute('SELECT proof FROM official_tg_identity WHERE handle=?',(handle,)).fetchone() if peer is not None else None
  proof_kind=proof[0] if proof and proof[0] in ('primary','active_alias') else 'legacy_primary' if peer is not None else None
- empty=dict(available=peer is not None,availability_reason=reason,proof_kind=proof_kind,window_days=days,hot_retention_days=TG_HOT_RETENTION_DAYS,window_partial=days>TG_HOT_RETENTION_DAYS,scanned=0,unique=0,duplicates=0,topics={},truncated=False,total=0,page=1,filter=topic,items=[],publication_ready=False,human_review_required=True)
+ observed=c.execute('SELECT proof FROM official_tg_identity WHERE handle=?',(handle,)).fetchone()
+ observation_recorded=bool(observed)
+ empty=dict(available=peer is not None,availability_reason=reason,proof_kind=proof_kind,observation_recorded=observation_recorded,window_days=days,hot_retention_days=TG_HOT_RETENTION_DAYS,window_partial=days>TG_HOT_RETENTION_DAYS,scanned=0,unique=0,duplicates=0,topics={},truncated=False,total=0,page=1,filter=topic,items=[],publication_ready=False,human_review_required=True)
  if peer is None:return empty
  # Bounded by one observed public source and seven-day window. Exact current
  # revision, tombstones removed. No original text copied to ledger or export.
@@ -1113,9 +1135,12 @@ def editorial_brief_read(c,event_id,revision):
  records=[]
  for e in evidence[:50]:
   if not isinstance(e,dict) or any(not isinstance(e.get(k),str) for k in ('provider','id','url')) or editorial_identity(e['provider'],e['id'],e['url'])!=event_id:continue
-  source=c.execute('SELECT revision,published_label,first_seen FROM external_entries WHERE provider=? AND remote_id=?',(e['provider'],e['id'])).fetchone()
+  source=c.execute('SELECT revision,published_label,first_seen,title FROM external_entries WHERE provider=? AND remote_id=?',(e['provider'],e['id'])).fetchone()
   if not source or source[0]!=e.get('revision'):raise RuntimeError('source changed')
   er=dict(provider=e['provider'],url=e['url'],revision=source[0],source_date=source[1] or None,check=e.get('check'),thread_status=e.get('status'),reply_status=e.get('reply_label'),reply_date=e.get('reply_date'))
+  if e['provider']=='official_help':
+   title_stamp=editorial_official_title_stamp(source[3],int(time.time()))
+   if title_stamp:er['official_title_date']=datetime.datetime.fromtimestamp(title_stamp,datetime.timezone.utc).date().isoformat()
   if isinstance(e.get('reply_url'),str) and re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+re.escape(event_id.split(':')[-1])+r'/post-[1-9][0-9]{0,19}',e['reply_url']):er['reply_url']=e['reply_url']
   if 'source_scopes' in e:er['discovered_sections']=e['source_scopes']
   if 'category_lookup' in e:er['category_lookup']=e['category_lookup']

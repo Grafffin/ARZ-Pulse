@@ -10,7 +10,7 @@ def fixtures():
 def run(rows,refs=R,mode="synthetic"):return evaluate_batch(rows,now=N,current_refs=refs,mode=mode)
 class Dispatch(unittest.TestCase):
  def test_catalogue(self):
-  self.assertEqual(len(ROUTES),41)
+  self.assertEqual(len(ROUTES),70)
  def test_mixed_genres_order_invariant(self):
   r=fixtures();a=run(r);self.assertEqual(a,run(list(reversed(r))));self.assertEqual(len(a["results"]),5)
   self.assertTrue(all(x["decision"]["state"]=="research" for x in a["results"]));self.assertEqual(a["main_stream_writes"],0)
@@ -21,6 +21,9 @@ class Dispatch(unittest.TestCase):
   a=fixtures()[0];b=copy.deepcopy(a);b["payload"]["amount"]=20;seal(b);r=run([a,b]);self.assertEqual(r["results"][0]["decision"]["state"],"conflict")
  def test_exact_duplicate_and_scoped_separation(self):
   a=fixtures()[0];b=copy.deepcopy(a);b["scope"]="pc:other";seal(b);r=run([a,a,b]);self.assertEqual(len(r["results"]),2)
+ def test_three_more_genres(self):
+  rows=[row('I06',dict(setting='in_game_rp',document_ref='fixture:a',event_ref='fixture:object',roles=['rp_judge','rp_claimant'],outcome='rp_settlement',moderation_claim=False)),row('J06',dict(poll_ref='fixture:a',channel_ref='fixture:b',question='Fixture poll?',snapshot_at=N-1,sample_kind='channel_respondents',total_votes=10,options=[dict(option_ref='fixture:opt1',votes=4),dict(option_ref='fixture:opt2',votes=6)],multiple_choice=False)),row('K10',dict(case_ref='fixture:object',last_stage='awaiting_result',last_observed_at=N-1000,last_ref='fixture:a',check_refs=['fixture:b'],minimum_wait_seconds=600,importance='high',resolved=False))]
+  r=run(rows);self.assertEqual({x['decision']['rule'] for x in r['results']},{'I06','J06','K10'});self.assertEqual(r,run(list(reversed(rows))))
  def test_invalid_and_unsupported(self):
   a=fixtures()[0];b=copy.deepcopy(a);b["rule"]="K99";seal(b);c=copy.deepcopy(a);c["mode"]="live"
   r=run([b,c]);self.assertEqual((r["unsupported_rows"],r["invalid_rows"]),(1,1))

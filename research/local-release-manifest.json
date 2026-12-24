@@ -338,6 +338,11 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
+      "path": "radar_v1/rules/analysis_extensions.py",
+      "bytes": 17843,
+      "sha256": "2df4db2ee9ca0107019a6679dfed831334a5f81f77143b226784ddb9432fd297"
+    },
+    {
       "path": "radar_v1/rules/auction.py",
       "bytes": 4646,
       "sha256": "da89ad21e9a2477ff6d9484a4bd0fec9273be5dff8138c8a118182c7af8c15ea"
@@ -353,6 +358,11 @@
       "sha256": "663d7963d96489c3df684888a40a593163dd23562f7ae1babe5d02e92cd612a8"
     },
     {
+      "path": "radar_v1/rules/community_extensions.py",
+      "bytes": 8714,
+      "sha256": "8c0b840dca1ec2970f7f569f4270a7d7c63856c35e09b3473d6681afbe888228"
+    },
+    {
       "path": "radar_v1/rules/complaint_evidence.py",
       "bytes": 16889,
       "sha256": "7302214fec5602ee8994ad4dc4e68ffe973a0df83f4770749872d52a87e19d1f"
@@ -364,8 +374,8 @@
     },
     {
       "path": "radar_v1/rules/context_notices.py",
-      "bytes": 2193,
-      "sha256": "68996631e1d6597db45019a58e5645b433252a5d7483c406a26ae14acb23bfdc"
+      "bytes": 3013,
+      "sha256": "84d9d14b96c53d4eb10053929651eaebe66bed60abe6c3a8aecee3a303ac29eb"
     },
     {
       "path": "radar_v1/rules/discussion.py",
@@ -373,9 +383,14 @@
       "sha256": "9a08ebd99708ecceb13cfab33d4d53352deefdf4c409582b62217a913f63ca86"
     },
     {
+      "path": "radar_v1/rules/fixture_contract.py",
+      "bytes": 2200,
+      "sha256": "4981f6f6b3f30d799adb87e59d748481f7c7c26c5b0591c328178bbb0933bff7"
+    },
+    {
       "path": "radar_v1/rules/fixture_dispatch.py",
-      "bytes": 2788,
-      "sha256": "3451a4aada8214655d558bd84ea84b6e00768a4cf6a32febcba5c8bc808454b0"
+      "bytes": 3126,
+      "sha256": "10c0fa7e136dd3c7aa52fc69e2ea9f209ed48de5b2fcc240a8106e7e2d7e71c4"
     },
     {
       "path": "radar_v1/rules/gameplay_extensions.py",
@@ -406,6 +421,11 @@
       "path": "radar_v1/rules/market_extensions.py",
       "bytes": 12132,
       "sha256": "ae844e30428b33af583769cc13685404b41a36ae984ab158b6294f418c947d3a"
+    },
+    {
+      "path": "radar_v1/rules/media_extensions.py",
+      "bytes": 7766,
+      "sha256": "6960409ec258489e41f4fc55317f7a2dc097ec63d7f9b4ca97a8500142a1f370"
     },
     {
       "path": "radar_v1/rules/observed_readiness.py",

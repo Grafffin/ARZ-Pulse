@@ -5,8 +5,12 @@ Only explicit synthetic inputs and current fixture evidence are accepted.
 import re
 from collections import defaultdict
 from cases.brief.dependencies import digest
-from radar_v1.rules import auction_extensions,gameplay_extensions,incident_extensions,market_extensions,official_extensions
+from radar_v1.rules import auction_extensions,gameplay_extensions,incident_extensions,market_extensions,official_extensions,community_extensions,media_extensions,analysis_extensions,context_notices
 RULE_SETS={
+ context_notices:("G01","I01","K01","K08"),
+ community_extensions:("I02","I03","I04","I05","I06","I07","I08"),
+ media_extensions:("J05","J06","J07","J08","J09","J10"),
+ analysis_extensions:("K02","K03","K04","K05","K06","K07","K09","K10","K11","K12","K13","K14"),
  auction_extensions:("C06","C07","C08","C09","C10","C11","C12"),
  market_extensions:("D02","D03","D05","D06","D07","D08","D09","D10","D11","D12"),
  official_extensions:("F02","F04","F06","F07","F08","F09","F10","F11","F12","F13","F14"),

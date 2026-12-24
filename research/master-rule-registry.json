@@ -1193,9 +1193,15 @@
       "evidence": "Сверить название, комплектацию, доступность и источник выдачи",
       "output": "Карточка «как получить» и параметры с источниками",
       "state": "fixture_five_scenarios",
-      "version": "1.0-local",
+      "version": "1.1-local",
       "production_enabled": false,
-      "reason": "synthetic gate passed; no approved live adapter"
+      "reason": "five explicit synthetic scenarios passed; current evidence ref gates; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_notice_rules.py",
+        "method": "test_G01_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "G02",
@@ -1507,79 +1513,127 @@
       "evidence": "Тема, ответственный, регион, дедлайн, официальная форма",
       "output": "Кому доступна и как подать заявку",
       "state": "fixture_five_scenarios",
-      "version": "1.0-local",
+      "version": "1.1-local",
       "production_enabled": false,
-      "reason": "synthetic gate passed; no approved live adapter"
+      "reason": "five explicit synthetic scenarios passed; current evidence ref gates; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_notice_rules.py",
+        "method": "test_I01_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "I02",
       "trigger": "Старт крупного RP-мероприятия",
       "evidence": "Организатор, расписание, правила и фактический старт",
       "output": "Одна история с этапами и итогом",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_community_extension_matrix.py",
+        "method": "test_I02_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "I03",
       "trigger": "Результат турнира или межсерверного матча",
       "evidence": "Финальная сетка, одинаковые команды, технические поражения, апелляция",
       "output": "Счёт, условия, изменение после пересмотра",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_community_extension_matrix.py",
+        "method": "test_I03_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "I04",
       "trigger": "Смена контроля территории или рейтинга семьи",
       "evidence": "Два сравнимых состояния, дата сброса сезона, ключ фракции",
       "output": "Изменения за период, без приписывания нарушений",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_community_extension_matrix.py",
+        "method": "test_I04_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "I05",
       "trigger": "Закрытие, слияние или возвращение объединения",
       "evidence": "Официальные игровые объявления, старая и новая игровая организация",
       "output": "Хронология. Похожие названия не объединять",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_community_extension_matrix.py",
+        "method": "test_I05_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "I06",
       "trigger": "Необычный итог игрового суда или RP-конфликта",
       "evidence": "Документ события и игровые роли, отличить сюжет от модерации проекта",
       "output": "Явная метка «внутриигровое RP»",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_community_extension_matrix.py",
+        "method": "test_I06_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "I07",
       "trigger": "Важный набор или выборы",
       "evidence": "Условия, срок, официальные итоги, возможный повтор",
       "output": "Список этапов и способ участия, без личных анкет",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_community_extension_matrix.py",
+        "method": "test_I07_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "I08",
       "trigger": "Игроки самостоятельно организовали значимое событие",
       "evidence": "Подтверждённое событие, предоставленные материалы с разрешением, масштаб",
       "output": "Локальная человеческая история только в игровом контексте",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_community_extension_matrix.py",
+        "method": "test_I08_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "J01",
@@ -1650,60 +1704,96 @@
       "trigger": "Известный автор вернулся в игровой проект",
       "evidence": "Официальный канал, игровая запись и дата, исключить старую нарезку",
       "output": "Объявленный план отдельно от факта возвращения",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_media_extension_matrix.py",
+        "method": "test_J05_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "J06",
       "trigger": "Опрос о механике или функции",
       "evidence": "Формулировка вопроса, выборка канала, число голосов, время снимка",
       "output": "Мнение ответивших. Не «все игроки решили»",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_media_extension_matrix.py",
+        "method": "test_J06_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "J07",
       "trigger": "Старый ролик выдают за свежий",
       "evidence": "Дата исходника, эпизод, версия клиента и совпадение контента",
       "output": "Проверка даты или снятие дубля",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_media_extension_matrix.py",
+        "method": "test_J07_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "J08",
       "trigger": "Общественный спор после официального решения",
       "evidence": "Позиции сторон, первичные высказывания и ответы",
       "output": "Две позиции с равной проверкой фактов. Не поощрять травлю",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_media_extension_matrix.py",
+        "method": "test_J08_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "J09",
       "trigger": "Самый обсуждаемый материал получен от читателя",
       "evidence": "Разрешение на использование, проверка происхождения, независимый оригинал",
       "output": "Входящая подсказка до проверки. Анонимный источник не считается официальным",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_media_extension_matrix.py",
+        "method": "test_J09_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "J10",
       "trigger": "Рост числа копий без новых фактов",
       "evidence": "Хеш содержания, предшествующий канал, время и пересылки",
       "output": "Обновить только показатель распространения. Новая история не создаётся",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_media_extension_matrix.py",
+        "method": "test_J10_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K01",
@@ -1711,69 +1801,111 @@
       "evidence": "Новый факт относительно последней принятой версии и точная связь",
       "output": "«Чем закончилось» с двумя опорными датами",
       "state": "fixture_five_scenarios",
-      "version": "1.0-local",
+      "version": "1.1-local",
       "production_enabled": false,
-      "reason": "synthetic gate passed; no approved live adapter"
+      "reason": "five explicit synthetic scenarios passed; current evidence ref gates; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_notice_rules.py",
+        "method": "test_K01_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K02",
       "trigger": "За неделю изменился типичный срок наказания",
       "evidence": "Одинаковые нормы, состав случаев и полнота, медиана и размер выборки",
       "output": "Сводка известных решений без генерализации на весь сервер",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K02_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K03",
       "trigger": "Аукционы недели закрылись",
       "evidence": "Полные итоги без отмен, одинаковые валюты и классы",
       "output": "Три примечательных результата и кто не вошёл в сравнение",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K03_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K04",
       "trigger": "Появились различия внедрения между серверами",
       "evidence": "Одинаковая версия функции и даты, покрытие",
       "output": "Матрица «уже действует / объявлено / неизвестно»",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K04_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K05",
       "trigger": "Через неделю после обновления можно измерить эффект",
       "evidence": "Периоды до и после, стабильность источника и внешние факторы",
       "output": "Динамика цен или числа обращений. Причинность не установлена",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K05_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K06",
       "trigger": "Закончился объявленный срок обещания",
       "evidence": "Точная формулировка, новая дата, подтверждение выполнения",
       "output": "«Статус на дату». Отсутствие сообщения не доказывает невыполнение",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K06_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K07",
       "trigger": "Появилось много одинаковых практических вопросов",
       "evidence": "Уникальные темы, одна механика, подтверждённые ответы",
       "output": "FAQ со ссылками и версией. Убирать устаревшие советы",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K07_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K08",
@@ -1781,69 +1913,111 @@
       "evidence": "Идентичность исходного тезиса, точное опровержение, последующие правки",
       "output": "Исправление приоритетнее повторной подачи исходного слуха",
       "state": "fixture_five_scenarios",
-      "version": "1.0-local",
+      "version": "1.1-local",
       "production_enabled": false,
-      "reason": "synthetic gate passed; no approved live adapter"
+      "reason": "five explicit synthetic scenarios passed; current evidence ref gates; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_notice_rules.py",
+        "method": "test_K08_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K09",
       "trigger": "Проект объявил несколько разных сроков",
       "evidence": "Календарь по серверам, официальные даты и часовые пояса",
       "output": "«Что успеть на выходных» без завершившихся дел",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K09_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K10",
       "trigger": "Важное событие осталось без продолжения",
       "evidence": "Крайняя известная стадия, доступные проверки, срок ожидания",
       "output": "Очередь «к чему вернуться». Не делать пустую новость",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K10_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K11",
       "trigger": "Новость мало обсуждают, но затронуты многие",
       "evidence": "Официальные условия и подтверждённые группы адресатов",
       "output": "Рубрика «можно было пропустить». Охват не вычислять из фантазий",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K11_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K12",
       "trigger": "Хроника сезона или месяца",
       "evidence": "Уникальные события и существенные изменения, исправленные итоги",
       "output": "Подборка с основаниями отбора и ссылками на карточки",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K12_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K13",
       "trigger": "Накопились исходы апелляций одного типа",
       "evidence": "Сгруппировать по правилу и времени, отдельно посчитать ожидающие, отозванные и изменённые решения",
       "output": "Доля пересмотров среди завершённых с указанием пропусков. Не рейтинг конкретных администраторов",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K13_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "K14",
       "trigger": "Изменился фактический срок ожидания ответа",
       "evidence": "Сравнить медиану и p90 времени от заявления до содержательного ответа, отдельно открытые дела и типы тем",
       "output": "Практическая справка по серверу. Не смешивать автоответ и решение",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_analysis_extension_matrix.py",
+        "method": "test_K14_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     }
   ]
 }

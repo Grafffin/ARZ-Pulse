@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.93'
+APP_VERSION='0.13.94'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -172,6 +172,9 @@ def external_init():
   c.execute("CREATE TABLE IF NOT EXISTS forum_primary_hash(provider TEXT NOT NULL,thread_id TEXT NOT NULL,source_token INTEGER NOT NULL,generation INTEGER NOT NULL,text_hash TEXT NOT NULL,html_hash TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(provider,thread_id))")
   # One bounded snapshot per detail task, no raw post body or extra post IDs.
   c.execute("CREATE TABLE IF NOT EXISTS forum_detail_observation(thread_id TEXT PRIMARY KEY,provider TEXT NOT NULL,revision INTEGER NOT NULL,page_size INTEGER,page_order TEXT NOT NULL DEFAULT 'unknown',other_candidates INTEGER NOT NULL DEFAULT 0,status_crosscheck TEXT NOT NULL DEFAULT 'unknown',body_comparison TEXT NOT NULL DEFAULT 'unknown',checked INTEGER NOT NULL)")
+  c.execute("CREATE TABLE IF NOT EXISTS forum_reply_review_attempt(thread_id TEXT NOT NULL,provider TEXT NOT NULL,revision INTEGER NOT NULL,started INTEGER NOT NULL,PRIMARY KEY(thread_id,provider,revision))")
+  c.execute("CREATE TABLE IF NOT EXISTS forum_reply_alternates(thread_id TEXT NOT NULL,provider TEXT NOT NULL,revision INTEGER NOT NULL,post_id TEXT NOT NULL,rank INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'pending',checked INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(thread_id,provider,revision,post_id))")
+  c.execute("CREATE INDEX IF NOT EXISTS forum_reply_alternates_due ON forum_reply_alternates(thread_id,provider,revision,state,rank)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_primary_observation(thread_id TEXT PRIMARY KEY,provider TEXT NOT NULL,revision INTEGER NOT NULL,original_id TEXT NOT NULL,source_date TEXT NOT NULL,body_shape TEXT NOT NULL,topics TEXT NOT NULL,post_count_hint INTEGER,last_post_hint TEXT,last_page_check TEXT NOT NULL DEFAULT 'pending',checked INTEGER NOT NULL)")
 
   c.execute("CREATE TABLE IF NOT EXISTS auction_checks(post_id TEXT PRIMARY KEY,thread_id TEXT NOT NULL,source_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL,due INTEGER NOT NULL,updated INTEGER NOT NULL,failures INTEGER DEFAULT 0,winner TEXT DEFAULT '',amount TEXT DEFAULT '',currency TEXT DEFAULT '',closed INTEGER,post_date TEXT DEFAULT '')")
@@ -653,7 +656,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -1389,6 +1392,23 @@ def editorial_newsdesk_read(c,now,query=''):
   primary.append(dict(kind=kind,title=title,scope=scope or None,verification=verification,
    interest=70 if kind in ('auction','official_update') else 55,source_count=None,source_date=datetime.datetime.fromtimestamp(basis,datetime.timezone.utc).isoformat(),
    href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='dated_direct_evidence_review_authority',publication_ready=False))
+ if len(primary)<10:
+  closed=c.execute("""SELECT d.thread_id,e.revision,e.title,e.scope,d.reply_date,d.reply_url FROM forum_details d
+   JOIN external_entries x ON x.provider=d.provider AND x.remote_id=d.thread_id AND x.revision=d.revision
+   JOIN external_sources z ON z.id=d.source_id AND z.enabled=1 JOIN editorial_events e ON e.event_id='forum:'||d.thread_id
+   LEFT JOIN editorial_review r ON r.event_id=e.event_id
+   WHERE d.phase='done' AND (d.status='Закрыта' OR d.status LIKE 'Закрыта · %')
+   AND e.kind='complaint' AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
+   AND NOT EXISTS(SELECT 1 FROM editorial_dirty w WHERE w.event_id=e.event_id)
+   AND d.original_id<>d.post_id AND d.reply_url='https://forum.arizona-rp.com/threads/'||d.thread_id||'/post-'||d.post_id
+   ORDER BY d.reply_date DESC LIMIT 30""").fetchall()
+  for tid,rev,title,scope,date,url in closed:
+   eid='forum:'+tid
+   if eid in picked or not editorial_event_id_valid(eid) or not now-7*86400<=editorial_basis_stamp(date,'complaint',now)<=now:continue
+   picked.add(eid)
+   research.append(dict(kind='complaint',title=title,scope=scope or None,verification='closed_verdict_unknown',interest=66,source_count=1,
+    source_date=date,href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='closed_reply_needs_automatic_verdict',publication_ready=False))
+   if len(research)>=10-len(primary):break
  if len(primary)<10:
   # Typed statements from current thread/post observations only. Never treat
   # unrecognized generic metadata or a title alone as a news candidate.
@@ -3878,11 +3898,17 @@ def forum_listing_versions_summary(c):
   listing_changes=c.execute('SELECT coalesce(sum(listing_generation-1),0) FROM forum_listing_versions').fetchone()[0],
   observed_primary_changes=c.execute('SELECT coalesce(sum(generation-1),0) FROM forum_primary_hash').fetchone()[0])
 
+def forum_listing_closed(flags):
+ # The third segment is populated by the explicit is_closed boolean, never
+ # a title or the optional user-controlled prefix.
+ parts=flags.split(' · ') if isinstance(flags,str) else []
+ return len(parts)>=3 and parts[1]=='Жалоба: заявление, не доказанный факт' and parts[2]=='Закрыта'
+
 def external_forum_enqueue(c,sid,entries,baseline,now,changed=()):
  if EXT_FORUM_CONFIG[sid]['kind'] not in ('complaint','auction','start'):return
  provider=EXTERNAL_SPECS[sid][0]
  # Baseline: one freshest topic per section. Subsequent scans: newly seen or revised topics.
- candidates=sorted(entries,key=lambda e:e[3],reverse=True)
+ candidates=sorted(entries,key=lambda e:(forum_listing_closed(e[4]),e[3]),reverse=True)
  for e in candidates:
   tid=e[0]
   r=c.execute('SELECT revision,first_seen,title FROM external_entries WHERE provider=? AND remote_id=?',(provider,tid)).fetchone()
@@ -3896,26 +3922,57 @@ def external_forum_enqueue(c,sid,entries,baseline,now,changed=()):
   if not baseline:break
 def external_forum_seed(now):
  with db() as c:
+  c.execute("DELETE FROM forum_reply_review_attempt WHERE NOT EXISTS(SELECT 1 FROM forum_details d WHERE d.thread_id=forum_reply_review_attempt.thread_id AND d.provider=forum_reply_review_attempt.provider AND d.revision=forum_reply_review_attempt.revision)")
+  c.execute("DELETE FROM forum_reply_alternates WHERE NOT EXISTS(SELECT 1 FROM forum_details d WHERE d.thread_id=forum_reply_alternates.thread_id AND d.provider=forum_reply_alternates.provider AND d.revision=forum_reply_alternates.revision)")
   c.execute("UPDATE forum_details SET phase='stale' WHERE phase IN ('thread','posts','post') AND NOT EXISTS(SELECT 1 FROM external_entries e WHERE e.provider=forum_details.provider AND e.remote_id=forum_details.thread_id AND e.revision=forum_details.revision)")
   # Recover the top topic of already completed first-pass sections during upgrade.
   for sid,provider in c.execute("SELECT id,provider FROM external_sources WHERE enabled=1 AND baseline=1 AND provider IN ('forum_thread','forum_candidate')").fetchall():
    if c.execute("SELECT 1 FROM forum_details WHERE source_id=? LIMIT 1",(sid,)).fetchone():continue
    rows=c.execute("SELECT e.remote_id,e.title,e.url,e.published_label,e.flags FROM external_refs r JOIN external_entries e ON e.provider=r.provider AND e.remote_id=r.remote_id WHERE r.source_id=? ORDER BY e.published_label DESC LIMIT 1",(sid,)).fetchall()
    if rows:external_forum_enqueue(c,sid,rows,False,now)
+FORUM_LABEL_SUFFIX=' · требует проверки полномочий автора'
+FORUM_DISPOSITION_LABELS={
+ 'accept':'В тексте: жалоба принята','reject':'В тексте: жалоба отклонена',
+ 'deny':'В тексте: отказано','approve':'В тексте: одобрено','auction':'В тексте: аукцион завершён'}
+FORUM_REPLY_LABELS={x+FORUM_LABEL_SUFFIX for x in FORUM_DISPOSITION_LABELS.values()}
+def forum_reply_signals(text):
+ # Sentence-level verdict language; keep non-verdict administrative signals
+ # separate. No identity/role inference and no promotion of quoted allegations.
+ if not isinstance(text,str) or not text.strip() or len(text)>64000:return set()
+ text=html.unescape(re.sub(r'<[^>]{0,256}>',' ',text))
+ signals=set()
+ for part in re.split(r'[.!?;\r\n]+',text):
+  part=' '.join(part.casefold().replace('ё','е').strip().split())
+  if not part or len(part)>220:continue
+  # Questions, hypotheticals, reported speech and negative polarity do not
+  # establish a disposition. A question mark is handled below before splitting.
+  if re.search(r'\b(?:если|возможно|вероятно|думаю|считаю|предполагаю|будет|будут|должн[аоы]?|прошу|почему|хочу|сказал[аи]?|написал[аи]?|цитата|частично|не)\b',part):continue
+  for key,pat in (
+   ('accept',r'^(?:ваша\s+|данная\s+)?жалоба\s+(?:принята|одобрена|удовлетворена)(?:\s*[,—:-]\s*.*)?$'),
+   ('reject',r'^(?:ваша\s+|данная\s+)?жалоба\s+(?:отклонена|отказана|оставлена без удовлетворения)(?:\s*[,—:-]\s*.*)?$'),
+   ('deny',r'^(?:в\s+(?:жалобе|разбане|апелляции|пересмотре)\s+)?отказано(?:\s*[,—:-]\s*.*)?$'),
+   ('approve',r'^одобрено(?:\s*[,—:-]\s*.*)?$'),
+   ('auction',r'^аукцион\s+(?:завершен|окончен)(?:\s*[,—:-]\s*.*)?$'),
+   ('penalty_correct',r'^(?:наказание|блокировка|бан)\s+(?:выдан[ао]?\s+)?(?:верно|корректно|правомерно|по правилам)(?:\s*[,—:-]\s*.*)?$'),
+   ('penalty_removed',r'^(?:наказание|блокировка|бан)\s+(?:снят[ао]?|отменен[ао]?)(?:\s*[,—:-]\s*.*)?$'),
+   ('staff_action',r'^администратор\s+(?:получил\s+наказание|наказан|получил\s+выговор)(?:\s*[,—:-]\s*.*)?$'),
+   ('review_closed',r'^(?:жалоба\s+)?рассмотрена(?:\s*[,—:-]\s*.*)?$|^закрыто$')):
+   if re.fullmatch(pat,part):signals.add(key)
+ return signals
+
+def forum_reply_parse(text):
+ if not isinstance(text,str):return set()
+ # Do not parse a question as an assertion. Remove question sentences first.
+ text=re.sub(r'[^.!?;\r\n]*\?', ' ',text)
+ return forum_reply_signals(text)
+
 def external_forum_detail_label(body):
  if not isinstance(body,str):return 'Тело ответа недоступно'
- # Do not keep verbatim bodies or infer guilt from complaint text/signature.
- text=' '.join(html.unescape(re.sub(r'<[^>]{0,256}>',' ',body[:8000])).split())
- if not text or len(text)<8:return 'Тело ответа недоступно или слишком короткое'
- for pattern,label in ((r'^аукцион\s+заверш[её]н\b','В тексте: аукцион завершён'),(r'^жалоба\s+(?:одобрена|принята)\b','В тексте: жалоба принята'),(r'^жалоба\s+(?:отклонена|отказана)\b','В тексте: жалоба отклонена'),(r'^отказано\b','В тексте: отказано'),(r'^одобрено\b','В тексте: одобрено')):
-  if re.search(pattern,text,re.I):return label+' · требует проверки полномочий автора'
+ if len(body)>64000 or not body.strip():return 'Тело ответа недоступно или слишком короткое'
+ signals=forum_reply_parse(body);verdicts=signals&FORUM_DISPOSITION_LABELS.keys()
+ if len(verdicts)>1:return 'Формулировки ответа расходятся · читать оригинал'
+ if len(verdicts)==1:return FORUM_DISPOSITION_LABELS[next(iter(verdicts))]+FORUM_LABEL_SUFFIX
  return 'Решение не распознано · читать оригинал'
-FORUM_REPLY_LABELS={
- 'В тексте: жалоба принята · требует проверки полномочий автора',
- 'В тексте: жалоба отклонена · требует проверки полномочий автора',
- 'В тексте: отказано · требует проверки полномочий автора',
- 'В тексте: одобрено · требует проверки полномочий автора',
- 'В тексте: аукцион завершён · требует проверки полномочий автора'}
 def forum_visible_body(body,max_visible=8000):
  # Bounded parsing of the same API response: exclude quotes, signatures,
  # code/spoilers and hidden content. Not a second source or role verification.
@@ -3934,7 +3991,7 @@ def forum_visible_body(body,max_visible=8000):
    if hidden:self.excluded=True
    skip=hidden or bool(self.stack and self.stack[-1][1])
    if tag not in self.VOID:self.stack.append((tag,skip))
-   if not skip:self.handle_data(' ')
+   if not skip:self.handle_data('\n' if tag in ('p','div','br','li','section','article') else ' ')
   def handle_startendtag(self,tag,attrs):
    self.handle_starttag(tag,attrs)
    if tag not in self.VOID:self.handle_endtag(tag)
@@ -3942,7 +3999,7 @@ def forum_visible_body(body,max_visible=8000):
    for i in range(len(self.stack)-1,-1,-1):
     if self.stack[i][0]==tag:
      del self.stack[i:];break
-   if not self.stack or not self.stack[-1][1]:self.handle_data(' ')
+   if not self.stack or not self.stack[-1][1]:self.handle_data('\n' if tag in ('p','div','li','section','article') else ' ')
   def handle_data(self,data):
    if self.stack and self.stack[-1][1]:return
    if self.size+len(data)>max_visible:self.overflow=True;return
@@ -3964,8 +4021,8 @@ def forum_reply_representation(text_body,html_body):
   return 'Формулировки ответа расходятся · читать оригинал','conflicting_labels'
  if tr and excluded and own is not None:
   return 'Формулировка может относиться к цитате · читать оригинал','quoted_or_hidden'
- if hr:return text,'html_only_signal'
- if tr:return text,'text_only_signal'
+ if hr:return 'Решение не распознано · читать оригинал','html_only_signal'
+ if tr:return 'Решение не распознано · читать оригинал','text_only_signal'
  return text,'no_recognized_signal' if own is not None else 'html_unavailable'
 
 FORUM_FACT_EXTRACTOR='forum_source_statements_v1'
@@ -3976,6 +4033,11 @@ def forum_statement_literals(text):
   key=(kind,str(value));a,b=m.span()
   if key not in found and len(found)<32:found[key]=(a,b,hashlib.sha256(text[a:b].encode()).hexdigest())
  # Bounded explicit phrases: still only source statements, not adjudications.
+ for signal in sorted(forum_reply_parse(text)):
+  if signal not in ('penalty_correct','penalty_removed','staff_action','review_closed'):continue
+  # Only exact independently visible sentence is retained as a locator.
+  for part in re.finditer(r'[^.!?;\r\n]+',text):
+   if signal in forum_reply_parse(part[0]):add('administrative_statement_mentioned',signal,part);break
  for regex,value in ((r'(?i)(?<!\w)жалоба\s+(?:принята|одобрена)\b','accepted_mentioned'),(r'(?i)(?<!\w)жалоба\s+(?:отклонена|отказана)\b','rejected_mentioned'),(r'(?i)(?:^|[.!?\n]\s*)отказано\b','denied_mentioned'),(r'(?i)(?:^|[.!?\n]\s*)одобрено\b','approved_mentioned'),(r'(?i)(?<!\w)аукцион\s+(?:заверш[её]н|окончен)\b','auction_finished_mentioned')):
   for m in re.finditer(regex,text):add('outcome_phrase_mentioned',value,m)
  for m in re.finditer(r'(?i)\b(?:ставка|цена)\s*[:—-]\s*([0-9]{1,3}(?:[ .][0-9]{3}){1,6}|[0-9]{1,19})\s*(SA\$|VC\$|AZ[- ]?Coins?|\$)(?![A-Za-zА-Яа-яЁё])',text):
@@ -4121,7 +4183,7 @@ FORUM_DETAIL_WHEEL=('fresh','recheck','fresh','oldest','fresh','recheck','fresh'
 FORUM_DETAIL_LANES=('fresh','recheck','oldest')
 def forum_detail_select_policy(c,now):
  rows=c.execute("""SELECT d.thread_id,d.source_id,d.provider,d.revision,d.phase,d.pages,d.original_id,d.post_id,d.failures,d.status,
-  d.due,e.published_label,coalesce(v.pending_since,0)
+  d.due,e.published_label,coalesce(v.pending_since,0),e.flags
   FROM forum_details d JOIN external_sources s ON s.id=d.source_id
   JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
   LEFT JOIN forum_listing_versions v ON v.provider=d.provider AND v.thread_id=d.thread_id AND v.source_token=d.revision
@@ -4137,8 +4199,8 @@ def forum_detail_select_policy(c,now):
  recheck=[r for r in rows if r[12]>0]
  # Oldest reserves actual FIFO service even when new traffic is continuous.
  # It selects any oldest waiting task, not unknown dates as fresh content.
- choices={'fresh':min(fresh,key=lambda r:(-forum_detail_priority(r[11],r[1],now,now),-editorial_source_stamp(r[11],now),r[10],r[0])) if fresh else None,
-  'recheck':min(recheck,key=lambda r:(r[12],r[10],r[0])) if recheck else None,
+ choices={'fresh':min(fresh,key=lambda r:(not forum_listing_closed(r[13]),-forum_detail_priority(r[11],r[1],now,now),-editorial_source_stamp(r[11],now),r[10],r[0])) if fresh else None,
+  'recheck':min(recheck,key=lambda r:(not forum_listing_closed(r[13]),r[12],r[10],r[0])) if recheck else None,
   'oldest':min(rows,key=lambda r:(r[10],r[0]))}
  for lane in dict.fromkeys((planned,'fresh','recheck','oldest')):
   if choices[lane] is not None:return choices[lane][:10],planned,lane
@@ -4161,7 +4223,7 @@ def forum_detail_fair_summary(c,now):
  allowed={'forum_fair_start_seq','forum_fair_fallback','forum_fair_dispatched_continuation'}|{'forum_fair_'+t+'_'+lane for t in ('dispatched','planned') for lane in FORUM_DETAIL_LANES}
  counts={k:v for k,v in c.execute("SELECT name,value FROM counters WHERE name LIKE 'forum_fair_%'") if k in allowed}
  _,planned,lane=forum_detail_select_policy(c,now)
- return dict(method='weighted_topic_starts_v1',planned_next=planned,actual_next=lane,started=counts.get('forum_fair_start_seq',0),
+ return dict(method='weighted_topic_starts_closed_priority_v2',planned_next=planned,actual_next=lane,started=counts.get('forum_fair_start_seq',0),
   reserved_continuations=counts.get('forum_fair_dispatched_continuation',0),fallbacks=counts.get('forum_fair_fallback',0),
   planned={x:counts.get('forum_fair_planned_'+x,0) for x in FORUM_DETAIL_LANES},dispatched={x:counts.get('forum_fair_dispatched_'+x,0) for x in FORUM_DETAIL_LANES})
 
@@ -4183,6 +4245,7 @@ def forum_detail_triage(c,now):
 def forum_recent_detail_candidates(c,now,limit=1):
  # No historical or ambiguous clock guessing. Use exactly dated recent public
  # complaint/auction topics already discovered from an enabled configured source.
+ c.create_function('forum_listing_closed',1,lambda v:int(forum_listing_closed(v)),deterministic=True)
  c.create_function('forum_exact_stamp',1,lambda v:editorial_source_stamp(v,now) if forum_detail_exact_band(v,now)!='not_exact' else 0,deterministic=True)
  c.create_function('detail_source_valid',2,lambda sid,p:int(sid in EXT_FORUM_CONFIG and EXT_FORUM_CONFIG[sid]['kind'] in ('complaint','auction','start') and EXTERNAL_SPECS[sid][0]==p),deterministic=True)
  c.create_function('detail_identity_valid',2,lambda tid,url:int(isinstance(tid,str) and bool(re.fullmatch(r'[1-9][0-9]{0,19}',tid)) and url=='https://forum.arizona-rp.com/threads/'+tid+'/'),deterministic=True)
@@ -4195,7 +4258,7 @@ def forum_recent_detail_candidates(c,now,limit=1):
  AND forum_exact_stamp(e.published_label) BETWEEN ? AND ?
  GROUP BY e.provider,e.remote_id'''
  if limit is None:return c.execute('SELECT count(DISTINCT remote_id) FROM ('+base+')',(now-48*3600,now)).fetchone()[0]
- return c.execute(base+' ORDER BY stamp DESC,e.remote_id,e.provider LIMIT ?',(now-48*3600,now,max(1,min(32,int(limit))))).fetchall()
+ return c.execute(base+' ORDER BY forum_listing_closed(e.flags) DESC,stamp DESC,e.remote_id,e.provider LIMIT ?',(now-48*3600,now,max(1,min(32,int(limit))))).fetchall()
 def external_forum_detail_backfill(c,now):
  if c.execute("SELECT count(*) FROM forum_details WHERE phase IN ('thread','posts','post')").fetchone()[0]>=512:return False
  rows=c.execute("""SELECT v.provider,v.thread_id,e.title,e.revision,d.source_id,0
@@ -4321,6 +4384,29 @@ def forum_queue_dashboard(c=None,now=None):
   WHERE d.phase='done' AND d.updated BETWEEN ? AND ?""",(now-3600,now)).fetchone()
  return dict(primary_context=forum_primary_quality(c),manual_complaint_review=forum_manual_complaint_counts(c),reply_quality=forum_detail_quality(c,now),recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
 
+def forum_requeue_closed_unrecognized(c,now):
+ # One revision-specific second look, only within existing recheck budget.
+ # Newly checked revisions already use the upgraded parser and are excluded.
+ labels=tuple(sorted(FORUM_REPLY_LABELS))
+ rows=c.execute("""SELECT d.thread_id,d.provider,d.revision,d.source_id,d.reply_date,d.reply_url,d.original_id,d.post_id
+ FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+ JOIN external_sources s ON s.id=d.source_id AND s.enabled=1
+ WHERE d.provider='forum_thread' AND d.phase='done' AND (d.status='Закрыта' OR d.status LIKE 'Закрыта · %')
+ AND d.reply_label NOT IN ("""+','.join('?' for _ in labels)+""")
+ AND NOT EXISTS(SELECT 1 FROM forum_reply_review_attempt a WHERE a.thread_id=d.thread_id AND a.provider=d.provider AND a.revision=d.revision)
+ AND NOT EXISTS(SELECT 1 FROM editorial_manual_complaint o WHERE o.event_id='forum:'||d.thread_id)
+ AND EXISTS(SELECT 1 FROM external_refs r WHERE r.source_id=d.source_id AND r.provider=d.provider AND r.remote_id=d.thread_id)
+ ORDER BY d.reply_date DESC LIMIT 100""",labels).fetchall()
+ for tid,provider,rev,sid,date,url,orig,pid in rows:
+  if EXT_FORUM_CONFIG.get(sid,{}).get('kind')!='complaint' or not now-7*86400<=editorial_basis_stamp(date,'complaint',now)<=now:continue
+  if not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (tid,orig,pid)) or orig==pid or url!=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}':continue
+  if c.execute("SELECT count(*) FROM forum_details WHERE phase IN ('thread','posts','post')").fetchone()[0]>=512:return None
+  c.execute("INSERT INTO forum_reply_review_attempt VALUES(?,?,?,?)",(tid,provider,rev,now))
+  c.execute("UPDATE forum_details SET phase='thread',due=?,updated=?,failures=0,pages=0,original_id='',post_id='',reply_url='',reply_date='',reply_label='' WHERE thread_id=? AND provider=? AND revision=?",(now,now,tid,provider,rev))
+  editorial_mark_post(c,provider,tid,now)
+  return c.execute("SELECT thread_id,source_id,provider,revision,phase,pages,original_id,post_id,failures,status FROM forum_details WHERE thread_id=?",(tid,)).fetchone()
+ return None
+
 def external_forum_detail_primary_tick(now):return external_forum_detail_tick(now,allow_backfill=True)
 def external_forum_detail_tick(now,allow_backfill=False):
  if not capacity():return False
@@ -4332,6 +4418,16 @@ def external_forum_detail_tick(now,allow_backfill=False):
    c.execute('BEGIN IMMEDIATE')
    row,planned,lane=forum_detail_select_policy(c,now)
    if not row and external_forum_detail_backfill(c,now):row,planned,lane=forum_detail_select_policy(c,now)
+   if not row:
+    row=forum_requeue_closed_unrecognized(c,now)
+    if row:planned=lane='recheck'
+ if planned=='recheck' and lane!='recheck':
+  # No extra polling cadence; replace a fallback fresh start with one
+  # unsuccessful closed topic from the previous classifier version.
+  with db() as c:
+   c.execute('BEGIN IMMEDIATE')
+   replacement=forum_requeue_closed_unrecognized(c,now)
+   if replacement:row=replacement;lane='recheck'
  if not row:return False
  tid,sid,provider,rev,phase,pages,orig,pid,failures,thread_status=row
  mode,due=external_forum_reserve(now)
@@ -4377,15 +4473,34 @@ def external_forum_detail_tick(now,allow_backfill=False):
    c.execute('BEGIN IMMEDIATE')
    valid=c.execute("SELECT 1 FROM external_entries e JOIN external_sources s ON s.id=? WHERE e.provider=? AND e.remote_id=? AND e.revision=? AND s.enabled=1",(sid,provider,tid,rev)).fetchone()
    if valid:
+    if phase=='post':
+     earlier=c.execute("SELECT 1 FROM forum_reply_alternates WHERE thread_id=? AND provider=? AND revision=? AND post_id=?",(tid,provider,rev,pid)).fetchone()
+     if earlier and label in FORUM_REPLY_LABELS and status_crosscheck=='same':
+      patch['status']=thread_status+' · найден более ранний ответ (не обязательно финальный)' if len(thread_status)<150 else 'Закрыта · найден более ранний ответ (не обязательно финальный)'
+     c.execute("UPDATE forum_reply_alternates SET state=?,checked=? WHERE thread_id=? AND provider=? AND revision=? AND post_id=?",('recognized' if label in FORUM_REPLY_LABELS else 'unrecognized',now,tid,provider,rev,pid))
+     if label not in FORUM_REPLY_LABELS and body_comparison!='conflicting_labels' and not label.startswith('Формулировки ответа расходятся') and status_crosscheck=='same' and (thread_status=='Закрыта' or thread_status.startswith('Закрыта · ')):
+      alt=c.execute("SELECT post_id FROM forum_reply_alternates WHERE thread_id=? AND provider=? AND revision=? AND state='pending' ORDER BY rank LIMIT 1",(tid,provider,rev)).fetchone()
+      if alt:
+       # Preserve the observed post in knowledge storage. Continue at the
+       # same API cadence and budget; do not promote it to a verdict.
+       patch['phase']='post';patch['post_id']=alt[0];patch['reply_url']='';patch['reply_date']=''
+     else:
+      c.execute("UPDATE forum_reply_alternates SET state='not_needed',checked=? WHERE thread_id=? AND provider=? AND revision=? AND state='pending'",(now,tid,provider,rev))
     changed=c.execute('UPDATE forum_details SET '+','.join(k+'=?' for k in patch)+',failures=0,due=?,updated=? WHERE thread_id=? AND revision=? AND provider=? AND phase=?',(*patch.values(),now+15,now,tid,rev,provider,phase)).rowcount
     if changed:
      if phase=='thread':
+      c.execute('INSERT OR IGNORE INTO forum_reply_review_attempt VALUES(?,?,?,?)',(tid,provider,rev,now))
       knowledge_forum_ingest(c,provider,tid,patch['original_id'],rev,'original_statement',data,now)
       forum_observe_primary_hash(c,provider,tid,rev,data,now)
       c.execute('DELETE FROM forum_detail_observation WHERE thread_id=?',(tid,))
+      c.execute('DELETE FROM forum_reply_alternates WHERE thread_id=?',(tid,))
       c.execute("""INSERT INTO forum_primary_observation(thread_id,provider,revision,original_id,source_date,body_shape,topics,post_count_hint,last_post_hint,checked)
        VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(thread_id) DO UPDATE SET provider=excluded.provider,revision=excluded.revision,original_id=excluded.original_id,source_date=excluded.source_date,body_shape=excluded.body_shape,topics=excluded.topics,post_count_hint=excluded.post_count_hint,last_post_hint=excluded.last_post_hint,checked=excluded.checked,last_page_check='pending'""",(tid,provider,rev,patch['original_id'],*primary_observation,now))
      elif page_observation:
+      if (thread_status=='Закрыта' or thread_status.startswith('Закрыта · ')) and EXT_FORUM_CONFIG.get(sid,{}).get('kind')=='complaint' and page_observation[1]=='ascending_unique' and patch.get('phase')=='post':
+       # At most two earlier observed IDs from the same final page. No ID guessing.
+       for rank,alt in enumerate([x for x in reversed(data[:-1]) if x!=orig][:2],1):
+        c.execute("INSERT OR IGNORE INTO forum_reply_alternates(thread_id,provider,revision,post_id,rank) VALUES(?,?,?,?,?)",(tid,provider,rev,alt,rank))
       # Compare explicitly returned last-post hint against the normal page; no skip.
       hint=c.execute("SELECT last_post_hint,post_count_hint FROM forum_primary_observation WHERE thread_id=? AND provider=? AND revision=?",(tid,provider,rev)).fetchone()
       if hint:

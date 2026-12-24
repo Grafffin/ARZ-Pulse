@@ -1,0 +1,62 @@
+import datetime,importlib.util,json,pathlib,shutil,sys,tempfile,time,types
+sys.path.insert(0,str(pathlib.Path.cwd()))
+with tempfile.TemporaryDirectory() as tmp:
+ d=pathlib.Path(tmp);shutil.copy2('app.py',d/'app.py');(d/'telegram-sources.json').write_text('{"sources":[]}');(d/'panel.password').write_text('fixture-password')
+ sys.modules['telethon']=types.SimpleNamespace(TelegramClient=None,events=None,errors=None);sys.modules['radar']=types.SimpleNamespace();sys.modules['ocr']=types.SimpleNamespace(init=lambda db:None,status='fixture')
+ spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.capacity=lambda:True
+ k=m.DATA/'forum-api.key';k.write_text('a'*32);k.chmod(0o600);m.external_forum_enable(True)
+ now=int(time.time());root='https://forum.arizona-rp.com/threads/'
+ def stamp(x):return datetime.datetime.fromtimestamp(now+x,datetime.timezone.utc).isoformat()
+ cases=[
+ ('Здравствуйте. В жалобе отказано. Закрыто.','<p>Здравствуйте.</p><p>В жалобе отказано.</p><p>Закрыто.</p>','deny'),
+ ('Добрый день. Ваша жалоба удовлетворена.','<p>Добрый день.</p><p>Ваша жалоба удовлетворена.</p>','accept'),
+ ('Добрый день. Жалоба оставлена без удовлетворения.','<p>Добрый день.</p><p>Жалоба оставлена без удовлетворения.</p>','reject'),
+ ('Жалоба принята?','<p>Жалоба принята?</p>',None),
+ ('Если жалоба принята.','<p>Если жалоба принята.</p>',None),
+ ('Жалоба не принята.','<p>Жалоба не принята.</p>',None),
+ ('Жалоба принята.','<blockquote>Жалоба принята.</blockquote><p>Ждите ответа.</p>',None),
+ ('Жалоба принята. Жалоба отклонена.','<p>Жалоба принята. Жалоба отклонена.</p>',None),
+ ('Жалоба принята.','<p>Жалоба отклонена.</p>',None),
+ ('Наказание выдано верно.','<p>Наказание выдано верно.</p>',None),
+ ('Бан снят.','<p>Бан снят.</p>',None),
+ ('Жалоба удовлетворена частично.','<p>Жалоба удовлетворена частично.</p>',None),
+ ('Жалоба принята.',None,None),
+ ('Отказано.','<p>Отказано.</p>','deny'),
+ ('Аукцион окончен.','<p>Аукцион окончен.</p>','auction')]
+ for a,b,want in cases:
+  label,shape=m.forum_reply_representation(a,b)
+  assert (label==m.FORUM_DISPOSITION_LABELS[want]+m.FORUM_LABEL_SUFFIX if want else label not in m.FORUM_REPLY_LABELS),(a,b,label,shape)
+ assert ('administrative_statement_mentioned','penalty_correct') in m.forum_statement_literals('Наказание выдано верно.')
+ assert ('administrative_statement_mentioned','penalty_removed') in m.forum_statement_literals('Бан снят.')
+ assert m.forum_listing_closed('Drake · Жалоба: заявление, не доказанный факт · Закрыта')
+ assert not m.forum_listing_closed('Drake · Жалоба: заявление, не доказанный факт · Открыта · Закрыта')
+ # Newer open complaint must not beat fresh closed complaint.
+ m.external_save('forum.3630',[('100','Open',root+'100/',stamp(-10),'Drake · Жалоба: заявление, не доказанный факт · Открыта'),('101','Closed',root+'101/',stamp(-300),'Drake · Жалоба: заявление, не доказанный факт · Закрыта')],{},now)
+ with m.db() as c:
+  for tid in ('100','101'):
+   c.execute("INSERT OR REPLACE INTO forum_details(thread_id,source_id,provider,revision,title,phase,due,updated) VALUES(?,'forum.3630','forum_thread',1,'fixture','thread',?,?)",(tid,now,now))
+  row,plan,lane=m.forum_detail_select_policy(c,now);assert row[0]=='101',(row,plan,lane)
+  c.execute("UPDATE forum_details SET phase='done' WHERE thread_id='100'")
+ calls=[]
+ def respond(url,key):
+  path=url.split('forum/',1)[-1];calls.append(path)
+  if path=='thread/101':
+   data=dict(id=101,pages_count=1,is_closed=True,thread_post_id=10,prefix='',text_content='Жалоба игрока',html_content='<p>Жалоба игрока</p>',create_date=now-400)
+  elif path=='thread/101/posts?page=1':data=['10','11','12','13']
+  elif path.startswith('post/'):
+   pid=int(path.split('/')[-1]);body='Спасибо.' if pid==13 else 'Здравствуйте. В жалобе отказано.' if pid==12 else 'Не нужно проверять'
+   data=dict(id=pid,url=root+'101/post-'+str(pid),thread=dict(id=101,is_closed=True),create_date=now-50+pid,text_content=body,html_content='<p>'+body+'</p>')
+  else:raise AssertionError(path)
+  return 200,{},json.dumps(dict(status='success',data=data))
+ m.external_forum_reserve=lambda t:('ok',t)
+ m.external_forum_request=respond
+ for _ in range(4):
+  assert m.external_forum_detail_tick(int(time.time()))
+  with m.db() as c:c.execute("UPDATE forum_details SET due=0 WHERE thread_id='101'")
+ assert calls==['thread/101','thread/101/posts?page=1','post/13','post/12'],calls
+ with m.db() as c:
+  row=c.execute("SELECT phase,post_id,reply_label FROM forum_details WHERE thread_id='101'").fetchone();assert row==('done','12',m.FORUM_DISPOSITION_LABELS['deny']+m.FORUM_LABEL_SUFFIX),row
+  assert dict(c.execute('SELECT post_id,state FROM forum_reply_alternates'))=={'12':'recognized','11':'not_needed'}
+  assert c.execute("SELECT count(*) FROM knowledge_forum_observations WHERE role='reply_statement'").fetchone()[0]==2
+  assert not m.forum_requeue_closed_unrecognized(c,now)
+ print('Forum reply resolution PASS: 15 linguistic/negation/quote cases, closed prioritization, bounded earlier actual post IDs, stop after match, same request budget; $0')

@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.99'
+APP_VERSION='0.13.100'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -177,6 +177,8 @@ def external_init():
   c.execute("CREATE INDEX IF NOT EXISTS forum_reply_alternates_due ON forum_reply_alternates(thread_id,provider,revision,state,rank)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_primary_observation(thread_id TEXT PRIMARY KEY,provider TEXT NOT NULL,revision INTEGER NOT NULL,original_id TEXT NOT NULL,source_date TEXT NOT NULL,body_shape TEXT NOT NULL,topics TEXT NOT NULL,post_count_hint INTEGER,last_post_hint TEXT,last_page_check TEXT NOT NULL DEFAULT 'pending',checked INTEGER NOT NULL)")
 
+  c.execute("CREATE TABLE IF NOT EXISTS official_help_ingest_state(source_id TEXT PRIMARY KEY,last_full INTEGER NOT NULL,body_count INTEGER NOT NULL,entry_count INTEGER NOT NULL)")
+  c.execute("CREATE TABLE IF NOT EXISTS official_help_evidence(article_id TEXT NOT NULL,revision INTEGER NOT NULL,source_id TEXT NOT NULL,body_hash TEXT NOT NULL,shape TEXT NOT NULL,title_date TEXT NOT NULL,effective_date TEXT NOT NULL,updated_label TEXT NOT NULL,claims TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(article_id,revision))")
   c.execute("CREATE TABLE IF NOT EXISTS auction_result_evidence(post_id TEXT NOT NULL,revision INTEGER NOT NULL,thread_id TEXT NOT NULL,representation TEXT NOT NULL,source_token TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(post_id,revision))")
   c.execute("CREATE TABLE IF NOT EXISTS auction_checks(post_id TEXT PRIMARY KEY,thread_id TEXT NOT NULL,source_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL,due INTEGER NOT NULL,updated INTEGER NOT NULL,failures INTEGER DEFAULT 0,winner TEXT DEFAULT '',amount TEXT DEFAULT '',currency TEXT DEFAULT '',closed INTEGER,post_date TEXT DEFAULT '')")
   c.execute('CREATE INDEX IF NOT EXISTS auction_checks_due ON auction_checks(state,due)')
@@ -359,6 +361,7 @@ def editorial_reconcile(now):
   # Retain short evidence revision history; original source records have independent lifecycles.
   c.execute("DELETE FROM editorial_history WHERE observed<? AND NOT EXISTS(SELECT 1 FROM editorial_events e WHERE e.event_id=editorial_history.event_id AND e.revision=editorial_history.revision)",(now-30*86400,))
   c.execute('DELETE FROM forum_detail_history WHERE recorded<?',(now-30*86400,))
+  c.execute('DELETE FROM official_help_evidence WHERE observed<?',(now-90*86400,))
   c.execute('DELETE FROM auction_result_evidence WHERE observed<?',(now-30*86400,))
   c.execute('DELETE FROM forum_case_reply_observation WHERE observed<?',(now-30*86400,))
   c.execute('DELETE FROM knowledge_forum_facts WHERE token IN (SELECT token FROM knowledge_forum_observations WHERE observed<?)',(now-30*86400,))
@@ -660,7 +663,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),official_help_listing=dict(c.execute('SELECT source_id,body_count FROM official_help_ingest_state')),official_help_shapes=dict(c.execute('SELECT h.shape,count(*) FROM official_help_evidence h JOIN external_entries e ON e.provider=\'official_help\' AND e.remote_id=h.article_id AND e.revision=h.revision GROUP BY h.shape')),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -1397,6 +1400,20 @@ def editorial_newsdesk_read(c,now,query=''):
    interest=70 if kind in ('auction','official_update') else 55,source_count=None,source_date=datetime.datetime.fromtimestamp(basis,datetime.timezone.utc).isoformat(),
    href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='dated_direct_evidence_review_authority',publication_ready=False))
  if len(primary)<10:
+  help_ids=c.execute("""SELECT e.event_id,e.revision FROM editorial_events e JOIN official_help_evidence h ON e.event_id='official:'||h.article_id
+   JOIN external_entries x ON x.provider='official_help' AND x.remote_id=h.article_id AND x.revision=h.revision
+   LEFT JOIN editorial_review r ON r.event_id=e.event_id
+   WHERE h.effective_date<>'' AND e.verification<>'unavailable' AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
+   AND NOT EXISTS(SELECT 1 FROM editorial_dirty w WHERE w.event_id=e.event_id)
+   ORDER BY h.effective_date DESC LIMIT 30""").fetchall()
+  for eid,rev in help_ids:
+   if eid in picked:continue
+   packet=official_help_packet(c,eid,now)
+   if not packet or not packet['recent_explicit_effective']:continue
+   picked.add(eid)
+   primary.append(dict(kind='official_update',title=packet['title'],verification='official_statement',interest=80,source_count=1,source_date=packet['effective_date'],
+    reason='official_card_effective_date',href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),publication_ready=False))
+ if len(primary)<10:
   auctions=c.execute("""SELECT DISTINCT e.event_id,e.revision,e.title,e.scope,a.post_date FROM auction_result_evidence v
   JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision
   JOIN editorial_events e ON e.event_id='forum:'||a.thread_id AND e.kind='auction'
@@ -1974,6 +1991,7 @@ def editorial_brief(event_id, revision):
    brief['forum_case_timeline']=forum_case_timeline(c,event_id,int(time.time()))
    brief['forum_editorial_packet']=forum_case_editorial_packet(brief['forum_case_timeline'],int(time.time())) if brief['kind']=='complaint' else None
    brief['auction_editorial_packet']=auction_editorial_packet(c,event_id,int(time.time())) if brief['kind']=='auction' else None
+  if brief['kind']=='official_update' and brief['verification']!='unavailable':brief['official_help_packet']=official_help_packet(c,event_id,int(time.time()))
   return brief
 def editorial_brief_read(c,event_id,revision):
  row=c.execute('SELECT kind,title,scope,verification,revision,evidence,updated FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
@@ -3266,27 +3284,131 @@ def video_rows(query):
    coalesce((SELECT min(s.label) FROM refs z JOIN external_sources s ON s.id=z.source_id WHERE z.provider=e.provider AND z.remote_id=e.remote_id),'')
    """+src+" ORDER BY editorial_stamp(e.published_label) DESC,e.first_seen DESC,e.remote_id LIMIT 30 OFFSET ?",args+[(page-1)*30]).fetchall()
  return rows,n,page
-def external_parse_help(raw):
+# Public first-party category cards may include the article body inside
+# the same already-polled hyperlink. No extra article request or stored prose.
+HELP_CHANGE_SUBJECTS={
+ 'sim_auction':r'(?:сим|sim)[- ]?карт', 'item_market':r'item market|айтем маркет', 'interserver':r'межсерверн', 'anticheat':r'античит',
+ 'battle_pass':r'боевой пропуск|боевого пропуска', 'family':r'семейн|семья|семьи|семью', 'auction':r'аукцион|торги',
+ 'transport':r'автомобил|транспорт|электрокар', 'inventory':r'инвентар|предмет|аксессуар|ларец|ларц', 'market':r'рынок|рынка|автобазар',
+ 'performance':r'производительност|стабильност|фпс|fps', 'mining':r'майнинг', 'premium':r'премиум|vip', 'bonus':r'бонус|удач|шанс',
+ 'quest':r'квест|задани', 'snow':r'снег', 'skin':r'скин', 'bundle':r'набор', 'penalty':r'блокировк|наказани|бан'}
+def help_listing_facts(title,body,now):
+ if not isinstance(body,str) or not 1<=len(body)<=128000:return None
+ text=' '.join(body.split());digest=hashlib.sha256(('official_listing_extractor_v1\n'+text).encode()).hexdigest()
+ title_stamp=editorial_official_title_stamp(title,now)
+ title_date=datetime.datetime.fromtimestamp(title_stamp,datetime.timezone.utc).date().isoformat() if title_stamp else ''
+ def iso_dd(value):
+  try:dt=datetime.datetime.strptime(value,'%d.%m.%Y').date()
+  except ValueError:return ''
+  return dt.isoformat() if 2013<=dt.year<=2100 else ''
+ # Explicit effective date is different from heading, updated date or discovery.
+ effective={iso_dd(m[1]) for m in re.finditer(r'(?i)\bдоступны\s+на\s+всех\s+серверах\s+с\s+(\d{2}\.\d{2}\.\d{4})(?!\d|\.\d)',text)}
+ effective.discard('');effective_date=next(iter(effective)) if len(effective)==1 else ''
+ updated=''
+ stamp=re.search(r'(?i)\bобновлено\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+(\d{1,2}),\s+(20\d{2})\s*$',text)
+ if stamp:
+  try:updated=datetime.date(int(stamp[3]),('jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec').index(stamp[1].casefold())+1,int(stamp[2])).isoformat()
+  except ValueError:pass
+ claims=[];seen=set()
+ # Numbered/bulleted card text. The first grammatical verb is a statement
+ # from the official listing, never our assertion or a fabricated event.
+ pattern=r'(?i)(?:^|(?<=[.!?;])\s*|(?:\b\d{1,3}\.\s+)|(?:[-•]\s+))[^\w]{0,12}((?:добавлен[аоы]?|исправлен[аоы]?|улучшен[аоы]?|повышен[аоы]?|понижен[аоы]?|увеличен[аоы]?|уменьшен[аоы]?|снижен[аоы]?|заменен[аоы]?|новый|новая|новое)\b[^.!?;]{4,320})'
+ content_start=len(title) if text.startswith(title) else 0
+ while content_start<len(text) and text[content_start].isspace():content_start+=1
+ for m in re.finditer(pattern,text[content_start:]):
+  fragment=m[1];first=fragment.split()[0].casefold().replace('ё','е')
+  action=next((kind for pre,kind in (('добав','added'),('исправ','fixed'),('улучш','improved'),('повыш','increased'),('пониж','decreased'),('увелич','increased'),('уменьш','decreased'),('снижен','decreased'),('замен','changed'),('нов','added')) if first.startswith(pre)),'')
+  if not action:continue
+  subjects=[k for k,pat in HELP_CHANGE_SUBJECTS.items() if re.search(pat,fragment,re.I)][:4]
+  if not subjects:continue
+  nums=[]
+  for n in re.finditer(r'(?i)(?<![\w.,])(?:(до)\s+)?([1-9][0-9]{0,8})(?:\s+(тыс|млн|млрд))?\s*(SA\$|VC\$|AZ[- ]?Coins?|%)(?![A-Za-zА-Яа-яЁё0-9])',fragment):
+   scale={'тыс':1000,'млн':1000000,'млрд':1000000000}.get((n[3] or '').casefold(),1)
+   value=int(n[2])*scale;unit=n[4].upper().replace('-','').replace(' ','')
+   if unit in ('AZCOIN','AZCOINS'):unit='AZ'
+   if unit=='%' and (scale!=1 or value>1000):continue
+   nums.append(dict(value=value,unit=unit,qualifier='upper_bound_mentioned' if n[1] else 'mentioned'))
+  # Only public game bundle names explicitly printed in an official item.
+  bundle=re.search(r'(?i)\bновый набор\s+([A-Z][A-Z0-9]{2,19}(?:\s+[A-Z][A-Z0-9]{1,19}){0,2})\b',fragment)
+  name=bundle[1] if bundle and re.fullmatch(r'[A-Z0-9]+(?: [A-Z0-9]+){0,2}',bundle[1]) else None
+  row=dict(action=action,subjects=subjects,numerics=nums[:4],game_bundle=name,offset=[content_start+m.start(1),content_start+m.end(1)],source_hash=hashlib.sha256(fragment.encode()).hexdigest())
+  signature=(action,tuple(subjects),json.dumps(nums,sort_keys=True),name)
+  if signature in seen:continue
+  seen.add(signature);claims.append(row)
+  if len(claims)>=60:break
+ shape='structured' if claims else 'card_text' if len(text)>len(title)+25 else 'title_only'
+ return dict(body_hash=digest,shape=shape,title_date=title_date,effective_date=effective_date,updated_label=updated,claims=claims)
+
+def external_parse_help_listing(raw,now):
  class Parser(html.parser.HTMLParser):
-  def __init__(self):super().__init__(convert_charrefs=True);self.candidate=None;self.heading=False;self.parts=[];self.items={}
+  def __init__(self):super().__init__(convert_charrefs=True);self.candidate=None;self.depth=0;self.heading=False;self.parts=[];self.body=[];self.size=0;self.overflow=False;self.items={};self.evidence={};self.skip=0
   def handle_starttag(self,tag,attrs):
+   if tag in ('script','style','template'):self.skip+=1;return
+   if self.skip:return
    if tag=='a':
-    attrs=dict(attrs);url=urllib.parse.urljoin(EXT_ROBOTS,attrs.get('href',''));u=urllib.parse.urlsplit(url)
+    if self.candidate:self.depth+=1;return
+    url=urllib.parse.urljoin(EXT_ROBOTS,dict(attrs).get('href',''));u=urllib.parse.urlsplit(url)
     m=re.fullmatch(r'/hc/arizona-rp/articles/([0-9]{6,20})-[A-Za-z0-9_-]+',u.path)
     self.candidate=(m[1],urllib.parse.urlunsplit(('https',u.netloc,u.path,'',''))) if m and u.scheme=='https' and u.netloc=='chatwoot.arizona-rp.com' else None
-    self.heading=False;self.parts=[]
+    self.depth=1 if self.candidate else 0;self.heading=False;self.parts=[];self.body=[];self.size=0;self.overflow=False
    elif self.candidate and tag in ('h2','h3','h4'):self.heading=True
   def handle_data(self,data):
+   if self.skip or not self.candidate:return
    if self.heading and len(self.parts)<64:self.parts.append(data[:500])
+   if self.size+len(data)<=128000:self.body.append(data);self.size+=len(data)
+   else:self.overflow=True
   def handle_endtag(self,tag):
+   if tag in ('script','style','template'):
+    self.skip=max(0,self.skip-1);return
+   if self.skip:return
    if tag in ('h2','h3','h4') and self.candidate:self.heading=False
    if tag=='a' and self.candidate:
-    title=' '.join(' '.join(self.parts).split())[:250]
-    if title:self.items.setdefault(self.candidate[0],(title,self.candidate[1]))
-    self.candidate=None;self.heading=False;self.parts=[]
+    self.depth-=1
+    if self.depth:return
+    title=' '.join(' '.join(self.parts).split())[:250];key,url=self.candidate
+    if title:
+     self.items.setdefault(key,(title,url))
+     row=help_listing_facts(title,' '.join(self.body),now) if not self.overflow else None
+     if row:self.evidence.setdefault(key,row)
+    self.candidate=None;self.heading=False;self.parts=[];self.body=[]
  p=Parser();p.feed(raw.decode('utf-8','strict'));p.close()
  if not p.items or len(p.items)>500:raise ValueError('unexpected_listing')
- return [(key,title,url) for key,(title,url) in p.items.items()]
+ return ([(key,title,url) for key,(title,url) in p.items.items()],p.evidence)
+
+def external_parse_help(raw):
+ return external_parse_help_listing(raw,int(time.time()))[0]
+
+def official_help_body_upsert(c,remote,row,now,sid):
+ if not isinstance(row,dict):return False
+ rev=c.execute("SELECT revision FROM external_entries WHERE provider='official_help' AND remote_id=?",(remote,)).fetchone()
+ if not rev:return False
+ rev=rev[0]
+ old=c.execute("SELECT body_hash,source_id FROM official_help_evidence WHERE article_id=? AND revision=?",(remote,rev)).fetchone()
+ if old and old[1]!=sid and old[1]<sid and c.execute('SELECT 1 FROM external_sources WHERE id=? AND enabled=1',(old[1],)).fetchone():return False
+ changed=bool(old and (old[0]!=row['body_hash'] or old[1]!=sid))
+ if changed:
+  c.execute("UPDATE external_entries SET revision=revision+1 WHERE provider='official_help' AND remote_id=? AND revision=?",(remote,rev));rev+=1
+ c.execute("""INSERT INTO official_help_evidence VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(article_id,revision) DO UPDATE SET observed=excluded.observed""",
+ (remote,rev,sid,row['body_hash'],row['shape'],row['title_date'],row['effective_date'],row['updated_label'],json.dumps(row['claims'],ensure_ascii=False),now))
+ return changed
+
+def official_help_packet(c,eid,now):
+ if not isinstance(eid,str) or not re.fullmatch(r'official:[0-9]{6,20}',eid):return None
+ remote=eid.split(':')[1]
+ row=c.execute("""SELECT e.url,e.revision,e.title,h.body_hash,h.shape,h.title_date,h.effective_date,h.updated_label,h.claims,h.observed FROM external_entries e
+ JOIN official_help_evidence h ON h.article_id=e.remote_id AND h.revision=e.revision
+ WHERE e.provider='official_help' AND e.remote_id=? AND EXISTS(SELECT 1 FROM external_refs r JOIN external_sources s ON s.id=r.source_id AND s.enabled=1
+ JOIN official_help_ingest_state st ON st.source_id=s.id AND st.last_full=r.last_seen
+ WHERE r.provider=e.provider AND r.remote_id=e.remote_id AND r.source_id=h.source_id AND s.last_success BETWEEN ? AND ?)""",(remote,now-2*86400,now)).fetchone()
+ if not row:return None
+ url,rev,title,token,shape,title_date,effective_date,updated,raw,observed=row
+ if editorial_identity('official_help',remote,url)!=eid:return None
+ try:claims=json.loads(raw)
+ except (TypeError,ValueError):return None
+ if not isinstance(claims,list) or len(claims)>60 or not claims:return None
+ effective=editorial_basis_stamp(effective_date,'official',now)
+ return dict(method='official_listing_evidence_v1',url=url,source_revision=rev,source_token=token,title=title,title_date=title_date or None,effective_date=effective_date or None,updated_label=updated or None,publication_date=None,observed=observed,claims=claims,meaning='official_category_card_not_independent_article_fetch',recent_explicit_effective=bool(effective and now-7*86400<=effective<=now),publication_ready=False)
+
 def external_parse_rutube(raw,cid):
  data=json.loads(raw)
  if not isinstance(data,dict) or not isinstance(data.get('results'),list) or len(data['results'])>50:raise ValueError('unexpected_rutube_listing')
@@ -5308,7 +5430,7 @@ def external_fail(sid,status,now,retry=0,disable=False):
   if not row or not row[1]:return
   failures=row[0]+1;delay=max(retry,min(21600,60*2**min(failures,8)))
   c.execute('UPDATE external_sources SET status=?,last_attempt=?,next_due=?,failures=?,enabled=? WHERE id=?',(status,now,now+delay,failures,0 if disable else 1,sid))
-def external_save(sid,entries,headers,now,issues=None,listing_count=None):
+def external_save(sid,entries,headers,now,issues=None,listing_count=None,help_evidence=None):
  with db() as c:
   c.execute('BEGIN IMMEDIATE')
   row=c.execute('SELECT provider,baseline,enabled,interval FROM external_sources WHERE id=?',(sid,)).fetchone()
@@ -5338,13 +5460,15 @@ def external_save(sid,entries,headers,now,issues=None,listing_count=None):
     ON CONFLICT(provider,remote_id) DO UPDATE SET revision=revision+CASE WHEN title<>excluded.title OR url<>excluded.url OR published_label<>excluded.published_label OR (CASE WHEN provider LIKE 'forum_%' AND instr(flags,' · ')>0 AND instr(excluded.flags,' · ')>0 THEN substr(flags,instr(flags,' · ')+3)<>substr(excluded.flags,instr(excluded.flags,' · ')+3) ELSE flags<>excluded.flags END) THEN 1 ELSE 0 END,
     title=excluded.title,url=excluded.url,last_seen=excluded.last_seen,published_label=excluded.published_label,flags=excluded.flags""",(provider,remote,title,url,now,now,0 if baseline else 1,pub,flags))
    if not sid.startswith('forum.'):c.execute('INSERT INTO external_refs VALUES(?,?,?,?) ON CONFLICT(source_id,provider,remote_id) DO UPDATE SET last_seen=excluded.last_seen',(sid,provider,remote,now))
-   action=editorial_touch(c,provider,remote,url,now,evidence_changed=before is None or before[:4]!=(title,url,pub,flags) or not before[4])
+   body_changed=provider=='official_help' and isinstance(help_evidence,dict) and official_help_body_upsert(c,remote,help_evidence.get(remote),now,sid)
+   action=editorial_touch(c,provider,remote,url,now,evidence_changed=body_changed or before is None or before[:4]!=(title,url,pub,flags) or not before[4])
    if action in ('unchanged','queued','invalidated'):editorial_actions[action]=editorial_actions.get(action,0)+1
   for action,n in editorial_actions.items():
    c.execute("INSERT INTO counters VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=value+excluded.value",('editorial_intake_'+action,n))
   if sid.startswith('forum.'):
    external_forum_enqueue(c,sid,entries,baseline,now,changed)
    external_auction_enqueue(c,sid,entries,baseline,now,changed)
+  if provider=='official_help' and isinstance(help_evidence,dict):c.execute('INSERT INTO official_help_ingest_state VALUES(?,?,?,?) ON CONFLICT(source_id) DO UPDATE SET last_full=excluded.last_full,body_count=excluded.body_count,entry_count=excluded.entry_count',(sid,now,sum(x['shape']!='title_only' for x in help_evidence.values()),len(entries)))
   source_status='OK'
   if listing_count is not None:forum_listing_size_record(c,sid,listing_count,'ok',now)
   if sid.startswith('forum.') and issues:
@@ -5375,14 +5499,20 @@ def external_tick(prefer_youtube=False):
   permitted=external_allowed(url,now)
   if permitted is False:external_fail(sid,'robots_denied',now,disable=True);return True
   if permitted is None:external_fail(sid,'robots_unavailable',now,retry=3600);return True
-  status,headers,raw=external_get(url,etag if baseline else '',modified if baseline else '')
+  first_body=False
+  if EXTERNAL_SPECS[sid][0]=='official_help':
+   with db() as c:first_body=not bool(c.execute('SELECT 1 FROM official_help_ingest_state WHERE source_id=?',(sid,)).fetchone())
+  status,headers,raw=external_get(url,etag if baseline and not first_body else '',modified if baseline and not first_body else '')
   now=int(time.time())
   if status==304 and baseline:
    with db() as c:c.execute("UPDATE external_sources SET status='304 unchanged',last_attempt=?,last_success=?,next_due=?,failures=0 WHERE id=? AND enabled=1",(now,now,now+interval,sid))
   elif status==200:
    provider=EXTERNAL_SPECS[sid][0]
-   entries=external_parse_rutube(raw,sid.split('.')[1]) if provider=='rutube' else external_parse_arzhub(raw) if provider=='arzhub_changes' else external_parse_help(raw)
-   external_save(sid,entries,headers,now)
+   if provider=='official_help':
+    entries,ev=external_parse_help_listing(raw,now);external_save(sid,entries,headers,now,help_evidence=ev)
+   else:
+    entries=external_parse_rutube(raw,sid.split('.')[1]) if provider=='rutube' else external_parse_arzhub(raw)
+    external_save(sid,entries,headers,now)
   elif status in (401,403,404,410):external_fail(sid,f'HTTP {status}',now,disable=True)
   else:
    retry=0

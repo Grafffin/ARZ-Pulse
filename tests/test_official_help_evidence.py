@@ -1,0 +1,44 @@
+import datetime,importlib.util,json,pathlib,shutil,sys,tempfile,time,types
+sys.path.insert(0,str(pathlib.Path.cwd()))
+with tempfile.TemporaryDirectory() as tmp:
+ d=pathlib.Path(tmp);shutil.copy2('app.py',d/'app.py');(d/'telegram-sources.json').write_text('{"sources":[]}');(d/'panel.password').write_text('fixture-password')
+ sys.modules['telethon']=types.SimpleNamespace(TelegramClient=None,events=None,errors=None);sys.modules['radar']=types.SimpleNamespace();sys.modules['ocr']=types.SimpleNamespace(init=lambda db:None,status='fixture')
+ spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.capacity=lambda:True
+ now=int(time.time());day=datetime.datetime.fromtimestamp(now-86400,datetime.timezone.utc).strftime('%d.%m.%Y')
+ updated=datetime.datetime.fromtimestamp(now,datetime.timezone.utc).strftime('%b %d, %Y')
+ def page(amount=10,only_title=False,actual=True):
+  title=f'Исправления и улучшения от {day}'
+  a=f'<a href="/hc/arizona-rp/articles/123456-fixture"><h3>{title}</h3>'
+  if not only_title:a+=f'<div>PRIVATE_FIXTURE_BODY. Список изменений, которые доступны на всех серверах с {day}.</div><p>1. Повышен лимит суммы на аукционе SIM-карт до {amount} млрд VC$; 2. Исправлена работа Item Market.</p><small>Обновлено {updated}</small>'
+  a+='</a>'
+  a+='<a href="/hc/arizona-rp/articles/234567-old"><h3>Обновление от 01.01.2025</h3><p>Добавлен новый автомобиль. Обновлено '+updated+'</p></a>'
+  return a.encode()
+ entries,evidence=m.external_parse_help_listing(page(),now)
+ assert len(entries)==2 and evidence['123456']['shape']=='structured',evidence
+ a=evidence['123456'];assert a['effective_date']==datetime.datetime.fromtimestamp(now-86400,datetime.timezone.utc).date().isoformat()
+ assert any(n['value']==10000000000 and n['unit']=='VC$' for f in a['claims'] for n in f['numerics']),a
+ assert 'PRIVATE_FIXTURE_BODY' not in repr(evidence)
+ assert evidence['234567']['effective_date']==''
+ assert m.external_parse_help(page())==entries
+ with m.db() as c:c.execute("UPDATE external_sources SET enabled=1 WHERE id='official.patchnotes'")
+ assert m.external_save('official.patchnotes',entries,{},now,help_evidence=evidence)
+ m.editorial_reconcile(now)
+ with m.db() as c:
+  packet=m.official_help_packet(c,'official:123456',now);assert packet and packet['recent_explicit_effective'] and packet['publication_date'] is None
+  assert not m.official_help_packet(c,'official:234567',now)['recent_explicit_effective']
+  feed=m.editorial_newsdesk_read(c,now);assert any(x['reason']=='official_card_effective_date' for x in feed['primary']),feed
+  assert not any('234567' in x['href'] for x in feed['primary'])
+  initial=c.execute("SELECT revision FROM external_entries WHERE provider='official_help' AND remote_id='123456'").fetchone()[0]
+  rev=c.execute("SELECT revision FROM editorial_events WHERE event_id='official:123456'").fetchone()[0]
+ brief=m.editorial_brief('official:123456',rev)
+ from panel_ui import editorial_brief_html
+ assert 'Изменения из официальной карточки обновления' in editorial_brief_html(brief)
+ entries,ev=m.external_parse_help_listing(page(11),now+5)
+ m.external_save('official.patchnotes',entries,{},now+5,help_evidence=ev);m.editorial_reconcile(now+5)
+ with m.db() as c:
+  packet=m.official_help_packet(c,'official:123456',now+5)
+  assert packet['source_revision']==initial+1 and any(n['value']==11000000000 for f in packet['claims'] for n in f['numerics'])
+  assert c.execute("SELECT count(*) FROM official_help_evidence WHERE article_id='123456'").fetchone()[0]==2
+  c.execute("UPDATE external_sources SET enabled=0 WHERE id='official.patchnotes'")
+  assert not m.official_help_packet(c,'official:123456',now+5)
+ print('Official listing PASS: existing HTML poll only, strict date semantics, 10bn VC$ upper-bound, changed body new revision, old article not fresh, no raw text, source disabled guard; $0')

@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.104'
+APP_VERSION='0.13.105'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1520,7 +1520,7 @@ def editorial_newsdesk_read(c,now,query=''):
   row=c.execute("""SELECT e.revision,e.kind,e.title,e.scope,e.verification FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id
   WHERE e.event_id=? AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)""",(eid,)).fetchone()
   if not row:continue
-  current=knowledge_forum_current(c,eid);facts=[f for x in current for f in x['facts']]
+  current=knowledge_forum_current(c,eid);facts=[f for x in current for f in x['facts'] if not (f['kind']=='administrative_statement_mentioned' and f['value'] in ('review_closed','procedural_review'))]
   if not facts:continue
   rev,kind,title,scope,verification=row
   research.append(dict(kind=kind,title=title,scope=scope or None,verification='source_words_only',interest=min(65,20+10*len({f['kind'] for f in facts})),
@@ -4327,7 +4327,9 @@ def forum_reply_signals(text):
    signals.add('partial');continue
   if re.fullmatch(r'^(?:ваша\s+)?жалоба\s+(?:не принята к рассмотрению(?: из-за оформления)?|возвращена на (?:дооформление|доработку))$',part):
    signals.add('procedural_review');continue
-  if re.fullmatch(r'^(?:проверка завершена,\s*нарушений(?: в действиях администратора)? не выявлено|тема рассмотрена без вынесения решения)$',part):
+  if re.fullmatch(r'^(?:проверка завершена,\s*)?нарушений(?: в действиях администратора)? не (?:выявлено|обнаружено)$',part):
+   signals.add('review_closed');signals.add('review_no_violation');continue
+  if re.fullmatch(r'^тема рассмотрена без вынесения решения$',part):
    signals.add('review_closed');continue
   if re.search(r'\b(?:частично|не|но|однако|впоследствии|после пересмотра|отменен[ао]?|отменено)\b',part):
    # Direct removal sentence is a separate statement, not an accepted complaint.
@@ -4340,8 +4342,9 @@ def forum_reply_signals(text):
    ('deny',r'^(?:в\s+(?:жалобе|разбане|апелляции|пересмотре|удовлетворении (?:жалобы|обращения)))?\s*(?:отказано|отказываю)$'),
    ('approve',r'^одобрено$'),
    ('auction',r'^аукцион\s+(?:завершен|окончен)$'),
-   ('penalty_correct',r'^(?:наказание|блокировка|бан)\s+(?:(?:выдан[ао]?\s+)?(?:верно|корректно|правомерно|по правилам)|(?:остается|оставлен[ао]?) в силе)$'),
-   ('penalty_removed',r'^(?:наказание|блокировка|бан)\s+(?:снят[ао]?|отменен[ао]?|аннулирован[ао]?)(?:,\s*можете продолжать играть)?$'),
+   ('penalty_correct',r'^(?:наказание|блокировка|бан)\s+(?:(?:выдан[ао]?\s+)?(?:верно|корректно|правомерно|по правилам|согласно правилам)|(?:остается|оставлен[ао]?) в силе)$'),
+   ('penalty_error',r'^(?:наказание|блокировка|бан)\s+(?:выдан[ао]? ошибочно|выдан[ао]? по ошибке|признан[ао]? ошибочн(?:ым|ой))$'),
+   ('penalty_removed',r'^(?:(?:наказание|блокировка(?: аккаунта)?|бан)\s+(?:снят[ао]?|отменен[ао]?|аннулирован[ао]?)|(?:игрок|аккаунт) разблокирован)(?:,\s*можете продолжать играть)?$'),
    ('staff_action',r'^администратор\s+(?:получил\s+наказание|наказан|получил\s+выговор)$|^с администратором проведена (?:профилактическая\s+)?беседа$'),
    ('review_closed',r'^(?:жалоба|тема)\s+рассмотрена$|^рассмотрен[ао]$|^закрыто$')):
    if re.fullmatch(pat,part):signals.add(key)
@@ -4418,7 +4421,7 @@ def forum_reply_representation(text_body,html_body):
  if tr:return 'Решение не распознано · читать оригинал','text_only_signal'
  return text,'no_recognized_signal' if own is not None else 'html_unavailable'
 
-FORUM_FACT_EXTRACTOR='forum_source_statements_v5'
+FORUM_FACT_EXTRACTOR='forum_source_statements_v6'
 def forum_statement_literals(text):
  if not isinstance(text,str) or not 1<=len(text)<=64000:return {}
  found={}
@@ -4433,7 +4436,7 @@ def forum_statement_literals(text):
  for part in re.finditer(r'[^.!?;\r\n]+(?:[.!?;]|$)',text):
   for signal in sorted(forum_reply_parse(part[0])&signals):
    if signal in mapping:add('outcome_phrase_mentioned',mapping[signal],part)
-   elif signal in ('penalty_correct','penalty_removed','staff_action','review_closed','partial','procedural_review'):add('administrative_statement_mentioned',signal,part)
+   elif signal in ('penalty_correct','penalty_removed','staff_action','review_closed','partial','procedural_review','penalty_error','review_no_violation'):add('administrative_statement_mentioned',signal,part)
  for m in re.finditer(r'(?i)\b(?:ставка|цена)\s*[:—-]\s*([0-9]{1,3}(?:[ .][0-9]{3}){1,6}|[0-9]{1,19})\s*(SA\$|VC\$|AZ[- ]?Coins?|\$)(?![A-Za-zА-Яа-яЁё])',text):
   currency=m[2].upper().replace(' ','').replace('-','')
   add('auction_stake_mentioned',re.sub(r'[ .]','',m[1])+':'+('currency_unspecified_dollar_symbol' if currency=='$' else currency),m)
@@ -4604,7 +4607,7 @@ def forum_case_editorial_packet(case,now):
    claims.append(dict(ref=f['ref'],kind=f['kind'],value=f['value'],source_url=post['url'],source_date=post['source_date'],source_token=post['source_token'],role=role,offset=f['offset']))
    (context if role=='original_statement' else reply).append(f['ref'])
  if len(claims)>40:return None
- decisions=[f for f in claims if f['role']=='reply_statement' and f['kind'] in ('administrative_statement_mentioned','outcome_phrase_mentioned')]
+ decisions=[f for f in claims if f['role']=='reply_statement' and (f['kind']=='outcome_phrase_mentioned' or f['kind']=='administrative_statement_mentioned' and f['value'] in ('penalty_correct','penalty_removed','staff_action','partial','penalty_error','review_no_violation'))]
  if not decisions:return None # closed alone or a rule number is not a real candidate
  missing=['authority_unverified','independent_confirmation_missing']
  if not context:missing.append('original_specific_context_missing')
@@ -4972,11 +4975,10 @@ def forum_requeue_closed_unrecognized(c,now):
  for tid,provider,rev,sid,date,url,orig,pid in rows:
   if EXT_FORUM_CONFIG.get(sid,{}).get('kind')!='complaint' or not now-7*86400<=editorial_basis_stamp(date,'complaint',now)<=now:continue
   if not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (tid,orig,pid)) or orig==pid or url!=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}':continue
-  if c.execute("SELECT count(*) FROM forum_details WHERE phase IN ('thread','posts','post')").fetchone()[0]>=512:return None
-  c.execute("INSERT INTO forum_reply_review_attempt VALUES(?,?,?,?)",(tid,provider,rev,now))
-  c.execute("UPDATE forum_details SET phase='thread',due=?,updated=?,failures=0,pages=0,original_id='',post_id='',reply_url='',reply_date='',reply_label='' WHERE thread_id=? AND provider=? AND revision=?",(now,now,tid,provider,rev))
-  editorial_mark_post(c,provider,tid,now)
-  return c.execute("SELECT thread_id,source_id,provider,revision,phase,pages,original_id,post_id,failures,status FROM forum_details WHERE thread_id=?",(tid,)).fetchone()
+  # Direct re-read of the previously observed exact post. Preserve known
+  # context and page provenance; no artificial new thread/page requests.
+  # Selection is read-only, so a cooldown cannot discard current evidence.
+  return c.execute("SELECT thread_id,source_id,provider,revision,phase,pages,original_id,post_id,failures,status FROM forum_details WHERE thread_id=? AND provider=? AND revision=? AND phase='done'",(tid,provider,rev)).fetchone()
  return None
 
 def external_forum_detail_primary_tick(now):return external_forum_detail_tick(now,allow_backfill=True)
@@ -5002,6 +5004,7 @@ def external_forum_detail_tick(now,allow_backfill=False):
    if replacement:row=replacement;lane='recheck'
  if not row:return False
  tid,sid,provider,rev,phase,pages,orig,pid,failures,thread_status=row
+ direct_recheck=phase=='done'
  mode,due=external_forum_reserve(now)
  if mode=='wait':return False
  uri=f'forum/thread/{tid}' if phase=='thread' else f'forum/thread/{tid}/posts?page={pages}' if phase=='posts' else f'forum/post/{pid}'
@@ -5040,10 +5043,22 @@ def external_forum_detail_tick(now,allow_backfill=False):
    patch={'phase':'done','reply_url':f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}','reply_date':forum_listing_stamp(date,issues),'reply_label':label}
    status_crosscheck,status_patch=forum_reply_status_crosscheck(thread_status,data['thread'].get('is_closed'),'is_closed' in data['thread'])
    if status_patch:patch['status']=status_patch
+   if direct_recheck and status_crosscheck!='same':
+    patch['reply_label']='Статус ответа не подтверждён · открыть оригинал'
 
   with db() as c:
    c.execute('BEGIN IMMEDIATE')
    valid=c.execute("SELECT 1 FROM external_entries e JOIN external_sources s ON s.id=? WHERE e.provider=? AND e.remote_id=? AND e.revision=? AND s.enabled=1",(sid,provider,tid,rev)).fetchone()
+   if valid and direct_recheck:
+    known=c.execute("SELECT reply_date FROM forum_details WHERE thread_id=? AND provider=? AND revision=? AND phase='done' AND original_id=? AND post_id=? AND reply_url=? AND status=?",(tid,provider,rev,orig,pid,patch['reply_url'],thread_status)).fetchone()
+    valid=bool(known and not c.execute("SELECT 1 FROM forum_reply_review_attempt WHERE thread_id=? AND provider=? AND revision=?",(tid,provider,rev)).fetchone())
+    if valid:
+     c.execute("INSERT INTO forum_reply_review_attempt VALUES(?,?,?,?)",(tid,provider,rev,now))
+     if not editorial_basis_stamp(patch['reply_date'],'complaint',now) or editorial_basis_stamp(patch['reply_date'],'complaint',now)!=editorial_basis_stamp(known[0],'complaint',now):
+      # Same ID with different/missing date: preserve previous snapshot but
+      # invalidate the disposition and do not store mismatched evidence.
+      c.execute("UPDATE forum_details SET reply_label='Дата ответа расходится · читать оригинал',status='Статус ответа не подтверждён · открыть оригинал',updated=? WHERE thread_id=? AND provider=? AND revision=?",(now,tid,provider,rev))
+      editorial_mark_post(c,provider,tid,now);valid=False
    if valid:
     if phase=='post':
      earlier=c.execute("SELECT 1 FROM forum_reply_alternates WHERE thread_id=? AND provider=? AND revision=? AND post_id=?",(tid,provider,rev,pid)).fetchone()
@@ -5093,14 +5108,20 @@ def external_forum_detail_tick(now,allow_backfill=False):
        other_candidates=CASE WHEN revision=excluded.revision AND provider=excluded.provider THEN other_candidates ELSE 0 END,
        provider=excluded.provider,revision=excluded.revision,status_crosscheck=excluded.status_crosscheck,body_comparison=excluded.body_comparison,checked=excluded.checked""",(tid,provider,rev,status_crosscheck,body_comparison,now))
      if patch.get('phase')=='done':c.execute('UPDATE forum_listing_versions SET pending_since=0 WHERE provider=? AND thread_id=? AND source_token=?',(provider,tid,rev))
-     for reason,count in issues.items():forum_record_error(c,'detail_'+phase,reason,now,count)
+     for reason,count in issues.items():forum_record_error(c,'detail_post' if direct_recheck else 'detail_'+phase,reason,now,count)
      editorial_mark_post(c,provider,tid,now)
   return True
  except Exception as exc:
   reason=forum_error_reason(exc)
   with db() as c:
-   forum_record_error(c,'detail_'+phase,reason,now)
-   c.execute("UPDATE forum_details SET failures=failures+1,phase=CASE WHEN failures>=2 THEN 'manual' ELSE phase END,due=?,updated=?,reply_label=? WHERE thread_id=? AND revision=? AND phase=?",(now+min(3600,300*2**failures),now,'Не удалось проверить ответ · '+reason,tid,rev,phase))
+   forum_record_error(c,'detail_post' if direct_recheck else 'detail_'+phase,reason,now)
+   if direct_recheck:
+    # Bounded single attempt; a transient provider failure is not a new
+    # verdict and must not erase the prior source snapshot.
+    if c.execute("SELECT 1 FROM forum_details WHERE thread_id=? AND provider=? AND revision=? AND phase='done' AND post_id=?",(tid,provider,rev,pid)).fetchone():
+     c.execute("INSERT OR IGNORE INTO forum_reply_review_attempt VALUES(?,?,?,?)",(tid,provider,rev,now))
+   else:
+    c.execute("UPDATE forum_details SET failures=failures+1,phase=CASE WHEN failures>=2 THEN 'manual' ELSE phase END,due=?,updated=?,reply_label=? WHERE thread_id=? AND revision=? AND phase=?",(now+min(3600,300*2**failures),now,'Не удалось проверить ответ · '+reason,tid,rev,phase))
    c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+60,))
   return True
 

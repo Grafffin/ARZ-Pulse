@@ -53,8 +53,8 @@ with tempfile.TemporaryDirectory() as d:
   try:urllib.request.urlopen(base+'/?page=forum');raise AssertionError('auth')
   except urllib.error.HTTPError as e:assert e.code==401
   with urllib.request.urlopen(urllib.request.Request(base+'/?page=forum',headers=auth)) as r:
-   html=r.read().decode();assert 'Очередь проверки ответов' in html and 'Прямые итоги аукционов' in html
+   html=r.read().decode();assert 'Очередь проверки ответов' in html and 'Прямые итоги аукционов' in html and 'Дозагрузка исходных жалоб' in html
   with urllib.request.urlopen(urllib.request.Request(base+'/healthz',headers={'Host':'127.0.0.1:8788'})) as r:
-   j=json.load(r);assert j['forum_queue']['states']['done_reply']==1 and j['forum_detail_triage']['method']=='freshness_age_v2'
+   j=json.load(r);assert j['forum_queue']['original_recovery']['dispatched']==0;assert j['forum_queue']['states']['done_reply']==1 and j['forum_detail_triage']['method']=='freshness_age_v2'
  finally:server.shutdown();server.server_close();th.join()
  print('PASS exact timestamp priority, no invented time, hard aging, distinguish ready/wait/paused/stale/manual/reply/no reply/auction, HTTP auth and health')

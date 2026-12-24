@@ -168,12 +168,15 @@ def external_init():
   c.execute('CREATE INDEX IF NOT EXISTS forum_details_due ON forum_details(phase,due)')
   c.execute("CREATE TABLE IF NOT EXISTS forum_listing_versions(provider TEXT NOT NULL,thread_id TEXT NOT NULL,listing_generation INTEGER NOT NULL,last_activity_at TEXT NOT NULL,source_token INTEGER NOT NULL,pending_since INTEGER NOT NULL,PRIMARY KEY(provider,thread_id))")
   c.execute("CREATE INDEX IF NOT EXISTS forum_listing_versions_pending ON forum_listing_versions(pending_since)")
+  c.execute("CREATE INDEX IF NOT EXISTS forum_listing_pending_thread ON forum_listing_versions(thread_id) WHERE pending_since>0")
+  c.execute("CREATE INDEX IF NOT EXISTS forum_done_reply_date ON forum_details(reply_date DESC,thread_id) WHERE phase='done' AND provider='forum_thread'")
   c.execute("CREATE TABLE IF NOT EXISTS forum_detail_history(provider TEXT NOT NULL,thread_id TEXT NOT NULL,source_token INTEGER NOT NULL,recorded INTEGER NOT NULL,observed INTEGER NOT NULL,phase TEXT,original_id TEXT,post_id TEXT,status TEXT,reply_date TEXT,reply_url TEXT,reply_label TEXT,primary_shape TEXT,primary_date TEXT,primary_topics TEXT,PRIMARY KEY(provider,thread_id,source_token))")
   c.execute("CREATE INDEX IF NOT EXISTS forum_detail_history_recorded ON forum_detail_history(recorded)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_primary_hash(provider TEXT NOT NULL,thread_id TEXT NOT NULL,source_token INTEGER NOT NULL,generation INTEGER NOT NULL,text_hash TEXT NOT NULL,html_hash TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(provider,thread_id))")
   # One bounded snapshot per detail task, no raw post body or extra post IDs.
   c.execute("CREATE TABLE IF NOT EXISTS forum_detail_observation(thread_id TEXT PRIMARY KEY,provider TEXT NOT NULL,revision INTEGER NOT NULL,page_size INTEGER,page_order TEXT NOT NULL DEFAULT 'unknown',other_candidates INTEGER NOT NULL DEFAULT 0,status_crosscheck TEXT NOT NULL DEFAULT 'unknown',body_comparison TEXT NOT NULL DEFAULT 'unknown',checked INTEGER NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_reply_review_attempt(thread_id TEXT NOT NULL,provider TEXT NOT NULL,revision INTEGER NOT NULL,started INTEGER NOT NULL,PRIMARY KEY(thread_id,provider,revision))")
+  c.execute("CREATE TABLE IF NOT EXISTS forum_original_review_attempt(thread_id TEXT NOT NULL,provider TEXT NOT NULL,revision INTEGER NOT NULL,started INTEGER NOT NULL,PRIMARY KEY(thread_id,provider,revision))")
   c.execute("CREATE TABLE IF NOT EXISTS forum_reply_alternates(thread_id TEXT NOT NULL,provider TEXT NOT NULL,revision INTEGER NOT NULL,post_id TEXT NOT NULL,rank INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'pending',checked INTEGER NOT NULL DEFAULT 0,PRIMARY KEY(thread_id,provider,revision,post_id))")
   c.execute("CREATE INDEX IF NOT EXISTS forum_reply_alternates_due ON forum_reply_alternates(thread_id,provider,revision,state,rank)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_primary_observation(thread_id TEXT PRIMARY KEY,provider TEXT NOT NULL,revision INTEGER NOT NULL,original_id TEXT NOT NULL,source_date TEXT NOT NULL,body_shape TEXT NOT NULL,topics TEXT NOT NULL,post_count_hint INTEGER,last_post_hint TEXT,last_page_check TEXT NOT NULL DEFAULT 'pending',checked INTEGER NOT NULL)")
@@ -4676,6 +4679,7 @@ def external_forum_enqueue(c,sid,entries,baseline,now,changed=()):
 def external_forum_seed(now):
  with db() as c:
   c.execute("DELETE FROM forum_reply_review_attempt WHERE NOT EXISTS(SELECT 1 FROM forum_details d WHERE d.thread_id=forum_reply_review_attempt.thread_id AND d.provider=forum_reply_review_attempt.provider AND d.revision=forum_reply_review_attempt.revision)")
+  c.execute("DELETE FROM forum_original_review_attempt WHERE NOT EXISTS(SELECT 1 FROM forum_details d WHERE d.thread_id=forum_original_review_attempt.thread_id AND d.provider=forum_original_review_attempt.provider AND d.revision=forum_original_review_attempt.revision)")
   c.execute("DELETE FROM forum_reply_alternates WHERE NOT EXISTS(SELECT 1 FROM forum_details d WHERE d.thread_id=forum_reply_alternates.thread_id AND d.provider=forum_reply_alternates.provider AND d.revision=forum_reply_alternates.revision)")
   c.execute("UPDATE forum_details SET phase='stale' WHERE phase IN ('thread','posts','post') AND NOT EXISTS(SELECT 1 FROM external_entries e WHERE e.provider=forum_details.provider AND e.remote_id=forum_details.thread_id AND e.revision=forum_details.revision)")
   # Recover the top topic of already completed first-pass sections during upgrade.
@@ -6016,7 +6020,7 @@ def forum_queue_dashboard(c=None,now=None):
  completed_hour=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN d.reply_url<>'' THEN 1 ELSE 0 END),0)
   FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
   WHERE d.phase='done' AND d.updated BETWEEN ? AND ?""",(now-3600,now)).fetchone()
- return dict(primary_context=forum_primary_quality(c),manual_complaint_review=forum_manual_complaint_counts(c),reply_quality=forum_detail_quality(c,now),recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
+ return dict(primary_context=forum_primary_quality(c),original_recovery=forum_original_metrics(c),manual_complaint_review=forum_manual_complaint_counts(c),reply_quality=forum_detail_quality(c,now),recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
 
 def forum_requeue_closed_unrecognized(c,now):
  # One revision-specific second look, only within existing recheck budget.
@@ -6040,6 +6044,61 @@ def forum_requeue_closed_unrecognized(c,now):
   return c.execute("SELECT thread_id,source_id,provider,revision,phase,pages,original_id,post_id,failures,status FROM forum_details WHERE thread_id=? AND provider=? AND revision=? AND phase='done'",(tid,provider,rev)).fetchone()
  return None
 
+def forum_missing_original(c,now,only_tid=None):
+ # A cached disposition is not evidence of the initial statement. Reuse one
+ # recheck slot for the exact original post, never search by name or title.
+ sources=tuple(sid for sid,cfg in EXT_FORUM_CONFIG.items() if cfg.get('kind')=='complaint')
+ if not sources:return None
+ specific=' AND d.thread_id=?' if only_tid else ''
+ # Bound the indexed scan, then verify exact timestamps including offsets.
+ earliest=datetime.datetime.fromtimestamp(now-8*86400,datetime.timezone.utc).date().isoformat()
+ rows=c.execute("""SELECT d.thread_id,d.source_id,d.provider,d.revision,'original',d.pages,
+ d.original_id,d.post_id,d.failures,d.status,d.reply_date
+ FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+ JOIN external_sources s ON s.id=d.source_id AND s.enabled=1
+ WHERE d.phase='done' AND d.provider='forum_thread' AND (d.status='Закрыта' OR d.status LIKE 'Закрыта · %')
+ AND d.reply_date>=? AND d.source_id IN ("""+','.join('?' for _ in sources)+""")"""+specific+"""
+ AND d.original_id<>d.post_id AND d.reply_url='https://forum.arizona-rp.com/threads/'||d.thread_id||'/post-'||d.post_id
+ AND EXISTS(SELECT 1 FROM external_refs r WHERE r.source_id=d.source_id AND r.provider=d.provider AND r.remote_id=d.thread_id)
+ AND NOT EXISTS(SELECT 1 FROM forum_original_review_attempt a WHERE a.thread_id=d.thread_id AND a.provider=d.provider AND a.revision=d.revision)
+ AND NOT EXISTS(SELECT 1 FROM editorial_manual_complaint o WHERE o.event_id='forum:'||d.thread_id)
+ AND NOT EXISTS(SELECT 1 FROM forum_listing_versions v WHERE v.thread_id=d.thread_id AND v.pending_since>0)
+ AND NOT EXISTS(SELECT 1 FROM knowledge_forum_observations o WHERE o.thread_id=d.thread_id AND o.provider=d.provider
+ AND o.source_revision=d.revision AND o.role='original_statement' AND o.post_id=d.original_id)
+ ORDER BY d.reply_date DESC,d.thread_id LIMIT 100""",(earliest,)+sources+((only_tid,) if only_tid else ())).fetchall()
+ for row in rows:
+  if not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (row[0],row[6],row[7])):continue
+  if now-7*86400<=editorial_source_stamp(row[10],now)<=now:return row
+
+def forum_cached_review(c,now):
+ return forum_requeue_closed_unrecognized(c,now) or forum_missing_original(c,now)
+
+def forum_original_count(c,outcome):
+ c.execute('INSERT INTO counters VALUES(?,1) ON CONFLICT(name) DO UPDATE SET value=value+1',('forum_original_'+outcome,))
+
+def forum_original_metrics(c):
+ totals=dict(c.execute("SELECT name,value FROM counters WHERE name GLOB 'forum_original_*'"))
+ return {key:totals.get('forum_original_'+key,0) for key in ('dispatched','rate_limited','auth','failed','stale','both','partial')}
+
+def forum_restore_original(row,data,now):
+ tid,sid,provider,rev,_,_,orig,pid,_,status,reply_date=row
+ stamp=editorial_source_stamp(forum_listing_stamp(data.get('create_date'),None),now)
+ if not now-604800<=stamp<=editorial_source_stamp(reply_date,now):raise ValueError('post_date')
+ if data['thread'].get('is_closed') is not True:raise ValueError('thread_shape')
+ raw=data.get('text_content')
+ visible,_=forum_visible_body(data.get('html_content'),max_visible=64000)
+ forms=sum(bool(isinstance(x,str) and len(x)<=64000 and x.strip()) for x in (raw,visible))
+ if not forms:raise ValueError('post_shape')
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  if forum_missing_original(c,now,tid)!=row:
+   forum_original_count(c,'stale')
+   return
+  forum_original_count(c,'both' if forms==2 else 'partial')
+  c.execute("INSERT INTO forum_original_review_attempt VALUES(?,?,?,?)",(tid,provider,rev,now))
+  knowledge_forum_ingest(c,provider,tid,orig,rev,'original_statement',data,now)
+  editorial_mark_post(c,provider,tid,now)
+
 def external_forum_detail_primary_tick(now):return external_forum_detail_tick(now,allow_backfill=True)
 def external_forum_detail_tick(now,allow_backfill=False):
  if not capacity():return False
@@ -6052,25 +6111,31 @@ def external_forum_detail_tick(now,allow_backfill=False):
    row,planned,lane=forum_detail_select_policy(c,now)
    if not row and external_forum_detail_backfill(c,now):row,planned,lane=forum_detail_select_policy(c,now)
    if not row:
-    row=forum_requeue_closed_unrecognized(c,now)
+    row=forum_cached_review(c,now)
     if row:planned=lane='recheck'
  if planned=='recheck' and lane!='recheck':
   # No extra polling cadence; replace a fallback fresh start with one
   # unsuccessful closed topic from the previous classifier version.
   with db() as c:
    c.execute('BEGIN IMMEDIATE')
-   replacement=forum_requeue_closed_unrecognized(c,now)
+   replacement=forum_cached_review(c,now)
    if replacement:row=replacement;lane='recheck'
  if not row:return False
- tid,sid,provider,rev,phase,pages,orig,pid,failures,thread_status=row
+ restoring=row[4]=='original'
+ tid,sid,provider,rev,phase,pages,orig,pid,failures,thread_status=row[:10]
+ if restoring:pid=orig
  direct_recheck=phase=='done'
  mode,due=external_forum_reserve(now)
  if mode=='wait':return False
  uri=f'forum/thread/{tid}' if phase=='thread' else f'forum/thread/{tid}/posts?page={pages}' if phase=='posts' else f'forum/post/{pid}'
  try:
-  with db() as c:forum_detail_dispatch_record(c,planned,lane)
+  with db() as c:
+   forum_detail_dispatch_record(c,planned,lane)
+   if restoring:forum_original_count(c,'dispatched')
   code,headers,raw=external_forum_request(EXT_FORUM_BASE+uri,key)
   now=int(time.time())
+  if restoring and code in (401,403,429):
+   with db() as c:forum_original_count(c,'rate_limited' if code==429 else 'auth')
   if code==429:
    try:delay=max(60,min(86400,int(headers.get('Retry-After','60'))))
    except ValueError:delay=3600
@@ -6097,6 +6162,9 @@ def external_forum_detail_tick(now,allow_backfill=False):
    u=urllib.parse.urlsplit(data.get('url',''))
    if str(data.get('id'))!=pid or not isinstance(data.get('thread'),dict) or str(data['thread'].get('id'))!=tid:raise ValueError('post_identity')
    if u.scheme!='https' or u.netloc!='forum.arizona-rp.com' or u.query or u.fragment or not (re.fullmatch(r'/threads/'+tid+r'/post-'+pid+r'/?',u.path) or re.fullmatch(r'/posts/'+pid+r'/?',u.path)):raise ValueError('post_link')
+   if restoring:
+    forum_restore_original(row,data,now)
+    return True
    date=data.get('create_date')
    label,body_comparison=forum_reply_representation(data.get('text_content'),data.get('html_content'))
    patch={'phase':'done','reply_url':f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}','reply_date':forum_listing_stamp(date,issues),'reply_label':label}
@@ -6182,8 +6250,12 @@ def external_forum_detail_tick(now,allow_backfill=False):
  except Exception as exc:
   reason=forum_error_reason(exc)
   with db() as c:
-   forum_record_error(c,'detail_post' if direct_recheck else 'detail_'+phase,reason,now)
-   if direct_recheck:
+   forum_record_error(c,'detail_post' if direct_recheck or restoring else 'detail_'+phase,reason,now)
+   if restoring:
+    forum_original_count(c,'failed')
+    if forum_missing_original(c,now,tid)==row:
+     c.execute("INSERT OR IGNORE INTO forum_original_review_attempt VALUES(?,?,?,?)",(tid,provider,rev,now))
+   elif direct_recheck:
     # Bounded single attempt; a transient provider failure is not a new
     # verdict and must not erase the prior source snapshot.
     if c.execute("SELECT 1 FROM forum_details WHERE thread_id=? AND provider=? AND revision=? AND phase='done' AND post_id=?",(tid,provider,rev,pid)).fetchone():

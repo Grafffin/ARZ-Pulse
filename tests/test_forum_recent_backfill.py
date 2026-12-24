@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as d:
  # historical auction seed in fallback, no extra work when resource guard not normal.
  order=[]
  def mock(name,value):
-  def f(*args):order.append(name);return value
+  def f(*args,prefer_official=False):order.append(name);return value
   return f
  m.external_tick=mock('listing',True);m.external_forum_detail_primary_tick=mock('detail',True);m.external_auction_tick=mock('auction',True)
  m.external_auction_primary_tick=mock('auction_primary',True);m.external_forum_detail_tick=mock('detail_regular',True)
@@ -70,10 +70,11 @@ with tempfile.TemporaryDirectory() as d:
    nonlocal progress,provider_calls
    if progress>=24:return False
    progress+=1;provider_calls+=1;return True
-  def listing(*_):
+  def listing(*_,prefer_official=False):
    nonlocal listings,provider_calls
    if listings>=8:return False
    listings+=1;provider_calls+=1;return True
+  m.forum_citation_category_tick=lambda *_:False
   m.external_auction_primary_tick=m.external_auction_tick=m.external_forum_scope_tick=m.external_yt_discovery_tick=lambda *_:False
   m.external_forum_detail_primary_tick=m.external_forum_detail_tick=details
   m.external_tick=listing;m.resource_snapshot=lambda:{'state':'normal' if idle_enabled else 'heavy_paused'}

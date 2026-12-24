@@ -321,6 +321,10 @@ def forum_queue_card(queue):
  out+='</div>'
  out+=f'<p class=muted>Отложены: <b>{states.get("deferred",0)}</b> · На паузе: <b>{states.get("paused",0)}</b> · Ручная проверка: <b>{states.get("manual",0)}</b> · Устаревшие ревизии: <b>{states.get("stale",0)}</b> · Прочие / неопределённые: <b>{states.get("done_unknown",0)+states.get("other",0)}</b></p>'
  out+=f'<p><b>За час:</b> завершено {queue.get("completed_hour",0)} проверок, найдено {queue.get("replies_hour",0)} ссылок на ответы (актуальные ревизии).</p>'
+ recovery=queue.get('original_recovery')
+ if recovery:
+  counts=(('dispatched','Запросы'),('both','Текст и HTML'),('partial','Одна версия'),('stale','Устарело'),('rate_limited','HTTP 429'),('auth','Ошибки доступа'),('failed','Другие ошибки'))
+  out+='<details><summary>Дозагрузка исходных жалоб</summary><p>'+' · '.join(f'{label} <b>{int(recovery.get(key,0))}</b>' for key,label in counts)+'</p><p class=meta>Накопительные счётчики запросов. Текст и HTML относятся к одному сообщению. Совпадение их содержания проверяется отдельно.</p></details>'
  manual=queue.get('manual_complaint_review')
  if manual:
   out+=f'<section style="margin-top:12px;padding:12px;border:1px solid #30394c;border-radius:9px"><h3>Ручная проверка жалоб</h3><p>Ожидают редактора: <b>{int(manual.get("worklist_unrecognized_no_observation",0))}</b> · Есть актуальное ручное наблюдение: {int(manual.get("current_manual_observations",0))} · Закрытые с точным ответом: {int(manual.get("current_closed_with_reply",0))}.</p><a class=action href="/?page=forum&amp;kind=complaint&amp;state=reply_review">Открыть задачи</a><p class=meta>Не автоматически подтверждённые решения. Откройте оригинал и отметьте только то, что лично установили.</p></section>'

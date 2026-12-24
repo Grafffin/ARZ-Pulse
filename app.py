@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.86'
+APP_VERSION='0.13.87'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -192,6 +192,10 @@ def editorial_init():
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_documents(doc_id TEXT PRIMARY KEY,peer INTEGER NOT NULL,message_id INTEGER NOT NULL,url TEXT NOT NULL,published INTEGER NOT NULL,token TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_revisions(doc_id TEXT NOT NULL,token TEXT NOT NULL,source_revision INTEGER,body_sha256 TEXT NOT NULL,extractor TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(doc_id,token))")
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_claims(doc_id TEXT NOT NULL,token TEXT NOT NULL,kind TEXT NOT NULL,value TEXT NOT NULL,qualifier TEXT NOT NULL,start_offset INTEGER NOT NULL,end_offset INTEGER NOT NULL,locator_sha256 TEXT NOT NULL,PRIMARY KEY(doc_id,token,kind,start_offset,end_offset,value))")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_candidates(story_id TEXT PRIMARY KEY,peer INTEGER NOT NULL,name_key TEXT NOT NULL,name TEXT NOT NULL,fingerprint TEXT NOT NULL,state TEXT NOT NULL,last_publication INTEGER NOT NULL,updated INTEGER NOT NULL)")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_members(story_id TEXT NOT NULL,doc_id TEXT NOT NULL,token TEXT NOT NULL,PRIMARY KEY(story_id,doc_id))")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_journal(id INTEGER PRIMARY KEY AUTOINCREMENT,story_id TEXT NOT NULL,action TEXT NOT NULL,fingerprint TEXT NOT NULL,observed INTEGER NOT NULL)")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_history(story_id TEXT NOT NULL,fingerprint TEXT NOT NULL,doc_id TEXT NOT NULL,token TEXT NOT NULL,source_state TEXT NOT NULL,PRIMARY KEY(story_id,fingerprint,doc_id))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_events(event_id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,scope TEXT NOT NULL,verification TEXT NOT NULL,revision INTEGER NOT NULL,first_seen INTEGER NOT NULL,updated INTEGER NOT NULL,fingerprint TEXT NOT NULL,evidence TEXT NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_history(event_id TEXT,revision INTEGER,verification TEXT NOT NULL,evidence TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(event_id,revision))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_review(event_id TEXT PRIMARY KEY,revision INTEGER NOT NULL,state TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL)")
@@ -281,6 +285,7 @@ def editorial_reconcile(now):
   c.execute('BEGIN IMMEDIATE')
   editorial_seed(c,now)
   knowledge_official_sync(c,now)
+  knowledge_story_sync(c,now)
   jobids=[x[0] for x in c.execute('SELECT event_id FROM editorial_dirty ORDER BY due,event_id LIMIT 30').fetchall()]
   for eid in jobids:
    rows=c.execute("""SELECT e.provider,e.remote_id,e.title,e.url,e.revision,e.flags,e.first_seen,
@@ -639,7 +644,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -976,7 +981,7 @@ def official_model_observe_unversioned(c,peer,mid,ts,text,media,ref):
 
 # First-party source statements, not confirmation of a real-world event.
 # The hot Telegram cache is the only body input. No extra network or model.
-KNOWLEDGE_EXTRACTOR='official_statement_v1'
+KNOWLEDGE_EXTRACTOR='official_statement_v2'
 def knowledge_official_extract(text):
  if not isinstance(text,str) or not 1<=len(text)<=16000:return []
  claims=[]
@@ -985,6 +990,23 @@ def knowledge_official_extract(text):
   start,end=m.span(group)
   if start<0 or end<=start:return
   claims.append((kind,str(value),qualifier,start,end,hashlib.sha256(text[start:end].encode()).hexdigest()))
+ # Literal named game events, conservative two-word title family. Generic
+ # topic similarities, IDs next to each other and unrelated updates are not names.
+ for m in re.finditer(r'(?i)\b((?:зимн[яея]я|летн[яея]я|весенн[яея]я|осенн[яея]я|новогодн[а-я]{2,4}|праздничн[а-я]{2,4}|хэллоуинск[а-я]{2,4})\s+(?:лихорадка|розыгрыш|фестиваль|битва|событие))\b',text):
+  add('game_event_name',m[1][0].upper()+m[1][1:].lower(),'named_game_event_mentioned',m,1)
+ for m in re.finditer(r'(?i)\b(?:ивент|событие|акция|фестиваль|розыгрыш|боевой пропуск)\s+[«“"]([A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9 -]{2,45})[»”"]',text):
+  name=' '.join(m[1].split())
+  if 1<=len(name.split())<=5:add('game_event_name',name,'named_game_event_mentioned',m,1)
+ # Explicit launch date phrasing, distinct from announcement publication.
+ for m in re.finditer(r'(?i)\b(?:стартует|начн[её]тся|откроется)\s+(?:на\s+Аризоне\s+)?([1-9]|[12][0-9]|3[01])\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+(20[1-9][0-9]))?\b',text):
+  months=('января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря')
+  month=months.index(m[2].casefold())+1;day=int(m[1]);year=int(m[3]) if m[3] else None
+  try:datetime.date(year or 2000,month,day)
+  except ValueError:continue
+  add('announced_start_date',f'{year:04d}-{month:02d}-{day:02d}' if year else f'--{month:02d}-{day:02d}','explicit_year' if year else 'year_unspecified',m)
+ for m in re.finditer(r'(?i)\b(?:дарим|дарить|подарим|награда|приз)\b[^.!?;\n]{0,38}?\b(?:новенький|автомобиль|машину)\s+([A-Z][A-Za-z0-9 -]{2,35})(?=,|[.!?;\n]|$)',text):
+  name=' '.join(m[1].split())
+  if re.fullmatch(r'[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+){1,4}',name):add('reward_vehicle_mentioned',name,'announced_reward_not_received',m,1)
  # Numbers just mentioned, not inferred rules; preserve 'до' independently.
  for m in re.finditer(r'(?i)(?<![\w])(?:(до)\s+)?[xх×]\s*([2-9]|[1-9][0-9])\b',text):
   add('multiplier',int(m[2]),'up_to_mentioned' if m[1] else 'mentioned',m)
@@ -1002,9 +1024,21 @@ def knowledge_official_extract(text):
  for m in re.finditer(r'(?i)\bаккаунт[а-я]*\s+старше\s+(недели|[1-9][0-9]{0,2}\s+(?:дней|дня|день))\b',text):
   age=7 if m[1].casefold()=='недели' else int(m[1].split()[0])
   add('account_age_days_mentioned',age,'strictly_older_mentioned',m)
- for pattern,stage in ((r'\b(?:стартует|начинается|запускаем|стартовал[аио]?|начал[аоси]|уже доступ[её]н[аоы]?)\b','start_mentioned'),(r'\b(?:скоро|анонсируем|гряд[её]т)\b','announcement_mentioned'),(r'\b(?:напоминаем|не забудьте)\b','reminder_mentioned'),(r'\b(?:продлен[ао]?|продлеваем)\b','extension_mentioned'),(r'\b(?:завершится|закончится|заверш[её]н[ао]?|закончился)\b','end_mentioned')):
+ for pattern,stage in ((r'\b(?:стартует|начинается|запускаем|стартовал[аио]?|начал[аоси]|уже доступ[её]н[аоы]?)\b','start_mentioned'),(r'\b(?:скоро|анонсируем|гряд[её]т)\b','announcement_mentioned'),(r'\b(?:напоминаем|не забудьте|уже\s+завтра)\b','reminder_mentioned'),(r'\b(?:продлен[ао]?|продлеваем)\b','extension_mentioned'),(r'\b(?:завершится|закончится|заверш[её]н[ао]?|закончился)\b','end_mentioned')):
   m=re.search(pattern,text,re.I)
   if m:add('stage_signal',stage,'linguistic_signal_not_event_state',m)
+ for m in re.finditer(r'[^\r\n!?;]{1,240}',text):
+  line=m[0]
+  nums=list(re.finditer(r'(?i)(?<!\w)[xх×]\s*([2-9]|[1-9][0-9])\b',line))
+  if len(nums)!=1 or not re.search(r'(?i)\b(?:для|если)\b',line) or re.search(r'(?i)\bне\s+(?:[xх]|получ|буд[еу]т|да[её]т)',line):continue
+  age=re.search(r'(?i)\bаккаунт[а-я]*\s+старше\s+(недели|[1-9][0-9]{0,2}\s+(?:дней|дня|день))\b',line)
+  level=re.search(r'(?i)\b(?:уровень|уровня|lvl)\s*(?:от\s+)?([1-9][0-9]{0,4})\s*\+|\b([1-9][0-9]{0,4})\s*\+\s*уровн[яе]',line)
+  inactivity=re.search(r'(?i)\bне\s+заходил[аи]?\s+(?:в\s+игру\s+)?(?:последние\s+)?([1-9][0-9]{0,2})\s+(?:дня|дней|день)\b',line)
+  conditions={}
+  if age:conditions['account_older_than_days']=7 if age[1].casefold()=='недели' else int(age[1].split()[0])
+  if level:conditions['level_at_least']=int(level[1] or level[2])
+  if inactivity:conditions['inactive_days_mentioned']=int(inactivity[1])
+  if conditions:add('bonus_rule',json.dumps(dict(multiplier=int(nums[0][1]),conditions=conditions),sort_keys=True,separators=(',',':')),'same_bullet_source_statement',m)
  # Exact direct citation only; do not interpret what the video says.
  for m in re.finditer(r'(?<![\w/=?&:])https://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])(?=$|[\s&?#.,!;)\]»])',text):
   add('video_pointer','https://www.youtube.com/watch?v='+m[1],'direct_link_only',m)
@@ -1053,6 +1087,93 @@ def knowledge_official_sync(c,now):
   state='withdrawn' if tomb and tomb[0] else 'proof_unavailable' if old_peer!=peer else 'archived_unverified' if old_ts<now-TG_HOT_RETENTION_DAYS*86400 else 'not_observed'
   c.execute("UPDATE knowledge_documents SET state=? WHERE doc_id=? AND state<>?",(state,doc,state))
  return added
+
+def knowledge_story_sync(c,now):
+ # Proposed stories only: same named game event, same verified source,
+ # within seven days from first source publication. This is NOT independent
+ # corroboration and never an auto-confirmation or auto-publication.
+ peer=_model_official_peer(c)
+ groups={}
+ if peer is not None:
+  rows=c.execute("""SELECT d.doc_id,d.token,d.published,d.state,k.value
+   FROM knowledge_documents d JOIN knowledge_claims k ON k.doc_id=d.doc_id AND k.token=d.token
+   WHERE d.peer=? AND d.state IN ('observed_current','legacy_snapshot') AND d.published BETWEEN ? AND ?
+   AND k.kind='game_event_name' ORDER BY d.published,d.doc_id""",(peer,now-7*86400,now)).fetchall()
+  bydoc={}
+  for doc,token,ts,state,name in rows:
+   key=' '.join(name.casefold().replace('ё','е').split())
+   bydoc.setdefault(doc,dict(token=token,ts=ts,state=state,names={} ))['names'][key]=name
+  for doc,r in bydoc.items():
+   if len(r['names'])!=1:continue # no ambiguous multi-event bridge
+   key,name=next(iter(r['names'].items()))
+   groups.setdefault(key,[]).append((doc,r['token'],r['ts'],r['state'],name))
+ live=set()
+ for name_key,items in groups.items():
+  items.sort(key=lambda x:(x[2],x[0]))
+  # No temporal chaining of repeated event names. Current ingress is 3 days;
+  # explicit bound keeps later expanded source windows from gluing seasons.
+  clusters=[]
+  for row in items:
+   if not clusters or row[2]-clusters[-1][0][2]>7*86400:clusters.append([])
+   clusters[-1].append(row)
+  for group in clusters:
+   ids={r[0] for r in group};old=[]
+   for sid, in c.execute("SELECT story_id FROM knowledge_story_candidates WHERE name_key=? AND peer=? AND state='proposed'",(name_key,peer)):
+    members={r[0] for r in c.execute('SELECT doc_id FROM knowledge_story_members WHERE story_id=?',(sid,))}
+    if members&ids:old.append(sid)
+   # Never auto-merge two prior stories. Recompute a proposal anchored in the first source.
+   if len(old)>1:continue # unresolved overlap, do not merge prior candidates
+   sid=old[0] if len(old)==1 else hashlib.sha256((str(peer)+'|'+name_key+'|'+group[0][0]).encode()).hexdigest()[:32]
+   fingerprint=hashlib.sha256(json.dumps([(x[0],x[1],x[3]) for x in group],separators=(',',':')).encode()).hexdigest()
+   current=c.execute('SELECT fingerprint,state FROM knowledge_story_candidates WHERE story_id=?',(sid,)).fetchone()
+   if not current or current!=(fingerprint,'proposed'):
+    c.execute("""INSERT INTO knowledge_story_candidates VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(story_id) DO UPDATE SET
+     name=excluded.name,fingerprint=excluded.fingerprint,state='proposed',last_publication=excluded.last_publication,updated=excluded.updated""",(sid,peer,name_key,group[0][4],fingerprint,'proposed',group[-1][2],now))
+    c.execute("DELETE FROM knowledge_story_members WHERE story_id=?",(sid,))
+    c.executemany("INSERT INTO knowledge_story_members VALUES(?,?,?)",[(sid,x[0],x[1]) for x in group])
+    c.executemany("INSERT OR IGNORE INTO knowledge_story_history VALUES(?,?,?,?,?)",[(sid,fingerprint,x[0],x[1],x[3]) for x in group])
+    c.execute("INSERT INTO knowledge_story_journal(story_id,action,fingerprint,observed) VALUES(?,?,?,?)",(sid,'proposal_updated' if current else 'proposal_created',fingerprint,now))
+   live.add(sid)
+ for sid,fingerprint in c.execute("SELECT story_id,fingerprint FROM knowledge_story_candidates WHERE state='proposed'").fetchall():
+  if sid in live:continue
+  c.execute("UPDATE knowledge_story_candidates SET state='stale',updated=? WHERE story_id=?",(now,sid))
+  c.execute("INSERT INTO knowledge_story_journal(story_id,action,fingerprint,observed) VALUES(?,?,?,?)",(sid,'proposal_stale',fingerprint,now))
+ cutoff=now-30*86400
+ c.execute("DELETE FROM knowledge_story_members WHERE story_id IN (SELECT story_id FROM knowledge_story_candidates WHERE last_publication<?)",(cutoff,))
+ c.execute("DELETE FROM knowledge_story_history WHERE story_id IN (SELECT story_id FROM knowledge_story_candidates WHERE last_publication<?)",(cutoff,))
+ c.execute("DELETE FROM knowledge_story_journal WHERE observed<?",(cutoff,))
+ c.execute("DELETE FROM knowledge_story_candidates WHERE last_publication<?",(cutoff,))
+ return len(live)
+
+def knowledge_story_desk(c,now):
+ peer=_model_official_peer(c)
+ if peer is None:return []
+ stories=[]
+ for sid,name,last in c.execute("SELECT story_id,name,last_publication FROM knowledge_story_candidates WHERE peer=? AND state='proposed' ORDER BY last_publication DESC LIMIT 30",(peer,)):
+  members=[];types=set();current=0;legacy=0;distinct=set()
+  rows=c.execute("""SELECT d.doc_id,d.token,d.url,d.published,d.state,r.body_sha256
+   FROM knowledge_story_members sm JOIN knowledge_documents d ON d.doc_id=sm.doc_id AND d.token=sm.token
+   JOIN knowledge_revisions r ON r.doc_id=d.doc_id AND r.token=d.token
+   WHERE sm.story_id=? AND d.state IN ('observed_current','legacy_snapshot') ORDER BY d.published,d.doc_id""",(sid,)).fetchall()
+  for doc,token,url,ts,state,digest in rows:
+   # Revalidate live token and source revision on read; do not trust a lagging
+   # periodic knowledge sync after message edit/delete.
+   mid=int(doc.rsplit(':',1)[-1])
+   r=c.execute("SELECT m.text,l.revision,coalesce(l.deleted,0) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=?",(peer,mid)).fetchone()
+   if not r or r[2] or not isinstance(r[0],str):continue
+   if hashlib.sha256(f'{r[1] or 0}:{hashlib.sha256(r[0].encode()).hexdigest()}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()!=token:continue
+   if digest in distinct:continue
+   distinct.add(digest)
+   current+=state=='observed_current';legacy+=state=='legacy_snapshot'
+   facts=[dict(kind=k,value=v,qualifier=q,start=a,end=b) for k,v,q,a,b in c.execute("SELECT kind,value,qualifier,start_offset,end_offset FROM knowledge_claims WHERE doc_id=? AND token=? AND kind<>'game_event_name' ORDER BY start_offset LIMIT 40",(doc,token))]
+   types.update(f['kind'] for f in facts)
+   members.append(dict(url=url,published_at=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),status=state,facts=facts))
+  if not members:continue
+  # Rank useful context separately from source certainty. No claim = name-only.
+  score=min(100,15*len(types)+10*min(3,len(members)))
+  stories.append(dict(title=name,story_id=sid,interest=score,current_sources=current,historical_sources=legacy,independent_origins=1,
+   verification='official_statements_only' if current else 'historical_only',relation='same_named_event_proposed',publication_ready=False,members=members))
+ return sorted(stories,key=lambda x:(-x['current_sources'],-x['interest'],x['title'].casefold()))[:10]
 
 def knowledge_official_summary(c):
  return dict(documents=dict(c.execute('SELECT state,count(*) FROM knowledge_documents GROUP BY state')),
@@ -4907,6 +5028,7 @@ class Panel(BaseHTTPRequestHandler):
     with db() as c:
      c.execute('BEGIN')
      result=editorial_official_tg_desk(c,int(time.time()),int(days),q.get('topic',['all'])[0],int(raw))
+     result['stories']=knowledge_story_desk(c,int(time.time()))
    except ValueError:self.send_error(400);return
    if q.get('format',['html'])[0]=='json':payload=json.dumps(result,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
    else:

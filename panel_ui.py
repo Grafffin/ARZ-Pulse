@@ -669,6 +669,26 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
 
 
 
+def knowledge_fact_html(fact):
+ fk=fact.get('kind');v=fact.get('value','');q=fact.get('qualifier')
+ if not isinstance(v,str):return ''
+ if fk=='video_pointer' and re.fullmatch(r'https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}',v):
+  return '<p><a target="_blank" rel="noopener noreferrer" href="'+E(v)+'">Видео, указанное в объявлении</a></p>'
+ if fk=='bonus_rule':
+  try:
+   rule=json.loads(v);x=rule['multiplier'];conditions=rule['conditions']
+   if type(x) is not int or not 2<=x<=99 or not isinstance(conditions,dict):return ''
+   labels={'account_older_than_days':'аккаунт старше, дн.','level_at_least':'уровень от','inactive_days_mentioned':'не заходил, дн.'}
+   if not conditions or any(k not in labels or type(n) is not int or not 1<=n<=99999 for k,n in conditions.items()):return ''
+   return '<p><b>×'+str(x)+'</b> · '+E('; '.join(labels[k]+': '+str(n) for k,n in conditions.items()))+' <small>(условия в одном фрагменте)</small></p>'
+  except (ValueError,TypeError,KeyError):return ''
+ labels={'game_event_name':'Название','reward_vehicle_mentioned':'Заявленная награда','multiplier':'Множитель','duration_mentioned':'Длительность','date_mentioned':'Дата','announced_start_date':'Анонсирована дата старта','stage_signal':'Сигнал стадии','level_threshold_mentioned':'Уровень от','account_age_days_mentioned':'Аккаунт старше, дн.'}
+ if fk not in labels:return ''
+ stage={'start_mentioned':'начало','announcement_mentioned':'анонс','reminder_mentioned':'напоминание','extension_mentioned':'продление','end_mentioned':'завершение'}
+ display=stage.get(v,v).replace(':days',' дн.').replace(':hours',' ч.').replace(':weeks',' нед.')
+ if q=='year_unspecified':display=display.removeprefix('--')+' (год не указан)'
+ return '<span class=tag>'+E(labels[fk])+': '+E(('до ' if q=='up_to_mentioned' else '')+display)+'</span>'
+
 def editorial_official_tg_html(result):
  tags={'all':'Все','update':'Обновления','operations':'Работа сервера','event':'События','economy':'Экономика / предметы','other':'Другое'}
  def href(topic,p=1,days=None):
@@ -679,6 +699,17 @@ def editorial_official_tg_html(result):
  # Only fixed diagnostic labels are shown; no source account data.
  reasons={'removed':'Источник исключён','source_missing':'Источник отсутствует в сборщике','ambiguous_source':'Неоднозначная запись источника','no_success':'Нет успешного опроса','peer_missing_or_invalid':'Канал пока не разрешён в публичный peer','not_observed':'Нет наблюдения канала','username_mismatch':'Имя канала не совпало','not_public_broadcast':'Публичная вещательная лента не подтверждена','catalog_missing':'Нет записи в каталоге','catalog_invalid':'Некорректная запись каталога','catalog_policy':'Политика каталога не позволяет редакционную обработку','peer_changed':'Изменился идентификатор канала — нужна повторная проверка','resolution_failed':'Не удалось подтвердить канал через Telegram','observation_expired':'Истёк срок наблюдения публичного имени','unresolved':'Условия доступа не выполнены'}
  if not result['available']:return page+'<section><b>Официальная лента недоступна.</b><p>'+E(reasons.get(result.get('availability_reason'),'Нет безопасного наблюдения'))+'. Новых запросов не производилось. <a href="https://t.me/arizona_rpcom" target="_blank" rel="noopener noreferrer">Официальный канал</a></p></section></main></body></html>'
+ if result.get('stories'):
+  page+='<section><h2>Связные истории · предложения редакции</h2><p class=meta>Совпадение названия и близкие даты публикаций. Один первоисточник, не доказательство события; не публикуется автоматически.</p>'
+  for story in result['stories'][:10]:
+   page+='<article><h2>'+E(story['title'])+'</h2><p class=meta>Интерес: '+str(int(story['interest']))+'/100 · текущие публикации: '+str(int(story['current_sources']))+' · исторические: '+str(int(story['historical_sources']))+'</p>'
+   for member in story['members'][:15]:
+    url=member['url']
+    if not re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',url):continue
+    page+='<p><a target="_blank" rel="noopener noreferrer" href="'+E(url)+'">Оригинал</a> · '+E(member['published_at'])+' · '+('текущая ревизия' if member['status']=='observed_current' else 'исторический снимок')+'</p>'
+    page+=''.join(knowledge_fact_html(x) for x in member['facts'][:20])
+   page+='</article>'
+  page+='</section>'
  page+=f'<nav><a class=button href="{href(result["filter"],days=1)}">За сутки</a><a class=button href="{href(result["filter"],days=3)}">За 3 дня</a><a class=button href="{href(result["filter"],days=7)}">До 7 дней (частично)</a></nav><p class=meta>Только доступные локальные записи: после {int(result.get("hot_retention_days",3))} дней они обычно архивируются; полнота за неделю не гарантирована.</p><section><h2>Посты за {result["window_days"]} дн.</h2><p class=meta>Просмотрено локальных записей: {result["scanned"]} · повторов текста: {result["duplicates"]}{" · выборка ограничена 200" if result["truncated"] else ""}. Темы могут пересекаться.</p><div class=grid>'
  for k,label in tags.items():
   n=result['unique'] if k=='all' else result['topics'].get(k,0)
@@ -698,16 +729,7 @@ def editorial_official_tg_html(result):
   page+='</nav>' 
   if item.get('facts'):
    page+='<p class="meta">Извлечённые сведения из объявления (не подтверждение события)</p>'
-   for fact in item['facts'][:20]:
-    fk=fact.get('kind');v=fact.get('value','');q=fact.get('qualifier')
-    if fk=='video_pointer' and re.fullmatch(r'https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}',v):
-     page+='<p><a target="_blank" rel="noopener noreferrer" href="'+E(v)+'">Видео, указанное в объявлении</a></p>'
-    elif fk in ('multiplier','duration_mentioned','date_mentioned','stage_signal','level_threshold_mentioned','account_age_days_mentioned'):
-     labels={'multiplier':'Множитель','duration_mentioned':'Длительность','date_mentioned':'Дата','stage_signal':'Сигнал стадии','level_threshold_mentioned':'Уровень от','account_age_days_mentioned':'Аккаунт старше, дн.'}
-     stage={'start_mentioned':'начало','announcement_mentioned':'анонс','reminder_mentioned':'напоминание','extension_mentioned':'продление','end_mentioned':'завершение'}
-     display=stage.get(v,v).replace(':days',' дн.').replace(':hours',' ч.').replace(':weeks',' нед.')
-     if q=='year_unspecified':display=display.removeprefix('--')+' (год не указан)'
-     page+='<span class=tag>'+E(labels[fk])+': '+E(('до ' if q=='up_to_mentioned' else '')+display)+('</span>')
+   page+=''.join(knowledge_fact_html(fact) for fact in item['facts'][:20])
   context=item.get('model_context',{})
   if item.get('model_context_unversioned'):page+='<p class=meta>Локальный снимок: источник ожидает точной перепроверки, платный анализ исключён.</p>'
   signals={'update_mentioned':'обновление','maintenance_mentioned':'работа сервера','event_mentioned':'мероприятие','offer_mentioned':'игровая экономика','start_mentioned':'начало','end_mentioned':'завершение','reward_mentioned':'награды','discount_mentioned':'скидки'}

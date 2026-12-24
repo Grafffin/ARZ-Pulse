@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "fixture_type": "paraphrased_public_evidence_and_synthetic_adversarial_replay",
+  "limitation": "Not raw Telegram text; source 1619/1621 independently visible in public channel index, launch 1622 derived from previous manual observation, direct link not accessible to search on 24 Dec. Conditions in fixture represent synthetic phrasing, not newly verified live claims.",
+  "sources": [
+    {"id":1619,"url":"https://t.me/arizona_rpcom/1619","text":"Анонс. Зимняя лихорадка стартует 23 декабря. Подарим автомобиль Lexus IS F, кейсы и тюнинг.","expected_group":"зимняя лихорадка"},
+    {"id":1620,"url":"https://t.me/arizona_rpcom/1620","text":"Под снегом оказался Opel GSE 27FE. Посмотрите автомобиль из следующего обновления.","expected_group":null},
+    {"id":1621,"url":"https://t.me/arizona_rpcom/1621","text":"Зимняя лихорадка уже завтра!","expected_group":"зимняя лихорадка"},
+    {"id":1622,"url":"https://t.me/arizona_rpcom/1622","text":"Зимняя лихорадка начинается!\nх3 — для аккаунтов старше недели.\nх4 — для игроков 10+ уровня, которые не заходили в игру 21 день.\nДо 31 декабря. Бонус на 7 дней.","expected_group":"зимняя лихорадка"}
+  ],
+  "holdout_synthetic":[
+    {"text":"Для аккаунтов старше недели x3; x4 без условий.", "bonus_rules":1},
+    {"text":"x3 или x4 для аккаунтов старше недели", "bonus_rules":0},
+    {"text":"Не x4 для аккаунтов старше недели", "bonus_rules":0},
+    {"text":"x4\nДля аккаунтов старше недели", "bonus_rules":0},
+    {"text":"Летняя лихорадка начинается.", "expected_group":"летняя лихорадка"},
+    {"text":"Новогодний розыгрыш и Зимняя лихорадка — разные события.", "expected_group":null}
+  ]
+}

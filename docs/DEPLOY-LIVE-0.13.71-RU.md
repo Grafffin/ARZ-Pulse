@@ -1,0 +1,14 @@
+# Live 0.13.71 — 24.12.2026
+05:48–05:54 UTC+4. Commit 834d1ff64286b7db7771e3a8c3b776d3ad703674, ветка dot/collector-stability. [Реализация, тесты и замеры](EDITORIAL-ACTION-AND-WAVE9-RU.md). 80/80 тестовых файлов offline. Пакет SHA256 10afad3f2de8a02ff44d604ee8fd3300eade3e1f24f501d4b006ce940e7dede2. Helper DEPLOYED, active, panel_http 401, backup release-yvzu8rkd. app SHA ebaa9873aea173ae70da97abc0f63db9543735ae1cff39d3fd6c17d425c04b03, panel 17325a2e8fc3b8cd83186aa849dbbb30ea58403c12fdd794f59c2c9646b12d46. 
+## Actual
+- 70 enabled YT, 69 successful, оба Wave8 OK SAM 37 / КАТАЛИНА 12. 3006 video metadata (2978 YT+28 RUTUBE),2386 descriptions,0 manifests. 708 units/24h, forecast2439/2500.
+- Wave9: штатная проверка API 05:52:43 UTC+4: FOZEROV UCa79LlsC_s8TXXoFwCoPN7w resolved; Ися UCkEoUP1vwsYuwmLZz28GGeA resolved. Свежий оригинал FOZEROV 22.12; Ися образец 11.04 не подтверждает свежую тематику. Оба пока без регулярного опроса.
+- Forum330/332, 6272 topics, 90 candidates,59 result,49 replies+2 no reply,1 post+237 thread,15 agreement (same post),25 body_missing,12 partial,7 no direct check,602 calls/24h. .3870 next due 06:14:19, .2461 404 disabled; старый YT backoff до 07:21:21.
+- Official TG available active_alias, 3 уникальных; TG125/128,104 eligible,468 media. Reasons 6325 no_direct_evidence,21 basis_missing_or_invalid,9 conflict,43 title-date-only,15 outside_window,7 secondary_only. В production health no concrete ready; action UI тестирован синтетически, фактическое количество в очереди исключает грязные/устаревшие, не выдаём сумму reason как точное число карточек. Intake 223 unchanged,63 queued.
+- RAM539291648/2147483648, OOM=0, free17114923008, $0.
+## Master
+473 уникальных, JSON/CSV совпадают по ID/порядку, YT74, TG145, VK89, Discord76, web34, TikTok24,Twitch14, forum9,RUTUBE3,MAX2,Kick1,OK1,Steam1. FOZEROV active_verified; Ися identity_verified_activity_pending. Для обоих Wave8 отмечен live_poll_ok. Данные не означают, что все источники включены. Из повторных поисков Фэлдан, Ринжи и MALFOY уже присутствуют, повторов не добавлено.
+## Следующее
+- Активировать только FOZEROV, интервал 6h (+9 forecast2448/2500), после текущей проверки бюджета/состояния. Ися не включать без свежей явной Arizona темы. SC MASON/QUINCY NEY пока research-only. Дальше искать источники с реальными свежими опубликованными оригиналами и не повторять старые.
+- Системный приоритет: качество смыслового отбора, не количество меток. Рассмотреть "факты и версии" на уровне одного события: текущие source statements, официальные данные, противоречия и изменение статуса во времени; выводы не автоматические. Существующие brief/packet/relations/checklist не дублировать. Особо проверить структуру хронологии и отсутствие повторов одинаковой ссылки.
+- Не форсировать .3870 до 06:14:19, продолжать остальные штатные проверки; 0 production manifests, локальная обработка только авторизованного файла, ID/revision/rights token. $0, ARZDATA/Discord paused. 

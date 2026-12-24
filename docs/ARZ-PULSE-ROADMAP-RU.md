@@ -132,3 +132,7 @@ K1 adapter встроен в app.py воспроизводимым plain-source 
 
 ### 24.12.2026 13:55–14:00 UTC+4: evidence-bound research plan
 Детерминированные next_checks CaseV1, exact native references и explicit capabilities, внешний сбор default blocked, никаких поисков по нику/реальных профилей. 7/7 research, 9/9 K4, 13/13 adapter replay. 299 настоящих Q2 материалов классифицированы на следующие проверки; 41 закрытый без свежего наблюдавшегося ответа, 41 свежий ответ для повторного уже разрешённого наблюдения, 15 исторических аукционов отложены. Гипотетический 20-task budget, actual requests=0; 47/47 quality. [Отчёт](CASE-FOLLOWUP-PLANNER-RU.md). Live V7 пилот не менялся, диагностика ожидает установки владельцем.
+
+
+### 24.12.2026 14:01–14:04 UTC+4: первые live V7 данные и V8 offline
+Read-only diagnostics работает: 8 свежих наблюдений, legacy 2, shadow 0, дополнительных 0; выборка мала. [Точки V7](V7-LIVE-DIAGNOSTICS-2026-12-24.md). V8 расширяет грамматические кандидатские фразы, не повышает до решения: в целевой synthetic выборке 14/14 vs 2/14 V7, 0/14 отрицательных; это не реальная accuracy. 43/43 decisions, latency benchmark cloud. [V8](FORUM-V8-CANDIDATES-RU.md). Production V7 не изменён; сравнение V8 на новых ответах только после отдельного согласования. $0.

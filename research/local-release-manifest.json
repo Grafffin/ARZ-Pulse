@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 723288,
-      "sha256": "58179a4bb4d43d901ceaf26a9778b5c1fa7bd144e834dbbbc5ddf9d11ed7895f"
+      "bytes": 723562,
+      "sha256": "c6cd62c42a330b7b5755092c5c546a47a2eece9dc8ff8db711bdcff27ef15328"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -178,9 +178,19 @@
       "sha256": "7c68141a340efbc18634d5e8fbf8aa21a5a5638d61770abeb4d4cbd127a01a9c"
     },
     {
+      "path": "editorial_ui/radar_intake.py",
+      "bytes": 6595,
+      "sha256": "6680461ed394eaca161aba4b1af713ea7f203b81de47126e9aeb04921bdeccb6"
+    },
+    {
+      "path": "editorial_ui/radar_render.py",
+      "bytes": 3759,
+      "sha256": "ea5efbce6094a8c81d6a7932f318d795c97946cd8ad647f2634828a16c1eba3c"
+    },
+    {
       "path": "editorial_ui/read.py",
-      "bytes": 4434,
-      "sha256": "ac67af14465274ed052ff73f24a8d13e0c07afc5df276401624d54b72067575d"
+      "bytes": 4857,
+      "sha256": "d85e139c84e9ee82fe569dfc6eaa9825110ffd869c9604d2a427cec35035a1fe"
     },
     {
       "path": "editorial_ui/review.py",
@@ -194,8 +204,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 34220,
-      "sha256": "27f7985ced6d55bce46958940b4ea91f409424fccb181b27f674c25fd5642e6f"
+      "bytes": 34414,
+      "sha256": "ce28da17d207935759ee9c3813df35699ab19cb64cbec7698bf922169e546015"
     },
     {
       "path": "events/__init__.py",

@@ -1,0 +1,22 @@
+"""Private local early-intake view; exact safe links, no raw post body."""
+import datetime as dt
+import re
+from .tokens import e,badge,empty
+LABEL={"moderation":"Жалобы и наказания","outage":"Сбои","auction":"Аукционы","update":"Обновления и события","economy":"Экономика"}
+def radar_html(view):
+ if not view or view.get("schema")!="observed_radar_intake.v1" or not view.get("available"):
+  return empty("Нет доступных источников для ранней проверки","Нужны актуальные публичные каналы и сохранённые наблюдения. Отсутствие источников не означает отсутствие новостей.")+'<a class="button secondary" href="/?page=radar">Прежний радар</a>'
+ out='<section class="card"><div class="row"><h2>Открытые сигналы · 15 минут</h2>'+badge("research_only")+'</div><p class="muted">Это направления для исследования. Короткие сообщения сохранены как отдельные ссылки. Сервер, факты и независимость сообщений не установлены.</p><div class="row"><div><small>Проверено сообщений</small><h2>'+e(view["examined"])+'</h2></div><div><small>Сигналы</small><h2>'+e(view["lead_count"])+'</h2></div><div><small>Короткие</small><h2>'+e(view["short_leads"])+'</h2></div><div><small>Совпадающие копии</small><h2>'+e(view["copy_count_sample"])+'</h2></div></div><p class="muted">В выборке '+e(view["eligible_sources"])+' разрешённых публичных источников. Это не полный охват игры.</p>'
+ if view.get("examined_limit_reached"):out+='<p class="warning">Достигнут предел выборки. Старые сигналы могут не попасть в окно.</p>'
+ out+='</section><section class="card"><h2>Свежие ссылки для проверки</h2>'
+ if not view["rows"]:out+=empty("Нет отобранных сигналов","При следующей проверке список может измениться.")
+ for r in view["rows"]:
+  url=r.get("url","")
+  if not re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",url):continue
+  name=" · ".join(LABEL[x] for x in r["categories"] if x in LABEL) or "Тема неизвестна"
+  stamp=dt.datetime.fromtimestamp(r["source_date"],dt.timezone.utc).strftime("%d.%m %H:%M UTC")
+  out+='<div class="fact"><div class="row"><strong>'+e(name)+'</strong><small>'+e(stamp)+'</small></div><p class="muted">'+('Короткий сигнал · ' if r["short"] else '')+'Сервер неизвестен · ревизия '+e(r["revision"])+(' · совпадений текста '+e(r["same_text_sample_count"]) if r["same_text_sample_count"]>1 else '')+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a></div>'
+ out+='</section><section class="card"><h2>Прежние тематические группы</h2><p>Проверено членство: '+e(view["legacy_current_groups"])+' · устаревшие/недоступные: '+e(view["legacy_stale_groups"])+'</p><p class="muted">Группы остаются гипотезами; похожие записи не объединяются в подтверждённое событие.</p>'
+ if view.get("legacy_group_scan_truncated"):out+='<p class="muted">Проверена ограниченная часть групп.</p>'
+ out+='<a class="button secondary" href="/?page=radar">Прежний радар</a></section>'
+ return out

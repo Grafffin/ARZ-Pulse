@@ -6,6 +6,11 @@ from urllib.parse import urlsplit,parse_qs
 import re
 def read_workspace(app,c,params,now):
     if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0]!=1:raise ValueError("read_only_snapshot")
+    if params.get("section")=="radar":
+        # Separate bounded read path: do not rebuild editorial/official views
+        # or scan queue/storage on every early radar refresh.
+        from .radar_intake import read_radar_intake
+        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=read_radar_intake(app,c,now))
     desk=app.editorial_newsdesk_read(c,now)
     card=None;deps=None;readiness=None;presentation=None
     # Current story revision is its exact review token, not a guessed integer.
@@ -57,4 +62,4 @@ def read_workspace(app,c,params,now):
     if params.get("section")=="sources":
         coverage=app.forum_coverage_matrix(c,now);queue=app.forum_queue_dashboard(c,now)
         diagnostics=dict(coverage=coverage,queue=queue.get("states",{}),auction=queue.get("auction_states",{}))
-    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,presentation=presentation,sources=sources,diagnostics=diagnostics)
+    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,presentation=presentation,sources=sources,diagnostics=diagnostics,intake=None)

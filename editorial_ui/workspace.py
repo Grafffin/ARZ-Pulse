@@ -34,7 +34,7 @@ def visible_rows(desk,params):
             if (kind=="all" or r.get("kind")==kind) and (not q or q in str(r.get("title","")).casefold() or q in str(r.get("scope","")).casefold())]
 
 def _nav(section):
-    lines=[("desk","Сегодня","/editorial-workspace-v1"),("radar","Радар","/?page=radar"),("checks","Проверки","/editorial-workspace-v1?section=checks"),
+    lines=[("desk","Сегодня","/editorial-workspace-v1"),("radar","Радар","/editorial-workspace-v1?section=radar"),("checks","Проверки","/editorial-workspace-v1?section=checks"),
            ("sources","Ещё","/editorial-workspace-v1?section=sources"),("all","Все истории","/?page=editorial"),("sourceadmin","Источники","/?page=sources"),("analytics","Аналитика","/editorial-workspace-v1?section=analytics"),("system","Система","/editorial-model-state")]
     return '<nav class="nav" aria-label="Основная навигация"><div class="brand">ARZ <b>Pulse</b><p class="muted">Редакция</p></div>'+''.join('<a '+('class="desktop-only" ' if i in ("all","sourceadmin","system","analytics") else '')+('aria-current="page" ' if i==section else '')+'href="'+e(url)+'">'+e(label)+'</a>' for i,label,url in lines)+'</nav>'
 
@@ -110,11 +110,14 @@ def sources_html(sources,diagnostics=None):
         out+='<div class="fact"><strong>'+e(r["id"])+'</strong><p>'+e(r["state"])+'</p><small>'+e(r.get("detail",""))+'</small></div>'
     return out+'</section><a class="button secondary" href="/?page=external">Управление источниками</a>'
 
-def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None,analytics=None,readiness=None,presentation=None):
+def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None,analytics=None,readiness=None,presentation=None,intake=None):
     section=params.get("section","desk")
-    title={"desk":"Сегодня","checks":"Проверки","sources":"Покрытие и сбор","analytics":"Качество и аналитика"}[section]
+    title={"desk":"Сегодня","checks":"Проверки","sources":"Покрытие и сбор","analytics":"Качество и аналитика","radar":"Радар · ранние сигналы"}[section]
     body='<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARZ Pulse · '+e(title)+'</title><style>'+CSS+'</style></head><body><div class="shell">'+_nav(section)+'<main class="main"><header class="top"><div><p class="muted">Закрытый локальный стенд · публикация отключена</p><h1>'+e(title)+'</h1></div><div class="actions"><a class="button secondary" href="/editorial-desk">Прежний вид</a></div></header>'
-    if section=="checks":body+=checks_html(queue)
+    if section=="radar":
+        from .radar_render import radar_html
+        body+=radar_html(intake)
+    elif section=="checks":body+=checks_html(queue)
     elif section=="sources":body+=sources_html(sources,diagnostics)
     elif section=="analytics":
         from .analytics import analytics_html

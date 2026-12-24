@@ -1,0 +1,2025 @@
+{
+  "version": "qa.signal-replay.1",
+  "scenarios": [
+    {
+      "id": "short_burst",
+      "reason": "Low score and short messages count before filtering; link evidence, not text, qualifies event.",
+      "steps": [
+        {
+          "now": 1798092030,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:b0",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:b0",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:f7760a9d1e76d783b72c8932"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:b1",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092005,
+              "observed_at": 1798092005,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:b1",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:11cf2e2fbaf74c56524ba62a"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:b2",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092010,
+              "observed_at": 1798092010,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:b2",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:6c3699ca551a586ecc0806cc"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:b3",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092015,
+              "observed_at": 1798092015,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:b3",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:4f8bccb3f5e605b837c795e4"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:b4",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092020,
+              "observed_at": 1798092020,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:b4",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:6ddefb2c1587fd665e4d193e"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:b5",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092025,
+              "observed_at": 1798092025,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:b5",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:6183f0dc70fbc9738a510060"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [
+            {
+              "left": [
+                "fixture:b0",
+                "1",
+                1
+              ],
+              "right": [
+                "fixture:b1",
+                "1",
+                1
+              ],
+              "kind": "native_reply",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:b0",
+                "1",
+                1
+              ],
+              "right": [
+                "fixture:b2",
+                "1",
+                1
+              ],
+              "kind": "native_reply",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:b0",
+                "1",
+                1
+              ],
+              "right": [
+                "fixture:b3",
+                "1",
+                1
+              ],
+              "kind": "native_reply",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:b0",
+                "1",
+                1
+              ],
+              "right": [
+                "fixture:b4",
+                "1",
+                1
+              ],
+              "kind": "native_reply",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:b0",
+                "1",
+                1
+              ],
+              "right": [
+                "fixture:b5",
+                "1",
+                1
+              ],
+              "kind": "native_reply",
+              "object_id": "fixture:incident",
+              "verified": true
+            }
+          ],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:b0",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:b0",
+                    "1",
+                    1
+                  ],
+                  [
+                    "fixture:b1",
+                    "1",
+                    1
+                  ],
+                  [
+                    "fixture:b2",
+                    "1",
+                    1
+                  ],
+                  [
+                    "fixture:b3",
+                    "1",
+                    1
+                  ],
+                  [
+                    "fixture:b4",
+                    "1",
+                    1
+                  ],
+                  [
+                    "fixture:b5",
+                    "1",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [
+              {
+                "anchor": [
+                  "fixture:b0",
+                  "1"
+                ],
+                "since": 1798092030
+              }
+            ],
+            "metrics": {
+              "1h": {
+                "current_signal_count": 6,
+                "known_origin_count": 6,
+                "unknown_origin_count": 0,
+                "repeated_copy_count": 5,
+                "source_count": 6
+              },
+              "6h": {
+                "current_signal_count": 6,
+                "known_origin_count": 6,
+                "unknown_origin_count": 0,
+                "repeated_copy_count": 5,
+                "source_count": 6
+              },
+              "24h": {
+                "current_signal_count": 6,
+                "known_origin_count": 6,
+                "unknown_origin_count": 0,
+                "repeated_copy_count": 5,
+                "source_count": 6
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "ten_copies",
+      "reason": "Ten copies increase diffusion, not independent origin count.",
+      "steps": [
+        {
+          "now": 1798092000,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:c0",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:one",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:b3faad96246f289388ad7d37"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:c0",
+                  "post"
+                ],
+                "members": [
+                  [
+                    "fixture:c0",
+                    "post",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": {
+              "1h": {
+                "current_signal_count": 1,
+                "known_origin_count": 1,
+                "unknown_origin_count": 0,
+                "repeated_copy_count": 0,
+                "source_count": 1
+              }
+            }
+          }
+        },
+        {
+          "now": 1798092020,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:c1",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092001,
+              "observed_at": 1798092001,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:one",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:ecbb895a7391986a32c1695f"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:c2",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092002,
+              "observed_at": 1798092002,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:one",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:48a5880e915d42b7101bbe0b"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:c3",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092003,
+              "observed_at": 1798092003,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:one",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:ca030fa0957a82b9c63d7227"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:c4",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092004,
+              "observed_at": 1798092004,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:one",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:9408880b73b8e4371c105540"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:c5",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092005,
+              "observed_at": 1798092005,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:one",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:e92a1392de79b388a05ce360"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:c6",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092006,
+              "observed_at": 1798092006,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:one",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:838ce99291dc90a7f30247ce"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:c7",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092007,
+              "observed_at": 1798092007,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:one",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:907b6e12e603c811a5dcfb7c"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:c8",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092008,
+              "observed_at": 1798092008,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:one",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:c7981fd79bad7858f591edf6"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:c9",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092009,
+              "observed_at": 1798092009,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:one",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:bdba4e36bef03ecda8208169"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [
+            {
+              "left": [
+                "fixture:c0",
+                "post",
+                1
+              ],
+              "right": [
+                "fixture:c1",
+                "post",
+                1
+              ],
+              "kind": "explicit_shared_object",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:c0",
+                "post",
+                1
+              ],
+              "right": [
+                "fixture:c2",
+                "post",
+                1
+              ],
+              "kind": "explicit_shared_object",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:c0",
+                "post",
+                1
+              ],
+              "right": [
+                "fixture:c3",
+                "post",
+                1
+              ],
+              "kind": "explicit_shared_object",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:c0",
+                "post",
+                1
+              ],
+              "right": [
+                "fixture:c4",
+                "post",
+                1
+              ],
+              "kind": "explicit_shared_object",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:c0",
+                "post",
+                1
+              ],
+              "right": [
+                "fixture:c5",
+                "post",
+                1
+              ],
+              "kind": "explicit_shared_object",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:c0",
+                "post",
+                1
+              ],
+              "right": [
+                "fixture:c6",
+                "post",
+                1
+              ],
+              "kind": "explicit_shared_object",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:c0",
+                "post",
+                1
+              ],
+              "right": [
+                "fixture:c7",
+                "post",
+                1
+              ],
+              "kind": "explicit_shared_object",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:c0",
+                "post",
+                1
+              ],
+              "right": [
+                "fixture:c8",
+                "post",
+                1
+              ],
+              "kind": "explicit_shared_object",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:c0",
+                "post",
+                1
+              ],
+              "right": [
+                "fixture:c9",
+                "post",
+                1
+              ],
+              "kind": "explicit_shared_object",
+              "object_id": "fixture:incident",
+              "verified": true
+            }
+          ],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:c0",
+                  "post"
+                ],
+                "members": [
+                  [
+                    "fixture:c0",
+                    "post",
+                    1
+                  ],
+                  [
+                    "fixture:c1",
+                    "post",
+                    1
+                  ],
+                  [
+                    "fixture:c2",
+                    "post",
+                    1
+                  ],
+                  [
+                    "fixture:c3",
+                    "post",
+                    1
+                  ],
+                  [
+                    "fixture:c4",
+                    "post",
+                    1
+                  ],
+                  [
+                    "fixture:c5",
+                    "post",
+                    1
+                  ],
+                  [
+                    "fixture:c6",
+                    "post",
+                    1
+                  ],
+                  [
+                    "fixture:c7",
+                    "post",
+                    1
+                  ],
+                  [
+                    "fixture:c8",
+                    "post",
+                    1
+                  ],
+                  [
+                    "fixture:c9",
+                    "post",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": {
+              "1h": {
+                "current_signal_count": 10,
+                "known_origin_count": 1,
+                "unknown_origin_count": 0,
+                "repeated_copy_count": 9,
+                "source_count": 10
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "unknown_origins",
+      "reason": "Null origin is not independent evidence.",
+      "steps": [
+        {
+          "now": 1798092010,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:u0",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": null,
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:3e827cee9c328f22b765a4ea"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:u1",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092001,
+              "observed_at": 1798092001,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": null,
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:b92a4e16f631a518763b4cf8"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:u2",
+              "message_id": "post",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092002,
+              "observed_at": 1798092002,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": null,
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:dfc55b13c23256c6b3739246"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [
+            {
+              "left": [
+                "fixture:u0",
+                "post",
+                1
+              ],
+              "right": [
+                "fixture:u1",
+                "post",
+                1
+              ],
+              "kind": "native_reply",
+              "object_id": "fixture:incident",
+              "verified": true
+            },
+            {
+              "left": [
+                "fixture:u0",
+                "post",
+                1
+              ],
+              "right": [
+                "fixture:u2",
+                "post",
+                1
+              ],
+              "kind": "native_reply",
+              "object_id": "fixture:incident",
+              "verified": true
+            }
+          ],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:u0",
+                  "post"
+                ],
+                "members": [
+                  [
+                    "fixture:u0",
+                    "post",
+                    1
+                  ],
+                  [
+                    "fixture:u1",
+                    "post",
+                    1
+                  ],
+                  [
+                    "fixture:u2",
+                    "post",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": {
+              "1h": {
+                "current_signal_count": 3,
+                "known_origin_count": 0,
+                "unknown_origin_count": 3,
+                "repeated_copy_count": 2,
+                "source_count": 3
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "server_collision",
+      "reason": "Identical text and even proposed common object cannot merge different servers.",
+      "steps": [
+        {
+          "now": 1798092002,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:a",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:5a57fc87971c494922989ddb"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:b",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092001,
+              "observed_at": 1798092001,
+              "server": {
+                "world": "pc",
+                "key": "pc:other"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:aaf054666eb5a7a77a4f314f"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [
+            {
+              "left": [
+                "fixture:a",
+                "1",
+                1
+              ],
+              "right": [
+                "fixture:b",
+                "1",
+                1
+              ],
+              "kind": "explicit_shared_object",
+              "object_id": "fixture:incident",
+              "verified": true
+            }
+          ],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:a",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:a",
+                    "1",
+                    1
+                  ]
+                ],
+                "state": null
+              },
+              {
+                "anchor": [
+                  "fixture:b",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:b",
+                    "1",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "deletion_late",
+      "reason": "Tombstone wins over out-of-order delivery; historical event retained.",
+      "steps": [
+        {
+          "now": 1798092000,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:d",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:62ab7b8670989799f8e31196"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:d",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:d",
+                    "1",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        },
+        {
+          "now": 1798092020,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:d",
+              "message_id": "1",
+              "revision": 3,
+              "status": "deleted",
+              "published_at": 1798092020,
+              "observed_at": 1798092020,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": null,
+              "evidence_refs": [],
+              "hype_score": null,
+              "modality": "reported"
+            }
+          ],
+          "links": [],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:d",
+                  "1"
+                ],
+                "members": [],
+                "state": "withdrawn"
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        },
+        {
+          "now": 1798092040,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:d",
+              "message_id": "1",
+              "revision": 2,
+              "status": "edited",
+              "published_at": 1798092005,
+              "observed_at": 1798092005,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "d0a135f946b380e6f6d797c3b55beaa18b9a88a2c92218cd1713242eabc69cc6",
+              "evidence_refs": [
+                "evd:11852311617a4ab3db0dbc1c"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:d",
+                  "1"
+                ],
+                "members": [],
+                "state": "withdrawn"
+              }
+            ],
+            "eligible": [],
+            "metrics": {
+              "1h": {
+                "current_signal_count": 0,
+                "known_origin_count": 0,
+                "unknown_origin_count": 0,
+                "repeated_copy_count": 0,
+                "source_count": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "correction",
+      "reason": "No stale pointers or new event; review after material revision.",
+      "steps": [
+        {
+          "now": 1798092000,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:edit",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:26f9b4718db7870a5ed3d568"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:edit",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:edit",
+                    "1",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        },
+        {
+          "now": 1798092060,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:edit",
+              "message_id": "1",
+              "revision": 2,
+              "status": "edited",
+              "published_at": 1798092060,
+              "observed_at": 1798092060,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "bd157851ce940273aa5fae78a4ee054d38995642f78aa130845a55052cc81558",
+              "evidence_refs": [
+                "evd:1feda1594071eaf3bd8c7916"
+              ],
+              "hype_score": 38,
+              "modality": "correction"
+            }
+          ],
+          "links": [],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:edit",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:edit",
+                    "1",
+                    2
+                  ]
+                ],
+                "state": "review"
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        },
+        {
+          "now": 1798092061,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:edit",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:26f9b4718db7870a5ed3d568"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:edit",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:edit",
+                    "1",
+                    2
+                  ]
+                ],
+                "state": "review"
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "leader_change",
+      "reason": "Lead score does not rewrite anchor.",
+      "steps": [
+        {
+          "now": 1798092000,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:lead",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:111895a8dae07c3117332877"
+              ],
+              "hype_score": 35,
+              "modality": "reported"
+            }
+          ],
+          "links": [],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:lead",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:lead",
+                    "1",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        },
+        {
+          "now": 1798092060,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:popular",
+              "message_id": "2",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092060,
+              "observed_at": 1798092060,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:6b74ed2b7bf4ea42f9734bc4"
+              ],
+              "hype_score": 95,
+              "modality": "reported"
+            }
+          ],
+          "links": [
+            {
+              "left": [
+                "fixture:lead",
+                "1",
+                1
+              ],
+              "right": [
+                "fixture:popular",
+                "2",
+                1
+              ],
+              "kind": "native_reply",
+              "object_id": "fixture:incident",
+              "verified": true
+            }
+          ],
+          "engagement": [
+            {
+              "schema_version": "signal.engagement.v1",
+              "member": {
+                "source_id": "fixture:popular",
+                "message_id": "2",
+                "revision": 1
+              },
+              "observed_at": 1798092060,
+              "views": 5000,
+              "reactions": 20,
+              "comments": null
+            }
+          ],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:lead",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:lead",
+                    "1",
+                    1
+                  ],
+                  [
+                    "fixture:popular",
+                    "2",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "day4_followup",
+      "reason": "An explicit compatible follow-up can extend persistent event beyond hot-window retention.",
+      "steps": [
+        {
+          "now": 1798092000,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:long",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:92270f592fd3ad122bc74146"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:long",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:long",
+                    "1",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        },
+        {
+          "now": 1798437600,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:follow",
+              "message_id": "2",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798437600,
+              "observed_at": 1798437600,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:other",
+              "text_hash": "9906da160c8da8ea14daf4af6e56265cc3ea2a2363fb47727cd8d807cc6724ee",
+              "evidence_refs": [
+                "evd:18d9133397ea1abca14e6805"
+              ],
+              "hype_score": 65,
+              "modality": "reported"
+            }
+          ],
+          "links": [
+            {
+              "left": [
+                "fixture:long",
+                "1",
+                1
+              ],
+              "right": [
+                "fixture:follow",
+                "2",
+                1
+              ],
+              "kind": "native_reply",
+              "object_id": "fixture:incident",
+              "verified": true
+            }
+          ],
+          "engagement": [
+            {
+              "schema_version": "signal.engagement.v1",
+              "member": {
+                "source_id": "fixture:follow",
+                "message_id": "2",
+                "revision": 1
+              },
+              "observed_at": 1798437600,
+              "views": null,
+              "reactions": 0,
+              "comments": null
+            }
+          ],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:long",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:follow",
+                    "2",
+                    1
+                  ],
+                  [
+                    "fixture:long",
+                    "1",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": {
+              "24h": {
+                "current_signal_count": 1,
+                "known_origin_count": 1,
+                "unknown_origin_count": 0,
+                "repeated_copy_count": 0,
+                "source_count": 1
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "restart_replay",
+      "reason": "Restart restores exact revision journal and event anchor.",
+      "steps": [
+        {
+          "now": 1798092070,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:persist",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:33d6d478b31101ddb374f6c0"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:persist",
+              "message_id": "2",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092060,
+              "observed_at": 1798092060,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:two",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:bc1cff125e53e683d5f28caa"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [
+            {
+              "left": [
+                "fixture:persist",
+                "1",
+                1
+              ],
+              "right": [
+                "fixture:persist",
+                "2",
+                1
+              ],
+              "kind": "native_reply",
+              "object_id": "fixture:incident",
+              "verified": true
+            }
+          ],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:persist",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:persist",
+                    "1",
+                    1
+                  ],
+                  [
+                    "fixture:persist",
+                    "2",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        },
+        {
+          "now": 1798092070,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:persist",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:33d6d478b31101ddb374f6c0"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:persist",
+              "message_id": "2",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092060,
+              "observed_at": 1798092060,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:two",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:bc1cff125e53e683d5f28caa"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [
+            {
+              "left": [
+                "fixture:persist",
+                "1",
+                1
+              ],
+              "right": [
+                "fixture:persist",
+                "2",
+                1
+              ],
+              "kind": "native_reply",
+              "object_id": "fixture:incident",
+              "verified": true
+            }
+          ],
+          "engagement": [],
+          "restart": true,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:persist",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:persist",
+                    "1",
+                    1
+                  ],
+                  [
+                    "fixture:persist",
+                    "2",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "unknown_metrics",
+      "reason": "Unknown publication stays null, null engagement not converted to zero.",
+      "steps": [
+        {
+          "now": 1798092010,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:metric",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": null,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": null,
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:7fe5a490d1a4f29012b2a901"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:metric",
+              "message_id": "2",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092001,
+              "observed_at": 1798092001,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:e90dffcf5b649d63aac9375c"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [],
+          "engagement": [
+            {
+              "schema_version": "signal.engagement.v1",
+              "member": {
+                "source_id": "fixture:metric",
+                "message_id": "1",
+                "revision": 1
+              },
+              "observed_at": 1798092009,
+              "views": null,
+              "reactions": null,
+              "comments": null
+            },
+            {
+              "schema_version": "signal.engagement.v1",
+              "member": {
+                "source_id": "fixture:metric",
+                "message_id": "2",
+                "revision": 1
+              },
+              "observed_at": 1798092010,
+              "views": 0,
+              "reactions": null,
+              "comments": 0
+            }
+          ],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:metric",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:metric",
+                    "1",
+                    1
+                  ]
+                ],
+                "state": null
+              },
+              {
+                "anchor": [
+                  "fixture:metric",
+                  "2"
+                ],
+                "members": [
+                  [
+                    "fixture:metric",
+                    "2",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "similarity_only",
+      "reason": "Same text without verified link cannot merge.",
+      "steps": [
+        {
+          "now": 1798092002,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:sim",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:c938b1283b556b446b431a71"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            },
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:sim",
+              "message_id": "2",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092001,
+              "observed_at": 1798092001,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:7a6850c394af86d66e0111f7"
+              ],
+              "hype_score": 38,
+              "modality": "reported"
+            }
+          ],
+          "links": [
+            {
+              "left": [
+                "fixture:sim",
+                "1",
+                1
+              ],
+              "right": [
+                "fixture:sim",
+                "2",
+                1
+              ],
+              "kind": "similarity",
+              "object_id": "fixture:incident",
+              "verified": false
+            }
+          ],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:sim",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:sim",
+                    "1",
+                    1
+                  ]
+                ],
+                "state": null
+              },
+              {
+                "anchor": [
+                  "fixture:sim",
+                  "2"
+                ],
+                "members": [
+                  [
+                    "fixture:sim",
+                    "2",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "high_hype_no_authority",
+      "reason": "High hype alone never creates a verified claim, draft, or publication.",
+      "steps": [
+        {
+          "now": 1798092001,
+          "signals": [
+            {
+              "schema_version": "signal.v1",
+              "source_id": "fixture:single",
+              "message_id": "1",
+              "revision": 1,
+              "status": "active",
+              "published_at": 1798092000,
+              "observed_at": 1798092000,
+              "server": {
+                "world": "pc",
+                "key": "pc:fixture"
+              },
+              "origin_group": "origin:a",
+              "text_hash": "c1c392586a86218460950246981aabe39c181fac7546b936d1140391257e4118",
+              "evidence_refs": [
+                "evd:98cdb7d7b9fa4766e36bfeb6"
+              ],
+              "hype_score": 100,
+              "modality": "reported"
+            }
+          ],
+          "links": [],
+          "engagement": [],
+          "restart": false,
+          "expect": {
+            "events": [
+              {
+                "anchor": [
+                  "fixture:single",
+                  "1"
+                ],
+                "members": [
+                  [
+                    "fixture:single",
+                    "1",
+                    1
+                  ]
+                ],
+                "state": null
+              }
+            ],
+            "eligible": [],
+            "metrics": null
+          }
+        }
+      ]
+    }
+  ]
+}

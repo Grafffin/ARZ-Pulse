@@ -561,6 +561,22 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  page+=f'<nav><a class=button href="{back}">← К редакции</a><a class=button href="{export}">JSON для локального анализа</a></nav><div class=meta>ARZ PULSE / ФАКТЧЕК · {E(types.get(brief["kind"],brief["kind"]))} · ревизия {brief["revision"]}</div><h1>{title}</h1><p class=meta>Заголовок из источника, не установленный факт · {E(brief["event_id"])}</p><span class=badge>{E(states.get(brief["verification"],brief["verification"]))}</span>'
  page+=f'<section class=warning><h2>Публиковать пока нельзя</h2><p>Обязательна ручная проверка оригиналов. Серверы обнаружения: {E(brief["server_labels_not_verified"] or "не определены")}.</p></section>'
  page+=editorial_revision_changes_html(brief.get('revision_changes',{}))
+ case=brief.get('forum_case_timeline')
+ if case:
+  page+='<section><h2>Хронология наблюдавшихся сообщений темы</h2><p class=meta>Это отдельные утверждения источников, а не установленное нарушение или окончательный вердикт. Полномочия автора не подтверждены.</p>'
+  page+='<p class=badge>'+('Тема закрыта' if case['thread_closed'] else 'Тема не подтверждена закрытой')+'</p>'
+  prefix={'approved':'Одобрено','accepted':'Принято','rejected':'Отказано / отклонено','reviewed':'Рассмотрено'}.get(case['listing_prefix_signal'])
+  if prefix:page+='<p class=meta>Наблюдаемый префикс темы: '+E(prefix)+' (не независимое решение).</p>'
+  if case['outcome_conflict']:page+='<p class=badge>В ответах есть противоречащие формулировки</p>'
+  kinds={'outcome_phrase_mentioned':'Формулировка исхода','administrative_statement_mentioned':'Утверждение о действии','penalty_duration_mentioned':'Срок наказания в тексте','rule_reference_mentioned':'Упомянутый пункт','game_amount_mentioned':'Сумма в тексте','auction_stake_mentioned':'Ставка'}
+  values={'accepted_mentioned':'жалоба принята','rejected_mentioned':'жалоба отклонена','denied_mentioned':'отказано','approved_mentioned':'одобрено','auction_finished_mentioned':'аукцион завершён','penalty_correct':'наказание названо корректным','penalty_removed':'наказание названо снятым','staff_action':'упомянуто действие в отношении администратора','review_closed':'рассмотрено / закрыто'}
+  for post in case['posts']:
+   name='Исходное заявление' if post['role']=='original_statement' else 'Выбранный ответ' if post['selected_reply'] else 'Другой наблюдавшийся ответ'
+   page+='<article><b>'+E(name)+'</b> · '+safe_link(post['url'],'Первоисточник')+'<p class=meta>'+E(post['source_date'])+' · одно сообщение, не независимое подтверждение</p>'
+   for fact in post['facts']:page+='<p>'+E(kinds.get(fact['kind'],'Сведение'))+': '+E(values.get(fact['value'],fact['value']))+'</p>'
+   if not post['facts']:page+='<p class=meta>Нет однозначно извлечённых сведений.</p>'
+   page+='</article>'
+  page+='</section>'
  if brief.get('forum_source_statements'):
   page+='<section><h2>Извлечённые сведения из форума</h2><p class="meta">Слова одного исходного сообщения, сверены по двум представлениям текста. Не подтверждают нарушение, решение или полномочия автора.</p>'
   roles={'original_statement':'Исходное заявление','reply_statement':'Наблюдавшийся ответ','auction_result_statement':'Пост с итогом аукциона'}

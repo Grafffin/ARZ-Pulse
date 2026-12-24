@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory() as tmp:
   elif path=='thread/101/posts?page=1':data=['10','11','12','13']
   elif path.startswith('post/'):
    pid=int(path.split('/')[-1]);body='Спасибо.' if pid==13 else 'Здравствуйте. В жалобе отказано.' if pid==12 else 'Не нужно проверять'
-   data=dict(id=pid,url=root+'101/post-'+str(pid),thread=dict(id=101,is_closed=True),create_date=now-50+pid,text_content=body,html_content='<p>'+body+'</p>')
+   data=dict(id=pid,url=root+'101/post-'+str(pid),thread=dict(id=101,is_closed=True),create_date=now-50+pid,text_content=body,html_content='<p>'+body+'</p>',author=dict(id=99999,name='PRIVATE_NAME_FIXTURE',role='PRIVATE_ROLE_FIXTURE',user_group_ids=[9,10],server_id=31),unlisted='PRIVATE_UNLISTED')
   else:raise AssertionError(path)
   return 200,{},json.dumps(dict(status='success',data=data))
  m.external_forum_reserve=lambda t:('ok',t)
@@ -59,4 +59,21 @@ with tempfile.TemporaryDirectory() as tmp:
   assert dict(c.execute('SELECT post_id,state FROM forum_reply_alternates'))=={'12':'recognized','11':'not_needed'}
   assert c.execute("SELECT count(*) FROM knowledge_forum_observations WHERE role='reply_statement'").fetchone()[0]==2
   assert not m.forum_requeue_closed_unrecognized(c,now)
+  summary=m.forum_case_reply_summary(c)
+  assert summary['observed_current_replies']==2 and summary['authority_verified']==0
+  assert summary['field_shapes']=={'author:dict':2,'author.role:str':2,'author.server_id:int':2,'author.user_group_ids:list':2},summary
+  assert all(x not in repr(list(c.execute('SELECT * FROM forum_case_reply_observation'))) for x in ['PRIVATE_NAME_FIXTURE','PRIVATE_ROLE_FIXTURE','PRIVATE_UNLISTED','99999'])
+  case=m.forum_case_timeline(c,'forum:101',now)
+  assert case['thread_closed'] and not case['publication_ready'] and not case['authority_verified']
+  assert [x['url'].split('-')[-1] for x in case['posts']]==['10','12','13'],case
+  assert case['posts'][1]['selected_reply'] and not case['posts'][2]['selected_reply']
+  assert any(x['value']=='denied_mentioned' for x in case['posts'][1]['facts']),case
+  assert not case['posts'][2]['facts']
+  assert ('outcome_phrase_mentioned','accepted_mentioned') not in m.forum_statement_literals('Жалоба принята?')
+  assert ('outcome_phrase_mentioned','accepted_mentioned') not in m.forum_statement_literals('Если жалоба принята.')
+  assert ('outcome_phrase_mentioned','accepted_mentioned') not in m.forum_statement_literals('Жалоба принята. Жалоба отклонена.')
+  assert ('outcome_phrase_mentioned','accepted_mentioned') in m.forum_statement_literals('Ваша жалоба удовлетворена.')
+  c.execute("UPDATE external_entries SET revision=2 WHERE remote_id='101' AND provider='forum_thread'")
+  assert m.forum_case_timeline(c,'forum:101',now) is None
+  assert m.forum_case_reply_summary(c)['observed_current_replies']==0
  print('Forum reply resolution PASS: 15 linguistic/negation/quote cases, closed prioritization, bounded earlier actual post IDs, stop after match, same request budget; $0')

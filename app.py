@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.103'
+APP_VERSION='0.13.104'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -613,7 +613,26 @@ def editorial_visible_packet_summary(c,now):
  desk=editorial_newsdesk_read(c,now)
  from collections import Counter
  return dict(method='visible_desk_sample_v1',primary=dict(Counter(x['reason'] for x in desk['primary'])),research=dict(Counter(x['reason'] for x in desk['research'])),
-  current_visible=len(desk['primary'])+len(desk['research']),candidate_counts=desk['candidate_counts'],official_history_visible=len(desk.get('official_history',[])),publication_ready=False)
+  visible_by_kind={lane:dict(Counter(x['kind'] for x in desk[lane])) for lane in ('primary','research')},current_visible=len(desk['primary'])+len(desk['research']),candidate_counts=desk['candidate_counts'],official_history_visible=len(desk.get('official_history',[])),publication_ready=False)
+
+def official_help_poll_summary(c,now):
+ # Fixed source IDs and bounded classifications; no exception text or URLs.
+ result={}
+ for sid,enabled,status,success,due,failures,last_full,bodies,entries in c.execute("""SELECT s.id,s.enabled,s.status,s.last_success,s.next_due,s.failures,
+ coalesce(h.last_full,0),coalesce(h.body_count,0),coalesce(h.entry_count,0)
+ FROM external_sources s LEFT JOIN official_help_ingest_state h ON h.source_id=s.id
+ WHERE s.id IN ('official.updates','official.patchnotes') ORDER BY s.id"""):
+  raw=status or ''
+  if raw in ('OK','304 unchanged','pending','paused','robots_denied','robots_unavailable','endpoint_not_approved'):band=raw
+  elif re.fullmatch(r'HTTP [1-5][0-9]{2}',raw):band=raw
+  elif raw.startswith('ValueError:response_too_large'):band='response_limit'
+  elif raw.startswith('ValueError:unexpected_listing'):band='unexpected_listing'
+  elif raw in ('TimeoutError','URLError','HTTPError','UnicodeDecodeError'):band=raw
+  else:band='other_error'
+  result[sid]=dict(enabled=bool(enabled),status=band,failures=int(failures),due_in_seconds=max(0,due-now) if enabled else None,
+   overdue_seconds=max(0,now-due) if enabled and due else None,last_success_age=max(0,now-success) if success else None,
+   full_body_age=max(0,now-last_full) if last_full else None,body_count=bodies,entry_count=entries)
+ return result
 
 def editorial_diagnostics(c,now):
  # T1 Opus audit. All outputs use fixed vocabulary and aggregate integers.
@@ -670,7 +689,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),visible_packet_summary=editorial_visible_packet_summary(c,now),official_help_listing=dict(c.execute('SELECT source_id,body_count FROM official_help_ingest_state')),official_help_shapes=dict(c.execute('SELECT h.shape,count(*) FROM official_help_evidence h JOIN external_entries e ON e.provider=\'official_help\' AND e.remote_id=h.article_id AND e.revision=h.revision GROUP BY h.shape')),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),visible_packet_summary=editorial_visible_packet_summary(c,now),official_help_poll=official_help_poll_summary(c,now),official_help_listing=dict(c.execute('SELECT source_id,body_count FROM official_help_ingest_state')),official_help_shapes=dict(c.execute('SELECT h.shape,count(*) FROM official_help_evidence h JOIN external_entries e ON e.provider=\'official_help\' AND e.remote_id=h.article_id AND e.revision=h.revision GROUP BY h.shape')),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -5619,12 +5638,16 @@ def external_save(sid,entries,headers,now,issues=None,listing_count=None,help_ev
    source_status=f'OK · даты: {missing} неизвестно, {normalized} преобразовано'
   c.execute("UPDATE external_sources SET baseline=1,status=?,last_attempt=?,last_success=?,next_due=?,etag=?,modified=?,failures=0 WHERE id=?",(source_status,now,now,now+interval,headers.get('ETag','')[:1024],headers.get('Last-Modified','')[:256],sid))
  return True
-def external_tick(prefer_youtube=False):
+def external_tick(prefer_youtube=False,prefer_official=False):
  now=int(time.time())
  with db() as c:
   select="SELECT id,url,etag,modified,baseline,interval FROM external_sources WHERE enabled=1 AND next_due<=? AND (id NOT LIKE 'forum.%' OR (SELECT max(cooldown,(SELECT coalesce(max(ts),0)+15 FROM forum_calls)) FROM forum_budget WHERE id=1)<=?) AND (id NOT LIKE 'youtube.%' OR (SELECT cooldown FROM youtube_budget WHERE id=1)<=?) AND (id NOT LIKE 'vk.%' OR (SELECT cooldown FROM vk_budget WHERE id=1)<=?)"
   row=None
-  if prefer_youtube:
+  if prefer_official:
+   # One existing regular slot per eight turns, only for due, enabled sources.
+   # No clearing backoff, no shorter polling interval, no concurrency.
+   row=c.execute(select+" AND id IN ('official.patchnotes','official.updates') ORDER BY next_due,id LIMIT 1",(now,now,now,now)).fetchone()
+  if not row and prefer_youtube:
    row=c.execute(select+" AND id LIKE 'youtube.%' ORDER BY CASE WHEN last_success=0 THEN 0 ELSE 1 END,next_due,id LIMIT 1",(now,now,now,now)).fetchone()
   # Default keeps cross-provider fairness; a reserved YouTube turn avoids starvation during initial forum scan.
   # Skip a provider whose existing pacing window is closed instead of consuming a slot on a known no-call defer; reserve still checks atomically.
@@ -5687,7 +5710,7 @@ def external_worker_action(turn,now):
    if external_auction_tick(now):return 'auction_reserved'
  if turn%8==6 and external_forum_scope_tick(now):return 'scope'
  if turn%6==1 and external_yt_discovery_tick(now):return 'yt_discovery'
- if external_tick(turn%3==0):return 'external'
+ if external_tick(turn%3==0,prefer_official=turn%8==3):return 'external'
  if turn%8==6 and resource_snapshot()['state']=='normal' and forum_citation_category_tick(now):return 'citation_category'
  if resource_snapshot()['state']=='normal':
   if external_forum_detail_primary_tick(now):return 'detail_idle'

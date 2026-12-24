@@ -398,6 +398,16 @@
       "sha256": "a6f2abde467f281aaf739870f4c3a8ddeeb1aee8c3970b0807d2b22992133252"
     },
     {
+      "path": "radar_v1/rules/official_extensions.py",
+      "bytes": 9633,
+      "sha256": "6b8d9e392ceee0391baa073b19dcde7b792250ffc1d1c97aaf594058a1c17365"
+    },
+    {
+      "path": "radar_v1/rules/rule_documents.py",
+      "bytes": 9692,
+      "sha256": "cfeed83decc82b6822c3b2740a24a126e68b6fc8b320afd0053c1a330a718bd0"
+    },
+    {
       "path": "radar_v1/rules/video.py",
       "bytes": 2128,
       "sha256": "068041c6e9173158975c3d4946acfdbe6b50c14ba5ab218e74425d0372411292"

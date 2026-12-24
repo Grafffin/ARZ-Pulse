@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.79'
+APP_VERSION='0.13.80'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -893,7 +893,7 @@ def official_model_recheck_reserve(peer,now):
    c.executemany("INSERT INTO official_model_rechecks VALUES(?,?,?,'reserved') ON CONFLICT(peer,mid) DO UPDATE SET checked=excluded.checked,state=excluded.state",[(peer,mid,now) for mid in ids])
   return ids
 def official_model_recheck_finish(peer,mid,now,status):
- if status not in ('observed_current','mismatch','not_returned','provider_error','floodwait'):raise ValueError('recheck status')
+ if status not in ('observed_current','mismatch','not_returned','provider_error','floodwait','local_db_error','local_io_error','local_store_error','local_deferred'):raise ValueError('recheck status')
  with db() as c:c.execute('UPDATE official_model_rechecks SET state=?,checked=? WHERE peer=? AND mid=? AND state=\'reserved\'',(status,now,peer,mid))
 def official_model_observe_unversioned(c,peer,mid,ts,text,media,ref):
  # Remote message just observed via ordinary source route, exact local
@@ -4701,7 +4701,7 @@ async def main():
     old=c.execute('SELECT text,media FROM messages WHERE chat=? AND id=?',(peer,m.id)).fetchone()
     if not old:return True # Do not recreate archived messages.
     if not edit_ts or (life and edit_ts<life[1]):return True
-    media_changed=(not life and bool(old[1] or kind not in ('ignored','none'))) or (life and life[2]!=ref)
+    media_changed=bool((not life and bool(old[1] or kind not in ('ignored','none'))) or (life and life[2]!=ref))
     if life and edit_ts==life[1]:
      return True # duplicate or ambiguous same-second version; never regress.
     changed=(old[0] or '')!=(m.raw_text or '') or media_changed or old[1]!=int(kind not in ('ignored','none'))
@@ -4743,10 +4743,22 @@ async def main():
     m=found.get(mid)
     if m is None:status='not_returned'
     else:
-     await store(peer,m)
-     with db() as c:
-      row=c.execute('SELECT revision,deleted FROM message_lifecycle WHERE chat=? AND id=?',(peer,mid)).fetchone()
-     status='observed_current' if row and row[1]==0 else 'mismatch'
+     # A failure to persist one message is not a provider failure and must
+     # not abandon the rest of the response. Do not repair by guessing.
+     try:
+      with db() as c:
+       before=c.execute('SELECT ts FROM messages WHERE chat=? AND id=?',(peer,mid)).fetchone()
+      ts=int(m.date.timestamp())
+      if not before or before[0]!=ts:status='mismatch'
+      elif not await store(peer,m):status='local_deferred'
+      else:
+       kind=media_kind(m)
+       with db() as c:
+        row=c.execute('SELECT m.ts,m.text,m.media,l.revision,l.deleted FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=?',(peer,mid)).fetchone()
+       status='observed_current' if row and row[:3]==(ts,m.raw_text,int(kind not in ('ignored','none'))) and row[3]>0 and row[4]==0 else 'mismatch'
+     except sqlite3.Error:status='local_db_error'
+     except OSError:status='local_io_error'
+     except Exception:status='local_store_error'
     official_model_recheck_finish(peer,mid,int(time.time()),status)
   except errors.FloodWaitError as e:
    pause_provider(e.seconds+5)

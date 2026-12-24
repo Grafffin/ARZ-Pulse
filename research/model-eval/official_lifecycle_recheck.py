@@ -24,7 +24,7 @@ def official_model_recheck_reserve(peer,now):
    c.executemany("INSERT INTO official_model_rechecks VALUES(?,?,?,'reserved') ON CONFLICT(peer,mid) DO UPDATE SET checked=excluded.checked,state=excluded.state",[(peer,mid,now) for mid in ids])
   return ids
 def official_model_recheck_finish(peer,mid,now,status):
- if status not in ('observed_current','mismatch','not_returned','provider_error','floodwait'):raise ValueError('recheck status')
+ if status not in ('observed_current','mismatch','not_returned','provider_error','floodwait','local_db_error','local_io_error','local_store_error','local_deferred'):raise ValueError('recheck status')
  with db() as c:c.execute('UPDATE official_model_rechecks SET state=?,checked=? WHERE peer=? AND mid=? AND state=\'reserved\'',(status,now,peer,mid))
 def official_model_observe_unversioned(c,peer,mid,ts,text,media,ref):
  # Remote message just observed via ordinary source route, exact local

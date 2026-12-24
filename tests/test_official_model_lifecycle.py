@@ -1,4 +1,4 @@
-import importlib.util,sys,types,tempfile,pathlib,shutil,time,json,ast,asyncio
+import importlib.util,sys,types,tempfile,pathlib,shutil,time,json,ast,asyncio,datetime,sqlite3
 import semantic
 with tempfile.TemporaryDirectory() as d:
  d=pathlib.Path(d);shutil.copy2('app.py',d/'app.py');(d/'telegram-sources.json').write_text('{"sources":[]}')
@@ -30,12 +30,13 @@ with tempfile.TemporaryDirectory() as d:
  class FakeClient:
   async def get_messages(self,entity,ids):
    calls.append(ids)
-   return [types.SimpleNamespace(id=i,peer_id=peer if i!=3 else peer-1,date=True) for i in ids if i!=4]
+   return [types.SimpleNamespace(id=i,peer_id=peer if i!=3 else peer-1,date=datetime.datetime.fromtimestamp(now-i,datetime.timezone.utc),raw_text='Патч и транспорт',sticker=False,gif=False,photo=None,document=None,video=False,media=None) for i in ids if i!=4]
  async def store(p,msg):
   with m.db() as c:
-   return m.official_model_observe_unversioned(c,p,msg.id,now-msg.id,'wrong' if msg.id==5 else 'Патч и транспорт',0,'')
+   m.official_model_observe_unversioned(c,p,msg.id,now-msg.id,'wrong' if msg.id==5 else 'Патч и транспорт',0,'')
+  return True
  async def wait_provider():pass
- env=dict(official_model_recheck_reserve=m.official_model_recheck_reserve,official_model_recheck_finish=m.official_model_recheck_finish,time=time,client=FakeClient(),wait_provider=wait_provider,utils=types.SimpleNamespace(get_peer_id=lambda p:p),store=store,db=m.db,errors=types.SimpleNamespace(FloodWaitError=TimeoutError),pause_provider=lambda n:None)
+ env=dict(official_model_recheck_reserve=m.official_model_recheck_reserve,official_model_recheck_finish=m.official_model_recheck_finish,time=time,client=FakeClient(),wait_provider=wait_provider,utils=types.SimpleNamespace(get_peer_id=lambda p:p),store=store,media_kind=m.media_kind,sqlite3=sqlite3,db=m.db,errors=types.SimpleNamespace(FloodWaitError=TimeoutError),pause_provider=lambda n:None)
  exec(compile(ast.Module(body=[fn],type_ignores=[]),'fixture','exec'),env)
  asyncio.run(env['official_model_recheck'](e,peer))
  assert calls==[[7,6,5,4,3]],calls
@@ -45,6 +46,27 @@ with tempfile.TemporaryDirectory() as d:
   assert m.official_model_lifecycle_summary(c,peer,now)==dict(current=3,missing=4,recheck=expected)
   assert c.execute('SELECT count(*) FROM messages').fetchone()[0]==8
   assert not m.official_model_observe_unversioned(c,peer,5,now-5,'wrong',0,'')
+  # Run an ordinary batch with actual store and one local failure between valid records.
+  for i in range(11,14):
+   c.execute('INSERT INTO messages VALUES(?,?,?,?,0)',(peer,i,now-i,'Патч и транспорт'))
+   c.execute('INSERT INTO seen VALUES(?,?)',(peer,i))
+  c.execute('UPDATE official_model_recheck_budget SET next_due=0')
+ actual_store=next(n for n in main.body if isinstance(n,ast.AsyncFunctionDef) and n.name=='store')
+ env.update(capacity=lambda:True,media_identity=m.media_identity,invalidate_message=m.invalidate_message,official_model_observe_unversioned=m.official_model_observe_unversioned)
+ exec(compile(ast.Module(body=[actual_store],type_ignores=[]),'fixture','exec'),env)
+ real_store=env['store']
+ async def isolated_store(p,msg):
+  if msg.id==12:raise sqlite3.OperationalError('private error omitted')
+  if msg.id==13:msg.raw_text='Патч изменён';msg.edit_date=datetime.datetime.fromtimestamp(now,datetime.timezone.utc)
+  return await real_store(p,msg)
+ env['store']=isolated_store
+ asyncio.run(env['official_model_recheck'](e,peer))
+ assert calls[-1]==[13,12,11,2],calls
+ with m.db() as c:
+  assert dict(c.execute('SELECT mid,state FROM official_model_rechecks WHERE mid>=11'))=={11:'observed_current',12:'local_db_error',13:'observed_current'}
+  assert c.execute('SELECT revision FROM message_lifecycle WHERE id=13').fetchone()==(2,)
+  assert c.execute('SELECT text FROM messages WHERE id=13').fetchone()==('Патч изменён',)
+  assert not c.execute('SELECT 1 FROM message_lifecycle WHERE id=12').fetchone()
   c.execute('UPDATE official_tg_identity SET observed=?',(now-901,))
  assert m.official_model_recheck_reserve(peer,now+21601)==[]
  print('PASS aggregate current/missing, safe local snapshot without paid calls, one bounded 5-ID request, 6h cooldown, exact peer/content/date, mismatch/no deletion and proof expiry')

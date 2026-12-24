@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.90'
+APP_VERSION='0.13.91'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -2263,6 +2263,66 @@ def editorial_model_candidates(now=None,limit=4,ledger=False,verify_now=True):
    except (ValueError,RuntimeError,KeyError):continue
   return out
 
+def story_shadow_current(doc,now=None):
+ now=int(time.time()) if now is None else now
+ m=_model_official_id(doc)
+ if not m:return None
+ with db() as c:
+  peer=_model_official_peer(c)
+  if peer is None or -peer!=int(m[1]):return None
+  row=c.execute("""SELECT m.text,l.revision FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+   WHERE m.chat=? AND m.id=? AND l.deleted=0 AND m.ts BETWEEN ? AND ? AND length(m.text) BETWEEN 1 AND 16000""",(peer,int(m[2]),now-TG_HOT_RETENTION_DAYS*86400,now)).fetchone()
+ if not row or type(row[1]) is not int or not 1<=row[1]<=2**31-1 or not isinstance(row[0],str):return None
+ body,rev=row
+ # Names, links, raw phrases never enter payload. Only lexical/typed allowlist.
+ # Don't pay to extract already resolved simple bullet conditions.
+ lines=[];locators=[]
+ for segment in re.finditer(r'[^.!?;\n\r]+',body):
+  line=segment[0]
+  if not 10<=len(line)<=240:continue
+  if any(x[0]=='bonus_rule' for x in knowledge_official_extract(line)):continue
+  features=semantic.story_shadow_features(line)
+  if features is None:continue
+  ref='L'+str(len(lines)+1);lines.append(dict(ref=ref,features=features))
+  locators.append(dict(ref=ref,start=segment.start(),end=segment.end(),sha256=hashlib.sha256(line.encode()).hexdigest()))
+  if len(lines)>=4:break
+ if not lines:return None
+ token=hashlib.sha256(f'{rev}:{hashlib.sha256(body.encode()).hexdigest()}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()
+ return dict(doc=doc,token=token,payload=dict(lines=lines),locators=locators)
+
+def story_shadow_candidate(now=None):
+ if not _model_db_valid():return None
+ now=int(time.time()) if now is None else now
+ with sqlite3.connect((DATA/MODEL_DB_NAME).as_uri()+'?mode=ro',uri=True,timeout=2) as c:
+  if not semantic.story_shadow_model(c):return None
+  done=set()
+  if c.execute("SELECT 1 FROM sqlite_master WHERE name='story_shadow_runs' AND type='table'").fetchone():
+   done={(r[0],r[1]) for r in c.execute("SELECT doc,token FROM story_shadow_runs WHERE version=?",(semantic.STORY_SHADOW_VERSION,))}
+ with db() as c:
+  peer=_model_official_peer(c)
+  if peer is None:return None
+  rows=c.execute("""SELECT m.id FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+   WHERE m.chat=? AND m.ts BETWEEN ? AND ? AND l.deleted=0 AND length(m.text) BETWEEN 1 AND 16000
+   ORDER BY m.ts DESC,m.id DESC LIMIT 40""",(peer,now-TG_HOT_RETENTION_DAYS*86400,now)).fetchall()
+ for mid, in rows:
+  cand=story_shadow_current(f'official_tg:{-peer}:{mid}',now)
+  if cand and (cand['doc'],cand['token']) not in done:return cand
+ return None
+
+def story_shadow_suggestions(doc,now=None):
+ if not _model_db_valid():return []
+ candidate=story_shadow_current(doc,now)
+ if not candidate:return []
+ digest=hashlib.sha256(json.dumps(candidate['payload'],sort_keys=True,separators=(',',':')).encode()).hexdigest()
+ with sqlite3.connect((DATA/MODEL_DB_NAME).as_uri()+'?mode=ro',uri=True,timeout=2) as c:
+  if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='story_shadow_runs'").fetchone():return []
+  r=c.execute("SELECT suggestions,model FROM story_shadow_runs WHERE version=? AND doc=? AND token=? AND payload_sha=? AND status='proposal'",(semantic.STORY_SHADOW_VERSION,doc,candidate['token'],digest)).fetchone()
+ if not r:return []
+ try:rules=semantic.story_shadow_validate(candidate['payload'],{'rules':json.loads(r[0])})
+ except (ValueError,TypeError,KeyError):return []
+ loc={x['ref']:x for x in candidate['locators']}
+ return [dict(rule=x,locator=loc[x['ref']],model=r[1],human_review_required=True,publication_ready=False) for x in rules]
+
 def editorial_model_tick(stop=None,transport_factory=None):
  phase,key=editorial_model_config()
  if phase!='configured':
@@ -2289,6 +2349,9 @@ def editorial_model_tick(stop=None,transport_factory=None):
   # per cycle, independent tiny cap. Fake transport tests never call it.
   if transport_factory is None and not budget['halted'] and not any(budget['states'].get(k) for k in ('pending','unknown','overrun')):
    semantic.story_benchmark_once(DATA/MODEL_DB_NAME,key,int(time.time()))
+   if not (stop and stop.is_set()) and heavy_ok():
+    candidate=story_shadow_candidate()
+    if candidate:semantic.story_shadow_once(DATA/MODEL_DB_NAME,key,candidate,story_shadow_current,int(time.time()))
   v_reserve=semantic.micro(semantic.reserve_cost('google/gemini-3.8-flash'))
   verify_now=min(budget['today_available_micro'],max(0,budget['lifetime_cap_micro']-budget['lifetime_micro']))>=v_reserve
   stats=worker.run_cycle(editorial_model_candidates(limit=4,ledger=True,verify_now=verify_now),limit=4)
@@ -2363,6 +2426,7 @@ def editorial_model_operational_summary():
     state['stored_stages']=dict(c.execute("SELECT stage,count(*) FROM suggestions WHERE stage IN ('cheap','verify') GROUP BY stage"))
     state['story_benchmark']=semantic.story_benchmark_summary(c)
     state['story_benchmark']['local_baseline']=story_benchmark_local_baseline()
+    state['story_benchmark']['shadow']=semantic.story_shadow_summary(c)
   except sqlite3.Error:state['ledger_unavailable']=True
  return state
 
@@ -5233,6 +5297,8 @@ class Panel(BaseHTTPRequestHandler):
     if peer is not None:
      for item in result.get('items',[]):
       _model_official_display(peer,item,int(time.time()))
+      handle,mid=editorial_tg_url(item['url'])
+      if item.get('lifecycle')=='observed_current':item['shadow_bonus_suggestions']=story_shadow_suggestions(f'official_tg:{-peer}:{mid}',int(time.time()))
     payload=editorial_official_tg_html(result,csrf=CSRF).encode();mime='text/html; charset=utf-8'
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-youtube-citations':

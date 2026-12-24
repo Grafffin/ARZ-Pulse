@@ -754,6 +754,11 @@ def editorial_official_tg_html(result,csrf=None):
   if item.get('facts'):
    page+='<p class="meta">Извлечённые сведения из объявления (не подтверждение события)</p>'
    page+=''.join(knowledge_fact_html(fact) for fact in item['facts'][:20])
+  if item.get('shadow_bonus_suggestions'):
+   page+='<p class="meta">Предложения ИИ к ручной сверке. Это не установленные условия акции и не готовый материал.</p>'
+   for suggestion in item['shadow_bonus_suggestions'][:4]:
+    rule=suggestion.get('rule',{})
+    page+=knowledge_fact_html(dict(kind='bonus_rule',value=json.dumps(dict(multiplier=rule.get('multiplier'),conditions=rule.get('conditions'))),qualifier='shadow_proposal'))
   context=item.get('model_context',{})
   if item.get('model_context_unversioned'):page+='<p class=meta>Локальный снимок: источник ожидает точной перепроверки, платный анализ исключён.</p>'
   signals={'update_mentioned':'обновление','maintenance_mentioned':'работа сервера','event_mentioned':'мероприятие','offer_mentioned':'игровая экономика','start_mentioned':'начало','end_mentioned':'завершение','reward_mentioned':'награды','discount_mentioned':'скидки'}

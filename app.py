@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.96'
+APP_VERSION='0.13.97'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -2607,7 +2607,7 @@ def story_benchmark_local_baseline():
   correction=dict(amount=None,status='unknown',independent_confirmation=False)))
 
 def forum_benchmark_local_baseline():
- mapping={'accept':'accepted','approve':'accepted','reject':'rejected','deny':'rejected','penalty_removed':'penalty_removed','penalty_correct':'penalty_upheld','staff_action':'staff_action','review_closed':'review_only'}
+ mapping={'accept':'accepted','approve':'accepted','reject':'rejected','deny':'rejected','penalty_removed':'penalty_removed','penalty_correct':'penalty_upheld','staff_action':'staff_action','review_closed':'review_only','partial':'partial','procedural_review':'review_only'}
  out={}
  for k,text,_ in semantic.FORUM_BENCH_CASES:
   signals={mapping[x] for x in forum_reply_parse(text) if x in mapping}
@@ -3961,19 +3961,31 @@ def forum_reply_signals(text):
  for part in re.split(r'[.!?;\r\n]+',text):
   part=' '.join(part.casefold().replace('ё','е').strip().split())
   if not part or len(part)>220:continue
-  # Questions, hypotheticals, reported speech and negative polarity do not
-  # establish a disposition. A question mark is handled below before splitting.
-  if re.search(r'\b(?:если|возможно|вероятно|думаю|считаю|предполагаю|будет|будут|должн[аоы]?|прошу|почему|хочу|сказал[аи]?|написал[аи]?|цитата|частично|не)\b',part):continue
+  # Sentence-local direct assertions, with an explicit fail-closed guard for
+  # reported speech, future, hypothetical and temporal correction words.
+  if re.search(r'\b(?:если|возможно|вероятно|думаю|считаю|предполагаю|будет|будут|должн[аоы]?|прошу|почему|хочу|сказал[аи]?|написал[аи]?|цитат[аеуы]|сообщил[аи]?|сообщили|ранее|прежде)\b',part) or any(x in part for x in ('«','»','"','“','”')):continue
+  # Explicit partial/procedural decisions must not become full acceptance.
+  if re.fullmatch(r'^(?:ваша\s+|данная\s+)?жалоб[ау]\s+(?:принята|одобрена|удовлетворена|удовлетворяю)\s+частично(?:\s*[,—:-]\s*[^;.!?]{1,140})?$',part):
+   signals.add('partial');continue
+  if re.fullmatch(r'^(?:ваша\s+)?жалоба\s+(?:не принята к рассмотрению(?: из-за оформления)?|возвращена на (?:дооформление|доработку))$',part):
+   signals.add('procedural_review');continue
+  if re.fullmatch(r'^(?:проверка завершена,\s*нарушений(?: в действиях администратора)? не выявлено|тема рассмотрена без вынесения решения)$',part):
+   signals.add('review_closed');continue
+  if re.search(r'\b(?:частично|не|но|однако|впоследствии|после пересмотра|отменен[ао]?|отменено)\b',part):
+   # Direct removal sentence is a separate statement, not an accepted complaint.
+   if not re.fullmatch(r'^(?:наказание|блокировка|бан)\s+отменен[ао]?(?:,\s*можете продолжать играть)?$',part):continue
+  # Restrict postfixes to a harmless enumerated phrase instead of arbitrary
+  # prose that could reverse or qualify the result.
   for key,pat in (
-   ('accept',r'^(?:ваша\s+|данная\s+)?жалоба\s+(?:принята|одобрена|удовлетворена)(?:\s*[,—:-]\s*.*)?$'),
-   ('reject',r'^(?:ваша\s+|данная\s+)?жалоба\s+(?:отклонена|отказана|оставлена без удовлетворения)(?:\s*[,—:-]\s*.*)?$'),
-   ('deny',r'^(?:в\s+(?:жалобе|разбане|апелляции|пересмотре)\s+)?отказано(?:\s*[,—:-]\s*.*)?$'),
-   ('approve',r'^одобрено(?:\s*[,—:-]\s*.*)?$'),
-   ('auction',r'^аукцион\s+(?:завершен|окончен)(?:\s*[,—:-]\s*.*)?$'),
-   ('penalty_correct',r'^(?:наказание|блокировка|бан)\s+(?:выдан[ао]?\s+)?(?:верно|корректно|правомерно|по правилам)(?:\s*[,—:-]\s*.*)?$'),
-   ('penalty_removed',r'^(?:наказание|блокировка|бан)\s+(?:снят[ао]?|отменен[ао]?)(?:\s*[,—:-]\s*.*)?$'),
-   ('staff_action',r'^администратор\s+(?:получил\s+наказание|наказан|получил\s+выговор)(?:\s*[,—:-]\s*.*)?$'),
-   ('review_closed',r'^(?:жалоба\s+)?рассмотрена(?:\s*[,—:-]\s*.*)?$|^закрыто$')):
+   ('accept',r'^(?:ваша\s+|данная\s+)?жалоба\s+(?:принята|одобрена|удовлетворена)$|^по (?:вашей\s+)?(?:жалобе|обращению)\s+принято положительное решение$'),
+   ('reject',r'^(?:ваша\s+|данная\s+)?жалоба\s+(?:отклонена|отказана|оставлена без удовлетворения)$|^по (?:вашей\s+)?(?:жалобе|обращению)\s+принято отрицательное решение$'),
+   ('deny',r'^(?:в\s+(?:жалобе|разбане|апелляции|пересмотре|удовлетворении (?:жалобы|обращения)))?\s*(?:отказано|отказываю)$'),
+   ('approve',r'^одобрено$'),
+   ('auction',r'^аукцион\s+(?:завершен|окончен)$'),
+   ('penalty_correct',r'^(?:наказание|блокировка|бан)\s+(?:(?:выдан[ао]?\s+)?(?:верно|корректно|правомерно|по правилам)|(?:остается|оставлен[ао]?) в силе)$'),
+   ('penalty_removed',r'^(?:наказание|блокировка|бан)\s+(?:снят[ао]?|отменен[ао]?|аннулирован[ао]?)(?:,\s*можете продолжать играть)?$'),
+   ('staff_action',r'^администратор\s+(?:получил\s+наказание|наказан|получил\s+выговор)$|^с администратором проведена (?:профилактическая\s+)?беседа$'),
+   ('review_closed',r'^(?:жалоба|тема)\s+рассмотрена$|^рассмотрен[ао]$|^закрыто$')):
    if re.fullmatch(pat,part):signals.add(key)
  return signals
 
@@ -3981,12 +3993,18 @@ def forum_reply_parse(text):
  if not isinstance(text,str):return set()
  # Do not parse a question as an assertion. Remove question sentences first.
  text=re.sub(r'[^.!?;\r\n]*\?', ' ',text)
- return forum_reply_signals(text)
+ signals=forum_reply_signals(text)
+ # If the surrounding text mentions a later correction, do not label an
+ # earlier isolated accepted/denied sentence as the current disposition.
+ if signals&FORUM_DISPOSITION_LABELS.keys() and re.search(r'(?i)\b(?:ранее|прежде|первоначально|после пересмотра|решение (?:отменено|изменено)|ранее принятое решение)\b',text):
+  signals-=FORUM_DISPOSITION_LABELS.keys()
+ return signals
 
 def external_forum_detail_label(body):
  if not isinstance(body,str):return 'Тело ответа недоступно'
  if len(body)>64000 or not body.strip():return 'Тело ответа недоступно или слишком короткое'
  signals=forum_reply_parse(body);verdicts=signals&FORUM_DISPOSITION_LABELS.keys()
+ if verdicts and signals&{'partial','procedural_review'}:return 'Формулировка частичного или процедурного решения · читать оригинал'
  if len(verdicts)>1:return 'Формулировки ответа расходятся · читать оригинал'
  if len(verdicts)==1:return FORUM_DISPOSITION_LABELS[next(iter(verdicts))]+FORUM_LABEL_SUFFIX
  return 'Решение не распознано · читать оригинал'
@@ -4042,7 +4060,7 @@ def forum_reply_representation(text_body,html_body):
  if tr:return 'Решение не распознано · читать оригинал','text_only_signal'
  return text,'no_recognized_signal' if own is not None else 'html_unavailable'
 
-FORUM_FACT_EXTRACTOR='forum_source_statements_v2'
+FORUM_FACT_EXTRACTOR='forum_source_statements_v3'
 def forum_statement_literals(text):
  if not isinstance(text,str) or not 1<=len(text)<=64000:return {}
  found={}
@@ -4053,11 +4071,11 @@ def forum_statement_literals(text):
  # questions/conditional/partial/negated phrases cannot become outcome facts.
  mapping={'accept':'accepted_mentioned','reject':'rejected_mentioned','deny':'denied_mentioned','approve':'approved_mentioned','auction':'auction_finished_mentioned'}
  signals=forum_reply_parse(text)
- if len(signals&FORUM_DISPOSITION_LABELS.keys())>1:signals-=FORUM_DISPOSITION_LABELS.keys()
+ if len(signals&FORUM_DISPOSITION_LABELS.keys())>1 or signals&{'partial','procedural_review'}:signals-=FORUM_DISPOSITION_LABELS.keys()
  for part in re.finditer(r'[^.!?;\r\n]+(?:[.!?;]|$)',text):
   for signal in sorted(forum_reply_parse(part[0])&signals):
    if signal in mapping:add('outcome_phrase_mentioned',mapping[signal],part)
-   elif signal in ('penalty_correct','penalty_removed','staff_action','review_closed'):add('administrative_statement_mentioned',signal,part)
+   elif signal in ('penalty_correct','penalty_removed','staff_action','review_closed','partial','procedural_review'):add('administrative_statement_mentioned',signal,part)
  for m in re.finditer(r'(?i)\b(?:ставка|цена)\s*[:—-]\s*([0-9]{1,3}(?:[ .][0-9]{3}){1,6}|[0-9]{1,19})\s*(SA\$|VC\$|AZ[- ]?Coins?|\$)(?![A-Za-zА-Яа-яЁё])',text):
   currency=m[2].upper().replace(' ','').replace('-','')
   add('auction_stake_mentioned',re.sub(r'[ .]','',m[1])+':'+('currency_unspecified_dollar_symbol' if currency=='$' else currency),m)

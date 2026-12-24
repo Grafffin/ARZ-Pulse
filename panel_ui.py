@@ -569,7 +569,7 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
   if prefix:page+='<p class=meta>Наблюдаемый префикс темы: '+E(prefix)+' (не независимое решение).</p>'
   if case['outcome_conflict']:page+='<p class=badge>В ответах есть противоречащие формулировки</p>'
   kinds={'outcome_phrase_mentioned':'Формулировка исхода','administrative_statement_mentioned':'Утверждение о действии','penalty_duration_mentioned':'Срок наказания в тексте','rule_reference_mentioned':'Упомянутый пункт','game_amount_mentioned':'Сумма в тексте','auction_stake_mentioned':'Ставка'}
-  values={'accepted_mentioned':'жалоба принята','rejected_mentioned':'жалоба отклонена','denied_mentioned':'отказано','approved_mentioned':'одобрено','auction_finished_mentioned':'аукцион завершён','penalty_correct':'наказание названо корректным','penalty_removed':'наказание названо снятым','staff_action':'упомянуто действие в отношении администратора','review_closed':'рассмотрено / закрыто'}
+  values={'accepted_mentioned':'жалоба принята','rejected_mentioned':'жалоба отклонена','denied_mentioned':'отказано','approved_mentioned':'одобрено','auction_finished_mentioned':'аукцион завершён','penalty_correct':'наказание названо корректным','penalty_removed':'наказание названо снятым','staff_action':'упомянуто действие в отношении администратора','review_closed':'рассмотрено / закрыто','partial':'частичное решение','procedural_review':'процессуальный статус, не решение по существу'}
   for post in case['posts']:
    name='Исходное заявление' if post['role']=='original_statement' else 'Выбранный ответ' if post['selected_reply'] else 'Другой наблюдавшийся ответ'
    page+='<article><b>'+E(name)+'</b> · '+safe_link(post['url'],'Первоисточник')+'<p class=meta>'+E(post['source_date'])+' · одно сообщение, не независимое подтверждение</p>'
@@ -580,11 +580,11 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  if brief.get('forum_source_statements'):
   page+='<section><h2>Извлечённые сведения из форума</h2><p class="meta">Слова одного исходного сообщения, сверены по двум представлениям текста. Не подтверждают нарушение, решение или полномочия автора.</p>'
   roles={'original_statement':'Исходное заявление','reply_statement':'Наблюдавшийся ответ','auction_result_statement':'Пост с итогом аукциона'}
-  labels={'game_amount_mentioned':'Упомянута сумма','penalty_duration_mentioned':'Упомянут срок наказания','rule_reference_mentioned':'Упомянут пункт правил','outcome_phrase_mentioned':'Формулировка исхода','auction_stake_mentioned':'Упомянута ставка'}
+  labels={'game_amount_mentioned':'Упомянута сумма','penalty_duration_mentioned':'Упомянут срок наказания','rule_reference_mentioned':'Упомянут пункт правил','outcome_phrase_mentioned':'Формулировка исхода','auction_stake_mentioned':'Упомянута ставка','administrative_statement_mentioned':'Утверждение о действии / статусе'}
   for record in brief['forum_source_statements']:
    page+='<article><b>'+E(roles.get(record['role'],'Сообщение'))+'</b> · '+safe_link(record['url'],'Первоисточник')+'<p class="meta">'+E(record.get('source_date') or 'Дата неизвестна')+' · роль автора не подтверждена</p>'
    for fact in record['facts']:
-    values={'accepted_mentioned':'жалоба принята','rejected_mentioned':'жалоба отклонена','denied_mentioned':'отказано','approved_mentioned':'одобрено','auction_finished_mentioned':'аукцион завершён'}
+    values={'accepted_mentioned':'жалоба принята','rejected_mentioned':'жалоба отклонена','denied_mentioned':'отказано','approved_mentioned':'одобрено','auction_finished_mentioned':'аукцион завершён','partial':'частичное решение','procedural_review':'процессуальный статус','penalty_correct':'наказание названо корректным','penalty_removed':'наказание названо снятым','staff_action':'упомянуто действие в отношении администратора','review_closed':'рассмотрено / закрыто'}
     page+='<p>'+E(labels.get(fact.get('kind'),'Сигнал'))+': '+E(values.get(fact.get('value'),fact.get('value','')).replace('currency_unspecified_dollar_symbol','валюта не уточнена ($)'))+'</p>'
    if not record['facts']:page+='<p class="meta">Точные структурированные сведения не извлечены.</p>'
    page+='</article>'

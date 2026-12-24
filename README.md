@@ -2,7 +2,7 @@
 
 Исследовательская база публичных источников по Arizona RP для будущей новостной редакции и коротких роликов.
 
-**Актуальный статус (25.12.2026, 00:57 UTC+4):** по новой команде владельца разработка возобновлена по [Master Roadmap P00–P69](docs/ARZ-Pulse-Master-Roadmap-RU.md). P00–P17 локально проверены (R0 закрыт), P18 следующий. [P17](docs/MASTER-ROADMAP-P17-RU.md). [P16 DTO](docs/MASTER-ROADMAP-P16-RU.md). [P14–P15](docs/MASTER-ROADMAP-P14-P15-RU.md). [P10–P13](docs/MASTER-ROADMAP-P10-P13-RU.md). [R0 P06–P09](docs/MASTER-ROADMAP-P06-P09-RU.md). [P02–P05](docs/MASTER-ROADMAP-P02-P05-RU.md). VPS/ADMIN2 не проверены; деплой не выполнялся. [Отчёт R0](docs/MASTER-ROADMAP-P00-P01-RU.md).
+**Актуальный статус (25.12.2026, 01:55 UTC+4):** [Master Roadmap P00–P69](docs/ARZ-Pulse-Master-Roadmap-RU.md). P00–P62 пройдены в локальном режиме с отмеченными ограничениями: R0/R1 локально, R2 offline частично, P38 не активирован (126 правил в реестре, 4 с пятисценарной проверкой), визуальные P40/P49 и исторический P58 открыты. [Жалобы P18–P19](docs/MASTER-ROADMAP-P18-P19-RU.md) · [P20–P22](docs/MASTER-ROADMAP-P20-P22-RU.md) · [P23–P29](docs/MASTER-ROADMAP-P23-P29-RU.md) · [Радар P30–P39](docs/MASTER-ROADMAP-P30-P39-RU.md) · [Панель P40–P49](docs/MASTER-ROADMAP-P40-P49-RU.md) · [Качество P50–P59](docs/MASTER-ROADMAP-P50-P59-RU.md) · [Локальная сборка P60–P62 и план согласования](docs/MASTER-ROADMAP-P60-P62-RU.md). P63–P68 требуют отдельной живой приёмки и разрешений, P69 после них. VPS не проверен, ADMIN2 offline, ничего не задеплоено, $0.
 
 **[НОВЫЙ handoff: история после смены приоритетов, измерения, тесты, VPS и дальнейший план](docs/PROJECT-HANDOFF-POST-PRIORITIES-2026-12-24-RU.md)**
 

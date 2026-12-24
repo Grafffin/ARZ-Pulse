@@ -46,9 +46,9 @@ def _forbid(*args,**kwargs):
     raise AssertionError("external_network_forbidden")
 
 
-def fixture_app(path):
+def fixture_app(path,source="app.py"):
     dest=Path(path)/"app.py"
-    shutil.copy2("app.py",dest)
+    shutil.copy2(source,dest)
     (dest.parent/"telegram-sources.json").write_text('{"sources":[]}',encoding="utf-8")
     (dest.parent/"panel.password").write_text("fixture-password",encoding="utf-8")
     spec=importlib.util.spec_from_file_location("p06_fixture_app",dest)

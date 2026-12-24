@@ -1,0 +1,35 @@
+{
+  "synthetic": true,
+  "downtime_hours": 24,
+  "queued": 1440,
+  "priority": 48,
+  "blocked_ingest": true,
+  "storage_reasons": [
+    "filesystem_free_floor",
+    "data_watermark",
+    "filesystem_watermark"
+  ],
+  "after_recovery_completed": 1440,
+  "duplicates": 0,
+  "priority_dispatch_p95_seconds": 58,
+  "backlog_age_p95_seconds": 82197,
+  "first_dispatch": [
+    "correction",
+    "correction",
+    "correction",
+    "ordinary",
+    "correction",
+    "correction",
+    "correction",
+    "ordinary",
+    "correction",
+    "correction",
+    "correction",
+    "ordinary"
+  ],
+  "simulated_drain_seconds": 1440,
+  "dry_run_retention_bytes": 314572800,
+  "retention_deleted_bytes": 0,
+  "fixture_db_bytes": 69632,
+  "wall_test_ms": 209.614
+}

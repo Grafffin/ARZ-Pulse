@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.87'
+APP_VERSION='0.13.88'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -196,6 +196,9 @@ def editorial_init():
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_members(story_id TEXT NOT NULL,doc_id TEXT NOT NULL,token TEXT NOT NULL,PRIMARY KEY(story_id,doc_id))")
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_journal(id INTEGER PRIMARY KEY AUTOINCREMENT,story_id TEXT NOT NULL,action TEXT NOT NULL,fingerprint TEXT NOT NULL,observed INTEGER NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_history(story_id TEXT NOT NULL,fingerprint TEXT NOT NULL,doc_id TEXT NOT NULL,token TEXT NOT NULL,source_state TEXT NOT NULL,PRIMARY KEY(story_id,fingerprint,doc_id))")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_forum_observations(id INTEGER PRIMARY KEY AUTOINCREMENT,provider TEXT NOT NULL,thread_id TEXT NOT NULL,post_id TEXT NOT NULL,source_revision INTEGER NOT NULL,role TEXT NOT NULL,token TEXT NOT NULL UNIQUE,shape TEXT NOT NULL,text_hash TEXT NOT NULL,visible_hash TEXT NOT NULL,source_date TEXT NOT NULL,observed INTEGER NOT NULL)")
+  c.execute("CREATE INDEX IF NOT EXISTS knowledge_forum_thread ON knowledge_forum_observations(thread_id,source_revision)")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_forum_facts(token TEXT NOT NULL,kind TEXT NOT NULL,value TEXT NOT NULL,text_start INTEGER NOT NULL,text_end INTEGER NOT NULL,text_sha256 TEXT NOT NULL,visible_start INTEGER NOT NULL,visible_end INTEGER NOT NULL,visible_sha256 TEXT NOT NULL,PRIMARY KEY(token,kind,value))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_events(event_id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,scope TEXT NOT NULL,verification TEXT NOT NULL,revision INTEGER NOT NULL,first_seen INTEGER NOT NULL,updated INTEGER NOT NULL,fingerprint TEXT NOT NULL,evidence TEXT NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_history(event_id TEXT,revision INTEGER,verification TEXT NOT NULL,evidence TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(event_id,revision))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_review(event_id TEXT PRIMARY KEY,revision INTEGER NOT NULL,state TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL)")
@@ -347,6 +350,8 @@ def editorial_reconcile(now):
   # Retain short evidence revision history; original source records have independent lifecycles.
   c.execute("DELETE FROM editorial_history WHERE observed<? AND NOT EXISTS(SELECT 1 FROM editorial_events e WHERE e.event_id=editorial_history.event_id AND e.revision=editorial_history.revision)",(now-30*86400,))
   c.execute('DELETE FROM forum_detail_history WHERE recorded<?',(now-30*86400,))
+  c.execute('DELETE FROM knowledge_forum_facts WHERE token IN (SELECT token FROM knowledge_forum_observations WHERE observed<?)',(now-30*86400,))
+  c.execute('DELETE FROM knowledge_forum_observations WHERE observed<?',(now-30*86400,))
   c.execute("DELETE FROM editorial_checklist WHERE updated<? AND NOT EXISTS(SELECT 1 FROM editorial_events e WHERE e.event_id=editorial_checklist.event_id AND e.revision=editorial_checklist.revision)",(now-30*86400,))
  return len(jobids)
 def editorial_source_stamp(value,now):
@@ -644,7 +649,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -1145,6 +1150,18 @@ def knowledge_story_sync(c,now):
  c.execute("DELETE FROM knowledge_story_candidates WHERE last_publication<?",(cutoff,))
  return len(live)
 
+def knowledge_video_pointer_state(c,url,now):
+ match=re.fullmatch(r'https://www\.youtube\.com/watch\?v=([A-Za-z0-9_-]{11})',url or '')
+ if not match:return 'invalid'
+ if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:external_yt_attach(c)
+ row=c.execute("""SELECT e.last_seen,coalesce(v.state,'new'),EXISTS(SELECT 1 FROM yt.external_refs r JOIN main.external_sources s ON s.id=r.source_id AND s.enabled=1 WHERE r.provider='youtube' AND r.remote_id=e.remote_id)
+ FROM yt.external_entries e LEFT JOIN yt.video_review v ON v.provider=e.provider AND v.remote_id=e.remote_id AND v.revision=e.revision
+ WHERE e.provider='youtube' AND e.remote_id=? AND e.url=?""",(match[1],url)).fetchone()
+ if not row:return 'citation_only'
+ if row[0]<now-EXT_YT_TTL or row[0]>now:return 'metadata_stale'
+ if not row[2] or row[1]=='discarded':return 'not_eligible'
+ return 'indexed_metadata_only'
+
 def knowledge_story_desk(c,now):
  peer=_model_official_peer(c)
  if peer is None:return []
@@ -1166,6 +1183,8 @@ def knowledge_story_desk(c,now):
    distinct.add(digest)
    current+=state=='observed_current';legacy+=state=='legacy_snapshot'
    facts=[dict(kind=k,value=v,qualifier=q,start=a,end=b) for k,v,q,a,b in c.execute("SELECT kind,value,qualifier,start_offset,end_offset FROM knowledge_claims WHERE doc_id=? AND token=? AND kind<>'game_event_name' ORDER BY start_offset LIMIT 40",(doc,token))]
+   for f in facts:
+    if f['kind']=='video_pointer':f['index_state']=knowledge_video_pointer_state(c,f['value'],now)
    types.update(f['kind'] for f in facts)
    members.append(dict(url=url,published_at=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),status=state,facts=facts))
   if not members:continue
@@ -1213,7 +1232,10 @@ def editorial_official_tg_desk(c,now,days=3,topic='all',page=1,include_items=Tru
    token=hashlib.sha256(f'{rev or 0}:{digest}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()
    doc=f'official_tg:{-peer}:{mid}'
    facts=c.execute("SELECT kind,value,qualifier,start_offset,end_offset FROM knowledge_claims WHERE doc_id=? AND token=? ORDER BY start_offset LIMIT 60",(doc,token)).fetchall()
-   items.append(dict(url='https://t.me/'+handle+'/'+str(mid),publication_date=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),revision=rev,lifecycle='proof_unavailable' if proof_kind=='legacy_primary' else 'observed_current' if rev is not None else 'legacy_snapshot',topics=tags,teaser=editorial_official_tg_teaser(text),facts=[dict(kind=k,value=v,qualifier=q,start=a,end=b) for k,v,q,a,b in facts]))
+   normalized=[dict(kind=k,value=v,qualifier=q,start=a,end=b) for k,v,q,a,b in facts]
+   for f in normalized:
+    if f['kind']=='video_pointer':f['index_state']=knowledge_video_pointer_state(c,f['value'],now)
+   items.append(dict(url='https://t.me/'+handle+'/'+str(mid),publication_date=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),revision=rev,lifecycle='proof_unavailable' if proof_kind=='legacy_primary' else 'observed_current' if rev is not None else 'legacy_snapshot',topics=tags,teaser=editorial_official_tg_teaser(text),facts=normalized))
  count=len(items) if include_items else len(seen) if topic=='all' else counts.get(topic,0)
  page=min(page,max(1,(count+29)//30))
  return {**empty,'scanned':min(200,len(rows)),'unique':len(seen),'duplicates':duplicates,'topics':counts,'truncated':len(rows)>200,'total':count,'page':page,'items':items[(page-1)*30:page*30] if include_items else []}
@@ -1671,6 +1693,7 @@ def editorial_brief(event_id, revision):
     WHERE h.thread_id=? AND h.source_token<e.revision ORDER BY h.recorded DESC,h.source_token DESC LIMIT 5""",(tid,)).fetchall()
    brief['prior_forum_observations']=[dict(source_revision=r[0],observed_at=r[1],phase=r[2],thread_status=r[3],reply_date=r[4],reply_url=r[5] if re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+tid+r'/post-[1-9][0-9]{0,19}',r[5] or '') else None,reply_label=r[6],primary_shape=r[7],current=False) for r in prior]
    brief['forum_recheck_pending']=bool(c.execute("SELECT 1 FROM forum_listing_versions WHERE thread_id=? AND pending_since>0 LIMIT 1",(tid,)).fetchone())
+  if event_id.startswith('forum:') and brief['verification']!='unavailable':brief['forum_source_statements']=knowledge_forum_current(c,event_id)
   return brief
 def editorial_brief_read(c,event_id,revision):
  row=c.execute('SELECT kind,title,scope,verification,revision,evidence,updated FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
@@ -3475,6 +3498,7 @@ def external_auction_tick(now,allow_backfill=False):
    valid=c.execute("SELECT 1 FROM external_sources s JOIN external_entries e ON e.provider='forum_result' WHERE s.id=? AND s.enabled=1 AND e.remote_id=? AND e.revision=?",(sid,pid,rev)).fetchone()
    if valid:c.execute('UPDATE auction_checks SET state=?,winner=?,amount=?,currency=?,closed=?,post_date=?,updated=?,failures=0 WHERE post_id=? AND revision=? AND state=\'queued\'',(state,*direct,int(closed),stamp,now,pid,rev))
    if valid:
+    knowledge_forum_ingest(c,'forum_result',tid,pid,rev,'auction_result_statement',d,now)
     for reason,count in issues.items():forum_record_error(c,'auction',reason,now,count)
     editorial_mark_post(c,'forum_result',pid,now)
   return True
@@ -3573,7 +3597,7 @@ FORUM_REPLY_LABELS={
  'В тексте: отказано · требует проверки полномочий автора',
  'В тексте: одобрено · требует проверки полномочий автора',
  'В тексте: аукцион завершён · требует проверки полномочий автора'}
-def forum_visible_body(body):
+def forum_visible_body(body,max_visible=8000):
  # Bounded parsing of the same API response: exclude quotes, signatures,
  # code/spoilers and hidden content. Not a second source or role verification.
  if not isinstance(body,str) or not body.strip():return None,False
@@ -3602,7 +3626,7 @@ def forum_visible_body(body):
    if not self.stack or not self.stack[-1][1]:self.handle_data(' ')
   def handle_data(self,data):
    if self.stack and self.stack[-1][1]:return
-   if self.size+len(data)>8000:self.overflow=True;return
+   if self.size+len(data)>max_visible:self.overflow=True;return
    self.size+=len(data);self.parts.append(data)
  p=Visible()
  try:p.feed(body);p.close()
@@ -3624,6 +3648,77 @@ def forum_reply_representation(text_body,html_body):
  if hr:return text,'html_only_signal'
  if tr:return text,'text_only_signal'
  return text,'no_recognized_signal' if own is not None else 'html_unavailable'
+
+FORUM_FACT_EXTRACTOR='forum_source_statements_v1'
+def forum_statement_literals(text):
+ if not isinstance(text,str) or not 1<=len(text)<=64000:return {}
+ found={}
+ def add(kind,value,m):
+  key=(kind,str(value));a,b=m.span()
+  if key not in found and len(found)<32:found[key]=(a,b,hashlib.sha256(text[a:b].encode()).hexdigest())
+ # Bounded explicit phrases: still only source statements, not adjudications.
+ for regex,value in ((r'(?i)(?<!\w)жалоба\s+(?:принята|одобрена)\b','accepted_mentioned'),(r'(?i)(?<!\w)жалоба\s+(?:отклонена|отказана)\b','rejected_mentioned'),(r'(?i)(?:^|[.!?\n]\s*)отказано\b','denied_mentioned'),(r'(?i)(?:^|[.!?\n]\s*)одобрено\b','approved_mentioned'),(r'(?i)(?<!\w)аукцион\s+(?:заверш[её]н|окончен)\b','auction_finished_mentioned')):
+  for m in re.finditer(regex,text):add('outcome_phrase_mentioned',value,m)
+ for m in re.finditer(r'(?i)\b(?:ставка|цена)\s*[:—-]\s*([0-9]{1,3}(?:[ .][0-9]{3}){1,6}|[0-9]{1,19})\s*(SA\$|VC\$|AZ[- ]?Coins?|\$)(?![A-Za-zА-Яа-яЁё])',text):
+  currency=m[2].upper().replace(' ','').replace('-','')
+  add('auction_stake_mentioned',re.sub(r'[ .]','',m[1])+':'+('currency_unspecified_dollar_symbol' if currency=='$' else currency),m)
+ # Only explicit units; bare $ does not prove in-game currency.
+ for m in re.finditer(r'(?i)(?<![\w\d.,])([0-9]{1,3}(?:[ .][0-9]{3}){1,6}|[0-9]{1,19})\s*(SA\$|VC\$|AZ[- ]?Coins?)(?![A-Za-zА-Яа-яЁё])',text):
+  number=re.sub(r'[ .]','',m[1]);currency=m[2].upper().replace(' ','').replace('-','')
+  add('game_amount_mentioned',number+':'+currency,m)
+ for m in re.finditer(r'(?i)\b(бан|блокировк[аеиу]|мут|деморган|предупреждени[ея])\s+на\s+([1-9][0-9]{0,5})\s*(минут[ауы]?|час[аов]?|д(?:ень|ня|ней))\b',text):
+  kind='ban' if m[1].casefold().startswith(('бан','блокиров')) else 'mute' if m[1].casefold()=='мут' else 'jail' if m[1].casefold()=='деморган' else 'warn'
+  unit='minutes' if m[3].casefold().startswith('мин') else 'hours' if m[3].casefold().startswith('ч') else 'days'
+  add('penalty_duration_mentioned',kind+':'+m[2]+':'+unit,m)
+ for m in re.finditer(r'(?i)\b(?:пункт|п\.)\s*([1-9][0-9]{0,2}(?:\.[0-9]{1,3}){1,3})(?!\d|\.\d)',text):
+  add('rule_reference_mentioned',m[1],m)
+ return found
+
+def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
+ if role not in ('original_statement','reply_statement','auction_result_statement') or provider not in ('forum_thread','forum_candidate','forum_result'):raise ValueError('forum observation role')
+ if not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (tid,pid)) or type(rev) is not int or rev<=0:return
+ raw=data.get('text_content');visible,_=forum_visible_body(data.get('html_content'),max_visible=64000)
+ text_ok=isinstance(raw,str) and 1<=len(raw)<=64000 and bool(raw.strip())
+ html_ok=isinstance(visible,str) and 1<=len(visible)<=64000 and bool(visible.strip())
+ shape='both' if text_ok and html_ok else 'text_only' if text_ok else 'html_only' if html_ok else 'missing'
+ hashes=[hashlib.sha256(x.encode()).hexdigest() if ok else '' for x,ok in ((raw,text_ok),(visible,html_ok))]
+ token=hashlib.sha256(json.dumps([provider,tid,pid,rev,role,hashes,FORUM_FACT_EXTRACTOR],separators=(',',':')).encode()).hexdigest()
+ date=forum_listing_stamp(data.get('create_date'),None)
+ # Each observation is immutable and source-scoped. Role means source position,
+ # never that a forum author had administrative authority.
+ new=c.execute("""INSERT OR IGNORE INTO knowledge_forum_observations(provider,thread_id,post_id,source_revision,role,token,shape,text_hash,visible_hash,source_date,observed)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?)""",(provider,tid,pid,rev,role,token,shape,*hashes,date,now)).rowcount
+ if not new:return
+ if text_ok and html_ok:
+  a,b=forum_statement_literals(raw),forum_statement_literals(visible)
+  # Same post, two representations: agreement is not independent confirmation.
+  for kind,val in sorted(a.keys()&b.keys()):
+   c.execute("INSERT INTO knowledge_forum_facts VALUES(?,?,?,?,?,?,?,?,?)",(token,kind,val,*a[(kind,val)],*b[(kind,val)]))
+
+def knowledge_forum_current(c,eid):
+ if not eid.startswith('forum:'):return []
+ tid=eid.split(':',1)[1]
+ rows=c.execute("""SELECT o.post_id,o.source_revision,o.role,o.shape,o.source_date,o.token,o.provider
+ FROM knowledge_forum_observations o JOIN external_entries e ON e.provider=o.provider
+ AND e.remote_id=CASE WHEN o.provider='forum_result' THEN o.post_id ELSE o.thread_id END AND e.revision=o.source_revision
+ WHERE o.thread_id=?
+ AND EXISTS(SELECT 1 FROM external_refs r JOIN external_sources s ON s.id=r.source_id AND s.enabled=1
+  WHERE r.provider=e.provider AND r.remote_id=e.remote_id)
+ AND (o.role='original_statement' AND EXISTS(SELECT 1 FROM forum_details d WHERE d.provider=o.provider AND d.thread_id=o.thread_id AND d.revision=o.source_revision AND d.original_id=o.post_id)
+ OR o.role='reply_statement' AND EXISTS(SELECT 1 FROM forum_details d WHERE d.provider=o.provider AND d.thread_id=o.thread_id AND d.revision=o.source_revision AND d.post_id=o.post_id AND d.phase='done')
+ OR o.role='auction_result_statement' AND EXISTS(SELECT 1 FROM auction_checks a WHERE a.thread_id=o.thread_id AND a.post_id=o.post_id AND a.revision=o.source_revision AND a.state IN ('agreement','partial')))
+ AND o.id=(SELECT max(i.id) FROM knowledge_forum_observations i WHERE i.provider=o.provider AND i.thread_id=o.thread_id AND i.post_id=o.post_id AND i.source_revision=o.source_revision AND i.role=o.role)
+ ORDER BY o.observed DESC LIMIT 15""",(tid,)).fetchall()
+ out=[]
+ for pid,rev,role,shape,date,token,provider in rows:
+  facts=[dict(kind=k,value=v,text_start=a,text_end=b,visible_start=x,visible_end=y) for k,v,a,b,x,y in c.execute("SELECT kind,value,text_start,text_end,visible_start,visible_end FROM knowledge_forum_facts WHERE token=? ORDER BY text_start",(token,))]
+  out.append(dict(role=role,url=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}',revision=rev,shape=shape,source_date=date,authority_verified=False,facts=facts,independent_confirmation=False))
+ return out
+
+def knowledge_forum_summary(c):
+ return dict(observations=dict(c.execute("SELECT role,count(*) FROM knowledge_forum_observations GROUP BY role")),
+  shapes=dict(c.execute("SELECT shape,count(*) FROM knowledge_forum_observations GROUP BY shape")),
+  claims=dict(c.execute("SELECT kind,count(*) FROM knowledge_forum_facts GROUP BY kind")))
 
 def forum_primary_observation(data,now):
  # Known optional fields from the public Thread schema; missing/invalid is
@@ -3966,6 +4061,7 @@ def external_forum_detail_tick(now,allow_backfill=False):
     changed=c.execute('UPDATE forum_details SET '+','.join(k+'=?' for k in patch)+',failures=0,due=?,updated=? WHERE thread_id=? AND revision=? AND provider=? AND phase=?',(*patch.values(),now+15,now,tid,rev,provider,phase)).rowcount
     if changed:
      if phase=='thread':
+      knowledge_forum_ingest(c,provider,tid,patch['original_id'],rev,'original_statement',data,now)
       forum_observe_primary_hash(c,provider,tid,rev,data,now)
       c.execute('DELETE FROM forum_detail_observation WHERE thread_id=?',(tid,))
       c.execute("""INSERT INTO forum_primary_observation(thread_id,provider,revision,original_id,source_date,body_shape,topics,post_count_hint,last_post_hint,checked)
@@ -3983,6 +4079,7 @@ def external_forum_detail_tick(now,allow_backfill=False):
        VALUES(?,?,?,?,?,?,'unknown',?) ON CONFLICT(thread_id) DO UPDATE SET provider=excluded.provider,revision=excluded.revision,page_size=excluded.page_size,page_order=excluded.page_order,
        other_candidates=excluded.other_candidates,status_crosscheck='unknown',body_comparison='unknown',checked=excluded.checked""",(tid,provider,rev,*page_observation,now))
      elif status_crosscheck:
+      knowledge_forum_ingest(c,provider,tid,pid,rev,'reply_statement',data,now)
       c.execute("""INSERT INTO forum_detail_observation(thread_id,provider,revision,status_crosscheck,body_comparison,checked) VALUES(?,?,?,?,?,?)
        ON CONFLICT(thread_id) DO UPDATE SET page_size=CASE WHEN revision=excluded.revision AND provider=excluded.provider THEN page_size END,
        page_order=CASE WHEN revision=excluded.revision AND provider=excluded.provider THEN page_order ELSE 'unknown' END,

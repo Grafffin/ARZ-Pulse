@@ -561,6 +561,18 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  page+=f'<nav><a class=button href="{back}">← К редакции</a><a class=button href="{export}">JSON для локального анализа</a></nav><div class=meta>ARZ PULSE / ФАКТЧЕК · {E(types.get(brief["kind"],brief["kind"]))} · ревизия {brief["revision"]}</div><h1>{title}</h1><p class=meta>Заголовок из источника, не установленный факт · {E(brief["event_id"])}</p><span class=badge>{E(states.get(brief["verification"],brief["verification"]))}</span>'
  page+=f'<section class=warning><h2>Публиковать пока нельзя</h2><p>Обязательна ручная проверка оригиналов. Серверы обнаружения: {E(brief["server_labels_not_verified"] or "не определены")}.</p></section>'
  page+=editorial_revision_changes_html(brief.get('revision_changes',{}))
+ if brief.get('forum_source_statements'):
+  page+='<section><h2>Извлечённые сведения из форума</h2><p class="meta">Слова одного исходного сообщения, сверены по двум представлениям текста. Не подтверждают нарушение, решение или полномочия автора.</p>'
+  roles={'original_statement':'Исходное заявление','reply_statement':'Наблюдавшийся ответ','auction_result_statement':'Пост с итогом аукциона'}
+  labels={'game_amount_mentioned':'Упомянута сумма','penalty_duration_mentioned':'Упомянут срок наказания','rule_reference_mentioned':'Упомянут пункт правил','outcome_phrase_mentioned':'Формулировка исхода','auction_stake_mentioned':'Упомянута ставка'}
+  for record in brief['forum_source_statements']:
+   page+='<article><b>'+E(roles.get(record['role'],'Сообщение'))+'</b> · '+safe_link(record['url'],'Первоисточник')+'<p class="meta">'+E(record.get('source_date') or 'Дата неизвестна')+' · роль автора не подтверждена</p>'
+   for fact in record['facts']:
+    values={'accepted_mentioned':'жалоба принята','rejected_mentioned':'жалоба отклонена','denied_mentioned':'отказано','approved_mentioned':'одобрено','auction_finished_mentioned':'аукцион завершён'}
+    page+='<p>'+E(labels.get(fact.get('kind'),'Сигнал'))+': '+E(values.get(fact.get('value'),fact.get('value','')).replace('currency_unspecified_dollar_symbol','валюта не уточнена ($)'))+'</p>'
+   if not record['facts']:page+='<p class="meta">Точные структурированные сведения не извлечены.</p>'
+   page+='</article>'
+  page+='</section>' 
  if brief.get('forum_recheck_pending') or brief.get('prior_forum_observations'):
   page+='<section class="warning"><h2>Предыдущие наблюдения форума</h2><p class="meta">История ранее полученных сведений. Не текущий ответ и не подтверждение решения.</p>'
   if brief.get('forum_recheck_pending'):page+='<p class="badge">Ожидает повторной проверки</p>'
@@ -673,7 +685,8 @@ def knowledge_fact_html(fact):
  fk=fact.get('kind');v=fact.get('value','');q=fact.get('qualifier')
  if not isinstance(v,str):return ''
  if fk=='video_pointer' and re.fullmatch(r'https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}',v):
-  return '<p><a target="_blank" rel="noopener noreferrer" href="'+E(v)+'">Видео, указанное в объявлении</a></p>'
+  states={'indexed_metadata_only':'найдено в индексе, содержимое не проверено','citation_only':'только ссылка, ещё нет локальных метаданных','metadata_stale':'метаданные устарели','not_eligible':'источник не активен или отклонён'}
+  return '<p><a target="_blank" rel="noopener noreferrer" href="'+E(v)+'">Видео, указанное в объявлении</a> · '+E(states.get(fact.get('index_state'),'содержание не проверено'))+'</p>'
  if fk=='bonus_rule':
   try:
    rule=json.loads(v);x=rule['multiplier'];conditions=rule['conditions']

@@ -1014,7 +1014,7 @@ def editorial_newsdesk_html(result):
     if not re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',url):continue
     page+='<div class=source><a href="'+E(url)+'" target="_blank" rel="noopener noreferrer">Первичный пост</a> · <small>'+E(src['published_at'])+' · '+('текущий' if src['status']=='observed_current' else 'исторический')+'</small><br>'+''.join(knowledge_fact_html(f) for f in src['facts'][:10])+'</div>'
    href=row['href']
-   if href=='/editorial-official-tg#story-proposals' or href.startswith('/editorial-brief?'):
+   if href=='/editorial-official-tg#story-proposals' or href.startswith(('/editorial-brief?','/editorial-story?')):
     page+='<p><a class=button href="'+E(href)+'">Проверить источники</a></p>'
    page+='</article>'
   page+='</div>'
@@ -1030,3 +1030,30 @@ def editorial_newsdesk_html(result):
  names={'no_direct_evidence':'Нет прямого свидетельства','basis_missing_or_invalid':'Неясное основание','official_title_date_only':'Дата только в заголовке','outside_window':'Старые','conflict':'Расхождения','secondary_only':'Вторичный источник','dirty':'На перепроверке','scope_unconfirmed':'Сервер не подтверждён','stale_or_other':'Устаревшие'}
  for k,v in sorted(result['legacy_gate_reasons'].items(),key=lambda x:-x[1]):page+='<p>'+E(names.get(k,k))+': '+str(int(v))+'</p>'
  return page+'</details></main></body></html>'
+
+
+def editorial_story_packet_html(packet):
+ import datetime
+ reasons={'no_current_evidence':'Нет актуального свидетельства','no_explicit_event_rule_or_date':'Не найдено явно сформулированное правило, дата начала или награда','resolve_conflicting_statements':'Требуется разрешить расхождения','independent_confirmation_not_established':'Независимого подтверждения нет'}
+ labels={'same_condition_different_multiplier':'При одинаковых условиях указаны разные множители','multiple_explicit_start_dates':'Указаны разные даты начала с явным годом'}
+ refs={f['ref']:f for f in packet['claims']}
+ page="""<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Материалы события</title><style>
+ *{box-sizing:border-box}body{background:#10131a;color:#e8edf7;margin:0;font:15px system-ui;line-height:1.55}main{max-width:1000px;margin:auto;padding:28px}a{color:#a7c5ff}h1{font-size:clamp(25px,4vw,36px)}article,section{border:1px solid #30394c;border-radius:12px;background:#1a202c;padding:16px;margin:12px 0;overflow-wrap:anywhere}.meta{color:#a1aec4;font-size:13px}.legacy{color:#ffdaa0}.current{color:#9ae0c5}.warn{border-color:#785c36} code{font-size:12px;color:#b7c4db}@media(max-width:600px){main{padding:14px}}</style><body><main>"""
+ page+='<a href="/editorial-desk">← Редакционная подборка</a><h1>'+E(packet['title'])+'</h1><p class=meta>Хронология публикаций, не автоматически восстановленное состояние игры. Не готово к публикации.</p>'
+ page+='<section class=warn><h2>Что нужно проверить</h2><ul>'+''.join('<li>'+E(reasons.get(x,x))+'</li>' for x in packet['missing'])+'</ul>'
+ for conflict in packet['conflicts']:
+  page+='<p>'+E(labels.get(conflict['kind'],conflict['kind']))+': '+', '.join('<a href="#f-'+E(r)+'">'+E(r[:8])+'</a>' for r in conflict['refs'])+'</p>'
+ page+='</section>'
+ plan=packet.get('local_plan')
+ if plan:
+  angles={'event_launch':'Начало события','event_rules':'Правила события','announced_reward':'Объявленная награда'}
+  page+='<section><h2>Черновая редакционная структура</h2><p>'+E(angles.get(plan['angle'],plan['angle']))+' · локальный отбор, не готовый сценарий</p><ol>'+''.join('<li><a href="#f-'+E(r)+'">'+E(r[:8])+'</a> '+knowledge_fact_html(refs[r])+'</li>' for r in plan['refs'])+'</ol></section>'
+ page+='<h2>Хронология источников</h2>'
+ for src in packet['timeline']:
+  stamp=datetime.datetime.fromtimestamp(src['source_date'],datetime.timezone.utc).isoformat()
+  label='Текущий снимок' if src['status']=='observed_current' else 'Исторический снимок'
+  page+='<article><a href="'+E(src['source_url'])+'" target="_blank" rel="noopener noreferrer">Первичный пост</a> · <span class="'+('current' if src['status']=='observed_current' else 'legacy')+'">'+label+'</span><p class=meta>'+E(stamp)+'</p>'
+  for ref in src['refs']:
+   f=refs[ref];page+='<div id="f-'+E(ref)+'">'+knowledge_fact_html(f)+' <code>'+E(ref[:8])+'</code></div>'
+  page+='</article>'
+ return page+'</main></body></html>'

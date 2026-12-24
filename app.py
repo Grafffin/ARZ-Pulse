@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.92'
+APP_VERSION='0.13.93'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1286,6 +1286,83 @@ def knowledge_history_desk(c,query,now):
   if sources:out.append(dict(title=name,story_id=sid,current_proposal=state=='proposed',sources=sources,publication_ready=False))
  return out
 
+def editorial_story_packet(c,sid,now):
+ # Immutable referenced evidence, not generated prose. A superseded or
+ # excluded source can never silently be reused in a new review packet.
+ review=knowledge_story_review_context(c,sid,now)
+ if not review or review['state']=='dismissed':return None
+ peer=_model_official_peer(c)
+ story=c.execute("SELECT name,last_publication FROM knowledge_story_candidates WHERE story_id=? AND peer=? AND state='proposed'",(sid,peer)).fetchone()
+ if not story or not now-7*86400<=story[1]<=now:return None
+ rows=c.execute("""SELECT d.doc_id,d.token,d.url,d.published,d.state,r.body_sha256
+ FROM knowledge_story_members sm JOIN knowledge_documents d ON d.doc_id=sm.doc_id AND d.token=sm.token
+ JOIN knowledge_revisions r ON r.doc_id=d.doc_id AND r.token=d.token WHERE sm.story_id=? ORDER BY d.published,d.doc_id""",(sid,)).fetchall()
+ if len(rows)>50:return None # fail closed, do not truncate a contradictory packet
+ timeline=[];claims=[];used=set();current=[];rule_sets={};dates={}
+ for doc,token,url,ts,state,digest in rows:
+  if doc in review['excluded'] or digest in used:continue
+  if not re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',url):continue
+  used.add(digest)
+  ids=[]
+  for kind,value,qualifier,a,b in c.execute("SELECT kind,value,qualifier,start_offset,end_offset FROM knowledge_claims WHERE doc_id=? AND token=? AND kind<>'game_event_name' ORDER BY start_offset,end_offset,kind,value",(doc,token)):
+   ref=hashlib.sha256(json.dumps([doc,token,kind,value,qualifier,a,b],ensure_ascii=False,separators=(',',':')).encode()).hexdigest()[:24]
+   f=dict(ref=ref,kind=kind,value=value,qualifier=qualifier,source_url=url,source_token=token,source_date=ts,offset=[a,b],current=state=='observed_current')
+   claims.append(f);ids.append(ref)
+   if not f['current']:continue
+   current.append(ref)
+   if kind=='bonus_rule':
+    try:
+     rule=json.loads(value);conditions=rule['conditions'];multiplier=rule['multiplier']
+     if isinstance(conditions,dict) and conditions and type(multiplier) is int:
+      key=json.dumps(conditions,sort_keys=True,separators=(',',':'))
+      rule_sets.setdefault(key,{}).setdefault(multiplier,[]).append(ref)
+    except (ValueError,TypeError,KeyError):pass
+   if kind=='announced_start_date' and qualifier=='explicit_year':
+    dates.setdefault(value,[]).append(ref)
+  timeline.append(dict(source_url=url,source_token=token,source_date=ts,status=state,refs=ids))
+ if not timeline:return None
+ conflicts=[]
+ for group in rule_sets.values():
+  if len(group)>1:conflicts.append(dict(kind='same_condition_different_multiplier',refs=[r for refs in group.values() for r in refs]))
+ if len(dates)>1:conflicts.append(dict(kind='multiple_explicit_start_dates',refs=[r for refs in dates.values() for r in refs]))
+ substantive=[f['ref'] for f in claims if f['current'] and f['kind'] in ('bonus_rule','announced_start_date','reward_vehicle_mentioned')]
+ missing=[]
+ if not current:missing.append('no_current_evidence')
+ if not substantive:missing.append('no_explicit_event_rule_or_date')
+ if conflicts:missing.append('resolve_conflicting_statements')
+ missing.append('independent_confirmation_not_established')
+ return dict(method='event_evidence_packet_v1',story_id=sid,title=story[0],review_token=review['review_token'],timeline=timeline,claims=claims,
+  current_refs=current,substantive_refs=substantive,conflicts=conflicts,missing=missing,independent_origins=1,
+  model_eligible=bool(substantive and not conflicts),publication_ready=False)
+
+def editorial_packet_plan_validate(packet,plan):
+ # A model may choose an angle and order already-given evidence. It cannot
+ # create factual prose, remove unresolved conflict, or claim publication.
+ if not isinstance(packet,dict) or not packet.get('model_eligible') or packet.get('conflicts'):return False
+ if not isinstance(plan,dict) or set(plan)!={'angle','refs','missing'}:return False
+ if plan['angle'] not in ('event_launch','event_rules','announced_reward'):return False
+ refs=plan['refs'];missing=plan['missing']
+ if not isinstance(refs,list) or not 1<=len(refs)<=12 or not all(isinstance(r,str) for r in refs) or len(set(refs))!=len(refs):return False
+ if not isinstance(missing,list) or not all(isinstance(x,str) for x in missing) or len(set(missing))!=len(missing) or set(missing)!=set(packet['missing']):return False
+ current={f['ref']:f for f in packet['claims'] if f['current']}
+ if any(r not in current for r in refs):return False
+ chosen=[current[r] for r in refs]
+ # Explicit date, rule or reward is required for the corresponding angle.
+ kind={'event_launch':'announced_start_date','event_rules':'bonus_rule','announced_reward':'reward_vehicle_mentioned'}[plan['angle']]
+ if not any(f['kind']==kind for f in chosen):return False
+ # Every evidence claim stays in publication chronology. No unscoped number
+ # mentions presented as verified bonus or event date.
+ if any(f['kind'] not in ('announced_start_date','bonus_rule','reward_vehicle_mentioned','video_pointer') for f in chosen):return False
+ return all(a['source_date']<=b['source_date'] for a,b in zip(chosen,chosen[1:]))
+
+def editorial_packet_local_plan(packet):
+ if not packet.get('model_eligible'):return None
+ kinds={'announced_start_date':'event_launch','bonus_rule':'event_rules','reward_vehicle_mentioned':'announced_reward'}
+ chosen=[f for f in packet['claims'] if f['current'] and f['kind'] in kinds][:12]
+ if not chosen:return None
+ plan=dict(angle=kinds[chosen[0]['kind']],refs=[f['ref'] for f in chosen],missing=packet['missing'])
+ return plan if editorial_packet_plan_validate(packet,plan) else None
+
 def editorial_newsdesk_read(c,now,query=''):
  if not isinstance(query,str) or len(query)>100:raise ValueError('query')
  concrete,reasons=editorial_concrete_summary(c,now)
@@ -1297,7 +1374,7 @@ def editorial_newsdesk_read(c,now,query=''):
   bucket=primary if current_facts>=2 else research
   bucket.append(dict(kind='official_story',title=story['title'],interest=story['interest'],source_count=len(story['members']),
    current_facts=current_facts,legacy_sources=story['historical_sources'],verification=story['verification'],review_state=story['review_state'],
-   members=story['members'],href='/editorial-official-tg#story-proposals',reason='current_named_statement' if current_facts>=2 else 'historical_or_insufficient_current',
+   members=story['members'],href='/editorial-story?'+urllib.parse.urlencode(dict(id=story['story_id'])),reason='current_named_statement' if current_facts>=2 else 'historical_or_insufficient_current',
    publication_ready=False))
  # Old gate selects exact dated source evidence, not title metadata. Distinct
  # current evidence and typed facts from the ingest path can also merit research.
@@ -5369,6 +5446,20 @@ class Panel(BaseHTTPRequestHandler):
    payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'external_timing':external_timing,'editorial_concrete_week':editorial_concrete,'editorial_concrete_reasons':editorial_concrete_reasons,'editorial_intake_since_01367':intake_counts,'editorial_official_tg':official_tg,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_model':editorial_model_operational_summary(),'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-story':
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=2)
+    if set(q)-{'id','format'} or any(len(v)!=1 for v in q.values()) or not re.fullmatch(r'[0-9a-f]{32}',q.get('id',[''])[0]) or q.get('format',['html'])[0] not in ('html','json'):raise ValueError()
+    with db() as c:
+     c.execute('BEGIN');result=editorial_story_packet(c,q['id'][0],int(time.time()))
+   except (ValueError,TypeError):self.send_error(400);return
+   if result is None:self.send_error(409,'Story no longer current');return
+   result['local_plan']=editorial_packet_local_plan(result)
+   if q.get('format',['html'])[0]=='json':payload=json.dumps(result,ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+   else:
+    from panel_ui import editorial_story_packet_html
+    payload=editorial_story_packet_html(result).encode();mime='text/html; charset=utf-8'
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-desk':
    try:
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=2)

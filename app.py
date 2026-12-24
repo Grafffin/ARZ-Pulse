@@ -7519,6 +7519,32 @@ class Panel(BaseHTTPRequestHandler):
    except (ValueError,TypeError):self.send_error(400);return
    except Exception:self.send_error(503,'Offline preview unavailable');return
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-complaint-v1':
+   # R1 local authenticated rehearsal; default off, no production activation.
+   if os.environ.get('ARZPULSE_COMPLAINT_V1_PREVIEW')!='local-db-fixture-v1':self.send_error(404);return
+   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:'+str(self.server.server_port) or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+    self.send_error(403);return
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=4,keep_blank_values=True,strict_parsing=True)
+    if set(q)-{'id','revision','format','token'} or any(len(v)!=1 for v in q.values()) or not re.fullmatch(r'forum:[1-9][0-9]{0,19}',q.get('id',[''])[0]) or not re.fullmatch(r'[1-9][0-9]{0,9}',q.get('revision',[''])[0]) or q.get('format',['html'])[0] not in ('html','json') or ('token' in q and not re.fullmatch(r'[0-9a-f]{64}',q['token'][0])):raise ValueError('complaint options')
+    from cases.brief.observed import read_complaint_dto
+    from cases.brief.dependencies import dependency_map
+    from contextlib import closing
+    from types import SimpleNamespace
+    adapter=SimpleNamespace(EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN)
+    with closing(db()) as c:
+     c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+     card=read_complaint_dto(adapter,c,q['id'][0],int(q['revision'][0]),int(time.time()))
+     deps=dependency_map(card) if card else None
+     c.rollback()
+    if not card or ('token' in q and q['token'][0]!=deps['projection_token']):self.send_error(409,'Evidence changed or recheck pending');return
+    if q.get('format',['html'])[0]=='json':payload=json.dumps(dict(card=card,dependencies=deps),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+    else:
+     from cases.brief.complaint_render import render_complaint
+     payload=render_complaint(card,deps).encode();mime='text/html; charset=utf-8'
+   except (ValueError,TypeError):self.send_error(400);return
+   except Exception:self.send_error(503,'Local complaint preview unavailable');return
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-case-v1-preview':
    # K4 synthetic-only fixture path. Disabled by default; no DB, source,
    # model or external request. Never enable on the production service.

@@ -1,0 +1,15 @@
+{
+  "mode": "synthetic_local_read",
+  "stored_posts": 1536,
+  "examined": 1000,
+  "channels": 128,
+  "group_messages": 744,
+  "group_channels": 128,
+  "same_admission": true,
+  "old_median_ms": 18.455,
+  "new_median_ms": 19.33,
+  "runs_each": 8,
+  "publication_ready": false,
+  "proof_count": null,
+  "real_vps_measurement": false
+}

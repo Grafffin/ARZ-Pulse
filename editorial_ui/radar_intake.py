@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 from .radar_citations import CitationLookup
+from .radar_reference_activity import activity
 PATTERNS={
  "moderation":re.compile(r"(?i)(?<!\w)(?:бан(?:а|ом|ы)?|забан[а-яё]*|заблокир[а-яё]*|блокиров[а-яё]*|блокнул[аи]?|разбан[а-яё]*|жалоб[а-яё]*|апелляци[а-яё]*)(?!\w)"),
  "outage":re.compile(r"(?i)(?<!\w)(?:сбой|откат|краш[а-яё]*|фриз[а-яё]*|дюп[а-яё]*|уязвим[а-яё]*|лаг(?:и|ает|ают|ал|ало|ать|ов)?|(?:сервер[ыа]?|серваки?)\s+(?:упал[аи]?|легл[аи]|лежит|лежат|не\s+работает|не\s+работают)|не\s+работает|техработ[а-яё]*)(?!\w)"),
@@ -23,8 +24,8 @@ UNCERTAIN=re.compile(r"(?i)(?<!\w)(?:шутка|пранк|кто знает|п�
 ATTENTION_ORDER={"explicit_reference":0,"short_watch":1,"topic_watch":2,"question_or_uncertain":3}
 HANDLE=re.compile(r"[A-Za-z][A-Za-z0-9_]{3,31}")
 MAX_ROWS=1000
-def _empty(now,reason):
- return dict(schema="observed_radar_intake.v1",as_of=now,available=False,reason=reason,eligible_sources=0,examined=0,short_leads=0,lead_count=0,legacy_current_groups=0,legacy_stale_groups=0,copy_count_sample=0,attention_counts={},rows=[],sample_complete=False,publication_ready=False,proof_count=None,main_stream_writes=0)
+def _empty(now,reason,window):
+ return dict(schema="observed_radar_intake.v1",as_of=now,available=False,reason=reason,eligible_sources=0,examined=0,short_leads=0,lead_count=0,legacy_current_groups=0,legacy_stale_groups=0,copy_count_sample=0,attention_counts={},reference_activity=activity([],now,window,limited=False),rows=[],sample_complete=False,publication_ready=False,proof_count=None,main_stream_writes=0)
 def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS):
  if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0]!=1:raise ValueError("read_only_snapshot")
  if type(now) is not int or not 1<=now<=4102444800 or window not in (900,3600,86400) or type(limit) is not int or not 1<=limit<=MAX_ROWS:raise ValueError("bounded_radar_intake")
@@ -35,7 +36,7 @@ def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS):
   if type(p) is int:by_peer[p].append(handle)
  # In an ambiguous alias case don't generate a potentially wrong public URL.
  peers={p:sorted(set(h))[0] for p,h in by_peer.items() if len(set(h))==1}
- if not peers:return _empty(now,"no_current_public_sources")
+ if not peers:return _empty(now,"no_current_public_sources",window)
  marks=",".join("?" for _ in peers)
  rows=c.execute(f"""SELECT m.chat,m.id,m.ts,substr(coalesce(m.text,''),1,16001),m.media,l.revision,l.deleted,l.edit_ts
  FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
@@ -91,4 +92,5 @@ def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS):
  # Exact pointers first, short early watches next, uncertainty last.
  # Do not present this as editorial importance or probability.
  records.sort(key=lambda x:(ATTENTION_ORDER[x["attention"]],-x["source_date"],x["url"]))
- return dict(schema="observed_radar_intake.v1",as_of=now,available=True,reason=None,window_seconds=window,eligible_sources=len(peers),examined=len(rows),short_leads=sum(x["short"] for x in records),lead_count=len(records),legacy_current_groups=groups_current,legacy_stale_groups=groups_stale,legacy_group_scan_truncated=group_truncated,copy_count_sample=sum(max(0,n-1) for n in counts.values()),attention_counts=dict(sorted(collections.Counter(x["attention"] for x in records).items())),rows=records[:100],citation_scan_truncated=lookup.truncated,sample_complete=False,examined_limit_reached=bounded,diagnostics=dict(diagnostics),publication_ready=False,proof_count=None,main_stream_writes=0)
+ reference_activity=activity(records,now,window,limited=bounded or lookup.truncated)
+ return dict(schema="observed_radar_intake.v1",as_of=now,available=True,reason=None,window_seconds=window,eligible_sources=len(peers),examined=len(rows),short_leads=sum(x["short"] for x in records),lead_count=len(records),legacy_current_groups=groups_current,legacy_stale_groups=groups_stale,legacy_group_scan_truncated=group_truncated,copy_count_sample=sum(max(0,n-1) for n in counts.values()),attention_counts=dict(sorted(collections.Counter(x["attention"] for x in records).items())),reference_activity=reference_activity,rows=records[:100],citation_scan_truncated=lookup.truncated,sample_complete=False,examined_limit_reached=bounded,diagnostics=dict(diagnostics),publication_ready=False,proof_count=None,main_stream_writes=0)

@@ -95,6 +95,27 @@ class RadarIntake(unittest.TestCase):
     q=next(r for r in x["rows"] if r["url"].endswith("/20"))["citations"][0]
     self.assertEqual(q["relationship"],"current_case_missing")
   finally:server.shutdown();server.server_close();t.join()
+ def test_current_reference_recurrence_not_event_merge(self):
+  m=self.m;now=self.now;f["setup"](m,2,10)
+  with m.db() as c:
+   ref="https://forum.arizona-rp.com/threads/9000/post-910009"
+   message(c,P1,30,now-700,ref);message(c,P1,31,now-400,ref);message(c,P2,32,now-30,ref)
+   message(c,P2,33,now-30,ref,deleted=1);message(c,P2,34,now-30,ref,rev=None)
+   message(c,P3,35,now-30,ref)
+   message(c,P1,36,now-30,"https://forum.arizona-rp.com/threads/9000/")
+   message(c,P2,37,now-30,"https://forum.arizona-rp.com/threads/9000/")
+   message(c,P1,38,now-30,"https://forum.arizona-rp.com/threads/999999999/")
+   message(c,P2,39,now-30,"https://forum.arizona-rp.com/threads/999999999/")
+  v=self.read();r=v["reference_activity"];self.assertEqual(r["repeated_target_count"],1,r)
+  g=r["groups"][0];self.assertEqual(g["target_url"],ref)
+  self.assertEqual((g["message_count"],g["channel_count"]),(3,2));self.assertEqual([x["observed_count"] for x in g["intervals"]],[1,1,1])
+  self.assertFalse(g["independent_confirmation"]);self.assertFalse(g["event_merge_allowed"]);self.assertFalse(r["sample_complete"])
+  from editorial_ui.radar_render import radar_html
+  h=radar_html(v);self.assertIn("Повторные ссылки на первоисточники",h);self.assertIn("3 сообщений · 2 каналов",h)
+  with m.db() as c:c.execute("UPDATE message_lifecycle SET deleted=1 WHERE chat=? AND id=32",(P2,))
+  g=self.read()["reference_activity"]["groups"][0];self.assertEqual((g["message_count"],g["channel_count"]),(2,1))
+  with m.db() as c:c.execute("UPDATE external_sources SET enabled=0 WHERE id='forum.3630'")
+  self.assertEqual(self.read()["reference_activity"]["repeated_target_count"],0)
  def test_bounded_and_no_fuzzy_identity(self):
   with self.m.db() as c:
    for i in range(1000,2200):message(c,P1,i,self.now,"Бан")

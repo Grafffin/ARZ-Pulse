@@ -10,7 +10,7 @@ def radar_html(view):
   return empty("Нет доступных источников для ранней проверки","Нужны актуальные публичные каналы и сохранённые наблюдения. Отсутствие источников не означает отсутствие новостей.")+'<a class="button secondary" href="/?page=radar">Прежний радар</a>'
  out='<section class="card"><div class="row"><h2>Открытые сигналы · 15 минут</h2>'+badge("research_only")+'</div><p class="muted">Это направления для исследования. Сначала точные ссылки, затем короткие сигналы; вопросы отделены. Сервер, факты и независимость сообщений не установлены.</p><div class="row"><div><small>Проверено сообщений</small><h2>'+e(view["examined"])+'</h2></div><div><small>Сигналы</small><h2>'+e(view["lead_count"])+'</h2></div><div><small>Короткие</small><h2>'+e(view["short_leads"])+'</h2></div><div><small>Совпадающие копии</small><h2>'+e(view["copy_count_sample"])+'</h2></div></div><p class="muted">В выборке '+e(view["eligible_sources"])+' разрешённых публичных источников. Это не полный охват игры.</p>'
  if view.get("examined_limit_reached"):out+='<p class="warning">Достигнут предел выборки. Старые сигналы могут не попасть в окно.</p>'
- out+='</section><section class="card"><h2>Свежие ссылки для проверки</h2>'
+ out+='</section>'+reference_activity_html(view.get('reference_activity'))+'<section class="card"><h2>Свежие ссылки для проверки</h2>'
  if not view["rows"]:out+=empty("Нет отобранных сигналов","При следующей проверке список может измениться.")
  for r in view["rows"]:
   url=r.get("url","")
@@ -34,3 +34,30 @@ def radar_html(view):
  if view.get("citation_scan_truncated"):out+='<p class="muted">Ссылки проверены в пределах ограниченной выборки.</p>'
  out+='<a class="button secondary" href="/?page=radar">Прежний радар</a></section>'
  return out
+
+
+def reference_activity_html(data):
+ if not data or data.get("schema")!="exact_reference_activity.v1":return ""
+ out='<section class="card"><h2>Повторные ссылки на первоисточники</h2><p class="muted">Считаем ссылки на один и тот же известный пост или карточку. Это обсуждение источника, не число независимых свидетелей, не доказательство события.</p>'
+ if not data["groups"]:out+=empty("Повторные ссылки пока не найдены","Это не означает, что тема не обсуждается.")
+ for group in data["groups"][:8]:
+  key=group["case_key"];rev=group["case_revision"]
+  if not re.fullmatch(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})",key) or type(rev) is not int or rev<1:continue
+  label="Известный пост" if group["relationship"]=="same_known_post" else "Официальная карточка"
+  out+='<div class="fact"><div class="row"><strong>'+e(label)+'</strong><span class="badge unknown">'+e(group["message_count"])+' сообщений · '+e(group["channel_count"])+' каналов</span></div>'
+  if group["case_conflict"]:out+='<p class="warning">Сведения в деле расходятся.</p>'
+  counts=[x["observed_count"] for x in group["intervals"]]
+  out+='<p class="muted">Три равных отрезка окна, от старого к свежему: '+e(" → ".join(map(str,counts)))+'</p>'
+  out+='<a href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=key,revision=rev,entry="radar")))+'">Открыть текущее дело</a>'
+  target=group["target_url"]
+  if re.fullmatch(r"https://(?:forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-[1-9][0-9]{0,19}|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+)",target):
+   out+='<p><a rel="noreferrer" href="'+e(target)+'">Точный цитируемый первоисточник</a></p>'
+
+  out+='<details class="details"><summary>Цитирующие сообщения (выборка)</summary>'
+  for pointer in group["pointers"]:
+   link=pointer["url"]
+   if re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",link):
+    out+='<p><a rel="noreferrer" href="'+e(link)+'">'+e(link)+'</a></p>'
+  out+='</details></div>'
+ if data["source_sample_limited"] or data["group_limit_reached"] or len(data["groups"])>8:out+='<p class="muted">Показана ограниченная выборка.</p>'
+ return out+'</section>'

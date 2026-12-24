@@ -219,13 +219,18 @@
     },
     {
       "path": "editorial_ui/radar_intake.py",
-      "bytes": 9083,
-      "sha256": "5dc36331de82d4e48c68c0c7afdac7ae9b1ac748aad31dec72765bc77b8e490c"
+      "bytes": 9324,
+      "sha256": "242a57f2710d8f2a48914d4216c57b9d32a832f6d8e99194257ea834acab91aa"
+    },
+    {
+      "path": "editorial_ui/radar_reference_activity.py",
+      "bytes": 3170,
+      "sha256": "926d02130cd317e3f556a7e4af5e45e5e20ae514768f427448415bfd6e93628f"
     },
     {
       "path": "editorial_ui/radar_render.py",
-      "bytes": 5933,
-      "sha256": "a142723238cca1561bbdb9ab8764d05f19bc21ef4a8dc1f009f82e57e58aac75"
+      "bytes": 8580,
+      "sha256": "cce6a023b936660d3ce8a2b074d15c608cfb2daf4e3a41e02b30f6e4fc7846a4"
     },
     {
       "path": "editorial_ui/read.py",

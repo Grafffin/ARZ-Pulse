@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as d:
   with m.db() as c:
    r=c.execute('SELECT status,enabled FROM external_sources WHERE id=?',(sid,)).fetchone();assert code in r[0] and r[1]==1
    assert c.execute('SELECT count FROM forum_error_counts WHERE stage=? AND reason=?',('listing',code)).fetchone()==(1,)
-   assert c.execute('SELECT cooldown FROM forum_budget').fetchone()[0]>=t+300
+   assert c.execute('SELECT cooldown FROM forum_budget').fetchone()[0]<=t
    assert c.execute('SELECT count(*) FROM external_entries').fetchone()==(0,)
  m.time.time=real_time
  # Unknown error string, even a raw response or credential, never persisted.
@@ -28,4 +28,4 @@ with tempfile.TemporaryDirectory() as d:
   r=urllib.request.urlopen(urllib.request.Request('http://127.0.0.1:'+str(s.server_port)+'/healthz',headers={'Host':'127.0.0.1:8788'}))
   j=json.loads(r.read());assert len(j['forum_errors'])==5 and 'private-body' not in repr(j) and 'not-json-secret' not in repr(j)
  finally:s.shutdown();s.server_close();th.join()
- print('PASS bounded error codes and aggregate, no raw data/key, global pause and no invalid entry persisted')
+ print('PASS bounded error codes and aggregate, no raw data/key, source-specific pause and no invalid entry persisted')

@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory() as d:
    assert c.execute("SELECT count(*) FROM external_entries WHERE provider='forum_thread'").fetchone()[0]==60
    assert c.execute("SELECT last_success FROM external_sources WHERE id=?",(sid,)).fetchone()==(now,)
    assert c.execute("SELECT rows_bucket,state,max_valid_rows FROM forum_listing_sizes WHERE source_id=?",(sid,)).fetchone()==(101 if i==1 else 70,expected,60)
-   assert c.execute("SELECT cooldown FROM forum_budget").fetchone()[0]>=t+300
+   assert c.execute("SELECT cooldown FROM forum_budget").fetchone()[0]<=t
  m.time.time=real
  s=m.ThreadingHTTPServer(('127.0.0.1',0),m.Panel);th=threading.Thread(target=s.serve_forever,daemon=True);th.start()
  try:

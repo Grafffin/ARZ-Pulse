@@ -4104,6 +4104,12 @@ def forum_error_reason(exc):
   reason=str(exc)
   return reason if reason in FORUM_ERROR_REASONS else 'schema_unknown'
  return 'internal'
+def forum_failure_backoff(c,reason,now):
+ # Candidate: a malformed post/listing has its own existing due time.
+ # Reserve global pause for network-wide failures, never reset 429.
+ if reason in ('network','timeout'):
+  c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+60,))
+
 def forum_record_error(c,stage,reason,now,count=1):
  if stage not in FORUM_ERROR_STAGES or reason not in FORUM_ERROR_REASONS or type(count) is not int or not 1<=count<=100:return
  c.execute("""INSERT INTO forum_error_counts VALUES(?,?,?,?) ON CONFLICT(stage,reason)
@@ -4589,9 +4595,10 @@ def external_auction_tick(now,allow_backfill=False):
   return True
  except Exception as exc:
   with db() as c:
-   forum_record_error(c,'auction',forum_error_reason(exc),now)
+   reason=forum_error_reason(exc)
+   forum_record_error(c,'auction',reason,now)
    c.execute("UPDATE auction_checks SET failures=failures+1,state=CASE WHEN failures>=2 THEN 'manual' ELSE state END,due=?,updated=? WHERE post_id=? AND revision=? AND state='queued'",(now+min(3600,300*2**failures),now,pid,rev))
-   c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+60,))
+   forum_failure_backoff(c,reason,now)
   return True
 
 def forum_listing_version_observe(c,provider,tid,before,title,url,activity,flags,now):
@@ -6067,7 +6074,7 @@ def external_forum_detail_tick(now,allow_backfill=False):
   if code==429:
    try:delay=max(60,min(86400,int(headers.get('Retry-After','60'))))
    except ValueError:delay=3600
-   with db() as c:c.execute('UPDATE forum_budget SET cooldown=? WHERE id=1',(now+delay,))
+   with db() as c:c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+delay,))
    return True
   if code in (401,403):
    with db() as c:c.execute("UPDATE external_sources SET enabled=0,status=? WHERE id LIKE 'forum.%'",(f'HTTP {code} — проверьте доступ',))
@@ -6183,7 +6190,7 @@ def external_forum_detail_tick(now,allow_backfill=False):
      c.execute("INSERT OR IGNORE INTO forum_reply_review_attempt VALUES(?,?,?,?)",(tid,provider,rev,now))
    else:
     c.execute("UPDATE forum_details SET failures=failures+1,phase=CASE WHEN failures>=2 THEN 'manual' ELSE phase END,due=?,updated=?,reply_label=? WHERE thread_id=? AND revision=? AND phase=?",(now+min(3600,300*2**failures),now,'Не удалось проверить ответ · '+reason,tid,rev,phase))
-   c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+60,))
+   forum_failure_backoff(c,reason,now)
   return True
 
 def external_forum_reserve(now):
@@ -6223,7 +6230,7 @@ def external_forum_tick(sid,url,now):
   elif status==429:
    try:delay=max(60,min(86400,int(headers.get('Retry-After','60'))))
    except ValueError:delay=3600
-   with db() as c:c.execute('UPDATE forum_budget SET cooldown=? WHERE id=1',(now+delay,))
+   with db() as c:c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+delay,))
    external_forum_defer(sid,now,now+delay,'429 · пауза')
   elif status in (404,410):external_fail(sid,f'HTTP {status} — раздел недоступен',now,disable=True)
   elif status!=200:
@@ -6239,7 +6246,7 @@ def external_forum_tick(sid,url,now):
   with db() as c:
    forum_record_error(c,stage,reason,now)
    if 'rows_bucket' in shape:forum_listing_size_record(c,sid,shape['rows_bucket'],'oversize' if shape['rows_bucket']==101 else 'schema_error',now)
-   c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(now+300,))
+   forum_failure_backoff(c,reason,now)
   external_forum_defer(sid,now,now+3600,'Ошибка API / схема — пауза · '+reason)
  return True
 def external_vk_key():

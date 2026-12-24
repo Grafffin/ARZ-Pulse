@@ -192,3 +192,7 @@ V7 live 11 current/retained, +3, legacy 3, V7 0; [срез](V7-LIVE-DIAGNOSTICS-
 
 ### 25.12.2026 01:24–01:26 UTC+04 · P16
 [Отчёт](MASTER-ROADMAP-P16-RU.md): фактический SQLite ingest → current complaint research DTO, даже без полного исхода; exact refs, статус/неизвестное, selected reply, review_checks, P12 historical change. 1/10/51 сообщений + правка, пропуск, dirty/disabled/ревизия, PASS, 3 regression scripts PASS. Production, модель, UI routes неизменны, $0. Далее P17.
+
+
+### 25.12.2026 01:26–01:28 UTC+04 · P17
+[Отчёт](MASTER-ROADMAP-P17-RU.md): current DTO dependency map, digest по exact source tokens (не только revision), повтор/правка/возврат A→B→A, старое вычисление не переиспользовано, источник disabled → отказ, 11 brief regression PASS. $0, production unchanged; далее P18.

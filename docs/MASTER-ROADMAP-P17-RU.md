@@ -1,0 +1,8 @@
+# P17 · Dependencies of current private complaint projection
+
+25.12.2026 UTC+04 01:26–01:28, base bb54a6f319e566103ec9fca860ad55517f4d728c. Только offline.
+
+`cases/brief/dependencies.py` — verify DTO digest, exact source URL/token and fact ref binding. Stable projection token includes whole DTO content (event/revision, source set, facts, unknowns, conflict, labels, P12 historical change), excludes only rendering clock/as_of. Headline, angle/reason, next check, missing and conflict depend conservatively on all current tokens; each typed fact exactly one observed token. Whole snapshot fingerprint handles empty source fields and new replies as changed basis. No stored production cache or permission to write.
+`still_current` re-reads current DTO in same query-only snapshot before accepting derived/late result. Same listing revision may contain changed post token, so event revision alone insufficient. A→B→A content return uses distinct new token; old A invalid; exact retry remains stable; display-time change alone no invalidation. Disabled/unavailable/dirty source → rejected. Existing CaseV1 synthetic asset tests retain T20 invalidation/ownership (11/11 brief PASS), new read DTO has no actual valuation because no proof of ownership/asset value in current source adapter; cannot show stale amount.
+ 
+`python tests/test_complaint_dependencies.py`: actual temporary SQLite ingest and reconcile, A→B→A within same editorial revision, retry, late result rejection, disabled source withdrawal, PASS. P17 local map accepted. No publication/model/API call, $0. P18 historical provenance attestation next; P19 HTTP integration, R1 not yet accepted. 

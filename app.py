@@ -112,7 +112,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.76'
+APP_VERSION='0.13.77'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1422,8 +1422,9 @@ def editorial_model_preview(event_id,revision,now=None):
   return editorial_model_preview_read(c,event_id,revision,now)
 def editorial_model_preview_read(c,event_id,revision,now):
  editorial_basis_register(c,now)
- row=c.execute(EDITORIAL_SOURCE_CTE+' SELECT e.kind,e.verification,e.revision,e.evidence,'+EDITORIAL_GATE_REASON+
- ' FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id WHERE e.event_id=?',(event_id,)).fetchone()
+ one=EDITORIAL_SOURCE_CTE.replace(' GROUP BY m.event_id)',' WHERE m.event_id=? GROUP BY m.event_id)')
+ row=c.execute(one+' SELECT e.kind,e.verification,e.revision,e.evidence,'+EDITORIAL_GATE_REASON+
+ ' FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id WHERE e.event_id=?',(event_id,event_id)).fetchone()
  if not row:raise KeyError('unknown event')
  kind,verification,current,raw,reason=row
  if current!=revision or reason in ('dirty','stale_or_other') or c.execute('SELECT 1 FROM editorial_dirty WHERE event_id=?',(event_id,)).fetchone():raise RuntimeError('event stale or awaiting verification')
@@ -1485,6 +1486,168 @@ def editorial_model_preview_read(c,event_id,revision,now):
   required_action=action,has_video_pointer=False,independent_confirmation=False,publication_ready=False)
  if len(json.dumps(packet,ensure_ascii=False).encode())>5000:return result('needs_source_review')
  return result('preview_only',packet)
+
+# ARZ Pulse service adapter: canonical source copied into app.py by patch script.
+# Only opaque preview packets leave the server. Disabled unless two explicit,
+# owner-only operator files are supplied; GET routes never trigger paid calls.
+MODEL_DB_NAME='editorial-model.sqlite'
+MODEL_MARKER_NAME='editorial-model.enabled'
+MODEL_KEY_NAME='openrouter-api.key'
+_model_state_lock=threading.Lock()
+_model_state={'phase':'disabled','last_cycle':0,'counts':{},'budget':None}
+
+def _model_text(path,max_bytes):
+ # Refuse symlinks, pipes, foreign owners and group/world-accessible files.
+ try:
+  fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+ except OSError:return None
+ try:
+  st=os.fstat(fd)
+  if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.geteuid() or stat.S_IMODE(st.st_mode)&0o077 or not 1<=st.st_size<=max_bytes:return None
+  with os.fdopen(fd,'rb',closefd=False) as f:raw=f.read(max_bytes+1)
+  if len(raw)>max_bytes:return None
+  return raw.decode('ascii').strip()
+ except (OSError,UnicodeError):return None
+ finally:os.close(fd)
+
+def editorial_model_config():
+ marker=_model_text(DATA/MODEL_MARKER_NAME,64)
+ if marker!='enabled-v1':return 'disabled',None
+ key=_model_text(DATA/MODEL_KEY_NAME,256)
+ if not key or not re.fullmatch(r'sk-or-v1-[A-Za-z0-9_-]{20,220}',key):return 'key_missing_or_invalid',None
+ return 'configured',key
+
+def _model_db_valid(create=False):
+ path=DATA/MODEL_DB_NAME
+ flags=os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK
+ try:fd=os.open(path,flags)
+ except FileNotFoundError:
+  if not create:return False
+  try:fd=os.open(path,os.O_CREAT|os.O_EXCL|os.O_RDWR|os.O_NOFOLLOW,0o600)
+  except OSError:return False
+ except OSError:return False
+ try:
+  st=os.fstat(fd)
+  return stat.S_ISREG(st.st_mode) and st.st_uid==os.geteuid() and not stat.S_IMODE(st.st_mode)&0o077
+ finally:os.close(fd)
+
+def _model_status(phase,counts=None,budget=None):
+ with _model_state_lock:
+  _model_state.update(phase=phase,last_cycle=int(time.time()),counts=counts or {})
+  if budget is not None:_model_state['budget']=budget
+
+def editorial_model_runtime_state():
+ phase,_=editorial_model_config()
+ with _model_state_lock:val=dict(_model_state)
+ val['configuration']=phase
+ return val
+
+def editorial_model_current(event_id,now=None):
+ if not editorial_event_id_valid(event_id):return None
+ now=int(time.time()) if now is None else now
+ try:
+  with db() as c:
+   c.execute('BEGIN')
+   row=c.execute('SELECT revision FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
+   if not row:return None
+   preview=editorial_model_preview_read(c,event_id,row[0],now)
+   if preview['status']!='preview_only':return None
+   result=dict(local_event_id=event_id,revision=row[0],payload=preview['payload'])
+   if semantic.canonical(result)!=preview['payload_sha256']:return None
+   return result
+ except (KeyError,ValueError,RuntimeError,sqlite3.Error):return None
+
+def editorial_model_candidates(now=None,limit=4,ledger=False):
+ # Single pre-ranking query, maximum 48 source-bound previews; single-event
+ # CTE for each preview. Never load all event bodies or use collection time.
+ if type(limit) is not int or not 1<=limit<=12:raise ValueError('model candidate cap')
+ now=int(time.time()) if now is None else now
+ with db() as c:
+  if ledger:
+   if not _model_db_valid():return []
+   c.execute('ATTACH DATABASE ? AS model_local',(str(DATA/MODEL_DB_NAME),))
+  editorial_basis_register(c,now)
+  prior=""
+  pending="0"
+  if ledger:
+   pending="""EXISTS(SELECT 1 FROM model_local.suggestions j WHERE j.event_id=e.event_id AND j.revision=e.revision AND j.stage='cheap'
+   AND (json_extract(j.suggestion,'$.priority')='high' OR e.verification='conflict'))
+   AND NOT EXISTS(SELECT 1 FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='verify')"""
+   prior=""" AND (NOT EXISTS(SELECT 1 FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='cheap') OR ("""+pending+"))"
+  primary="""EXISTS(SELECT 1 FROM forum_primary_observation o WHERE e.event_id='forum:'||o.thread_id
+   AND o.body_shape='both' AND json_valid(o.topics) AND o.topics<>'[]' AND editorial_basis_stamp(o.source_date,'complaint')>=?)"""
+  sql=EDITORIAL_SOURCE_CTE+""" SELECT e.event_id,e.revision FROM editorial_events e
+   LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id
+   WHERE e.verification<>'unavailable' AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
+   AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
+   AND NOT ("""+EDITORIAL_STALE+""")
+   AND (coalesce(m.source_ts,0)>=? OR """+primary+""")
+   AND (e.verification IN ('reply_available','same_post_agreement','conflict') OR """+primary+""")"""+prior+"""
+   ORDER BY CASE WHEN ("""+pending+""") THEN 0 WHEN e.verification='conflict' THEN 1 WHEN ("""+EDITORIAL_CONCRETE+""") THEN 2 ELSE 3 END,
+   coalesce(m.source_ts,0) DESC,e.updated DESC,e.event_id LIMIT 48"""
+  c.execute('BEGIN')
+  cutoff=now-7*86400
+  selected=c.execute(sql,(cutoff,cutoff,cutoff)).fetchall()
+  out=[]
+  for eid,rev in selected:
+   try:
+    view=editorial_model_preview_read(c,eid,rev,now)
+    if view['status']!='preview_only':continue
+    packet=dict(local_event_id=eid,revision=rev,payload=view['payload'])
+    if semantic.canonical(packet)!=view['payload_sha256']:continue
+    out.append(packet)
+    if len(out)>=limit:break
+   except (ValueError,RuntimeError,KeyError):continue
+  return out
+
+def editorial_model_tick(stop=None,transport_factory=None):
+ phase,key=editorial_model_config()
+ if phase!='configured':
+  _model_status(phase);return {}
+ if stop and stop.is_set():return {}
+ if not heavy_ok() or shutil.disk_usage(DATA).free<8*1024**3:
+  _model_status('paused_resources');return {}
+ if not _model_db_valid(create=True):
+  _model_status('database_unavailable');return {}
+ try:
+  ledger=semantic.Ledger(DATA/MODEL_DB_NAME);results=semantic.ResultStore(DATA/MODEL_DB_NAME)
+  def current(eid):
+   if stop and stop.is_set():return None
+   state,new_key=editorial_model_config()
+   if state!='configured' or not hmac.compare_digest(key,new_key) or not heavy_ok():return None
+   return editorial_model_current(eid)
+  transport=(transport_factory or semantic.OpenRouter)(key)
+  worker=semantic.Worker(ledger,results,current,transport)
+  _model_status('running',budget=ledger.totals())
+  stats=worker.run_cycle(editorial_model_candidates(limit=4,ledger=True),limit=4)
+  budget=ledger.totals()
+  phase='halted' if any(k.startswith('halted_') or k.endswith('_uncertain') or k.endswith('_overrun') for k in stats) else 'idle'
+  if stats.get('paused_pending'):phase='paused_pending'
+  _model_status(phase,stats,budget)
+  return stats
+ except Exception:
+  # No response/key/exception text in logs; service collectors continue.
+  _model_status('local_failure')
+  return {}
+
+def editorial_model_suggestions(event_id,revision):
+ if not _model_db_valid():return []
+ packet=editorial_model_current(event_id)
+ if not packet or packet['revision']!=revision:return []
+ try:
+  digest=semantic.canonical(packet)
+  uri=(DATA/MODEL_DB_NAME).as_uri()+'?mode=ro'
+  with sqlite3.connect(uri,uri=True,timeout=2) as c:
+   rows=c.execute('SELECT stage,suggestion FROM suggestions WHERE event_id=? AND revision=? AND payload_sha=? ORDER BY stage',(event_id,revision,digest)).fetchall()
+  out=[]
+  for stage,raw in rows:
+   if stage not in ('cheap','verify'):continue
+   v=json.loads(raw)
+   result=semantic.validate(packet['payload'],{k:v[k] for k in ('priority','action','topic','refs')})
+   if v==result:out.append(dict(stage=stage,**result))
+  return out
+ except (sqlite3.Error,ValueError,KeyError,TypeError):return []
+
 
 def editorial_change(event_id,revision,state,note):
  if state not in ('new','review','dismissed') or not isinstance(note,str) or len(note)>500:raise ValueError('review')
@@ -4131,6 +4294,10 @@ class Panel(BaseHTTPRequestHandler):
     from panel_ui import editorial_packet_html
     payload=editorial_packet_html(packet,q['include']).encode();mime='text/html; charset=utf-8'
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-model-state':
+   if urllib.parse.urlsplit(self.path).query:self.send_error(400);return
+   payload=json.dumps(editorial_model_runtime_state(),ensure_ascii=False).encode()
+   self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-model-preview':
    try:
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=2)
@@ -4156,6 +4323,8 @@ class Panel(BaseHTTPRequestHandler):
     payload=json.dumps(brief,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
    else:
     from panel_ui import editorial_brief_html
+    brief['model_suggestions']=editorial_model_suggestions(brief['event_id'],brief['revision'])
+    brief['model_state']=editorial_model_runtime_state()
     find=q.get('find',[''])[0][:120].strip()
     try:related_options=editorial_find_related(brief['event_id'],brief['revision'],find) if find else []
     except ValueError:related_options=[]
@@ -4192,7 +4361,8 @@ class Panel(BaseHTTPRequestHandler):
    ext,links,total,pageno,filters,stats,used=external_panel_rows(query)
    body+=external_table(ext,links,hidden,bool(external_forum_key()),used[0],bool(external_yt_key()),used[1],bool(external_vk_key()),used[2],filters=filters,total=total,pageno=pageno,stats=stats,youtube_count=len(EXT_YT_CHANNELS))
   elif page=='editorial':
-   from panel_ui import editorial_table
+   from panel_ui import editorial_table,editorial_model_runtime_card
+   body+=editorial_model_runtime_card(editorial_model_runtime_state())
    rows,total,pageno,filters=editorial_rows(query)
    body+=editorial_table(rows,total,pageno,filters,hidden,video_event_rows_batch(event_ids=[row[0] for row in rows]),servers=sorted({x['server'] for x in EXT_FORUM_CONFIG.values()},key=str.casefold),desk=editorial_desk_counts())
   elif page=='forum':
@@ -4525,9 +4695,15 @@ async def main():
        await asyncio.to_thread(gc.collect)
    except Exception as e:print('Radar:',type(e).__name__,flush=True)
    await asyncio.sleep(60)
- tasks=[asyncio.create_task(refresh()),asyncio.create_task(subscriptions()),asyncio.create_task(maintenance()),asyncio.create_task(analyze()),asyncio.create_task(media_worker()),asyncio.create_task(external_worker())]
+ model_stop=threading.Event()
+ async def model_review_loop():
+  while not model_stop.is_set():
+   await asyncio.to_thread(editorial_model_tick,model_stop)
+   await asyncio.sleep(60)
+ tasks=[asyncio.create_task(refresh()),asyncio.create_task(subscriptions()),asyncio.create_task(maintenance()),asyncio.create_task(analyze()),asyncio.create_task(media_worker()),asyncio.create_task(external_worker()),asyncio.create_task(model_review_loop())]
  try:await client.run_until_disconnected()
  finally:
+  model_stop.set()
   for task in tasks:task.cancel()
   await client.disconnect()
 if __name__=='__main__':

@@ -4,7 +4,7 @@ No direct access to source bodies, accounts, credentials or publishing operation
 from __future__ import annotations
 import json, sqlite3, time, urllib.error, urllib.request
 from decimal import Decimal
-from editorial_policy import MODELS, MAX_OUTPUT, MAX_INPUT_TOKENS, validate
+from editorial_policy import MODELS, MODEL_MAX_OUTPUT, MAX_INPUT_TOKENS, validate
 from model_budget_ledger import Ledger, canonical, MODEL_STAGE, micro
 
 INSTRUCTION = ("You are a Russian gaming newsroom's triage assistant. Interpret only the supplied "
@@ -26,9 +26,10 @@ class OpenRouter:
   content=json.dumps(payload,ensure_ascii=False,separators=(',',':'),sort_keys=True)
   messages=[{'role':'system','content':INSTRUCTION},{'role':'user','content':content}]
   if len(json.dumps(messages,ensure_ascii=False).encode())>MAX_INPUT_TOKENS: raise ValueError('input reservation bound')
-  body=dict(model=model,messages=messages,temperature=0,max_tokens=MAX_OUTPUT,
+  body=dict(model=model,messages=messages,temperature=0,max_tokens=MODEL_MAX_OUTPUT[model],
    provider={'data_collection':'deny','require_parameters':True,'max_price':{**MODELS[model],'request':0}},
    response_format={'type':'json_object'},usage={'include':True})
+  if model=='google/gemini-3.8-flash':body['reasoning']={'effort':'low','exclude':True}
   req=urllib.request.Request('https://openrouter.ai/api/v1/chat/completions',
    data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+self._key,'Content-Type':'application/json'},method='POST')
   with urllib.request.build_opener(NoRedirect()).open(req,timeout=25) as r:
@@ -105,6 +106,8 @@ class Worker:
   totals=self.ledger.totals()
   if totals['halted']:return {'halted_overrun':1}
   if totals['states'].get('unknown'):return {'halted_uncertain':1}
+  if totals['states'].get('pending'):return {'paused_pending':1}
+  if totals['lifetime_micro']>=totals['lifetime_cap_micro']:return {'halted_lifetime_budget':1}
   counters={}
   def count(key):counters[key]=counters.get(key,0)+1
   # The batch source supplies already ranked, bounded local events; do not

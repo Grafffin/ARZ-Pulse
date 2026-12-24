@@ -16,6 +16,7 @@ PRIORITIES={'low','normal','high'}
 MODELS={'z-ai/glm-5.3-flash':{'prompt':.10,'completion':.35},'google/gemini-3.8-flash':{'prompt':1.05,'completion':5.2}}
 DAY_CAP=.05
 MAX_OUTPUT=500
+MODEL_MAX_OUTPUT={'z-ai/glm-5.3-flash':500,'google/gemini-3.8-flash':1000}
 MAX_INPUT_BYTES=5000
 MAX_INPUT_TOKENS=7000   # conservative UTF-8 bytes + protocol overhead
 
@@ -69,16 +70,17 @@ def validate(packet,result):
 def reserve_cost(model):
  if model not in MODELS:raise ValueError('unapproved model')
  p=MODELS[model]
- return (p['prompt']*MAX_INPUT_TOKENS+p['completion']*MAX_OUTPUT)/1e6
+ return (p['prompt']*MAX_INPUT_TOKENS+p['completion']*MODEL_MAX_OUTPUT[model])/1e6
 def route(packet,day_reserved):
  if type(day_reserved) not in (int,float) or not 0<=day_reserved<=DAY_CAP:raise ValueError('budget')
  if packet['required_action'] in ('discard','hold_archive','wait_refresh'):return None
  model='z-ai/glm-5.3-flash'
  cost=reserve_cost(model)
  if day_reserved+cost>DAY_CAP:return None
- return dict(model=model,reservation=cost,provider={'data_collection':'deny','require_parameters':True,'max_price':{**MODELS[model],'request':0}},max_tokens=MAX_OUTPUT)
+ return dict(model=model,reservation=cost,provider={'data_collection':'deny','require_parameters':True,'max_price':{**MODELS[model],'request':0}},max_tokens=MODEL_MAX_OUTPUT[model])
 def verifier(packet,cheap_suggestion,day_reserved):
  if cheap_suggestion.get('priority')!='high' and packet['gate_reason']!='conflict':return None
  model='google/gemini-3.8-flash';cost=reserve_cost(model)
  if type(day_reserved) not in (int,float) or not 0<=day_reserved<=DAY_CAP or day_reserved+cost>DAY_CAP:return None
- return dict(model=model,reservation=cost,provider={'data_collection':'deny','require_parameters':True,'max_price':{**MODELS[model],'request':0}},max_tokens=MAX_OUTPUT)
+ return dict(model=model,reservation=cost,provider={'data_collection':'deny','require_parameters':True,'max_price':{**MODELS[model],'request':0}},max_tokens=MODEL_MAX_OUTPUT[model])
+

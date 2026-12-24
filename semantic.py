@@ -1,4 +1,4 @@
-"""Optional CPU-only multilingual embeddings; no remote inference."""
+"""Optional CPU-only embeddings and opt-in constrained editorial model worker."""
 import os, time, struct, hashlib
 from pathlib import Path
 MODEL=Path(__file__).parent/'models'/'e5-small'
@@ -35,3 +35,339 @@ def vectors(candidates, db):
   status=f'Локальная E5: {len(result)}/{len(candidates)} векторов';return result
  except Exception as e:
   status='Режим правил: '+type(e).__name__;_retry=time.monotonic()+300;return {}
+
+# === ARZPULSE EDITORIAL MODEL RUNTIME (generated) ===
+# Source: editorial_policy.py
+"""Candidate model interface for ARZ Pulse (not production-enabled).
+
+Use an opaque, minimal packet produced by deterministic proof gates. The model
+may prioritize review; it cannot change verification, create evidence, merge
+events, or publish. No titles/body/URLs/accounts/media in the cloud payload.
+"""
+
+import json,re
+KINDS={'auction','complaint','official_update','secondary_change'}
+VERIFICATION={'needs_review','reply_available','same_post_agreement','conflict','official_reference','secondary_reference','unavailable'}
+REASONS={'ready','dismissed','conflict','unavailable','dirty','secondary_only','no_direct_evidence','stale_or_other','scope_unconfirmed','official_title_date_only','basis_missing_or_invalid','outside_window'}
+TOPICS={'отель','бизнес','недвижимость','семьи','транспорт','экономика','премиум','инвентарь','торги','правила'}
+SOURCE_TYPES={'forum_thread','forum_candidate','forum_result','official_help','arzhub_changes','forum_reply_reference','manual_observation','public_video_pointer','public_telegram_pointer'}
+ACTIONS={'review_original','review_authority','review_date','check_scope','check_conflict','wait_refresh','find_primary','review_video','hold_archive','discard'}
+PRIORITIES={'low','normal','high'}
+MODELS={'z-ai/glm-5.3-flash':{'prompt':.10,'completion':.35},'google/gemini-3.8-flash':{'prompt':1.05,'completion':5.2}}
+DAY_CAP=.05
+MAX_OUTPUT=500
+MODEL_MAX_OUTPUT={'z-ai/glm-5.3-flash':500,'google/gemini-3.8-flash':1000}
+MAX_INPUT_BYTES=5000
+MAX_INPUT_TOKENS=7000   # conservative UTF-8 bytes + protocol overhead
+
+def required_action(kind,reason,verification):
+ if reason=='conflict' or verification=='conflict':return 'check_conflict'
+ if reason in ('dirty','stale_or_other','unavailable') or verification=='unavailable':return 'wait_refresh'
+ if reason=='dismissed':return 'discard'
+ if reason=='scope_unconfirmed':return 'check_scope'
+ if reason in ('official_title_date_only','basis_missing_or_invalid'):return 'review_date' if kind=='official_update' else 'review_original'
+ if reason=='outside_window':return 'hold_archive'
+ if reason=='secondary_only':return 'find_primary'
+ if verification in ('same_post_agreement','reply_available'):return 'review_authority'
+ return 'review_original'
+def build_packet(*,local_event_id,revision,kind,reason,verification,topics,sources,has_video_pointer=False):
+ """Caller is the proof gate, not free-form external input.
+
+ local_event_id is validated but never sent to the model. sources supplied are
+ strict minimal descriptors; any extra field (e.g. actor or raw title) rejected.
+ """
+ if not isinstance(local_event_id,str) or not re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|arzhub:[0-9]{4}-[0-9]{2}-[0-9]{2})',local_event_id):raise ValueError('event')
+ if type(revision) is not int or not 1<=revision<=2**31-1 or kind not in KINDS or reason not in REASONS or verification not in VERIFICATION:raise ValueError('gate')
+ if not isinstance(topics,list) or len(topics)>10 or any(not isinstance(x,str) or x not in TOPICS for x in topics):raise ValueError('topic')
+ if not isinstance(sources,list) or not 1<=len(sources)<=12 or type(has_video_pointer) is not bool:raise ValueError('sources')
+ clean=[]
+ for i,s in enumerate(sources,1):
+  if not isinstance(s,dict) or set(s)!={'type','date_precision','same_origin_group'}:raise ValueError('source shape')
+  if s['type'] not in SOURCE_TYPES or s['date_precision'] not in ('exact','day','unknown') or type(s['same_origin_group']) is not int or not 1<=s['same_origin_group']<=12:raise ValueError('source values')
+  clean.append(dict(ref=f'S{i}',**s))
+ action=required_action(kind,reason,verification)
+ packet=dict(kind=kind,gate_reason=reason,verification=verification,topics=sorted(set(topics)),sources=clean,
+  required_action=action,has_video_pointer=has_video_pointer,independent_confirmation=False,publication_ready=False)
+ if len(json.dumps(packet,ensure_ascii=False).encode())>MAX_INPUT_BYTES:raise ValueError('packet cap')
+ return dict(local_event_id=local_event_id,revision=revision,payload=packet)
+def schema(packet):
+ refs=[s['ref'] for s in packet['sources']]
+ allowed_topics=packet['topics'] or ['none']
+ return {'type':'object','additionalProperties':False,'required':['priority','action','topic','refs'],
+  'properties':{'priority':{'type':'string','enum':sorted(PRIORITIES)},'action':{'type':'string','enum':[packet['required_action']]},
+   'topic':{'type':'string','enum':allowed_topics},'refs':{'type':'array','items':{'type':'string','enum':refs},'minItems':1,'maxItems':len(refs)}}}
+def validate(packet,result):
+ """Reject unsupported references, values, fields or action. Never approve publication."""
+ if not isinstance(result,dict) or set(result)!={'priority','action','topic','refs'}:raise ValueError('unexpected model fields')
+ if result['priority'] not in PRIORITIES or result['action']!=packet['required_action'] or result['topic'] not in (packet['topics'] or ['none']):raise ValueError('unexpected model action')
+ refs=result['refs'];allowed={s['ref'] for s in packet['sources']}
+ if not isinstance(refs,list) or not 1<=len(refs)<=len(allowed) or any(not isinstance(r,str) or r not in allowed for r in refs) or len(set(refs))!=len(refs):raise ValueError('unknown evidence')
+ # Unsupported/unavailable items are not high-priority news; conflict is a review
+ # priority, never an editorial fact. Keep deterministic status exactly unchanged.
+ priority='low' if packet['gate_reason'] in {'dismissed','unavailable','outside_window'} else result['priority']
+ return dict(priority=priority,action=result['action'],topic=result['topic'],refs=refs,
+  verification=packet['verification'],publication_ready=False,independent_confirmation=False,human_review_required=True)
+def reserve_cost(model):
+ if model not in MODELS:raise ValueError('unapproved model')
+ p=MODELS[model]
+ return (p['prompt']*MAX_INPUT_TOKENS+p['completion']*MODEL_MAX_OUTPUT[model])/1e6
+def route(packet,day_reserved):
+ if type(day_reserved) not in (int,float) or not 0<=day_reserved<=DAY_CAP:raise ValueError('budget')
+ if packet['required_action'] in ('discard','hold_archive','wait_refresh'):return None
+ model='z-ai/glm-5.3-flash'
+ cost=reserve_cost(model)
+ if day_reserved+cost>DAY_CAP:return None
+ return dict(model=model,reservation=cost,provider={'data_collection':'deny','require_parameters':True,'max_price':{**MODELS[model],'request':0}},max_tokens=MODEL_MAX_OUTPUT[model])
+def verifier(packet,cheap_suggestion,day_reserved):
+ if cheap_suggestion.get('priority')!='high' and packet['gate_reason']!='conflict':return None
+ model='google/gemini-3.8-flash';cost=reserve_cost(model)
+ if type(day_reserved) not in (int,float) or not 0<=day_reserved<=DAY_CAP or day_reserved+cost>DAY_CAP:return None
+ return dict(model=model,reservation=cost,provider={'data_collection':'deny','require_parameters':True,'max_price':{**MODELS[model],'request':0}},max_tokens=MODEL_MAX_OUTPUT[model])
+
+
+
+# Source: model_budget_ledger.py
+"""Offline-only transactional spend guard for a future editorial worker.
+
+No key, provider HTTP client, raw content or model response storage. A caller
+must reserve before calling a model, must never call on a refused reservation,
+and must never retry an uncertain request. Production worker is not enabled.
+"""
+
+import sqlite3,hashlib,json,re,datetime
+from decimal import Decimal,InvalidOperation,ROUND_CEILING
+from pathlib import Path
+
+DAY_CAP_MICRO=50000
+LIFETIME_CAP_MICRO=200000
+MODEL_STAGE={'cheap':'z-ai/glm-5.3-flash','verify':'google/gemini-3.8-flash'}
+def micro(value):
+ try:d=Decimal(str(value))
+ except (ValueError,TypeError,InvalidOperation):raise ValueError('cost')
+ if not d.is_finite() or d<0 or d>1000:raise ValueError('cost')
+ return int((d*Decimal(1000000)).to_integral_value(rounding=ROUND_CEILING))
+def day(now):
+ if type(now) is not int or not 1<=now<=4102444800:raise ValueError('time')
+ return datetime.datetime.fromtimestamp(now,datetime.timezone.utc).date().isoformat()
+def canonical(packet):
+ # Caller may supply only a canonical policy packet built from strict local
+ # evidence. Reconstruct it rather than serializing arbitrary input fields.
+ if not isinstance(packet,dict) or set(packet)!={'local_event_id','revision','payload'}:raise ValueError('packet')
+ p=packet['payload']
+ if not isinstance(p,dict) or not isinstance(p.get('sources'),list):raise ValueError('packet')
+ items=[]
+ for src in p['sources']:
+  if not isinstance(src,dict) or set(src)!={'ref','type','date_precision','same_origin_group'}:raise ValueError('source')
+  items.append({k:v for k,v in src.items() if k!='ref'})
+ new=build_packet(local_event_id=packet['local_event_id'],revision=packet['revision'],kind=p.get('kind'),reason=p.get('gate_reason'),verification=p.get('verification'),topics=p.get('topics'),sources=items,has_video_pointer=p.get('has_video_pointer'))
+ if new!=packet:raise ValueError('packet drift')
+ return hashlib.sha256(json.dumps(p,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+class Ledger:
+ def __init__(self,path):
+  self.path=str(Path(path))
+  with self.connect() as c:
+   c.executescript("""
+   CREATE TABLE IF NOT EXISTS reservations(
+    id INTEGER PRIMARY KEY,event_id TEXT NOT NULL,revision INTEGER NOT NULL,
+    payload_sha TEXT NOT NULL,model TEXT NOT NULL,stage TEXT NOT NULL,
+    utc_day TEXT NOT NULL,created INTEGER NOT NULL,reserved INTEGER NOT NULL,
+    status TEXT NOT NULL,charged INTEGER,finished INTEGER,
+    UNIQUE(event_id,revision,payload_sha,model,stage));
+   CREATE TABLE IF NOT EXISTS flags(name TEXT PRIMARY KEY,value TEXT NOT NULL);
+   """)
+ def connect(self):
+  c=sqlite3.connect(self.path,timeout=10)
+  c.execute('PRAGMA journal_mode=WAL')
+  c.execute('PRAGMA busy_timeout=10000')
+  return c
+ def reserve(self,packet,stage,now,*,cheap_suggestion=None):
+  sha=canonical(packet);d=day(now)
+  if stage not in MODEL_STAGE:raise ValueError('stage')
+  model=MODEL_STAGE[stage]
+  p=packet['payload'];args=(packet['local_event_id'],packet['revision'],sha)
+  if p['required_action'] in ('discard','hold_archive','wait_refresh'):return None
+  if stage=='verify':
+   # Only escalate a validated cheap suggestion, or a deterministic conflict.
+   # The second pass is an editorial recommendation, not a proof.
+
+   if not isinstance(cheap_suggestion,dict):return None
+   try:validated=validate(p,{k:cheap_suggestion[k] for k in ('priority','action','topic','refs')})
+   except (ValueError,KeyError,TypeError):return None
+   if validated['priority']!='high' and p['gate_reason']!='conflict':return None
+  reserve=micro(reserve_cost(model))
+  with self.connect() as c:
+   c.execute('BEGIN IMMEDIATE')
+   if c.execute("SELECT 1 FROM flags WHERE name='halt'").fetchone():return None
+   if c.execute("SELECT 1 FROM reservations WHERE event_id=? AND revision=? AND payload_sha=? AND model=? AND stage=?",(*args,model,stage)).fetchone():return None
+   if stage=='verify' and not c.execute("SELECT 1 FROM reservations WHERE event_id=? AND revision=? AND payload_sha=? AND stage='cheap' AND status='settled'",args).fetchone():return None
+   # Count today's confirmed charges plus all unresolved reservations, even
+   # older ones. A timeout/restart never frees estimated spend automatically.
+   total=c.execute("""SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN reserved
+     WHEN utc_day=? OR (finished IS NOT NULL AND finished>=?) THEN coalesce(charged,reserved) ELSE 0 END),0) FROM reservations""",
+     (d,int(datetime.datetime.fromisoformat(d).replace(tzinfo=datetime.timezone.utc).timestamp()))).fetchone()[0]
+   lifetime=c.execute("SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN max(reserved,coalesce(charged,0)) ELSE coalesce(charged,reserved) END),0) FROM reservations").fetchone()[0]
+   if total+reserve>DAY_CAP_MICRO or lifetime+reserve>LIFETIME_CAP_MICRO:return None
+   cur=c.execute("INSERT INTO reservations(event_id,revision,payload_sha,model,stage,utc_day,created,reserved,status) VALUES(?,?,?,?,?,?,?,?,'pending')",(*args,model,stage,d,now,reserve))
+   return dict(reservation_id=cur.lastrowid,model=model,stage=stage,payload_sha256=sha,reserved_micro=reserve)
+ def settle(self,reservation_id,now,actual_cost=None):
+  if type(reservation_id) is not int or reservation_id<1:raise ValueError('reservation')
+  day(now);charged=micro(actual_cost) if actual_cost is not None else None
+  with self.connect() as c:
+   c.execute('BEGIN IMMEDIATE')
+   r=c.execute('SELECT status,created,reserved FROM reservations WHERE id=?',(reservation_id,)).fetchone()
+   if not r or r[0]!='pending' or now<r[1]:raise ValueError('already finished or invalid reservation')
+   status='unknown' if charged is None else 'overrun' if charged>r[2] else 'settled'
+   c.execute('UPDATE reservations SET status=?,charged=?,finished=? WHERE id=?',(status,charged,now,reservation_id))
+   if status=='overrun':
+    # Sticky stop requiring explicit operator investigation, no auto reset.
+    c.execute("INSERT OR REPLACE INTO flags VALUES('halt','reservation_overrun')")
+   return status
+ def totals(self,now=None):
+  now=int(datetime.datetime.now(datetime.timezone.utc).timestamp()) if now is None else now
+  d=day(now);start=int(datetime.datetime.fromisoformat(d).replace(tzinfo=datetime.timezone.utc).timestamp())
+  with self.connect() as c:
+   rows=c.execute("SELECT status,count(*),sum(reserved),sum(coalesce(charged,0)) FROM reservations GROUP BY status").fetchall()
+   lifetime=c.execute("SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN max(reserved,coalesce(charged,0)) ELSE coalesce(charged,reserved) END),0) FROM reservations").fetchone()[0]
+   today=c.execute("SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN max(reserved,coalesce(charged,0)) WHEN utc_day=? OR (finished IS NOT NULL AND finished>=?) THEN coalesce(charged,reserved) ELSE 0 END),0) FROM reservations",(d,start)).fetchone()[0]
+   return dict(today_committed_micro=today,today_available_micro=max(0,DAY_CAP_MICRO-today),lifetime_micro=lifetime,lifetime_cap_micro=LIFETIME_CAP_MICRO,halted=bool(c.execute("SELECT 1 FROM flags WHERE name='halt'").fetchone()),states={k:dict(count=n,reserved_micro=r,charged_micro=a) for k,n,r,a in rows},cap_micro=DAY_CAP_MICRO)
+
+
+
+# Source: editorial_worker.py
+"""Bounded model worker core. Integration adapter must supply current proof packets.
+No direct access to source bodies, accounts, credentials or publishing operations.
+"""
+
+import json, sqlite3, time, urllib.error, urllib.request
+from decimal import Decimal
+
+
+
+INSTRUCTION = ("You are a Russian gaming newsroom's triage assistant. Interpret only the supplied "
+ "opaque packet. Rank review priority low, normal or high considering topic and evidence quality, "
+ "not drama; conflict means review priority, never proof. Choose one supplied topic (none if absent), "
+ "required_action verbatim, one or more distinct supplied refs. Return exactly JSON object "
+ "priority, action, topic, refs. No claims, conclusions, identities or publication decisions.")
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self, *args, **kwargs): return None
+class OpenRouter:
+ def __init__(self,key):
+  if not isinstance(key,str) or not key.startswith('sk-or-v1-') or len(key)>256 or any(c.isspace() for c in key):
+   raise ValueError('invalid key configuration')
+  self._key=key
+  self.last_failure=None
+ def __call__(self,model,payload):
+  self.last_failure=None
+  if model not in MODELS: raise ValueError('unapproved route')
+  content=json.dumps(payload,ensure_ascii=False,separators=(',',':'),sort_keys=True)
+  messages=[{'role':'system','content':INSTRUCTION},{'role':'user','content':content}]
+  if len(json.dumps(messages,ensure_ascii=False).encode())>MAX_INPUT_TOKENS: raise ValueError('input reservation bound')
+  body=dict(model=model,messages=messages,temperature=0,max_tokens=MODEL_MAX_OUTPUT[model],
+   provider={'data_collection':'deny','require_parameters':True,'max_price':{**MODELS[model],'request':0}},
+   response_format={'type':'json_object'},usage={'include':True})
+  if model=='google/gemini-3.8-flash':body['reasoning']={'effort':'low','exclude':True}
+  req=urllib.request.Request('https://openrouter.ai/api/v1/chat/completions',
+   data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+self._key,'Content-Type':'application/json'},method='POST')
+  with urllib.request.build_opener(NoRedirect()).open(req,timeout=25) as r:
+   raw=r.read(128001)
+   if len(raw)>128000:raise ValueError('response cap')
+  obj=json.loads(raw,parse_float=Decimal)
+  # No response body or exception text is persisted or logged. Unknown usage
+  # must retain the reservation even if JSON content was otherwise correct.
+  usage=obj.get('usage',{})
+  cost=usage.get('cost')
+  if cost is None:raise ValueError('missing cost')
+  micro(cost)
+  choice=obj['choices'][0]
+  if choice.get('finish_reason')!='stop':
+   self.last_failure='output_limit' if choice.get('finish_reason')=='length' else 'provider_incomplete'
+   return None,cost
+  try:answer=json.loads(choice['message']['content'])
+  except (TypeError,ValueError,KeyError):
+   self.last_failure='invalid_json';answer=None
+  return answer,cost
+
+class ResultStore:
+ def __init__(self,path):
+  self.path=str(path)
+  with self.connect() as c:
+   c.execute("""CREATE TABLE IF NOT EXISTS suggestions(
+     event_id TEXT NOT NULL,revision INTEGER NOT NULL,payload_sha TEXT NOT NULL,
+     stage TEXT NOT NULL,suggestion TEXT NOT NULL,created INTEGER NOT NULL,
+     PRIMARY KEY(event_id,revision,payload_sha,stage))""")
+ def connect(self):return sqlite3.connect(self.path,timeout=10)
+ def save(self,packet,stage,validated,now):
+  with self.connect() as c:
+   c.execute('INSERT OR IGNORE INTO suggestions VALUES(?,?,?,?,?,?)',
+      (packet['local_event_id'],packet['revision'],canonical(packet),stage,
+       json.dumps(validated,ensure_ascii=False,sort_keys=True),now))
+ def get(self,packet,stage):
+  with self.connect() as c:
+   r=c.execute('SELECT suggestion FROM suggestions WHERE event_id=? AND revision=? AND payload_sha=? AND stage=?',
+    (packet['local_event_id'],packet['revision'],canonical(packet),stage)).fetchone()
+   return json.loads(r[0]) if r else None
+
+class Worker:
+ def __init__(self,ledger,results,current,transport,clock=lambda:int(time.time())):
+  self.ledger,self.results,self.current,self.transport,self.clock=ledger,results,current,transport,clock
+ def is_current(self,packet):
+  try:return self.current(packet['local_event_id'])==packet and bool(canonical(packet))
+  except (TypeError,ValueError,KeyError):return False
+ def stage(self,packet,stage,cheap=None):
+  if not self.is_current(packet):return 'stale',None
+  cached=self.results.get(packet,stage)
+  if cached:return 'cached',cached
+  res=self.ledger.reserve(packet,stage,self.clock(),cheap_suggestion=cheap)
+  if not res:return 'blocked',None
+  rid=res['reservation_id']
+  if not self.is_current(packet):
+   self.ledger.settle(rid,self.clock(),0)
+   return 'stale',None
+  try:
+   answer,cost=self.transport(res['model'],packet['payload'])
+   if cost is None:raise ValueError('no usage')
+   micro(cost)
+  except Exception:
+   self.ledger.settle(rid,self.clock(),None)
+   return 'uncertain',None
+  settled=self.ledger.settle(rid,self.clock(),cost)
+  if settled!='settled':return settled,None
+  if not self.is_current(packet):return 'stale',None
+  try:qualified=validate(packet['payload'],answer)
+  except (TypeError,KeyError,ValueError):return 'invalid',None
+  self.results.save(packet,stage,qualified,self.clock())
+  return 'saved',qualified
+ def run_cycle(self,candidates,limit=12):
+  if type(limit) is not int or not 1<=limit<=24:raise ValueError('cycle cap')
+  totals=self.ledger.totals()
+  if totals['halted']:return {'halted_overrun':1}
+  if totals['states'].get('unknown'):return {'halted_uncertain':1}
+  if totals['states'].get('pending'):return {'paused_pending':1}
+  if totals['lifetime_micro']>=totals['lifetime_cap_micro']:return {'halted_lifetime_budget':1}
+  counters={}
+  def count(key):counters[key]=counters.get(key,0)+1
+  # The batch source supplies already ranked, bounded local events; do not
+  # materialize the full database in memory. An invalid/stale packet costs $0.
+  from itertools import islice
+  for packet in islice(candidates,limit):
+   status,cheap=self.stage(packet,'cheap')
+   count('cheap_'+status)
+   if status in ('uncertain','overrun'):break
+   if cheap and (cheap['priority']=='high' or packet['payload']['gate_reason']=='conflict'):
+    status,_=self.stage(packet,'verify',cheap)
+    count('verify_'+status)
+    if status in ('uncertain','overrun'):break
+  return counters
+
+ def run_loop(self,candidate_supplier,stop,*,interval=60,limit=12,on_cycle=lambda _:None):
+  """Background entry point; stop is a threading.Event owned by service.
+  Supply local bounded candidates per cycle, never a persistent raw-source queue.
+  """
+  if type(interval) is not int or not 15<=interval<=3600:raise ValueError('interval')
+  while not stop.is_set():
+   try:stats=self.run_cycle(candidate_supplier(),limit)
+   except Exception:stats={'local_failure':1}
+   on_cycle(dict(stats))
+   if any(k.startswith('halted_') or k.endswith('_uncertain') or k.endswith('_overrun') for k in stats):return
+   if stop.wait(interval):return
+

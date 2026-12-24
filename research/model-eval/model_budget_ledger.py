@@ -10,6 +10,7 @@ from decimal import Decimal,InvalidOperation,ROUND_CEILING
 from pathlib import Path
 from editorial_policy import MODELS,DAY_CAP,reserve_cost,build_packet
 DAY_CAP_MICRO=50000
+LIFETIME_CAP_MICRO=200000
 MODEL_STAGE={'cheap':'z-ai/glm-5.3-flash','verify':'google/gemini-3.8-flash'}
 def micro(value):
  try:d=Decimal(str(value))
@@ -75,7 +76,8 @@ class Ledger:
    total=c.execute("""SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN reserved
      WHEN utc_day=? OR (finished IS NOT NULL AND finished>=?) THEN coalesce(charged,reserved) ELSE 0 END),0) FROM reservations""",
      (d,int(datetime.datetime.fromisoformat(d).replace(tzinfo=datetime.timezone.utc).timestamp()))).fetchone()[0]
-   if total+reserve>DAY_CAP_MICRO:return None
+   lifetime=c.execute("SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN max(reserved,coalesce(charged,0)) ELSE coalesce(charged,reserved) END),0) FROM reservations").fetchone()[0]
+   if total+reserve>DAY_CAP_MICRO or lifetime+reserve>LIFETIME_CAP_MICRO:return None
    cur=c.execute("INSERT INTO reservations(event_id,revision,payload_sha,model,stage,utc_day,created,reserved,status) VALUES(?,?,?,?,?,?,?,?,'pending')",(*args,model,stage,d,now,reserve))
    return dict(reservation_id=cur.lastrowid,model=model,stage=stage,payload_sha256=sha,reserved_micro=reserve)
  def settle(self,reservation_id,now,actual_cost=None):
@@ -91,7 +93,12 @@ class Ledger:
     # Sticky stop requiring explicit operator investigation, no auto reset.
     c.execute("INSERT OR REPLACE INTO flags VALUES('halt','reservation_overrun')")
    return status
- def totals(self):
+ def totals(self,now=None):
+  now=int(datetime.datetime.now(datetime.timezone.utc).timestamp()) if now is None else now
+  d=day(now);start=int(datetime.datetime.fromisoformat(d).replace(tzinfo=datetime.timezone.utc).timestamp())
   with self.connect() as c:
    rows=c.execute("SELECT status,count(*),sum(reserved),sum(coalesce(charged,0)) FROM reservations GROUP BY status").fetchall()
-   return dict(halted=bool(c.execute("SELECT 1 FROM flags WHERE name='halt'").fetchone()),states={k:dict(count=n,reserved_micro=r,charged_micro=a) for k,n,r,a in rows},cap_micro=DAY_CAP_MICRO)
+   lifetime=c.execute("SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN max(reserved,coalesce(charged,0)) ELSE coalesce(charged,reserved) END),0) FROM reservations").fetchone()[0]
+   today=c.execute("SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN max(reserved,coalesce(charged,0)) WHEN utc_day=? OR (finished IS NOT NULL AND finished>=?) THEN coalesce(charged,reserved) ELSE 0 END),0) FROM reservations",(d,start)).fetchone()[0]
+   return dict(today_committed_micro=today,today_available_micro=max(0,DAY_CAP_MICRO-today),lifetime_micro=lifetime,lifetime_cap_micro=LIFETIME_CAP_MICRO,halted=bool(c.execute("SELECT 1 FROM flags WHERE name='halt'").fetchone()),states={k:dict(count=n,reserved_micro=r,charged_micro=a) for k,n,r,a in rows},cap_micro=DAY_CAP_MICRO)
+

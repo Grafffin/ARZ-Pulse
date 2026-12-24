@@ -1,5 +1,17 @@
 import html,datetime,urllib.parse,re,json
 E=lambda x:html.escape(str(x),quote=True)
+def editorial_model_runtime_card(state):
+ state=state or {}
+ config=state.get('configuration','disabled')
+ phases={'disabled':'Выключен','key_missing_or_invalid':'Ключ не настроен','configured':'Настроен','idle':'Ожидает кандидатов','running':'Анализирует','halted':'Остановлен защитой бюджета','paused_pending':'Ожидается сверка запроса','paused_resources':'Пауза по ресурсам','database_unavailable':'Хранилище недоступно','local_failure':'Локальная ошибка'}
+ phase=state.get('phase','disabled') if config=='configured' else config
+ budget=state.get('budget') or {}
+ total=int(budget.get('lifetime_micro',0));cap=int(budget.get('lifetime_cap_micro',200000))
+ today=int(budget.get('today_committed_micro',0))
+ saved=sum(int(x) for k,x in (state.get('counts') or {}).items() if k.endswith('_saved'))
+ last=state.get('last_cycle',0)
+ dt=datetime.datetime.fromtimestamp(last,datetime.timezone.utc).strftime('%d.%m %H:%M UTC') if last else 'ещё не запускался'
+ return '<div class=panel><b>ИИ-редактор · '+E(phases.get(phase,'Ожидание'))+'</b><p class=muted>Автоматический разбор только актуальных обезличенных кандидатов. Модели не подтверждают факты и ничего не публикуют. Лимит $0.05 в сутки, $'+f'{cap/1e6:.2f} всего.</p><p>Учтено с резервами: $'+f'{total/1e6:.5f} · За UTC-сутки: ${today/1e6:.5f} · Новых подсказок в последнем цикле: {saved} · '+E(dt)+'</p><a class=action href="/editorial-model-state">Диагностика (JSON)</a></div>'
 def header(page,n,a,disk,ram,cpu,ok,memory=None,version='—'):
  memory=memory or {}
  def mb(value):return '—' if value is None else f'{value/1024**2:.0f} МБ'
@@ -520,7 +532,18 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  page+=editorial_revision_changes_html(brief.get('revision_changes',{}))
  page+=editorial_original_context_html(brief.get('original_statement_context'))
  model_preview=E('/editorial-model-preview?'+urllib.parse.urlencode(dict(id=brief['event_id'],revision=brief['revision'])))
- page+=f'<section><h2>ИИ-редактор · подготовка</h2><p class=meta>Локальный обезличенный пакет: только тип события, темы, статус проверки и условные ссылки S1/S2. Внешние модели не вызываются, платные запросы выключены.</p><a class=button href="{model_preview}">Посмотреть пакет для классификатора (JSON)</a></section>'
+ state=brief.get('model_state',{})
+ enabled=state.get('configuration')=='configured'
+ note='Фоновый обработчик использует только обезличенный пакет; открытие этой карточки не вызывает модель.' if enabled else 'Внешние модели не вызываются, платные запросы выключены.'
+ page+=f'<section><h2>ИИ-редактор · подсказки</h2><p class=meta>Локальный обезличенный пакет: только тип события, темы, статус проверки и условные ссылки S1/S2. {E(note)}</p><a class=button href="{model_preview}">Посмотреть пакет для классификатора (JSON)</a>'
+ suggestions=brief.get('model_suggestions',[])
+ if not suggestions:page+='<p class=meta>Нет актуальной рекомендации для этой версии.</p>'
+ for model in suggestions:
+  label={'cheap':'GLM · первый проход','verify':'Gemini · второй проход'}.get(model.get('stage'),'Модель')
+  pr={'low':'Низкий','normal':'Обычный','high':'Высокий'}.get(model.get('priority'),'—')
+  acts={'review_original':'Читать оригинал','review_authority':'Проверить полномочия','review_date':'Проверить дату','check_scope':'Проверить сервер','check_conflict':'Разобрать противоречие','find_primary':'Найти первичный источник','review_video':'Посмотреть видео'}
+  page+='<article><b>'+E(label)+'</b><p>Приоритет проверки: '+E(pr)+' · Тема: '+E(model.get('topic','—'))+'</p><p>'+E(acts.get(model.get('action'),'Проверить вручную'))+' · Условные источники: '+E(', '.join(model.get('refs',[])))+'</p><small>Это рекомендация редактору, не доказательство.</small></article>'
+ page+='</section>' 
 
  page+='<section id=checklist><h2>Чек-лист редактора</h2><p><a class=jump href="#evidence">К первоисточникам ↓</a></p><p class=meta>Отмечайте только лично проверенные пункты. При изменении источника отметки не переносятся. Даже полностью проверенный чек-лист не является разрешением на публикацию.</p>'
  checks=brief.get('checklist',[])

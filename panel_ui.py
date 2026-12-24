@@ -478,7 +478,13 @@ def editorial_youtube_citation_html(result):
   active=' active' if key==result['filter'] else ''
   body=f'<small>{E(label)}</small><b>{int(result["counts"].get(key,0))}</b>'
   page+=f'<a class="stat{active}" href="{link(key)}">{body}</a>' if key in selectable else f'<div class=stat>{body}</div>'
- page+='</div></section><nav>'
+ audit=result.get('audit',{})
+ page+='</div></section><section><h2>Проверка категорий</h2><p class=meta>Только точные темы из игровых видео опубликованных за последние 90 дней. Проверяется категория, а не тело сообщения; автоматически карточка не создаётся.</p>'
+ page+=f'<p>Подходящих уникальных тем: {int(audit.get("eligible_threads",0))} · ожидают: {int(audit.get("due_threads",0))} · запросов за 24 часа: {int(audit.get("calls_24h",0))}/{int(audit.get("max_24h",8))}</p>'
+ if audit.get('states'):
+  labels_a={'mapped_complaint':'Раздел жалоб','mapped_auction':'Раздел аукционов','mapped_other':'Другой известный раздел','unmapped':'Неизвестный раздел','ambiguous':'Неоднозначный раздел','unavailable':'Недоступно','access_denied':'Нет доступа','schema_unknown':'Неизвестный ответ','retry':'Повторить позже','rate_limited':'Пауза API'}
+  page+='<p class=meta>'+E(' · '.join(labels_a.get(k,k)+': '+str(v) for k,v in sorted(audit['states'].items())))+'</p>'
+ page+='</section><nav>'
  for key in selectable:
   page+=f'<a class=button href="{link(key)}">{E("Все доступные" if key=="all" else labels[key])}</a>'
  page+='</nav><section><h2>Оригиналы для проверки</h2>'
@@ -486,7 +492,12 @@ def editorial_youtube_citation_html(result):
  for item in result['items']:
   video=item['video_url'];forum=item['forum_url']
   if not re.fullmatch(r'https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}',video) or not re.fullmatch(r'https://forum\.arizona-rp\.com/(?:threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|posts/[1-9][0-9]{0,19}/)',forum):continue
-  page+=f'<article><div class=tag>{E(labels.get(item["status"],"Нужна проверка"))}</div><b>{E(item["title_as_source_label"])}</b><p class=meta>Дата видео: {E(item["video_date"] or "неизвестна")} · ссылка на {"тему" if item["thread_id"] else "пост"}</p><nav><a target="_blank" rel="noopener noreferrer" href="{E(video)}">Открыть видео</a><a target="_blank" rel="noopener noreferrer" href="{E(forum)}">Открыть форум</a></nav></article>'
+  audit_item=item.get('category_audit')
+  audit_text=''
+  if audit_item:
+   category_labels={'mapped_complaint':'Раздел жалоб','mapped_auction':'Раздел аукционов','mapped_other':'Другой известный раздел','unmapped':'Раздел не сопоставлен','ambiguous':'Раздел неоднозначен','unavailable':'Недоступно','access_denied':'Нет доступа','schema_unknown':'Неизвестный ответ','retry':'Повторить позже','rate_limited':'Пауза API'}
+   audit_text='<p class=meta>Категория: '+E(category_labels.get(audit_item['state'],'Нужна проверка'))+(' · '+E(audit_item['server']) if audit_item.get('server') else '')+' · не подтверждение содержания</p>'
+  page+=f'<article><div class=tag>{E(labels.get(item["status"],"Нужна проверка"))}</div><b>{E(item["title_as_source_label"])}</b><p class=meta>Дата видео: {E(item["video_date"] or "неизвестна")} · ссылка на {"тему" if item["thread_id"] else "пост"}</p>{audit_text}<nav><a target="_blank" rel="noopener noreferrer" href="{E(video)}">Открыть видео</a><a target="_blank" rel="noopener noreferrer" href="{E(forum)}">Открыть форум</a></nav></article>'
  total=result['total'];current=result['page'];last=max(1,(total+29)//30)
  page+=f'</section><nav><span class=meta>Ссылок: {total} · страница {current} из {last}</span>'
  if current>1:page+=f'<a class=button href="{link(result["filter"],current-1)}">← Назад</a>'

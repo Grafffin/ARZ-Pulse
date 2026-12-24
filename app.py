@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.85'
+APP_VERSION='0.13.86'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -189,6 +189,9 @@ def editorial_init():
   c.execute("CREATE TABLE IF NOT EXISTS editorial_members(provider TEXT,remote_id TEXT,event_id TEXT NOT NULL,PRIMARY KEY(provider,remote_id))")
   c.execute("CREATE INDEX IF NOT EXISTS editorial_members_event ON editorial_members(event_id)")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_dirty(event_id TEXT PRIMARY KEY,due INTEGER NOT NULL)")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_documents(doc_id TEXT PRIMARY KEY,peer INTEGER NOT NULL,message_id INTEGER NOT NULL,url TEXT NOT NULL,published INTEGER NOT NULL,token TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL)")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_revisions(doc_id TEXT NOT NULL,token TEXT NOT NULL,source_revision INTEGER,body_sha256 TEXT NOT NULL,extractor TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(doc_id,token))")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_claims(doc_id TEXT NOT NULL,token TEXT NOT NULL,kind TEXT NOT NULL,value TEXT NOT NULL,qualifier TEXT NOT NULL,start_offset INTEGER NOT NULL,end_offset INTEGER NOT NULL,locator_sha256 TEXT NOT NULL,PRIMARY KEY(doc_id,token,kind,start_offset,end_offset,value))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_events(event_id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,scope TEXT NOT NULL,verification TEXT NOT NULL,revision INTEGER NOT NULL,first_seen INTEGER NOT NULL,updated INTEGER NOT NULL,fingerprint TEXT NOT NULL,evidence TEXT NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_history(event_id TEXT,revision INTEGER,verification TEXT NOT NULL,evidence TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(event_id,revision))")
   c.execute("CREATE TABLE IF NOT EXISTS editorial_review(event_id TEXT PRIMARY KEY,revision INTEGER NOT NULL,state TEXT NOT NULL,note TEXT NOT NULL DEFAULT '',updated INTEGER NOT NULL)")
@@ -277,6 +280,7 @@ def editorial_reconcile(now):
  with db() as c:
   c.execute('BEGIN IMMEDIATE')
   editorial_seed(c,now)
+  knowledge_official_sync(c,now)
   jobids=[x[0] for x in c.execute('SELECT event_id FROM editorial_dirty ORDER BY due,event_id LIMIT 30').fetchall()]
   for eid in jobids:
    rows=c.execute("""SELECT e.provider,e.remote_id,e.title,e.url,e.revision,e.flags,e.first_seen,
@@ -635,7 +639,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -970,6 +974,93 @@ def official_model_observe_unversioned(c,peer,mid,ts,text,media,ref):
  if not r or not isinstance(text,str) or r[0]!=text or r[1]!=ts or r[2]!=media:return False
  return c.execute('INSERT OR IGNORE INTO message_lifecycle(chat,id,edit_ts,media_ref) VALUES(?,?,0,?)',(peer,mid,ref)).rowcount==1
 
+# First-party source statements, not confirmation of a real-world event.
+# The hot Telegram cache is the only body input. No extra network or model.
+KNOWLEDGE_EXTRACTOR='official_statement_v1'
+def knowledge_official_extract(text):
+ if not isinstance(text,str) or not 1<=len(text)<=16000:return []
+ claims=[]
+ def add(kind,value,qualifier,m,group=0):
+  if len(claims)>=60:return
+  start,end=m.span(group)
+  if start<0 or end<=start:return
+  claims.append((kind,str(value),qualifier,start,end,hashlib.sha256(text[start:end].encode()).hexdigest()))
+ # Numbers just mentioned, not inferred rules; preserve 'до' independently.
+ for m in re.finditer(r'(?i)(?<![\w])(?:(до)\s+)?[xх×]\s*([2-9]|[1-9][0-9])\b',text):
+  add('multiplier',int(m[2]),'up_to_mentioned' if m[1] else 'mentioned',m)
+ for m in re.finditer(r'(?i)(?<!\w)(?:(до)\s+)?([1-9][0-9]{0,2})\s*(день|дня|дней|час|часа|часов|недел[яиюь])\b',text):
+  unit='days' if m[3].casefold().startswith('д') else 'hours' if m[3].casefold().startswith('ч') else 'weeks'
+  add('duration_mentioned',m[2]+':'+unit,'up_to_mentioned' if m[1] else 'mentioned',m)
+ for m in re.finditer(r'(?i)(?<!\w)(?:от|с|до)\s+([1-9]|[12][0-9]|3[01])\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+(20[1-9][0-9]))?\b',text):
+  months=('января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря')
+  mm=months.index(m[2].casefold())+1;dd=int(m[1]);year=int(m[3]) if m[3] else None
+  try:datetime.date(year or 2000,mm,dd)
+  except ValueError:continue
+  add('date_mentioned',f'{year:04d}-{mm:02d}-{dd:02d}' if year else f'--{mm:02d}-{dd:02d}','explicit_year' if year else 'year_unspecified',m)
+ for m in re.finditer(r'(?i)\b(?:уровень|уровня|lvl)\s*(?:от\s+)?([1-9][0-9]{0,4})\s*\+',text):
+  add('level_threshold_mentioned',m[1],'minimum_mentioned',m)
+ for m in re.finditer(r'(?i)\bаккаунт[а-я]*\s+старше\s+(недели|[1-9][0-9]{0,2}\s+(?:дней|дня|день))\b',text):
+  age=7 if m[1].casefold()=='недели' else int(m[1].split()[0])
+  add('account_age_days_mentioned',age,'strictly_older_mentioned',m)
+ for pattern,stage in ((r'\b(?:стартует|начинается|запускаем|стартовал[аио]?|начал[аоси]|уже доступ[её]н[аоы]?)\b','start_mentioned'),(r'\b(?:скоро|анонсируем|гряд[её]т)\b','announcement_mentioned'),(r'\b(?:напоминаем|не забудьте)\b','reminder_mentioned'),(r'\b(?:продлен[ао]?|продлеваем)\b','extension_mentioned'),(r'\b(?:завершится|закончится|заверш[её]н[ао]?|закончился)\b','end_mentioned')):
+  m=re.search(pattern,text,re.I)
+  if m:add('stage_signal',stage,'linguistic_signal_not_event_state',m)
+ # Exact direct citation only; do not interpret what the video says.
+ for m in re.finditer(r'(?<![\w/=?&:])https://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])(?=$|[\s&?#.,!;)\]»])',text):
+  add('video_pointer','https://www.youtube.com/watch?v='+m[1],'direct_link_only',m)
+ return claims
+
+def knowledge_official_sync(c,now):
+ # Only a currently resolved official public broadcast; legacy local
+ # snapshots are distinct and never eligible as current claims.
+ cutoff=now-30*86400
+ c.execute("DELETE FROM knowledge_claims WHERE doc_id IN (SELECT doc_id FROM knowledge_documents WHERE published<?)",(cutoff,))
+ c.execute("DELETE FROM knowledge_revisions WHERE doc_id IN (SELECT doc_id FROM knowledge_documents WHERE published<?)",(cutoff,))
+ c.execute("DELETE FROM knowledge_documents WHERE published<?",(cutoff,))
+ peer=_model_official_peer(c)
+ if peer is None:
+  c.execute("UPDATE knowledge_documents SET state='withdrawn' WHERE EXISTS(SELECT 1 FROM message_lifecycle l WHERE l.chat=knowledge_documents.peer AND l.id=knowledge_documents.message_id AND l.deleted=1)")
+  c.execute("UPDATE knowledge_documents SET state='proof_unavailable' WHERE state IN ('observed_current','legacy_snapshot')")
+  return 0
+ rows=c.execute("""SELECT m.id,m.ts,m.text,l.revision,coalesce(l.deleted,0)
+ FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+ WHERE m.chat=? AND m.ts BETWEEN ? AND ? AND length(m.text) BETWEEN 1 AND 16000 ORDER BY m.ts DESC,m.id DESC LIMIT 201""",(peer,now-TG_HOT_RETENTION_DAYS*86400,now)).fetchall()
+ if len(rows)>200:return 0 # no stale conclusions from a truncated scan
+ seen=set();added=0
+ for mid,ts,body,revision,deleted in rows:
+  if type(mid) is not int or not 1<=mid<=2**31-1 or type(ts) is not int:continue
+  doc=f'official_tg:{-peer}:{mid}';seen.add(doc)
+  if deleted:
+   c.execute("UPDATE knowledge_documents SET state='withdrawn' WHERE doc_id=?",(doc,));continue
+  if revision is not None and (type(revision) is not int or not 1<=revision<=2**31-1):continue
+  if not isinstance(body,str) or not body.strip():continue
+  digest=hashlib.sha256(body.encode()).hexdigest()
+  token=hashlib.sha256(f'{revision or 0}:{digest}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()
+  state='observed_current' if revision is not None else 'legacy_snapshot'
+  url='https://t.me/'+EDITORIAL_OFFICIAL_TG_HANDLE+'/'+str(mid)
+  # Immutable version and locator rows. State is mutable; the token is explicit.
+  new=c.execute("""INSERT OR IGNORE INTO knowledge_revisions(doc_id,token,source_revision,body_sha256,extractor,observed) VALUES(?,?,?,?,?,?)""",(doc,token,revision,digest,KNOWLEDGE_EXTRACTOR,now)).rowcount
+  if new:
+   for claim in knowledge_official_extract(body):
+    c.execute('INSERT OR IGNORE INTO knowledge_claims VALUES(?,?,?,?,?,?,?,?)',(doc,token,*claim))
+   added+=1
+  c.execute("""INSERT INTO knowledge_documents VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(doc_id) DO UPDATE SET
+   published=excluded.published,token=excluded.token,state=excluded.state,updated=CASE WHEN token<>excluded.token OR state<>excluded.state THEN excluded.updated ELSE updated END""",(doc,peer,mid,url,ts,token,state,now))
+ # A missing hot row is not proof of deletion; check explicit lifecycle tombstone.
+ for doc,mid,old_ts,old_peer in c.execute("SELECT doc_id,message_id,published,peer FROM knowledge_documents WHERE state<>'withdrawn'").fetchall():
+  if doc in seen:continue
+  tomb=c.execute("SELECT deleted FROM message_lifecycle WHERE chat=? AND id=?",(old_peer,mid)).fetchone()
+  state='withdrawn' if tomb and tomb[0] else 'proof_unavailable' if old_peer!=peer else 'archived_unverified' if old_ts<now-TG_HOT_RETENTION_DAYS*86400 else 'not_observed'
+  c.execute("UPDATE knowledge_documents SET state=? WHERE doc_id=? AND state<>?",(state,doc,state))
+ return added
+
+def knowledge_official_summary(c):
+ return dict(documents=dict(c.execute('SELECT state,count(*) FROM knowledge_documents GROUP BY state')),
+  revisions=c.execute('SELECT count(*) FROM knowledge_revisions').fetchone()[0],
+  claims=dict(c.execute('SELECT kind,count(*) FROM knowledge_claims GROUP BY kind')),
+  current_claims=c.execute("SELECT count(*) FROM knowledge_claims k JOIN knowledge_documents d ON d.doc_id=k.doc_id AND d.token=k.token WHERE d.state='observed_current'").fetchone()[0],
+  legacy_claims=c.execute("SELECT count(*) FROM knowledge_claims k JOIN knowledge_documents d ON d.doc_id=k.doc_id AND d.token=k.token WHERE d.state='legacy_snapshot'").fetchone()[0])
+
 def editorial_official_tg_desk(c,now,days=3,topic='all',page=1,include_items=True):
  if days not in (1,3,7) or topic not in ('all','other',*EDITORIAL_OFFICIAL_TG_TOPICS) or type(page) is not int or not 1<=page<=100000:raise ValueError('bad official desk filter')
  handle=EDITORIAL_OFFICIAL_TG_HANDLE
@@ -983,26 +1074,34 @@ def editorial_official_tg_desk(c,now,days=3,topic='all',page=1,include_items=Tru
  if peer is None:return empty
  # Bounded by one observed public source and seven-day window. Exact current
  # revision, tombstones removed. No original text copied to ledger or export.
- rows=c.execute("""SELECT m.id,m.ts,substr(m.text,1,16000),coalesce(l.revision,1)
+ rows=c.execute("""SELECT m.id,m.ts,substr(m.text,1,16000),l.revision
  FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
  WHERE m.chat=? AND m.ts BETWEEN ? AND ? AND coalesce(l.deleted,0)=0
  AND length(m.text) BETWEEN 1 AND 16000
  ORDER BY m.ts DESC,m.id DESC LIMIT 201""",(peer,now-days*86400,now)).fetchall()
  seen=set();counts={};items=[];duplicates=0
  for mid,ts,text,rev in rows[:200]:
-  if type(mid) is not int or not 1<=mid<=2**31-1 or type(ts) is not int or type(rev) is not int or not 1<=rev<=2**31-1 or not isinstance(text,str) or not text.strip():continue
+  if type(mid) is not int or not 1<=mid<=2**31-1 or type(ts) is not int or (rev is not None and (type(rev) is not int or not 1<=rev<=2**31-1)) or not isinstance(text,str) or not text.strip():continue
   signature=hashlib.sha256(' '.join(text.casefold().split()).encode()).digest()
   if signature in seen:duplicates+=1;continue
   seen.add(signature);tags=editorial_official_tg_tags(text)
   for tag in tags:counts[tag]=counts.get(tag,0)+1
   if topic!='all' and topic not in tags:continue
-  if include_items:items.append(dict(url='https://t.me/'+handle+'/'+str(mid),publication_date=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),revision=rev,topics=tags,teaser=editorial_official_tg_teaser(text)))
+  if include_items:
+   digest=hashlib.sha256(text.encode()).hexdigest()
+   token=hashlib.sha256(f'{rev or 0}:{digest}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()
+   doc=f'official_tg:{-peer}:{mid}'
+   facts=c.execute("SELECT kind,value,qualifier,start_offset,end_offset FROM knowledge_claims WHERE doc_id=? AND token=? ORDER BY start_offset LIMIT 60",(doc,token)).fetchall()
+   items.append(dict(url='https://t.me/'+handle+'/'+str(mid),publication_date=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),revision=rev,lifecycle='proof_unavailable' if proof_kind=='legacy_primary' else 'observed_current' if rev is not None else 'legacy_snapshot',topics=tags,teaser=editorial_official_tg_teaser(text),facts=[dict(kind=k,value=v,qualifier=q,start=a,end=b) for k,v,q,a,b in facts]))
  count=len(items) if include_items else len(seen) if topic=='all' else counts.get(topic,0)
  page=min(page,max(1,(count+29)//30))
  return {**empty,'scanned':min(200,len(rows)),'unique':len(seen),'duplicates':duplicates,'topics':counts,'truncated':len(rows)>200,'total':count,'page':page,'items':items[(page-1)*30:page*30] if include_items else []}
 
 def editorial_tg_current(c,handle,peer,mid,now):
  if editorial_tg_public_peer(c,handle)!=peer:return None
+ if handle==EDITORIAL_OFFICIAL_TG_HANDLE:
+  if _model_official_peer(c)!=peer:return None
+  if not c.execute('SELECT 1 FROM message_lifecycle WHERE chat=? AND id=? AND deleted=0',(peer,mid)).fetchone():return None
  row=c.execute("""SELECT m.ts,coalesce(l.revision,1) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
   WHERE m.chat=? AND m.id=? AND coalesce(l.deleted,0)=0""",(peer,mid)).fetchone()
  if not row or type(row[1]) is not int or not 1<=row[1]<=2**31-1 or type(row[0]) is not int or not 0<row[0]<=now+3600:return None

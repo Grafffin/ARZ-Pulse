@@ -1689,13 +1689,20 @@ def editorial_newsdesk_read(c,now,query=''):
   """+EDITORIAL_BASIS_TS+""" AS basis FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id
   LEFT JOIN sources m ON m.event_id=e.event_id WHERE """+EDITORIAL_CONCRETE+"""
  ) eligible) WHERE category_rank<=20 ORDER BY basis DESC,event_id LIMIT 100""").fetchall()
+ def review_if_disputed(item,case):
+  if not case or not case['outcome_conflict']:return False
+  item.update(reason='complaint_review_required',verification='conflict',facts=[])
+  research.append(item)
+  return True
  picked=set()
  for eid,rev,kind,title,scope,verification,basis in rows:
   if not editorial_event_id_valid(eid):continue
   picked.add(eid)
-  primary.append(dict(kind=kind,title=title,scope=scope or None,verification=verification,
+  item=dict(kind=kind,title=title,scope=scope or None,verification=verification,
    interest=70 if kind in ('auction','official_update') else 55,source_count=None,source_date=datetime.datetime.fromtimestamp(basis,datetime.timezone.utc).isoformat(),
-   href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='dated_direct_evidence_review_authority',publication_ready=False))
+   href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='dated_direct_evidence_review_authority',publication_ready=False)
+  if kind=='complaint' and review_if_disputed(item,forum_case_timeline(c,eid,now)):continue
+  primary.append(item)
  help_ids=c.execute("""SELECT e.event_id,e.revision FROM editorial_events e JOIN official_help_evidence h ON e.event_id='official:'||h.article_id
   JOIN external_entries x ON x.provider='official_help' AND x.remote_id=h.article_id AND x.revision=h.revision
   LEFT JOIN editorial_review r ON r.event_id=e.event_id
@@ -1756,6 +1763,7 @@ def editorial_newsdesk_read(c,now,query=''):
   filler_interest={'legacy_not_reobserved':30,'uncertain_representation':22,'no_known_statement':16,'literal_context_only':24,'formal_closure_only':4}.get(band,18)
   row=dict(kind='complaint',title=title,scope=scope or None,verification='source_words_only' if packet else 'closed_verdict_unknown',interest=packet['interest'] if packet else filler_interest,source_count=1,
    source_date=date,href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='closed_case_with_substantive_statement' if packet else 'closed_reply_needs_automatic_verdict',publication_ready=False)
+  if review_if_disputed(row,case):continue
   if packet:
    row['facts']=[dict(kind=f['kind'],value=f['value']) for f in packet['claims'] if f['role']=='reply_statement'][:5]
    research.append(row)
@@ -1775,8 +1783,10 @@ def editorial_newsdesk_read(c,now,query=''):
   current=knowledge_forum_current(c,eid);facts=[f for x in current for f in x['facts'] if not (f['kind']=='administrative_statement_mentioned' and f['value'] in ('review_closed','procedural_review'))]
   if not facts:continue
   rev,kind,title,scope,verification=row
-  research.append(dict(kind=kind,title=title,scope=scope or None,verification='source_words_only',interest=min(65,20+10*len({f['kind'] for f in facts})),
-   source_count=len(current),facts=facts[:10],href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='literal_statement_no_authority',publication_ready=False))
+  item=dict(kind=kind,title=title,scope=scope or None,verification='source_words_only',interest=min(65,20+10*len({f['kind'] for f in facts})),
+   source_count=len(current),facts=facts[:10],href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='literal_statement_no_authority',publication_ready=False)
+  if kind=='complaint' and review_if_disputed(item,forum_case_timeline(c,eid,now)):continue
+  research.append(item)
  from collections import Counter
  candidate_counts={lane:dict(Counter(x['kind'] for x in rows)) for lane,rows in (('primary',primary),('research',research))}
  primary=editorial_rank_lane(primary)
@@ -2338,6 +2348,7 @@ def editorial_source_draft(brief,now):
  # generated prose, identities, or historical claims. A source ref accompanies
  # every specific line. Not suitable for autonomous publication or voiceover.
  if brief.get('verification') in ('conflict','unavailable') or brief.get('forum_recheck_pending'):return None
+ if brief.get('kind')=='complaint' and (brief.get('forum_case_timeline') or {}).get('outcome_conflict'):return None
  kind=brief.get('kind');facts=[];beats=[];missing=[]
  def add(section,text,url,token,date,key):
   if not isinstance(text,str) or not text or not isinstance(token,str) or not re.fullmatch(r'[0-9a-f]{64}',token):return
@@ -4691,6 +4702,7 @@ FORUM_LABEL_SUFFIX=' · требует проверки полномочий а�
 FORUM_DISPOSITION_LABELS={
  'accept':'В тексте: жалоба принята','reject':'В тексте: жалоба отклонена',
  'deny':'В тексте: отказано','approve':'В тексте: одобрено','auction':'В тексте: аукцион завершён'}
+FORUM_AMBIGUOUS_LABEL='Формулировки ответа расходятся · читать оригинал'
 FORUM_REPLY_LABELS={x+FORUM_LABEL_SUFFIX for x in FORUM_DISPOSITION_LABELS.values()}
 def forum_reply_signals(text):
  # Sentence-level verdict language; keep non-verdict administrative signals
@@ -4733,7 +4745,11 @@ def forum_reply_signals(text):
  return signals
 
 def forum_reply_parse(text):
- if not isinstance(text,str):return set()
+ if not isinstance(text,str) or len(text)>64000:return set()
+ # A stand-alone sentence following a reported heading can be a quotation
+ # even when both API representations contain identical unmarked text.
+ if re.search(r'(?i)\b(?:сказал[аи]?|написал[аи]?|цитат[ауы]|сообщил[аи]?|ответил[аи]?|пример|шаблон|вопрос)\b[^:\n]{0,80}:',text):return set()
+ if re.search(r'(?i)\[/?quote(?:=[^\]]*)?\]|(?:^|\n)\s*>',text):return set()
  # Do not parse a question as an assertion. Remove question sentences first.
  text=re.sub(r'[^.!?;\r\n]*\?', ' ',text)
  signals=forum_reply_signals(text)
@@ -4748,7 +4764,7 @@ def external_forum_detail_label(body):
  if len(body)>64000 or not body.strip():return 'Тело ответа недоступно или слишком короткое'
  signals=forum_reply_parse(body);verdicts=signals&FORUM_DISPOSITION_LABELS.keys()
  if verdicts and signals&{'partial','procedural_review'}:return 'Формулировка частичного или процедурного решения · читать оригинал'
- if len(verdicts)>1:return 'Формулировки ответа расходятся · читать оригинал'
+ if len(verdicts)>1:return FORUM_AMBIGUOUS_LABEL
  if len(verdicts)==1:return FORUM_DISPOSITION_LABELS[next(iter(verdicts))]+FORUM_LABEL_SUFFIX
  return 'Решение не распознано · читать оригинал'
 def forum_visible_body(body,max_visible=8000):
@@ -4794,16 +4810,18 @@ def forum_reply_html_signal(body):
 def forum_reply_representation(text_body,html_body):
  text=external_forum_detail_label(text_body);own,excluded=forum_reply_html_signal(html_body)
  tr=text in FORUM_REPLY_LABELS;hr=own in FORUM_REPLY_LABELS
+ if FORUM_AMBIGUOUS_LABEL in (text,own):
+  return FORUM_AMBIGUOUS_LABEL,'conflicting_labels'
  if tr and hr:
   if text==own:return text,'same_label'
-  return 'Формулировки ответа расходятся · читать оригинал','conflicting_labels'
+  return FORUM_AMBIGUOUS_LABEL,'conflicting_labels'
  if tr and excluded and own is not None:
   return 'Формулировка может относиться к цитате · читать оригинал','quoted_or_hidden'
  if hr:return 'Решение не распознано · читать оригинал','html_only_signal'
  if tr:return 'Решение не распознано · читать оригинал','text_only_signal'
  return text,'no_recognized_signal' if own is not None else 'html_unavailable'
 
-FORUM_FACT_EXTRACTOR='forum_source_statements_v6'
+FORUM_FACT_EXTRACTOR='forum_source_statements_v6_1'
 def forum_statement_literals(text):
  if not isinstance(text,str) or not 1<=len(text)<=64000:return {}
  found={}
@@ -5458,8 +5476,17 @@ def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
  html_ok=isinstance(visible,str) and 1<=len(visible)<=64000 and bool(visible.strip())
  shape='both' if text_ok and html_ok else 'text_only' if text_ok else 'html_only' if html_ok else 'missing'
  hashes=[hashlib.sha256(x.encode()).hexdigest() if ok else '' for x,ok in ((raw,text_ok),(visible,html_ok))]
- token=hashlib.sha256(json.dumps([provider,tid,pid,rev,role,hashes,FORUM_FACT_EXTRACTOR],separators=(',',':')).encode()).hexdigest()
  date=forum_listing_stamp(data.get('create_date'),None)
+ # Keep distinct transitions (A -> B -> A) without duplicating a retry of
+ # the current state. Scope the predecessor to this post, role and revision.
+ history=c.execute("""SELECT token FROM knowledge_forum_observations
+ WHERE provider=? AND thread_id=? AND post_id=? AND source_revision=? AND role=?
+ ORDER BY id DESC LIMIT 2""",(provider,tid,pid,rev,role)).fetchall()
+ def observation_token(previous):
+  identity=[provider,tid,pid,rev,role,hashes,date,FORUM_FACT_EXTRACTOR,previous]
+  return hashlib.sha256(json.dumps(identity,separators=(',',':')).encode()).hexdigest()
+ token=observation_token(history[1][0] if len(history)>1 else None)
+ if history and token!=history[0][0]:token=observation_token(history[0][0])
  # Each observation is immutable and source-scoped. Role means source position,
  # never that a forum author had administrative authority.
  new=c.execute("""INSERT OR IGNORE INTO knowledge_forum_observations(provider,thread_id,post_id,source_revision,role,token,shape,text_hash,visible_hash,source_date,observed)
@@ -5617,6 +5644,39 @@ def forum_closed_reply_content_summary(c,now):
  return dict(method='selected_closed_reply_coverage_v1',scanned=min(len(rows),1000),truncated=len(rows)>1000,current_recent=sum(bands.values()),bands=dict(bands),
   author_locator_shape_observed=with_locator,role_shape_observed=with_role,authority_verified=0,extra_requests=0,ranked_reply_selections=c.execute("SELECT coalesce((SELECT value FROM counters WHERE name='forum_reply_ranked_selection'),0)").fetchone()[0])
 
+def forum_reply_tensions(posts,prefix):
+ # Divergence is a request for review. A later reversal, different targets
+ # and a moderator correcting the prefix are all possible explanations.
+ signals={}
+ for post in posts:
+  if post['role']!='reply_statement':continue
+  def mark(key):
+   signals.setdefault(key,[]).append(post['source_token'])
+  if post['comparison']=='conflicting_labels':mark('representations')
+  if post['status_crosscheck']=='changed':mark('status')
+  if post['status_crosscheck']!='same' or post['shape']!='both':continue
+  for fact in post['facts']:
+   value=fact['value']
+   if fact['kind']=='outcome_phrase_mentioned':
+    if value in ('accepted_mentioned','approved_mentioned'):mark('accept')
+    if value in ('rejected_mentioned','denied_mentioned'):mark('reject')
+   elif fact['kind']=='administrative_statement_mentioned':
+    if value in ('penalty_correct','penalty_error','penalty_removed','partial'):mark(value)
+ checks=[]
+ def flag(reason,*keys):
+  if all(k in signals for k in keys):
+   tokens={t for k in keys for t in signals[k]}
+   checks.append(dict(reason=reason,source_tokens=[p['source_token'] for p in posts if p['source_token'] in tokens]))
+ flag('representation_mismatch','representations')
+ flag('thread_status_changed','status')
+ flag('opposing_replies','accept','reject')
+ flag('penalty_assessment','penalty_correct','penalty_error')
+ flag('possible_reversal','penalty_correct','penalty_removed')
+ flag('partial_and_rejected','partial','reject')
+ if prefix in ('approved','accepted'):flag('prefix_mismatch','reject')
+ if prefix=='rejected':flag('prefix_mismatch','accept')
+ return checks
+
 def forum_case_timeline(c,eid,now):
  if not isinstance(eid,str) or not re.fullmatch(r'forum:[1-9][0-9]{0,19}',eid):return None
  tid=eid.split(':',1)[1]
@@ -5646,9 +5706,8 @@ def forum_case_timeline(c,eid,now):
  closed=status=='Закрыта' or status.startswith('Закрыта · ')
  prefix=status.split(' · ')[1].casefold() if ' · ' in status else ''
  prefix_signal={'одобрено':'approved','отказано':'rejected','принято':'accepted','отклонено':'rejected','рассмотрено':'reviewed'}.get(prefix,'unknown')
- outcomes={f['value'] for x in timeline if x['role']=='reply_statement' for f in x['facts'] if f['kind']=='outcome_phrase_mentioned'}
- groups={('accept' if v in ('accepted_mentioned','approved_mentioned') else 'reject' if v in ('rejected_mentioned','denied_mentioned') else v) for v in outcomes}
- return dict(method='forum_case_timeline_v1',thread_closed=closed,listing_prefix_signal=prefix_signal,phase=phase,source_revision=rev,posts=timeline,outcome_conflict=len(groups)>1,authority_verified=False,publication_ready=False)
+ checks=forum_reply_tensions(timeline,prefix_signal)
+ return dict(method='forum_case_timeline_v1',thread_closed=closed,listing_prefix_signal=prefix_signal,phase=phase,source_revision=rev,posts=timeline,review_checks=checks,outcome_conflict=bool(checks),authority_verified=False,publication_ready=False)
 
 FORUM_SUBSTANTIVE_ADMIN=frozenset(('penalty_correct','penalty_removed','staff_action','partial','penalty_error','review_no_violation'))
 def forum_case_editorial_packet(case,now):

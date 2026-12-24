@@ -19,6 +19,7 @@ ACTIONS = {
     'original': 'Получить исходное заявление',
     'reply': 'Найти прямой ответ в теме',
     'extract': 'Сверить текст и видимую версию ответа',
+    'conflict': 'Сверить противоречащие сведения и проверить возможный пересмотр',
     'authority': 'Проверить полномочия на дату ответа, апелляцию и отмену',
 }
 
@@ -80,6 +81,14 @@ def _lead(item, now, *, current_timeline=False):
     replies = [x for x in timeline if x['role']=='reply_statement']
     if len(originals)>1 or (originals and replies and replies[0]['at']<originals[0]['at']):
         return card
+    # Offline exports lack a selected reply and a reliable listing prefix.
+    # Never resolve competing statements by iteration order or recency.
+    terms={f['value'] for x in replies for f in x['mentions'] if f['kind'] in
+           ('outcome_phrase_mentioned','administrative_statement_mentioned')}
+    if ((terms & {'accepted_mentioned','approved_mentioned','partial'} and
+         terms & {'rejected_mentioned','denied_mentioned'}) or
+            ('penalty_correct' in terms and terms & {'penalty_removed','penalty_error'})):
+        return dict(card,next_check='conflict')
     decision = any(f['kind'] in ('outcome_phrase_mentioned','administrative_statement_mentioned')
                    for x in replies for f in x['mentions'])
     card.update(timeline=timeline, next_check='original' if not originals else

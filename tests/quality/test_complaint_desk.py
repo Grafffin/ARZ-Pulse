@@ -55,6 +55,22 @@ class Desk(unittest.TestCase):
         good['as_of'] += 2
         self.assertEqual(desk([bad, good])['checks'], {'authority': 1})
 
+    def test_divergent_replies_never_reach_authority_check(self):
+        for kind,a,b in (
+            ('outcome_phrase_mentioned','accepted_mentioned','denied_mentioned'),
+            ('administrative_statement_mentioned','penalty_correct','penalty_removed'),
+            ('administrative_statement_mentioned','penalty_error','penalty_correct')):
+            p=page()
+            obs=p['items'][0]['observations']
+            obs[1]['facts']=[dict(kind=kind,value=a)]
+            obs.append(dict(obs[1],url=obs[1]['url'][:-1]+'3',
+                            source_token='3'*64,facts=[dict(kind=kind,value=b)]))
+            for _ in range(2):
+                card=desk([p])['cards'][0]
+                self.assertEqual(card['next_check'],'conflict')
+                self.assertEqual(card['timeline'],[])
+                obs.reverse()
+
     def test_invalid_evidence(self):
         for change in (dict(date=None),dict(observed_at=1),dict(date='2026-12-22'),
                        dict(reply_diagnostics={'comparison':'conflicting_labels'})):

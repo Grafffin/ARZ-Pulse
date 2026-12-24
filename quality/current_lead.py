@@ -15,7 +15,7 @@ def current_lead(brief, now):
     hold = dict(url=root, revision=rev, timeline=[], next_check='revision',
                 publication_ready=False, authority_verified=False, sanction_verified=False)
     if (brief.get('publication_ready') is not False or brief.get('forum_recheck_pending')
-            or brief.get('truncated_sources') is not False or case.get('outcome_conflict')
+            or brief.get('truncated_sources') is not False
             or brief.get('verification') not in ('reply_available', 'needs_review')):
         return hold
     records = [r for r in brief.get('source_records', [])
@@ -32,6 +32,8 @@ def current_lead(brief, now):
             or not any(r.get('revision') == case.get('source_revision') for r in records)
             or len(case['posts']) > 4):
         return hold
+    if case.get('outcome_conflict'):
+        return dict(hold, next_check='conflict')
     observations = []
     selected = 0
     for post in case['posts']:

@@ -55,6 +55,58 @@ with tempfile.TemporaryDirectory() as tmp:
  case['posts'][1]['url']=root+'101/post-11'
  assert current_lead(brief,now)['next_check']=='scope'
 
+ # The original can allege any outcome. Only direct replies participate.
+ for quoted in ('Цитата:\nЖалоба принята.', 'Администратор написал:\nБан снят.',
+                '[QUOTE]\nЖалоба отклонена.\n[/QUOTE]', 'Пример:\nЖалоба принята.'):
+  assert not m.forum_reply_parse(quoted),quoted
+  assert not m.forum_statement_literals(quoted),quoted
+ dual='Жалоба принята. Жалоба отклонена.'
+ assert m.forum_reply_representation(dual,'<p>'+dual+'</p>')[1]=='conflicting_labels'
+ def observe(c,pid,body,delta):
+  data=dict(text_content=body,html_content='<p>'+body+'</p>',create_date=now+delta)
+  token=m.knowledge_forum_ingest(c,'forum_thread','100',pid,1,'reply_statement',data,now)
+  m.forum_case_reply_store(c,token,data,'same',m.forum_reply_representation(body,data['html_content'])[1],now)
+  return token
+ with m.db() as c:
+  c.execute("UPDATE forum_details SET status='Закрыта · Отказано' WHERE thread_id='100'")
+  conflict=m.forum_case_timeline(c,'forum:100',now)
+  assert conflict['review_checks']==[dict(reason='prefix_mismatch',source_tokens=[token])]
+  c.execute("UPDATE forum_details SET status='Закрыта · Одобрено' WHERE thread_id='100'")
+  assert not m.forum_case_timeline(c,'forum:100',now)['outcome_conflict']
+  earlier=observe(c,'12','Жалоба отклонена.',-25)
+  conflict=m.forum_case_timeline(c,'forum:100',now)
+  assert conflict['review_checks'][0]==dict(reason='opposing_replies',source_tokens=[earlier,token])
+  assert m.editorial_source_draft(dict(brief,forum_case_timeline=conflict),now) is None
+  c.execute("UPDATE forum_details SET status='Закрыта' WHERE thread_id='100'")
+  older=observe(c,'12','Наказание выдано верно.',-25)
+  newer=observe(c,'11','Бан снят.',-10)
+  conflict=m.forum_case_timeline(c,'forum:100',now)
+  assert conflict['review_checks']==[dict(reason='possible_reversal',source_tokens=[older,newer])]
+  packet=m.forum_case_editorial_packet(conflict,now)
+  assert 'inconsistent_reply_statements' in packet['missing']
+  view=dict(brief,forum_case_timeline=conflict,forum_editorial_packet=packet,local_editorial_outline=None)
+  assert current_lead(view,now)['timeline']==[]
+  rendered=editorial_brief_html(view)
+  assert 'был ли пересмотр' in rendered and 'Ответ от ' in rendered
+  desk=m.editorial_newsdesk_read(c,now)
+  disputed=[r for r in desk['research'] if r['reason']=='complaint_review_required']
+  assert len(disputed)==1 and not disputed[0]['facts'] and not disputed[0]['publication_ready'],desk
+  assert not any(r['kind']=='complaint' for r in desk['primary'])
+  observe(c,'11','Наказание выдано ошибочно.',-10)
+  assert m.forum_case_timeline(c,'forum:100',now)['review_checks'][0]['reason']=='penalty_assessment'
+  observe(c,'12','Бан снят.',-25)
+  assert not m.forum_case_timeline(c,'forum:100',now)['outcome_conflict']
+
+  # A -> B -> A is a new observation, A -> A is a retry.
+  returned=observe(c,'12','Наказание выдано верно.',-25)
+  assert returned!=older, 'a restored answer reused the historical token'
+  assert m.forum_case_timeline(c,'forum:100',now)['review_checks'][0]['reason']=='penalty_assessment'
+  count=c.execute('SELECT count(*) FROM knowledge_forum_observations').fetchone()
+  assert observe(c,'12','Наказание выдано верно.',-25)==returned
+  assert c.execute('SELECT count(*) FROM knowledge_forum_observations').fetchone()==count
+  assert observe(c,'12','Наказание выдано верно.',-26)!=returned
+  assert c.execute('SELECT count(*) FROM knowledge_forum_observations WHERE token=?',(older,)).fetchone()==(1,)
+
  # SQLite context managers commit but keep file handles open on Windows.
  c.close()
  m.c.close()

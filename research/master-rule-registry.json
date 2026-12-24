@@ -264,120 +264,192 @@
       "trigger": "Наказание упомянуто рядом с должностью",
       "evidence": "Состав на дату события, границы сервера, связь именно с затронутым персонажем",
       "output": "Указать должность на дату. Текущую указать отдельно",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B01_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B02",
       "trigger": "Новый руководитель, лидер или заместитель",
       "evidence": "Официальное назначение, полномочия, дата начала, прежняя запись",
       "output": "Переход должности. Кандидат и временно исполняющий обязанности имеют отдельный статус",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B02_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B03",
       "trigger": "Руководитель пропал из списка",
       "evidence": "Проверить полноту документа и сообщение об уходе, переводе или снятии",
       "output": "Смена списка сама по себе не подтверждает увольнение",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B03_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B04",
       "trigger": "Возвращение после перерыва",
       "evidence": "Документы обеих каденций, интервал между ними и область",
       "output": "Показать два срока. Не выдавать смену ника за возвращение",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B04_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B05",
       "trigger": "Есть упоминание ЧС определённой организации",
       "evidence": "Проверить саму строку, владельца списка, сервер, основание и срок",
       "output": "Точное локальное ограничение. Не расширять на весь проект",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B05_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B06",
       "trigger": "Есть прямое указание на ЧСП",
       "evidence": "Установить расшифровку в документе, орган, характер записи и статус на дату",
       "output": "Показать отдельно от ЧС. Если известно только со слов автора, отправить на проверку",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B06_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B07",
       "trigger": "Запись исправлена, истекла или оспорена",
       "evidence": "Сравнить редакции, решение об исключении и явный срок",
       "output": "Снять текущую отметку при отсутствии опоры. Причину не домысливать",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B07_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B08",
       "trigger": "Блокировка затрагивает владельца редкого актива",
       "evidence": "Связь объекта с персонажем до решения, состояние после, вид права",
       "output": "Контекст известного имущества. Не писать «потерял всё»",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B08_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B09",
       "trigger": "Заявлена смена ника, перенос или однофамилец",
       "evidence": "Устойчивый игровой ключ либо авторитетное подтверждение в конкретном деле",
       "output": "При неоднозначности остановить объединение и предложить проверку",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B09_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B10",
       "trigger": "Участник известен по турниру, рейтингу или достижению",
       "evidence": "Результат с датой, официальная таблица и связь игрового ID",
       "output": "«Победитель конкретного сезона». Не называть самым известным по числу перепостов",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B10_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B11",
       "trigger": "Регламент запрещает совмещение должностей",
       "evidence": "Точные интервалы полномочий, исключения, действовавший пункт",
       "output": "Только предмет сверки для редактора. До решения не обвинять",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B11_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B12",
       "trigger": "Публичный состав массово изменился",
       "evidence": "Сравнить два полных снимка одной структуры с одинаковыми фильтрами",
       "output": "Число назначений и выбытий. Смена шаблона страницы блокирует сравнение",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit case-bound synthetic scenarios passed; no approved live context adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_context_policy_matrix.py",
+        "method": "test_B12_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "C01",

@@ -112,7 +112,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.74'
+APP_VERSION='0.13.75'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -163,6 +163,7 @@ def external_init():
   c.execute('CREATE INDEX IF NOT EXISTS forum_details_due ON forum_details(phase,due)')
   # One bounded snapshot per detail task, no raw post body or extra post IDs.
   c.execute("CREATE TABLE IF NOT EXISTS forum_detail_observation(thread_id TEXT PRIMARY KEY,provider TEXT NOT NULL,revision INTEGER NOT NULL,page_size INTEGER,page_order TEXT NOT NULL DEFAULT 'unknown',other_candidates INTEGER NOT NULL DEFAULT 0,status_crosscheck TEXT NOT NULL DEFAULT 'unknown',body_comparison TEXT NOT NULL DEFAULT 'unknown',checked INTEGER NOT NULL)")
+  c.execute("CREATE TABLE IF NOT EXISTS forum_primary_observation(thread_id TEXT PRIMARY KEY,provider TEXT NOT NULL,revision INTEGER NOT NULL,original_id TEXT NOT NULL,source_date TEXT NOT NULL,body_shape TEXT NOT NULL,topics TEXT NOT NULL,post_count_hint INTEGER,last_post_hint TEXT,last_page_check TEXT NOT NULL DEFAULT 'pending',checked INTEGER NOT NULL)")
 
   c.execute("CREATE TABLE IF NOT EXISTS auction_checks(post_id TEXT PRIMARY KEY,thread_id TEXT NOT NULL,source_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL,due INTEGER NOT NULL,updated INTEGER NOT NULL,failures INTEGER DEFAULT 0,winner TEXT DEFAULT '',amount TEXT DEFAULT '',currency TEXT DEFAULT '',closed INTEGER,post_date TEXT DEFAULT '')")
   c.execute('CREATE INDEX IF NOT EXISTS auction_checks_due ON auction_checks(state,due)')
@@ -1300,7 +1301,7 @@ def editorial_brief_read(c,event_id,revision):
  cchoices=editorial_manual_complaint_choices(c,event_id,rev,evidence) if kind=='complaint' and verification!='unavailable' else {}
  cmanual,cstale=editorial_manual_complaint_rows(c,event_id,rev,cchoices) if kind=='complaint' else ([],[])
 
- return {'schema':'arzpulse.editorial_brief.v1','revision_changes':editorial_revision_changes(c,event_id,rev,verification,raw,int(time.time())),'manual_auction_choices':choices,'manual_auction_observations':manual,'manual_auction_stale':stale,'manual_complaint_choices':cchoices,'manual_complaint_observations':cmanual,'manual_complaint_stale':cstale,'telegram_pointers':tg,'telegram_stale_count':sum(not x['current'] for x in tg),'related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
+ return {'schema':'arzpulse.editorial_brief.v1','original_statement_context':forum_primary_current(c,event_id,records,int(time.time())) if verification!='unavailable' else None,'revision_changes':editorial_revision_changes(c,event_id,rev,verification,raw,int(time.time())),'manual_auction_choices':choices,'manual_auction_observations':manual,'manual_auction_stale':stale,'manual_complaint_choices':cchoices,'manual_complaint_observations':cmanual,'manual_complaint_stale':cstale,'telegram_pointers':tg,'telegram_stale_count':sum(not x['current'] for x in tg),'related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
 
 def editorial_packet_date(raw,now):
  # Preserve precision and date semantics; never substitute fetch/update time.
@@ -1316,7 +1317,7 @@ def editorial_packet_date(raw,now):
 
 def editorial_packet_timeline(references,pointers,now,tg_pointers=()):
  # Source chronology (publication, last activity, reply), not event occurrence.
- labels={'forum_thread':'thread_last_activity','forum_candidate':'search_thread_date','forum_result':'search_post_date','forum_reply_reference':'direct_reply_date','official_help':'official_source_date','arzhub_changes':'secondary_source_date'}
+ labels={'forum_thread':'thread_last_activity','forum_candidate':'search_thread_date','forum_result':'search_post_date','forum_reply_reference':'direct_reply_date','forum_original_reference':'original_statement_date','official_help':'official_source_date','arzhub_changes':'secondary_source_date'}
  dated={};undated={}
  def add(kind,day,ref,event_ids,video_ids=None,tg_ids=None):
   table=dated if day else undated
@@ -1385,6 +1386,11 @@ def editorial_packet(event_id,revision,selected):
      reply=record['reply_url'];rr=references.setdefault(reply,dict(id=len(references)+1,url=reply,evidence=[]))
      rr['evidence'].append(dict(event_id=card['event_id'],provider='forum_reply_reference',revision=record['revision'],source_date=record.get('reply_date'),check=None))
      card['source_references'].append(rr['id'])
+   context=card.get('original_statement_context')
+   if context:
+    url=context['source_url'];rr=references.setdefault(url,dict(id=len(references)+1,url=url,evidence=[]))
+    rr['evidence'].append(dict(event_id=card['event_id'],provider='forum_original_reference',revision=context['source_revision'],source_date=context['source_date'],check=None))
+    card['source_references'].append(rr['id'])
    card['source_references']=sorted(set(card['source_references']))
   if len(references)>150:raise ValueError('packet url limit')
   video_pointers,video_truncated=editorial_packet_video_pointers(c,cards,now)
@@ -2608,7 +2614,7 @@ FORUM_REPLY_LABELS={
  'В тексте: отказано · требует проверки полномочий автора',
  'В тексте: одобрено · требует проверки полномочий автора',
  'В тексте: аукцион завершён · требует проверки полномочий автора'}
-def forum_reply_html_signal(body):
+def forum_visible_body(body):
  # Bounded parsing of the same API response: exclude quotes, signatures,
  # code/spoilers and hidden content. Not a second source or role verification.
  if not isinstance(body,str) or not body.strip():return None,False
@@ -2643,7 +2649,10 @@ def forum_reply_html_signal(body):
  try:p.feed(body);p.close()
  except (ValueError,TypeError,RecursionError):return None,False
  if p.overflow:return None,p.excluded
- return external_forum_detail_label(' '.join(p.parts)),p.excluded
+ return ' '.join(p.parts),p.excluded
+def forum_reply_html_signal(body):
+ text,excluded=forum_visible_body(body)
+ return (external_forum_detail_label(text) if text is not None else None),excluded
 
 def forum_reply_representation(text_body,html_body):
  text=external_forum_detail_label(text_body);own,excluded=forum_reply_html_signal(html_body)
@@ -2656,6 +2665,55 @@ def forum_reply_representation(text_body,html_body):
  if hr:return text,'html_only_signal'
  if tr:return text,'text_only_signal'
  return text,'no_recognized_signal' if own is not None else 'html_unavailable'
+
+def forum_primary_observation(data,now):
+ # Known optional fields from the public Thread schema; missing/invalid is
+ # observed rather than invented. Never store body, author, or arbitrary text.
+ text=data.get('text_content');raw_html=data.get('html_content')
+ visible,excluded=forum_visible_body(raw_html)
+ text_ok=isinstance(text,str) and 0<len(text)<=8000 and bool(text.strip())
+ html_ok=isinstance(visible,str) and bool(visible.strip())
+ shape='both' if text_ok and html_ok else 'text_only' if text_ok else 'html_only' if html_ok else 'missing_or_invalid'
+ # HTML may exclude quotes/signatures and text can flatten them. Only coarse
+ # intersection of both representations, not an allegation or a proven fact.
+ topics=sorted(editorial_topic_tags(text)&editorial_topic_tags(visible)) if text_ok and html_ok else []
+ date=forum_listing_stamp(data.get('create_date'),None)
+ if forum_detail_exact_band(date,now)=='not_exact':date=''
+ count=data.get('post_count')
+ count=count if type(count) is int and 0<=count<=10000000 else None
+ last=data.get('last_post_id')
+ last=str(last) if type(last) in (str,int) and re.fullmatch(r'[1-9][0-9]{0,19}',str(last)) else None
+ return date,shape,json.dumps(topics,ensure_ascii=False),count,last
+
+def forum_primary_current(c,eid,records,now):
+ if not eid.startswith('forum:'):return None
+ tid=eid.split(':')[1]
+ row=c.execute("""SELECT o.provider,o.revision,o.original_id,o.source_date,o.body_shape,o.topics,o.checked
+ FROM forum_primary_observation o JOIN forum_details d ON d.thread_id=o.thread_id AND d.provider=o.provider AND d.revision=o.revision AND d.original_id=o.original_id
+ JOIN external_entries e ON e.provider=o.provider AND e.remote_id=o.thread_id AND e.revision=o.revision
+ JOIN external_sources s ON s.id=d.source_id AND s.enabled=1 AND s.provider=d.provider
+ WHERE o.thread_id=? AND d.phase IN ('posts','post','done') AND EXISTS(SELECT 1 FROM external_refs x WHERE x.source_id=d.source_id AND x.provider=d.provider AND x.remote_id=d.thread_id)""",(tid,)).fetchone()
+ if not row:return None
+ provider,rev,orig,date,shape,raw,checked=row
+ if not re.fullmatch(r'[1-9][0-9]{0,19}',orig) or not any(r['provider']==provider and r['revision']==rev and r['url']==f'https://forum.arizona-rp.com/threads/{tid}/' for r in records):return None
+ if shape not in ('both','text_only','html_only','missing_or_invalid'):return None
+ try:topics=json.loads(raw)
+ except (TypeError,ValueError):return None
+ if not isinstance(topics,list) or len(topics)>len(EDITORIAL_GAME_TERMS) or any(not isinstance(t,str) or t not in EDITORIAL_GAME_TERMS for t in topics):return None
+ if shape!='both':topics=[]
+ return dict(source_url=f'https://forum.arizona-rp.com/threads/{tid}/post-{orig}',source_revision=rev,source_date=date if forum_detail_exact_band(date,now)!='not_exact' else None,body_shape=shape,topics=topics,observed_at=checked,meaning='original_statement_context_only',independent_confirmation=False,publication_ready=False)
+
+def forum_primary_quality(c):
+ rows=c.execute("""SELECT o.body_shape,o.last_page_check,count(*) FROM forum_primary_observation o
+ JOIN forum_details d ON d.thread_id=o.thread_id AND d.provider=o.provider AND d.revision=o.revision AND d.original_id=o.original_id
+ JOIN external_entries e ON e.provider=o.provider AND e.remote_id=o.thread_id AND e.revision=o.revision
+ JOIN external_sources s ON s.id=d.source_id AND s.enabled=1 AND s.provider=d.provider
+ WHERE d.phase IN ('posts','post','done') AND EXISTS(SELECT 1 FROM external_refs x WHERE x.source_id=d.source_id AND x.provider=d.provider AND x.remote_id=d.thread_id)
+ GROUP BY o.body_shape,o.last_page_check""").fetchall()
+ bodies={};hints={}
+ for body,hint,n in rows:
+  bodies[body]=bodies.get(body,0)+n;hints[hint]=hints.get(hint,0)+n
+ return dict(observed=sum(bodies.values()),body_shapes=bodies,last_page_crosscheck=hints,automatic_extra_requests=0,fast_path_enabled=False)
 
 def forum_detail_date_band(source_date,now):
  ts=editorial_source_stamp(source_date,now)
@@ -2837,7 +2895,7 @@ def forum_queue_dashboard(c=None,now=None):
  completed_hour=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN d.reply_url<>'' THEN 1 ELSE 0 END),0)
   FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
   WHERE d.phase='done' AND d.updated BETWEEN ? AND ?""",(now-3600,now)).fetchone()
- return dict(manual_complaint_review=forum_manual_complaint_counts(c),reply_quality=forum_detail_quality(c,now),recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
+ return dict(primary_context=forum_primary_quality(c),manual_complaint_review=forum_manual_complaint_counts(c),reply_quality=forum_detail_quality(c,now),recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
 
 def external_forum_detail_primary_tick(now):return external_forum_detail_tick(now,allow_backfill=True)
 def external_forum_detail_tick(now,allow_backfill=False):
@@ -2870,12 +2928,13 @@ def external_forum_detail_tick(now,allow_backfill=False):
   obj=json.loads(raw)
   if not isinstance(obj,dict) or obj.get('status')!='success':raise ValueError('detail_response')
   data=obj.get('data')
-  patch={};issues={};page_observation=None;status_crosscheck=None;body_comparison=None
+  patch={};issues={};page_observation=None;status_crosscheck=None;body_comparison=None;primary_observation=None
   if phase=='thread':
    if not isinstance(data,dict) or str(data.get('id'))!=tid or type(data.get('pages_count')) is not int or not 1<=data['pages_count']<=100000 or type(data.get('is_closed')) is not bool or not re.fullmatch(r'[1-9][0-9]{0,19}',str(data.get('thread_post_id'))):raise ValueError('thread_shape')
    prefix=data.get('prefix') or ''
    if not isinstance(prefix,str):raise ValueError('thread_prefix')
    patch={'phase':'posts','pages':data['pages_count'],'original_id':str(data['thread_post_id']),'status':('Закрыта' if data['is_closed'] else 'Открыта')+(' · '+' '.join(prefix.split())[:80] if prefix else '')}
+   primary_observation=forum_primary_observation(data,now)
   elif phase=='posts':
    patch,page_observation=forum_page_observation(data,orig,pages)
   else:
@@ -2895,8 +2954,19 @@ def external_forum_detail_tick(now,allow_backfill=False):
    if valid:
     changed=c.execute('UPDATE forum_details SET '+','.join(k+'=?' for k in patch)+',failures=0,due=?,updated=? WHERE thread_id=? AND revision=? AND provider=? AND phase=?',(*patch.values(),now+15,now,tid,rev,provider,phase)).rowcount
     if changed:
-     if phase=='thread':c.execute('DELETE FROM forum_detail_observation WHERE thread_id=?',(tid,))
+     if phase=='thread':
+      c.execute('DELETE FROM forum_detail_observation WHERE thread_id=?',(tid,))
+      c.execute("""INSERT INTO forum_primary_observation(thread_id,provider,revision,original_id,source_date,body_shape,topics,post_count_hint,last_post_hint,checked)
+       VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(thread_id) DO UPDATE SET provider=excluded.provider,revision=excluded.revision,original_id=excluded.original_id,source_date=excluded.source_date,body_shape=excluded.body_shape,topics=excluded.topics,post_count_hint=excluded.post_count_hint,last_post_hint=excluded.last_post_hint,checked=excluded.checked,last_page_check='pending'""",(tid,provider,rev,patch['original_id'],*primary_observation,now))
      elif page_observation:
+      # Compare explicitly returned last-post hint against the normal page; no skip.
+      hint=c.execute("SELECT last_post_hint,post_count_hint FROM forum_primary_observation WHERE thread_id=? AND provider=? AND revision=?",(tid,provider,rev)).fetchone()
+      if hint:
+       last,count=hint
+       check='missing' if last is None else 'ambiguous' if page_observation[1] not in ('single_original','ascending_unique','single_other') else 'match' if last==(patch.get('post_id') or orig) else 'mismatch'
+       if count==0 and page_observation[1]!='single_original':check='mismatch'
+       if count is not None and count>0 and page_observation[1]=='single_original':check='mismatch'
+       c.execute("UPDATE forum_primary_observation SET last_page_check=? WHERE thread_id=? AND provider=? AND revision=?",(check,tid,provider,rev))
       c.execute("""INSERT INTO forum_detail_observation(thread_id,provider,revision,page_size,page_order,other_candidates,status_crosscheck,checked)
        VALUES(?,?,?,?,?,?,'unknown',?) ON CONFLICT(thread_id) DO UPDATE SET provider=excluded.provider,revision=excluded.revision,page_size=excluded.page_size,page_order=excluded.page_order,
        other_candidates=excluded.other_candidates,status_crosscheck='unknown',body_comparison='unknown',checked=excluded.checked""",(tid,provider,rev,*page_observation,now))

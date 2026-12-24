@@ -188,6 +188,10 @@ def forum_queue_card(queue):
  manual=queue.get('manual_complaint_review')
  if manual:
   out+=f'<section style="margin-top:12px;padding:12px;border:1px solid #30394c;border-radius:9px"><h3>Ручная проверка жалоб</h3><p>Ожидают редактора: <b>{int(manual.get("worklist_unrecognized_no_observation",0))}</b> · Есть актуальное ручное наблюдение: {int(manual.get("current_manual_observations",0))} · Закрытые с точным ответом: {int(manual.get("current_closed_with_reply",0))}.</p><a class=action href="/?page=forum&amp;kind=complaint&amp;state=reply_review">Открыть задачи</a><p class=meta>Не автоматически подтверждённые решения. Откройте оригинал и отметьте только то, что лично установили.</p></section>'
+ primary=queue.get('primary_context')
+ if primary:
+  b=primary.get('body_shapes',{});h=primary.get('last_page_crosscheck',{})
+  out+=f'<section style="margin-top:12px;padding:12px;border:1px solid #30394c;border-radius:9px"><h3>Контекст первого поста</h3><p>Актуальных наблюдений: <b>{int(primary.get("observed",0))}</b> · Текст и HTML: {int(b.get("both",0))} · Только один формат: {int(b.get("text_only",0))+int(b.get("html_only",0))} · Без тела: {int(b.get("missing_or_invalid",0))}.</p><p class=meta>Указатель последнего поста совпал с обычной страницей: {int(h.get("match",0))}; расхождения: {int(h.get("mismatch",0))}; неизвестно/ожидает: {int(h.get("ambiguous",0))+int(h.get("missing",0))+int(h.get("pending",0))}. Запросов сверх обычного цикла: 0. Пропуск проверки не включён.</p></section>'
  quality=queue.get('reply_quality')
  if quality:
   classifications=quality.get('classification',{});dates=quality.get('reply_date',{});cross=quality.get('status_crosscheck',{});body=quality.get('body_comparison',{})
@@ -488,6 +492,14 @@ def editorial_revision_changes_html(history,compact=False):
   out+='</article>'
  return out+'</section>'
 
+def editorial_original_context_html(context):
+ if not isinstance(context,dict):return ''
+ url=context.get('source_url')
+ if not isinstance(url,str) or not re.fullmatch(r'https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-[1-9][0-9]{0,19}',url):return ''
+ labels={'both':'Текст и HTML','text_only':'Только текст','html_only':'Только HTML','missing_or_invalid':'Тело недоступно'}
+ tags=', '.join(context.get('topics',[])) or 'не определена'
+ return f'<section><h2>Исходное заявление / объявление</h2><p><a target="_blank" rel="noopener noreferrer" href="{E(url)}">Открыть первый пост ↗</a></p><p>Тематика: {E(tags)} · {E(labels.get(context.get("body_shape"),"Неизвестно"))} · {E(context.get("source_date") or "Дата неизвестна")}</p><p class=meta>Только контекст исходного поста, не подтверждение обвинения, решения или даты события.</p></section>'
+
 def editorial_brief_html(brief,csrf=None,related_options=None,find=''): 
  # Standalone responsive page; JSON export is an explicit human action.
  types={'auction':'Аукцион','complaint':'Жалоба / пересмотр','official_update':'Официальное обновление','secondary_change':'Изменения предметов'}
@@ -506,6 +518,7 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  page+=f'<nav><a class=button href="{back}">← К редакции</a><a class=button href="{export}">JSON для локального анализа</a></nav><div class=meta>ARZ PULSE / ФАКТЧЕК · {E(types.get(brief["kind"],brief["kind"]))} · ревизия {brief["revision"]}</div><h1>{title}</h1><p class=meta>Заголовок из источника, не установленный факт · {E(brief["event_id"])}</p><span class=badge>{E(states.get(brief["verification"],brief["verification"]))}</span>'
  page+=f'<section class=warning><h2>Публиковать пока нельзя</h2><p>Обязательна ручная проверка оригиналов. Серверы обнаружения: {E(brief["server_labels_not_verified"] or "не определены")}.</p></section>'
  page+=editorial_revision_changes_html(brief.get('revision_changes',{}))
+ page+=editorial_original_context_html(brief.get('original_statement_context'))
  page+='<section id=checklist><h2>Чек-лист редактора</h2><p><a class=jump href="#evidence">К первоисточникам ↓</a></p><p class=meta>Отмечайте только лично проверенные пункты. При изменении источника отметки не переносятся. Даже полностью проверенный чек-лист не является разрешением на публикацию.</p>'
  checks=brief.get('checklist',[])
  count=sum(x['state']=='checked' for x in checks)
@@ -738,7 +751,7 @@ def editorial_packet_html(packet,selected):
  timeline=packet.get('source_chronology',{});dated=timeline.get('dated',[]);undated=timeline.get('undated',[])
  page+=f'<section id=chronology><h2>Хронология источников · {timeline.get("dated_count",0)}</h2><p class=meta>Даты публикаций, активности и ответов, а не время игровых событий. Даты без времени не определяют порядок внутри дня. UTC для точных отметок.</p>'
  if timeline.get('truncated'):page+='<p>Показана ограниченная подборка отметок.</p>'
- datekind={'thread_last_activity':'Последняя активность темы','search_thread_date':'Дата темы по поиску','search_post_date':'Дата сообщения по поиску','direct_reply_date':'Дата прямого ответа','direct_result_date':'Дата проверяемого итогового поста','official_source_date':'Дата официального материала','official_named_update_date':'Дата обновления из заголовка (не публикация)','secondary_source_date':'Дата вторичного материала','video_publication_date':'Публикация видео','telegram_publication_date':'Публикация Telegram','source_date':'Дата источника'}
+ datekind={'thread_last_activity':'Последняя активность темы','search_thread_date':'Дата темы по поиску','search_post_date':'Дата сообщения по поиску','direct_reply_date':'Дата прямого ответа','original_statement_date':'Дата исходного заявления','direct_result_date':'Дата проверяемого итогового поста','official_source_date':'Дата официального материала','official_named_update_date':'Дата обновления из заголовка (не публикация)','secondary_source_date':'Дата вторичного материала','video_publication_date':'Публикация видео','telegram_publication_date':'Публикация Telegram','source_date':'Дата источника'}
  def anchors(item):
   ref=item.get('reference_id');links=f'<a class=ref href="#ref-{ref}">#{ref}</a>' if ref else ''
   links+=''.join(f'<a class=ref href="#video-{i}">Видео {i}</a>' for i in item.get('video_pointer_ids',[]))
@@ -767,6 +780,7 @@ def editorial_packet_html(packet,selected):
   relations=[lookup.get(r['relation'],r['relation']) for r in packet['relationships'] if r['other_event_id']==card['event_id']]
   page+=f'<section><p class=meta>{E("Основная карточка" if anchor else ", ".join(relations))} · {E(card["event_id"])} · ревизия {card["revision"]}</p><h2><a href="{href}">{E(card["headline_as_source_label"])}</a></h2><p>{E(states.get(card["verification"],card["verification"]))} · {E(card["server_labels_not_verified"] or "Общее")}</p>'
   page+='<p>Основания: '+''.join(f'<a class=ref href="#ref-{rid}">#{rid}</a>' for rid in card['source_references'])+'</p><ul>'+''.join('<li>'+E(x)+'</li>' for x in card['must_verify'])+'</ul>'
+  page+=editorial_original_context_html(card.get('original_statement_context'))
   if card.get('revision_changes',{}).get('transitions'):page+=editorial_revision_changes_html(card['revision_changes'],compact=True)
   if card.get('manual_complaint_observations'):page+='<h3>Ручная проверка жалобы — не независимое подтверждение</h3>'+''.join('<article>'+manual_complaint_observation_html(row)+'</article>' for row in card['manual_complaint_observations'])
   if card.get('manual_auction_observations'):
@@ -799,7 +813,7 @@ def editorial_packet_html(packet,selected):
   url=ref['url'];safe=isinstance(url,str) and re.fullmatch(r'https://(?:forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+|arzhub\.top/items/changes/\d{4}-\d{2}-\d{2})',url)
   link=f'<a target="_blank" rel="noopener noreferrer" href="{E(url)}">{E(url)}</a>' if safe else 'Ссылка не подтверждена'
   page+=f'<article id=ref-{ref["id"]}><b>#{ref["id"]}</b> · {link}<div class=meta>'+str(len(ref['evidence']))+' записей об основаниях, не независимых подтверждений</div>'
-  source_types={'forum_thread':'Тема','forum_candidate':'Поисковая тема','forum_result':'Поисковый итог','forum_reply_reference':'Ссылка на ответ','official_help':'Официальная публикация','arzhub_changes':'Вторичный источник'}
+  source_types={'forum_thread':'Тема','forum_candidate':'Поисковая тема','forum_result':'Поисковый итог','forum_reply_reference':'Ссылка на ответ','forum_original_reference':'Первый пост','official_help':'Официальная публикация','arzhub_changes':'Вторичный источник'}
   for ev in ref['evidence']:
    page+='<p class=meta>'+E(source_types.get(ev['provider'],ev['provider']))+' · '+E(ev['event_id'])+' · Дата источника: '+E(ev.get('source_date') or 'неизвестна')
    if ev.get('official_title_date'):page+=' · Дата обновления из заголовка (не публикации): '+E(ev['official_title_date'])

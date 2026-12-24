@@ -7314,6 +7314,49 @@ class Panel(BaseHTTPRequestHandler):
   if self.path=='/api/video-worker/import':
    self.worker_import();return
   if not self.auth():return
+  if self.path=='/editorial-workspace-review':
+   if os.environ.get('ARZPULSE_EDITORIAL_WORKSPACE')!='local-db-fixture-v1':self.send_error(404);return
+   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:'+str(self.server.server_port) or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+    self.send_error(403);return
+   try:
+    size=int(self.headers.get('Content-Length','0'))
+    if not 0<size<=16000:raise ValueError('review size')
+    f=urllib.parse.parse_qs(self.rfile.read(size).decode(),strict_parsing=True,keep_blank_values=True,max_num_fields=11)
+    required={'csrf','id','revision','projection','seq','action','text'}
+    if not required<=set(f) or set(f)-required-{'q','kind','lane','target','action_seq'} or any(len(v)!=1 for v in f.values()) or not hmac.compare_digest(f['csrf'][0],CSRF):raise ValueError('review fields')
+    p={k:v[0] for k,v in f.items()}
+    if not re.fullmatch(r'forum:[1-9][0-9]{0,19}',p['id']) or not re.fullmatch(r'[1-9][0-9]{0,9}',p['revision']) or not re.fullmatch(r'[0-9]{1,10}',p['seq']) or p['action'] not in ('note','defer','link','split','undo') or p['projection']=='0'*64:raise ValueError('review scope')
+    if len(p.get('q',''))>100 or p.get('kind','all') not in ('all','complaint','auction','official_story','official_update','secondary_change') or p.get('lane','all') not in ('all','primary','research'):raise ValueError('review return filters')
+    if ('target' in p)!=(p['action']=='link') or ('action_seq' in p)!=(p['action'] in ('split','undo')):raise ValueError('review action fields')
+    from contextlib import closing
+    from types import SimpleNamespace
+    from cases.brief.observed import read_complaint_dto
+    from cases.brief.dependencies import dependency_map
+    from editorial_ui.review import ReviewJournal
+    adapter=SimpleNamespace(EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN)
+    with closing(db()) as c:
+     c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+     row=c.execute("SELECT revision FROM editorial_events WHERE event_id=? AND kind='complaint'",(p['id'],)).fetchone()
+     if not row:self.send_error(404);return
+     card=read_complaint_dto(adapter,c,p['id'],row[0],int(time.time()))
+     if p['action']=='link':
+      match=re.fullmatch(r'(forum:[1-9][0-9]{0,19})@([1-9][0-9]{0,9})',p['target'])
+      if not match:raise ValueError('target')
+      target=read_complaint_dto(adapter,c,match[1],int(match[2]),int(time.time()))
+      if not target:self.send_error(409,'Target changed');return
+      action_payload=dict(target_id=match[1],target_projection=dependency_map(target)['projection_token'],reason=p['text'])
+     elif p['action'] in ('split','undo'):
+      if not re.fullmatch(r'[1-9][0-9]{0,9}',p['action_seq']):raise ValueError('action target')
+      action_payload=dict(action_seq=int(p['action_seq']),reason=p['text'])
+     else:action_payload={'text':p['text']}
+     c.rollback()
+    token=dependency_map(card)['projection_token'] if card and str(row[0])==p['revision'] else '0'*64
+    result=ReviewJournal(DATA/'workspace-review-fixture.db').apply(case_id=p['id'],current_projection=token,expected_projection=p['projection'],expected_seq=int(p['seq']),action=p['action'],payload=action_payload,now=int(time.time()))
+    if result['state'] in ('conflict','conflict_draft_saved'):
+     self.send_error(409,'Evidence changed; note draft preserved' if result['state']=='conflict_draft_saved' else 'Evidence changed');return
+   except (ValueError,TypeError):self.send_error(400);return
+   except Exception:self.send_error(503,'Local review unavailable');return
+   self.send_response(303);self.send_header('Location','/editorial-workspace-v1?'+urllib.parse.urlencode(dict(id=p['id'],revision=row[0],**{k:p[k] for k in ('q','kind','lane') if k in p})));self.send_header('Cache-Control','no-store');self.end_headers();return
   try:
    size=int(self.headers.get('Content-Length','0'))
    if not 0<size<=8388608:raise ValueError()
@@ -7519,6 +7562,68 @@ class Panel(BaseHTTPRequestHandler):
    except (ValueError,TypeError):self.send_error(400);return
    except Exception:self.send_error(503,'Offline preview unavailable');return
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-workspace-context-fixture':
+   if os.environ.get('ARZPULSE_EDITORIAL_WORKSPACE')!='local-db-fixture-v1':self.send_error(404);return
+   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:'+str(self.server.server_port) or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+    self.send_error(403);return
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=1,keep_blank_values=True,strict_parsing=True)
+    if set(q)-{'scenario'} or any(len(v)!=1 for v in q.values()) or q.get('scenario',['current'])[0] not in ('current','withdrawn'):raise ValueError('fixture scenario')
+    from cases.brief.demo import demo_inputs,NOW
+    from cases.brief import assemble_case
+    from cases.decisions import extract_decisions
+    from cases.context import extract_context
+    from cases.brief.context_projection import project_context
+    from editorial_ui.workspace import context_html
+    from editorial_ui.tokens import CSS
+    meta,decision,ctx,tokens=demo_inputs()
+    if q.get('scenario',['current'])[0]=='withdrawn':tokens.pop('fixture:owned001',None)
+    anchor=dict(ctx,observations=[],evidence=ctx['evidence'][:1])
+    packet=assemble_case(metadata=meta,parts=[extract_decisions(decision),extract_context(anchor)],current_tokens=tokens)
+    view=project_context(packet,tokens,anchor,[ctx],event_at=NOW,as_of=NOW)
+    payload=('<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Фикстура игрового контекста</title><style>'+CSS+'</style><main class="main"><h1>Синтетический игровой контекст</h1><p>Это только локальный пример; данные вымышлены.</p>'+context_html(view)+'</main>').encode()
+   except (ValueError,TypeError):self.send_error(400);return
+   except Exception:self.send_error(503,'Local context fixture unavailable');return
+   self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-workspace-v1':
+   if os.environ.get('ARZPULSE_EDITORIAL_WORKSPACE')!='local-db-fixture-v1':self.send_error(404);return
+   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:'+str(self.server.server_port) or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+    self.send_error(403);return
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=7,keep_blank_values=True,strict_parsing=True)
+    if set(q)-{'section','q','kind','lane','id','revision','format'} or any(len(v)!=1 for v in q.values()):raise ValueError('workspace fields')
+    p={k:v[0] for k,v in q.items()};fmt=p.pop('format','html')
+    if fmt not in ('html','json') or p.get('section','desk') not in ('desk','checks','sources') or len(p.get('q',''))>100 or p.get('kind','all') not in ('all','complaint','auction','official_story','official_update','secondary_change') or p.get('lane','all') not in ('all','primary','research') or ('id' in p)!=('revision' in p):raise ValueError('workspace options')
+    if 'id' in p and (not re.fullmatch(r'forum:[1-9][0-9]{0,19}',p['id']) or not re.fullmatch(r'[1-9][0-9]{0,9}',p['revision'])):raise ValueError('workspace selection')
+    from contextlib import closing
+    from types import SimpleNamespace
+    from editorial_ui.read import read_workspace
+    from editorial_ui.workspace import render
+    adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,forum_coverage_matrix=forum_coverage_matrix,forum_queue_dashboard=forum_queue_dashboard,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN)
+    with closing(db()) as c:
+     c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+     view=read_workspace(adapter,c,p,int(time.time()));c.rollback()
+    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],primary_count=len(view['desk']['primary']),research_count=len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+    else:
+     review=None;queue=None
+     if view['card']:
+      review_rows=[];rp=DATA/'workspace-review-fixture.db'
+      if rp.is_file():
+       from editorial_ui.review import ReviewJournal
+       review_rows=ReviewJournal(rp,initialize=False).actions(view['card']['event_id'])
+      review=dict(rows=review_rows,projection=view['dependencies']['projection_token'],csrf=CSRF)
+     qp=DATA/'workspace-queue-fixture.db'
+     if p.get('section')=='checks' and qp.is_file():
+      with closing(sqlite3.connect(qp.as_uri()+'?mode=ro',uri=True)) as qc:
+       qc.row_factory=sqlite3.Row
+       queue=[dict(r) for r in qc.execute("SELECT kind,state,reason,due FROM local_work ORDER BY priority DESC,id LIMIT 100")]
+     diagnostics=view['diagnostics']
+     if diagnostics is not None:
+      model=editorial_model_operational_summary();diagnostics['budget']=model.get('global_budget')
+     payload=render(view['desk'],p,card=view['card'],sources=view['sources'],queue=queue,review=review,diagnostics=diagnostics).encode();mime='text/html; charset=utf-8'
+   except (ValueError,TypeError):self.send_error(400);return
+   except Exception:self.send_error(503,'Local workspace unavailable');return
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-complaint-v1':
    # R1 local authenticated rehearsal; default off, no production activation.
    if os.environ.get('ARZPULSE_COMPLAINT_V1_PREVIEW')!='local-db-fixture-v1':self.send_error(404);return

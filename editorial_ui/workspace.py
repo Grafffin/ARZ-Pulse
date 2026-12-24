@@ -146,7 +146,7 @@ def review_html(card,review,params):
         stale=r["projection"]!=token or r["action"]=="stale_draft" or r["seq"] in reversed_ids
         target=r["payload"].get("target_id")
         out+='<div class="fact">'+badge("superseded" if stale else "done")+' <strong>'+e(action_labels.get(r["action"],"Запись"))+'</strong><p>'+e(r["payload"].get("text",r["payload"].get("reason","")))+'</p>'+('<p class="muted">'+e(target)+'</p>' if target else '')+'</div>'
-    case_id=card["event_id"] if card.get("schema")=="complaint_research_dto.v1" else ("story:"+card["key"] if card.get("kind")=="official_story" else card["key"])
+    case_id=card["event_id"] if "event_id" in card else ("story:"+card["key"] if card.get("kind")=="official_story" else card["key"])
     hidden=dict(csrf=review["csrf"],id=case_id,revision=card["revision"],projection=token,seq=seq)
     hidden.update({k:params[k] for k in ("q","kind","lane","entry") if k in params})
     h=''.join('<input type="hidden" name="'+e(k)+'" value="'+e(v)+'">' for k,v in hidden.items())

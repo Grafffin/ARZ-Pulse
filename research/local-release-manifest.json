@@ -249,8 +249,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 35780,
-      "sha256": "b414870d91bd0cb89e4332d19ed3298d6e8c810feb981713d6b24b6a858e23e7"
+      "bytes": 35751,
+      "sha256": "5dd092579371b1642c2d5e93cad4b4a1ec8c8173aef206ee53d479614a7980ae"
     },
     {
       "path": "events/__init__.py",

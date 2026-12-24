@@ -26,6 +26,8 @@ with db() as c:
  c.execute('CREATE TABLE IF NOT EXISTS attachments(chat INTEGER,id INTEGER,kind TEXT,path TEXT,PRIMARY KEY(chat,id))')
  c.execute('CREATE TABLE IF NOT EXISTS channel_info(peer INTEGER PRIMARY KEY,title TEXT,username TEXT)')
  if 'public_broadcast' not in {r[1] for r in c.execute('PRAGMA table_info(channel_info)')}:c.execute('ALTER TABLE channel_info ADD COLUMN public_broadcast INTEGER NOT NULL DEFAULT 0')
+ # Single configured official handle; proof is only stored after observed provider resolution.
+ c.execute('CREATE TABLE IF NOT EXISTS official_tg_identity(handle TEXT PRIMARY KEY,peer INTEGER,proof TEXT NOT NULL,observed INTEGER NOT NULL)')
 MEDIA=DATA/'media'; MEDIA.mkdir(exist_ok=True)
 with db() as c:
  c.execute("CREATE TABLE IF NOT EXISTS media_jobs(chat INTEGER,id INTEGER,status TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,next_due INTEGER NOT NULL DEFAULT 0,last_error TEXT NOT NULL DEFAULT '',PRIMARY KEY(chat,id))")
@@ -98,7 +100,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.67'
+APP_VERSION='0.13.68'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -709,8 +711,17 @@ def editorial_tg_public_peer(c,handle):
  # Only a configured, observed broadcast with an explicit public-catalog policy.
  # No remote resolution or fetch; old rows must be observed in normal collection first.
  if c.execute('SELECT 1 FROM removed_sources WHERE name=?',(handle,)).fetchone():return None
- sources=c.execute("""SELECT s.peer FROM sources s JOIN channel_info i ON i.peer=s.peer
-  WHERE lower(s.name)=? AND lower(i.username)=? AND i.public_broadcast=1 AND s.success>0""",(handle,handle)).fetchall()
+ proof=c.execute('SELECT peer,proof,observed FROM official_tg_identity WHERE handle=?',(handle,)).fetchone() if handle==EDITORIAL_OFFICIAL_TG_HANDLE else None
+ if proof is not None:
+  peer,state,checked=proof
+  now=int(time.time())
+  if state not in ('primary','active_alias') or not 0<=now-checked<=OFFICIAL_TG_PROOF_TTL:return None
+  # The requested public handle must still resolve to the same configured
+  # source; success after observation and matching catalog remain mandatory.
+  sources=c.execute('SELECT peer FROM sources WHERE lower(name)=? AND peer=? AND success>=?',(handle,peer,checked)).fetchall()
+  if c.execute('SELECT count(*) FROM sources WHERE lower(name)=?',(handle,)).fetchone()[0]!=1:return None
+ else:
+  sources=c.execute("SELECT s.peer FROM sources s JOIN channel_info i ON i.peer=s.peer WHERE lower(s.name)=? AND lower(i.username)=? AND i.public_broadcast=1 AND s.success>0",(handle,handle)).fetchall()
  if len(sources)!=1 or type(sources[0][0]) is not int or sources[0][0]>=-1000000000000:return None
  cat=c.execute("SELECT payload FROM catalog WHERE id=? AND platform='tg'",('tg:'+handle,)).fetchone()
  if not cat:return None
@@ -718,16 +729,49 @@ def editorial_tg_public_peer(c,handle):
  except (ValueError,TypeError):return None
  if not editorial_tg_policy(item,handle):return None
  return sources[0][0]
+def editorial_observed_tg_handles(c,limit=513):
+ # Existing primary handles plus *one* separately confirmed official alias.
+ handles=[name for name, in c.execute("SELECT DISTINCT lower(s.name) FROM sources s JOIN channel_info i ON i.peer=s.peer WHERE i.public_broadcast=1 AND lower(i.username)=lower(s.name) AND s.success>0 ORDER BY lower(s.name) LIMIT ?",(limit,))]
+ h=EDITORIAL_OFFICIAL_TG_HANDLE
+ if h not in handles and editorial_tg_public_peer(c,h) is not None:handles.append(h)
+ return sorted(set(handles))[:limit]
 def editorial_public_tg_peers(c):
  # Same exact allowlist policy used for editorial pointers and reverse lookup.
- handles=[name for name, in c.execute("SELECT DISTINCT lower(s.name) FROM sources s JOIN channel_info i ON i.peer=s.peer WHERE i.public_broadcast=1 AND lower(i.username)=lower(s.name) AND s.success>0 ORDER BY lower(s.name) LIMIT 512")]
- return {peer for handle in handles if (peer:=editorial_tg_public_peer(c,handle)) is not None}
+ return {peer for handle in editorial_observed_tg_handles(c,512) if (peer:=editorial_tg_public_peer(c,handle)) is not None}
 
 # Only the primary project channel verified in the canonical source catalog.
 # Separate read-only intake; never declares a Telegram post a proven event,
 # never creates an editorial record or queries Telegram during a desk read.
 EDITORIAL_OFFICIAL_TG_HANDLE='arizona_rpcom'
 TG_HOT_RETENTION_DAYS=3
+OFFICIAL_TG_PROOF_TTL=900
+
+def official_tg_entity_proof(name,entity):
+ # Telegram Channel.username is the main active handle; Channel.usernames
+ # can contain other active handles, or replace username completely.
+ # Never infer a handle from title, channel ID, editable/inactive alias, or URL.
+ if name.lower()!=EDITORIAL_OFFICIAL_TG_HANDLE:return 'unmatched'
+ if getattr(entity,'broadcast',False) is not True:return 'not_broadcast'
+ primary=getattr(entity,'username',None)
+ if isinstance(primary,str) and primary.lower()==name.lower():return 'primary'
+ aliases=getattr(entity,'usernames',None)
+ if isinstance(aliases,(list,tuple)):
+  for alias in aliases[:64]:
+   alias_name=getattr(alias,'username',None)
+   if getattr(alias,'active',False) is True and isinstance(alias_name,str) and alias_name.lower()==name.lower():return 'active_alias'
+ return 'unmatched'
+
+def official_tg_observe(c,name,old_peer,new_peer,entity,now):
+ # Called only by the scheduled collector after resolving the configured name.
+ # Never switch to a different peer or reuse its prior cursor silently.
+ if name.lower()!=EDITORIAL_OFFICIAL_TG_HANDLE:return False
+ proof='peer_changed' if old_peer is not None and old_peer!=new_peer else 'peer_invalid' if type(new_peer) is not int or new_peer>=-1000000000000 else official_tg_entity_proof(name,entity)
+ c.execute('INSERT INTO official_tg_identity VALUES(?,?,?,?) ON CONFLICT(handle) DO UPDATE SET peer=excluded.peer,proof=excluded.proof,observed=excluded.observed',(EDITORIAL_OFFICIAL_TG_HANDLE,new_peer if proof in ('primary','active_alias') else None,proof,now))
+ return proof in ('primary','active_alias')
+
+def official_tg_observation_failed(c,name,now):
+ if name.lower()==EDITORIAL_OFFICIAL_TG_HANDLE:
+  c.execute("INSERT INTO official_tg_identity VALUES(?,NULL,'resolution_failed',?) ON CONFLICT(handle) DO UPDATE SET peer=NULL,proof=excluded.proof,observed=excluded.observed",(EDITORIAL_OFFICIAL_TG_HANDLE,now))
 
 def editorial_official_tg_availability(c):
  # Diagnostic only for the single verified, public project handle.
@@ -740,11 +784,19 @@ def editorial_official_tg_availability(c):
  if not rows:return None,'source_missing'
  if len(rows)>1:return None,'ambiguous_source'
  p,success,observed,username,public=rows[0]
- if not success or success<=0:return None,'no_success'
+ if type(success) is not int or success<=0:return None,'no_success'
  if type(p) is not int or p>=-1000000000000:return None,'peer_missing_or_invalid'
- if observed is None:return None,'not_observed'
- if not isinstance(username,str) or username.lower()!=h:return None,'username_mismatch'
- if public!=1:return None,'not_public_broadcast'
+ proof=c.execute('SELECT peer,proof,observed FROM official_tg_identity WHERE handle=?',(h,)).fetchone()
+ if proof is not None:
+  pp,state,checked=proof
+  if state not in ('primary','active_alias'):return None,{'unmatched':'username_mismatch','not_broadcast':'not_public_broadcast','peer_changed':'peer_changed','peer_invalid':'peer_missing_or_invalid','resolution_failed':'resolution_failed'}.get(state,'unresolved')
+  if pp!=p:return None,'peer_changed'
+  if not 0<=int(time.time())-checked<=OFFICIAL_TG_PROOF_TTL:return None,'observation_expired'
+  if success<checked:return None,'no_success'
+ else:
+  if observed is None:return None,'not_observed'
+  if not isinstance(username,str) or username.lower()!=h:return None,'username_mismatch'
+  if public!=1:return None,'not_public_broadcast'
  cat=c.execute('SELECT payload FROM catalog WHERE id=? AND platform=?',('tg:'+h,'tg')).fetchone()
  if not cat:return None,'catalog_missing'
  try:item=json.loads(cat[0])
@@ -774,7 +826,9 @@ def editorial_official_tg_desk(c,now,days=3,topic='all',page=1,include_items=Tru
  if days not in (1,3,7) or topic not in ('all','other',*EDITORIAL_OFFICIAL_TG_TOPICS) or type(page) is not int or not 1<=page<=100000:raise ValueError('bad official desk filter')
  handle=EDITORIAL_OFFICIAL_TG_HANDLE
  peer,reason=editorial_official_tg_availability(c)
- empty=dict(available=peer is not None,availability_reason=reason,window_days=days,hot_retention_days=TG_HOT_RETENTION_DAYS,window_partial=days>TG_HOT_RETENTION_DAYS,scanned=0,unique=0,duplicates=0,topics={},truncated=False,total=0,page=1,filter=topic,items=[],publication_ready=False,human_review_required=True)
+ proof=c.execute('SELECT proof FROM official_tg_identity WHERE handle=?',(handle,)).fetchone() if peer is not None else None
+ proof_kind=proof[0] if proof and proof[0] in ('primary','active_alias') else 'legacy_primary' if peer is not None else None
+ empty=dict(available=peer is not None,availability_reason=reason,proof_kind=proof_kind,window_days=days,hot_retention_days=TG_HOT_RETENTION_DAYS,window_partial=days>TG_HOT_RETENTION_DAYS,scanned=0,unique=0,duplicates=0,topics={},truncated=False,total=0,page=1,filter=topic,items=[],publication_ready=False,human_review_required=True)
  if peer is None:return empty
  # Bounded by one observed public source and seven-day window. Exact current
  # revision, tombstones removed. No original text copied to ledger or export.
@@ -911,8 +965,7 @@ def editorial_tg_references_impl(event_id,revision,now=None):
    for url in (record.get('url'),record.get('reply_url')):
     m=re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+event_id.split(':')[1]+r'/post-([1-9][0-9]{0,19})',url) if isinstance(url,str) else None
     if m:known.add(m[1])
-  handles=[name for name, in c.execute("""SELECT DISTINCT lower(s.name) FROM sources s JOIN channel_info i ON i.peer=s.peer
-   WHERE i.public_broadcast=1 AND lower(i.username)=lower(s.name) AND s.success>0 ORDER BY lower(s.name) LIMIT 513""")]
+  handles=editorial_observed_tg_handles(c,513)
   # No unbounded source fanout. Public policy is rechecked rather than inferred.
   peers=[]
   for handle in handles[:512]:
@@ -3430,7 +3483,8 @@ class Panel(BaseHTTPRequestHandler):
     manual_video_counts=dict(c.execute('SELECT state,count(*) FROM manual_video_links GROUP BY state'))
     tg=c.execute("SELECT count(*),sum(CASE WHEN status='Опрос OK' THEN 1 ELSE 0 END) FROM sources").fetchone()
     tg_public=c.execute("SELECT count(*) FROM sources s JOIN channel_info i ON i.peer=s.peer WHERE i.public_broadcast=1 AND lower(i.username)=lower(s.name) AND s.success>0").fetchone()[0]
-    tg_eligible=sum(editorial_tg_public_peer(c,name) is not None for name, in c.execute("SELECT DISTINCT lower(s.name) FROM sources s JOIN channel_info i ON i.peer=s.peer WHERE i.public_broadcast=1 AND lower(i.username)=lower(s.name) AND s.success>0").fetchall())
+    tg_eligible=sum(editorial_tg_public_peer(c,name) is not None for name in editorial_observed_tg_handles(c,513))
+    if official_tg.get('proof_kind')=='active_alias' and not c.execute("SELECT 1 FROM sources s JOIN channel_info i ON i.peer=s.peer WHERE i.public_broadcast=1 AND lower(i.username)=lower(s.name) AND lower(s.name)=? AND s.success>0",(EDITORIAL_OFFICIAL_TG_HANDLE,)).fetchone():tg_public+=1
     radar_stats={'groups':0,'copy_groups':0,'copies':0,'distinct_texts':0,'legacy_groups':0,'last_rebuild':0}
     radar_cols={r[1] for r in c.execute('PRAGMA table_info(radar_events)')}
     if {'distinct_texts','copy_count','channel_count'}<=radar_cols:
@@ -3834,12 +3888,23 @@ async def main():
     if not capacity():break
     try:
      await wait_provider()
-     entity=entities.get(name)
+     official=name.lower()==EDITORIAL_OFFICIAL_TG_HANDLE
+     # The single official channel must be freshly resolved at its normal
+     # scheduled poll, not forever trust the in-memory entity.
+     entity=None if official else entities.get(name)
      if entity is None:
-      entity=await client.get_entity(int(name) if name.lstrip('-').isdigit() else name);entities[name]=entity
-     peer=utils.get_peer_id(entity)
+      entity=await client.get_entity(int(name) if name.lstrip('-').isdigit() else name)
+      if not official:entities[name]=entity
+     old_peer=peer;peer=utils.get_peer_id(entity)
+     rejected=False
      with db() as c:
-      if not c.execute('UPDATE sources SET peer=? WHERE name=?',(peer,name)).rowcount:continue
+      if official and not official_tg_observe(c,name,old_peer,peer,entity,int(time.time())):
+       c.execute("UPDATE sources SET status='Официальный канал: требуется подтверждение',checked=?,next_due=0 WHERE name=?",(int(time.time()),name))
+       if not c.execute('SELECT 1 FROM sources WHERE peer=? AND lower(name)<>?',(old_peer,EDITORIAL_OFFICIAL_TG_HANDLE)).fetchone():active.discard(old_peer)
+       rejected=True
+      elif not c.execute('UPDATE sources SET peer=? WHERE name=?',(peer,name)).rowcount:rejected=True
+     if rejected:
+      await asyncio.sleep(2);continue
      active.add(peer)
      username=getattr(entity,'username',None)
      public_broadcast=int(getattr(entity,'broadcast',False) is True and isinstance(username,str) and username.lower()==name.lower())
@@ -3870,11 +3935,17 @@ async def main():
       else:
        c.execute('UPDATE sources SET peer=?,status=?,checked=?,success=?,next_due=0 WHERE name=?',(peer,'Опрос OK',now,now,name))
     except errors.FloodWaitError as e:
-     with db() as c:c.execute('UPDATE sources SET status=? WHERE name=?',(f'FloodWait {e.seconds}s',name))
+     with db() as c:
+      official_tg_observation_failed(c,name,int(time.time()))
+      if name.lower()==EDITORIAL_OFFICIAL_TG_HANDLE and not c.execute('SELECT 1 FROM sources WHERE peer=? AND lower(name)<>?',(peer,EDITORIAL_OFFICIAL_TG_HANDLE)).fetchone():active.discard(peer)
+      c.execute('UPDATE sources SET status=? WHERE name=?',(f'FloodWait {e.seconds}s',name))
      pause_provider(e.seconds+5);await asyncio.sleep(e.seconds+5)
     except Exception as e:
      entities.pop(name,None)
-     with db() as c:c.execute('UPDATE sources SET status=?,checked=?,next_due=0 WHERE name=?',(type(e).__name__,int(time.time()),name))
+     with db() as c:
+      official_tg_observation_failed(c,name,int(time.time()))
+      if name.lower()==EDITORIAL_OFFICIAL_TG_HANDLE and not c.execute('SELECT 1 FROM sources WHERE peer=? AND lower(name)<>?',(peer,EDITORIAL_OFFICIAL_TG_HANDLE)).fetchone():active.discard(peer)
+      c.execute('UPDATE sources SET status=?,checked=?,next_due=0 WHERE name=?',(type(e).__name__,int(time.time()),name))
     await asyncio.sleep(2)
    await asyncio.sleep(15)
  async def maintenance():

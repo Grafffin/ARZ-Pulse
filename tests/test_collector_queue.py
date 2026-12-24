@@ -12,6 +12,7 @@ class Scenario:
   with self.db() as c:
    c.executescript("""CREATE TABLE sources(name TEXT PRIMARY KEY,peer INTEGER,history INTEGER,cursor INTEGER,checked INTEGER,success INTEGER,interval INTEGER,next_due INTEGER,status TEXT);
     CREATE TABLE channel_info(peer INTEGER PRIMARY KEY,title TEXT,username TEXT,public_broadcast INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE official_tg_identity(handle TEXT PRIMARY KEY,peer INTEGER,proof TEXT NOT NULL,observed INTEGER NOT NULL);
     CREATE TABLE messages(chat INTEGER,id INTEGER,ts INTEGER,media INTEGER);
     CREATE TABLE attachments(chat INTEGER,id INTEGER,kind TEXT,path TEXT,PRIMARY KEY(chat,id));""")
    c.executemany("INSERT INTO sources VALUES(?, ?,0,0,0,123,300,0,'initial')",[(str(k),k) for k in fixture])
@@ -21,11 +22,15 @@ class Scenario:
   env=dict(db=self.db,client=self,active=set(),capacity=lambda:True,store=self.store,
    utils=types.SimpleNamespace(get_peer_id=lambda x:x.peer),
    errors=types.SimpleNamespace(FloodWaitError=FloodWaitError),asyncio=types.SimpleNamespace(sleep=self.sleep),time=time,wait_provider=self.wait_provider,pause_provider=lambda s:None)
-  exec(compile(ast.Module(body=[refresh],type_ignores=[]),source,'exec'),env)
+  extra=[n for n in tree.body if (isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='EDITORIAL_OFFICIAL_TG_HANDLE' for t in n.targets)) or (isinstance(n,ast.FunctionDef) and n.name in ('official_tg_entity_proof','official_tg_observe','official_tg_observation_failed'))]
+  exec(compile(ast.Module(body=extra+[refresh],type_ignores=[]),source,'exec'),env)
   self.refresh=env['refresh']
  def db(self):
   return sqlite3.connect(self.file)
  async def get_entity(self,key):
+  if key=='arizona_rpcom':
+   self.calls.append(key)
+   return self.official_entity
   key=int(key);self.calls.append(key)
   if self.fetch_error==key:raise FloodWaitError(7)
   return types.SimpleNamespace(peer=key,title=str(key),username='channel'+str(key))
@@ -83,6 +88,18 @@ def check(source='app.py'):
  s=Scenario(source,{i:[] for i in range(1,140)});s.run()
  assert len(s.calls)==139 and sum(s.sleeps)==293
  print('PASS 139 due sources: 293 seconds mandatory sleeps, all discovered')
+ p=-1001234567890;s=Scenario(source,{p:[1,2],2:[1]})
+ s.sql("UPDATE sources SET name='arizona_rpcom' WHERE peer=?",(p,))
+ s.official_entity=types.SimpleNamespace(peer=p,title='fixture',username=None,broadcast=True,usernames=[types.SimpleNamespace(username='arizona_rpcom',active=True)])
+ s.run();assert s.state(p)[0]==2 and s.state(p)[4]=='Опрос OK'
+ assert s.sql("SELECT proof FROM official_tg_identity")==[('active_alias',)]
+ s.run();assert s.calls.count('arizona_rpcom')==1
+ s.sql('UPDATE sources SET checked=0 WHERE peer=?',(p,));s.official_entity.usernames[0].active=False
+ s.run();assert s.calls.count('arizona_rpcom')==2 and s.state(p)[0]==2
+ assert s.sql("SELECT proof FROM official_tg_identity")==[('unmatched',)]
+ s.sql('UPDATE sources SET checked=0 WHERE peer=?',(p,));s.official_entity.usernames[0].active=True;s.official_entity.peer=-1001234567891
+ s.run();assert s.state(p)[0]==2 and s.sql("SELECT proof FROM official_tg_identity")==[('peer_changed',)]
+ print('PASS official alias is resolved at scheduled poll, inactive alias and changed peer fail closed; cursor unchanged')
 with sqlite3.connect(':memory:') as c:
  old=c.execute("SELECT cast(strftime('%s','now') as integer)+300<=strftime('%s','now')").fetchone()[0]
  new=c.execute("SELECT cast(strftime('%s','now') as integer)+300<=cast(strftime('%s','now') as integer)").fetchone()[0]

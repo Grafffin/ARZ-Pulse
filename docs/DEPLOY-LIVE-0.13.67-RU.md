@@ -1,0 +1,9 @@
+# ARZ Pulse 0.13.67 — live, 24.12.2026
+05:09–05:13 разработка/проверка; 05:15–05:16 выкладка и health. Код a83e7878a14105e6fbea184e470c358d81ae38e1; 73/73 тестов, $0.
+DEPLOYED, active, panel_http 401, backup release-m3c1s8hm, free_bytes 17160880128.
+SHA app.py 64fb0967db9690c55b5972a62d8dfa9afaf3d28f026ad42d25ecc4f1264fec69; panel_ui.py 06c2aa0311f4fb8d90476ca1facb56884727cf8eade3d96edf8787798657a9da. Остальные файлы не изменены.
+Фактические данные: 67/68 YT прошли; все 6 новых успешны. Единственный старый UCblhOXdqbl59oDR_-HEDCLw playlistItems 404 playlistNotFound, enabled с отложенным штатным повтором next_due=1798082481; не форсировать. 2957 метаданных видео, 2337 описаний, 646 дневных единиц, forecast 2421/2500.
+Форум 329/332, 47 ответов +2 без ответа, 238 thread +1 deferred; 13 agreement/24 body_missing/7 partial/1 queued, 14 ещё без прямой проверки, 2415 recent backfill. forum.3870 штатно повторился с timeout, следующий срок 1798078459; forum.1217 ожидает штатного срока 1798075511; forum.2461 disabled 404. 
+Официальная TG лента: available=false, **username_mismatch**. Это доказанная причина в текущей DB-проверке, но ещё не доказано конкретное содержание ответа MTProto. Документация Telegram по active aliases объясняет вероятную причину: https://core.telegram.org/constructor/channel и https://core.telegram.org/api/fragment. Не ослаблять проверку.
+Concrete: 0 ready; 6266 no_direct_evidence, 62 basis_missing_or_invalid, 13 outside_window, 9 conflict, 7 secondary_only. Это 6357 карточек, каждая по первому неудовлетворённому условию. Не утверждаем, что 6266 отдельных новостей или что все темы прочитаны. 
+435 media done, 0 failed; TG 125/128. RAM 537116672/2147483648, OOM=0. Счётчики intake пусты сразу после запуска, необходимо наблюдать штатные листинги (не форсировать). 

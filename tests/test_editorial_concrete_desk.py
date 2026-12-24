@@ -39,7 +39,11 @@ with tempfile.TemporaryDirectory() as d:
  assert found(fresh='day')==expected-{'forum:115'}
  assert found(fresh='week')==expected and found(fresh='archive')==set()
  assert found(server='Drake')=={'forum:111','forum:115','forum:301'}
- with m.db() as c:assert m.editorial_concrete_counts(c,now)==dict(auction=1,complaint=2,official_update=1)
+ with m.db() as c:
+  assert m.editorial_concrete_counts(c,now)==dict(auction=1,complaint=2,official_update=1)
+  counts,reasons=m.editorial_concrete_summary(c,now)
+  assert counts==dict(auction=1,complaint=2,official_update=1)
+  assert reasons==dict(ready=4,conflict=1,dirty=1,dismissed=1,no_direct_evidence=1,outside_window=1,basis_missing_or_invalid=5),reasons
  assert m.editorial_desk_counts(now)['concrete']==4
  # Existing signal view still includes recognized and unrecognized replies.
  assert m.editorial_rows({'focus':['signals']})[1]>4
@@ -61,6 +65,7 @@ with tempfile.TemporaryDirectory() as d:
   assert 'Дата конкретного основания' in body and 'не доказанный факт' in body and 'Фиктивная жалоба 115' in body and 'Фиктивная жалоба 112' not in body
   with urllib.request.urlopen(urllib.request.Request(base+'/healthz',headers={'Host':'127.0.0.1:8788'})) as resp:j=json.loads(resp.read())
   assert j['editorial_concrete_week']==dict(auction=1,complaint=1,official_update=1)
-  assert 'Fixture_Game' not in json.dumps(j['editorial_concrete_week'])
+  assert j['editorial_concrete_reasons']['stale_or_other']==1 and sum(j['editorial_concrete_reasons'].values())==14
+  assert 'Fixture_Game' not in json.dumps(j['editorial_concrete_week'])+json.dumps(j['editorial_concrete_reasons'])
  finally:s.shutdown();s.server_close();th.join()
  print('PASS concrete-evidence lane: current explicit dated official/reply/agreement only, age on evidence not last activity, scope/source/dirty/conflict/dismissed/stale guards, no publication claim')

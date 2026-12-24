@@ -98,7 +98,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.66'
+APP_VERSION='0.13.67'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -196,13 +196,25 @@ def editorial_identity(provider,remote,url):
  if provider=='official_help' and re.fullmatch(r'[0-9]{6,20}',remote) and re.fullmatch(r'https://chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/'+re.escape(remote)+r'-[A-Za-z0-9_-]+',url):return 'official:'+remote
  if provider=='arzhub_changes' and re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}',remote) and url=='https://arzhub.top/items/changes/'+remote:return 'arzhub:'+remote
  return None
-def editorial_touch(c,provider,remote,url,now):
+EDITORIAL_PROVIDERS=frozenset(('forum_thread','forum_result','forum_candidate','official_help','arzhub_changes'))
+def editorial_touch(c,provider,remote,url,now,evidence_changed=True):
+ if provider not in EDITORIAL_PROVIDERS:return 'ignored'
  eid=editorial_identity(provider,remote,url)
- if not eid:return
- old=c.execute('SELECT event_id FROM editorial_members WHERE provider=? AND remote_id=?',(provider,remote)).fetchone()
- if old and old[0]!=eid:c.execute('INSERT OR IGNORE INTO editorial_dirty VALUES(?,?)',(old[0],now))
- c.execute('INSERT INTO editorial_members VALUES(?,?,?) ON CONFLICT(provider,remote_id) DO UPDATE SET event_id=excluded.event_id',(provider,remote,eid))
+ old=c.execute('SELECT m.event_id,e.event_id IS NOT NULL FROM editorial_members m LEFT JOIN editorial_events e ON e.event_id=m.event_id WHERE m.provider=? AND m.remote_id=?',(provider,remote)).fetchone()
+ if not eid:
+  if old and old[0]!='excluded':
+   c.execute('INSERT OR IGNORE INTO editorial_dirty VALUES(?,?)',(old[0],now))
+   c.execute("UPDATE editorial_members SET event_id='excluded' WHERE provider=? AND remote_id=?",(provider,remote))
+   return 'invalidated'
+  return 'ignored'
+ # No-op: membership and exact evidence/ref state unchanged, existing event
+ # already reconciled. A missing event/membership must still be repaired.
+ if old and old[0]==eid and old[1] and not evidence_changed:return 'unchanged'
+ if old and old[0]!=eid and old[0]!='excluded':c.execute('INSERT OR IGNORE INTO editorial_dirty VALUES(?,?)',(old[0],now))
+ if not old or old[0]!=eid:
+  c.execute('INSERT INTO editorial_members VALUES(?,?,?) ON CONFLICT(provider,remote_id) DO UPDATE SET event_id=excluded.event_id',(provider,remote,eid))
  c.execute('INSERT OR IGNORE INTO editorial_dirty VALUES(?,?)',(eid,now))
+ return 'queued'
 def editorial_mark_post(c,provider,remote,now):
  row=c.execute('SELECT event_id FROM editorial_members WHERE provider=? AND remote_id=?',(provider,remote)).fetchone()
  if row:c.execute('INSERT OR IGNORE INTO editorial_dirty VALUES(?,?)',(row[0],now))
@@ -491,10 +503,30 @@ def editorial_youtube_citation_desk(reason='all',page=1,now=None):
 
 # Concrete evidence ready for human review, never a publish/verification flag.
 EDITORIAL_BASIS_TS="CASE WHEN e.kind='official_update' AND e.verification='official_reference' THEN coalesce(m.official_basis,0) WHEN e.kind='complaint' AND e.verification='reply_available' AND editorial_known_scope(e.scope)=1 THEN coalesce(m.complaint_basis,0) WHEN e.kind='auction' AND e.verification='same_post_agreement' AND editorial_known_scope(e.scope)=1 THEN coalesce(m.auction_basis,0) ELSE 0 END"
-EDITORIAL_CONCRETE="("+EDITORIAL_BASIS_TS+")>=max(1,editorial_basis_cutoff()) AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id) AND NOT EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(e.evidence) THEN e.evidence ELSE '[]' END) j LEFT JOIN external_entries z ON z.provider=json_extract(j.value,'$.provider') AND z.remote_id=json_extract(j.value,'$.id') WHERE editorial_basis_identity(json_extract(j.value,'$.provider'),json_extract(j.value,'$.id'),json_extract(j.value,'$.url'))=e.event_id AND (z.revision IS NULL OR z.revision<>json_extract(j.value,'$.revision')))"
-def editorial_concrete_counts(c,now):
+EDITORIAL_STALE="EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(e.evidence) THEN e.evidence ELSE '[]' END) j LEFT JOIN external_entries z ON z.provider=json_extract(j.value,'$.provider') AND z.remote_id=json_extract(j.value,'$.id') WHERE editorial_basis_identity(json_extract(j.value,'$.provider'),json_extract(j.value,'$.id'),json_extract(j.value,'$.url'))=e.event_id AND (z.revision IS NULL OR z.revision<>json_extract(j.value,'$.revision')))"
+EDITORIAL_CONCRETE="("+EDITORIAL_BASIS_TS+")>=max(1,editorial_basis_cutoff()) AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id) AND NOT "+EDITORIAL_STALE
+def editorial_concrete_summary(c,now):
+ # Same exact gate as the concrete desk. A single grouped query counts the
+ # positive lane and the first unmet condition; no source IDs/text, no inference.
  editorial_basis_register(c,now)
- return dict(c.execute(EDITORIAL_SOURCE_CTE+" SELECT e.kind,count(*) FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id WHERE "+EDITORIAL_CONCRETE+" GROUP BY e.kind"))
+ reason="""CASE WHEN ("""+EDITORIAL_CONCRETE+""") THEN 'ready'
+ WHEN """+EDITORIAL_REVIEW_STATE+"""='dismissed' THEN 'dismissed'
+ WHEN e.verification='conflict' THEN 'conflict'
+ WHEN e.verification='unavailable' THEN 'unavailable'
+ WHEN EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id) THEN 'dirty'
+ WHEN e.kind='secondary_change' THEN 'secondary_only'
+ WHEN e.verification NOT IN ('official_reference','reply_available','same_post_agreement') THEN 'no_direct_evidence'
+ WHEN ("""+EDITORIAL_STALE+""") THEN 'stale_or_other'
+ WHEN e.kind IN ('complaint','auction') AND editorial_known_scope(e.scope)=0 THEN 'scope_unconfirmed'
+ WHEN ("""+EDITORIAL_BASIS_TS+""")=0 THEN 'basis_missing_or_invalid'
+ WHEN ("""+EDITORIAL_BASIS_TS+""")<max(1,editorial_basis_cutoff()) THEN 'outside_window'
+ ELSE 'stale_or_other' END"""
+ counts={};reasons={}
+ for kind,why,n in c.execute(EDITORIAL_SOURCE_CTE+" SELECT e.kind,"+reason+" AS reason,count(*) FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id GROUP BY e.kind,reason"):
+  if why=='ready':counts[kind]=n
+  reasons[why]=reasons.get(why,0)+n
+ return counts,reasons
+def editorial_concrete_counts(c,now):return editorial_concrete_summary(c,now)[0]
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
  'signals':"e.verification IN ('reply_available','same_post_agreement','official_reference') AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)",
@@ -695,6 +727,31 @@ def editorial_public_tg_peers(c):
 # Separate read-only intake; never declares a Telegram post a proven event,
 # never creates an editorial record or queries Telegram during a desk read.
 EDITORIAL_OFFICIAL_TG_HANDLE='arizona_rpcom'
+TG_HOT_RETENTION_DAYS=3
+
+def editorial_official_tg_availability(c):
+ # Diagnostic only for the single verified, public project handle.
+ # No usernames, IDs, peer values, payloads, exception text or messages returned.
+ h=EDITORIAL_OFFICIAL_TG_HANDLE
+ peer=editorial_tg_public_peer(c,h)
+ if peer is not None:return peer,'ok'
+ if c.execute('SELECT 1 FROM removed_sources WHERE name=?',(h,)).fetchone():return None,'removed'
+ rows=c.execute("SELECT s.peer,s.success,i.peer,i.username,i.public_broadcast FROM sources s LEFT JOIN channel_info i ON i.peer=s.peer WHERE lower(s.name)=? LIMIT 3",(h,)).fetchall()
+ if not rows:return None,'source_missing'
+ if len(rows)>1:return None,'ambiguous_source'
+ p,success,observed,username,public=rows[0]
+ if not success or success<=0:return None,'no_success'
+ if type(p) is not int or p>=-1000000000000:return None,'peer_missing_or_invalid'
+ if observed is None:return None,'not_observed'
+ if not isinstance(username,str) or username.lower()!=h:return None,'username_mismatch'
+ if public!=1:return None,'not_public_broadcast'
+ cat=c.execute('SELECT payload FROM catalog WHERE id=? AND platform=?',('tg:'+h,'tg')).fetchone()
+ if not cat:return None,'catalog_missing'
+ try:item=json.loads(cat[0])
+ except (ValueError,TypeError):return None,'catalog_invalid'
+ if not editorial_tg_policy(item,h):return None,'catalog_policy'
+ return None,'unresolved'
+
 EDITORIAL_OFFICIAL_TG_TOPICS={
  'update':r'обновлен|обнова|патч|исправлен|изменени|нововведен|новая механик|новые фишк',
  'operations':r'техническ|техработ|перезапуск|сервера? (?:недоступ|работа|открыт)|лаунчер|стабильност',
@@ -713,11 +770,11 @@ def editorial_official_tg_teaser(text):
  first=re.sub(r'(?<!\w)(?:\+?\d[\s().-]*){8,}(?!\w)','',first)
  first=' '.join(first.split())
  return (first[:110].rstrip()+'…') if len(first)>110 else first
-def editorial_official_tg_desk(c,now,days=7,topic='all',page=1,include_items=True):
- if days not in (1,7) or topic not in ('all','other',*EDITORIAL_OFFICIAL_TG_TOPICS) or type(page) is not int or not 1<=page<=100000:raise ValueError('bad official desk filter')
+def editorial_official_tg_desk(c,now,days=3,topic='all',page=1,include_items=True):
+ if days not in (1,3,7) or topic not in ('all','other',*EDITORIAL_OFFICIAL_TG_TOPICS) or type(page) is not int or not 1<=page<=100000:raise ValueError('bad official desk filter')
  handle=EDITORIAL_OFFICIAL_TG_HANDLE
- peer=editorial_tg_public_peer(c,handle)
- empty=dict(available=peer is not None,window_days=days,scanned=0,unique=0,duplicates=0,topics={},truncated=False,total=0,page=1,filter=topic,items=[],publication_ready=False,human_review_required=True)
+ peer,reason=editorial_official_tg_availability(c)
+ empty=dict(available=peer is not None,availability_reason=reason,window_days=days,hot_retention_days=TG_HOT_RETENTION_DAYS,window_partial=days>TG_HOT_RETENTION_DAYS,scanned=0,unique=0,duplicates=0,topics={},truncated=False,total=0,page=1,filter=topic,items=[],publication_ready=False,human_review_required=True)
  if peer is None:return empty
  # Bounded by one observed public source and seven-day window. Exact current
  # revision, tombstones removed. No original text copied to ledger or export.
@@ -2910,19 +2967,24 @@ def external_save(sid,entries,headers,now,issues=None,listing_count=None):
   row=c.execute('SELECT provider,baseline,enabled,interval FROM external_sources WHERE id=?',(sid,)).fetchone()
   if not row or not row[2]:return False
   provider,baseline,_,interval=row
-  changed=set()
+  changed=set();editorial_actions={}
   for entry in entries:
    remote,title,url=entry[:3];pub,flags=entry[3:5] if len(entry)==5 else ('','')
+   before=None
+   if provider in EDITORIAL_PROVIDERS or sid.startswith('forum.'):
+    before=c.execute('SELECT title,url,published_label,flags,EXISTS(SELECT 1 FROM external_refs r WHERE r.source_id=? AND r.provider=e.provider AND r.remote_id=e.remote_id) FROM external_entries e WHERE provider=? AND remote_id=?',(sid,provider,remote)).fetchone()
    if sid.startswith('forum.'):
     c.execute('INSERT INTO external_refs VALUES(?,?,?,?) ON CONFLICT(source_id,provider,remote_id) DO UPDATE SET last_seen=excluded.last_seen',(sid,provider,remote,now))
     flags=external_forum_canonical_flags(c,provider,remote,flags)
-    before=c.execute('SELECT title,url,published_label,flags FROM external_entries WHERE provider=? AND remote_id=?',(provider,remote)).fetchone()
     if before is None or before[:3]!=(title,url,pub) or before[3].split(' · ',1)[-1]!=flags.split(' · ',1)[-1]:changed.add(remote)
    c.execute("""INSERT INTO external_entries(provider,remote_id,title,url,first_seen,last_seen,baseline,published_label,flags) VALUES(?,?,?,?,?,?,?,?,?)
     ON CONFLICT(provider,remote_id) DO UPDATE SET revision=revision+CASE WHEN title<>excluded.title OR url<>excluded.url OR published_label<>excluded.published_label OR (CASE WHEN provider LIKE 'forum_%' AND instr(flags,' · ')>0 AND instr(excluded.flags,' · ')>0 THEN substr(flags,instr(flags,' · ')+3)<>substr(excluded.flags,instr(excluded.flags,' · ')+3) ELSE flags<>excluded.flags END) THEN 1 ELSE 0 END,
     title=excluded.title,url=excluded.url,last_seen=excluded.last_seen,published_label=excluded.published_label,flags=excluded.flags""",(provider,remote,title,url,now,now,0 if baseline else 1,pub,flags))
    if not sid.startswith('forum.'):c.execute('INSERT INTO external_refs VALUES(?,?,?,?) ON CONFLICT(source_id,provider,remote_id) DO UPDATE SET last_seen=excluded.last_seen',(sid,provider,remote,now))
-   editorial_touch(c,provider,remote,url,now)
+   action=editorial_touch(c,provider,remote,url,now,evidence_changed=before is None or before[:4]!=(title,url,pub,flags) or not before[4])
+   if action in ('unchanged','queued','invalidated'):editorial_actions[action]=editorial_actions.get(action,0)+1
+  for action,n in editorial_actions.items():
+   c.execute("INSERT INTO counters VALUES(?,?) ON CONFLICT(name) DO UPDATE SET value=value+excluded.value",('editorial_intake_'+action,n))
   if sid.startswith('forum.'):
    external_forum_enqueue(c,sid,entries,baseline,now,changed)
    external_auction_enqueue(c,sid,entries,baseline,now,changed)
@@ -3156,7 +3218,7 @@ def seed_telegram():
 seed_telegram()
 def config(): return json.loads((ROOT/'config.json').read_text())
 def archive():
- cutoff=int(time.time())-3*86400
+ cutoff=int(time.time())-TG_HOT_RETENTION_DAYS*86400
  with db() as c:
   rows=c.execute('SELECT * FROM messages WHERE ts<? ORDER BY ts LIMIT 2000',(cutoff,)).fetchall()
   if not rows:return
@@ -3360,7 +3422,8 @@ class Panel(BaseHTTPRequestHandler):
     forum_coverage=forum_coverage_matrix(c)
     forum_listing_sizes=forum_listing_size_summary(c)
     external_timing=forum_queue['timing']
-    editorial_concrete=editorial_concrete_counts(c,int(time.time()))
+    editorial_concrete,editorial_concrete_reasons=editorial_concrete_summary(c,int(time.time()))
+    intake_counts={k.removeprefix('editorial_intake_'):v for k,v in c.execute("SELECT name,value FROM counters WHERE name IN ('editorial_intake_unchanged','editorial_intake_queued','editorial_intake_invalidated')")}
     official_tg=editorial_official_tg_desk(c,int(time.time()),include_items=False);official_tg.pop('items',None)
     scope_conflicts=c.execute("SELECT count(*) FROM editorial_events WHERE verification='conflict' AND instr(scope,', ')>0").fetchone()[0]
     scope_checks=dict(c.execute('SELECT state,count(*) FROM forum_scope_checks GROUP BY state'))
@@ -3391,15 +3454,15 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'external_timing':external_timing,'editorial_concrete_week':editorial_concrete,'editorial_official_tg':official_tg,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'external_timing':external_timing,'editorial_concrete_week':editorial_concrete,'editorial_concrete_reasons':editorial_concrete_reasons,'editorial_intake_since_01367':intake_counts,'editorial_official_tg':official_tg,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-official-tg':
    try:
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=4)
     if set(q)-{'days','topic','p','format'} or any(len(v)!=1 for v in q.values()):raise ValueError()
-    days=q.get('days',['7'])[0];raw=q.get('p',['1'])[0]
-    if days not in ('1','7') or not re.fullmatch(r'[1-9][0-9]{0,5}',raw):raise ValueError()
+    days=q.get('days',['3'])[0];raw=q.get('p',['1'])[0]
+    if days not in ('1','3','7') or not re.fullmatch(r'[1-9][0-9]{0,5}',raw):raise ValueError()
     with db() as c:
      c.execute('BEGIN')
      result=editorial_official_tg_desk(c,int(time.time()),int(days),q.get('topic',['all'])[0],int(raw))

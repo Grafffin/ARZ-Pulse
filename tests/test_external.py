@@ -3,7 +3,8 @@ from panel_ui import external_table,header
 root=tempfile.TemporaryDirectory()
 def db():return sqlite3.connect(pathlib.Path(root.name)/'db.sqlite')
 tree=ast.parse(pathlib.Path('app.py').read_text())
-parts=[n for n in tree.body if (isinstance(n,(ast.FunctionDef,ast.ClassDef,ast.AsyncFunctionDef)) and n.name.startswith(('external_','ExternalNoRedirect','editorial_'))) or (isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and (t.id.startswith('EXT') or t.id=='_ext_robots_cache') for t in n.targets))]
+parts=[n for n in tree.body if (isinstance(n,(ast.FunctionDef,ast.ClassDef,ast.AsyncFunctionDef)) and n.name.startswith(('external_','ExternalNoRedirect','editorial_'))) or (isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and (t.id.startswith('EXT') or t.id in ('_ext_robots_cache','EDITORIAL_PROVIDERS')) for t in n.targets))]
+with db() as c:c.execute('CREATE TABLE counters(name TEXT PRIMARY KEY,value INTEGER)')
 env=dict(globals(),capacity=lambda:True);exec(compile(ast.Module(body=parts,type_ignores=[]),'app.py','exec'),env)
 init=env['external_init'];parse=env['external_parse_help'];save=env['external_save'];tick=env['external_tick'];toggle=env['external_toggle'];init();init();env['editorial_init']();toggle('arzhub.changes',False)
 def q(sql,args=()):

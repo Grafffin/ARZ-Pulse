@@ -23,6 +23,7 @@ class Fixture:
   schema=next(n for n in tree.body if isinstance(n,ast.With) and 'CREATE TABLE IF NOT EXISTS media_jobs' in ast.unparse(n))
   names={'store','media_active','media_retry','media_finish','media_tick'}
   parts=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name in {'media_kind','media_identity','invalidate_message','lifecycle_deleted','media_generation','encode_image','archive'}]
+  parts += [n for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='TG_HOT_RETENTION_DAYS' for t in n.targets)]
   parts += [n for n in main.body if isinstance(n,(ast.FunctionDef,ast.AsyncFunctionDef)) and n.name in names]
   self.env=dict(globals(),db=self.db,time=self.clock,MEDIA=self.MEDIA,DATA=self.root,client=self,capacity=lambda:self.capacity,heavy_ok=lambda:self.heavy,
       wait_provider=self.wait,pause_provider=self.pauses.append,errors=types.SimpleNamespace(FloodWaitError=FloodWaitError))

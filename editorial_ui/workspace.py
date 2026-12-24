@@ -67,7 +67,7 @@ def _detail(card,params,context=None,review=None,readiness=None,presentation=Non
         if draft_error=="source_conflict":
             return '<a class="button secondary" href="'+e(href(params,id=None,revision=None,entry=None))+'">Вернуться к списку</a>'+draft_html(None,draft_error)
         return empty("Дело недоступно или изменилось","Вернитесь в список и откройте текущую версию.",href(params,id=None,revision=None,entry=None),"Вернуться")
-    if card.get("schema")=="observed_research_card.v1":return observed_detail(card,params,readiness,presentation,draft,draft_error,observed_context,research_plan,plan_error)
+    if card.get("schema")=="observed_research_card.v1":return observed_detail(card,params,readiness,presentation,draft,draft_error,observed_context,research_plan,plan_error,review)
     back=href(params,id=None,revision=None,entry=None)
     critical=card["state"]=="conflict_review"
     text='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(card["headline"])+'</h2><p class="muted">Причина интереса: '+e("Ответ с контекстом" if card.get("why_interesting") else "Проверка текущих свидетельств")+'</p></div>'
@@ -146,11 +146,12 @@ def review_html(card,review,params):
         stale=r["projection"]!=token or r["action"]=="stale_draft" or r["seq"] in reversed_ids
         target=r["payload"].get("target_id")
         out+='<div class="fact">'+badge("superseded" if stale else "done")+' <strong>'+e(action_labels.get(r["action"],"Запись"))+'</strong><p>'+e(r["payload"].get("text",r["payload"].get("reason","")))+'</p>'+('<p class="muted">'+e(target)+'</p>' if target else '')+'</div>'
-    hidden=dict(csrf=review["csrf"],id=card["event_id"],revision=card["revision"],projection=token,seq=seq)
-    hidden.update({k:params[k] for k in ("q","kind","lane") if k in params})
+    case_id=card["event_id"] if card.get("schema")=="complaint_research_dto.v1" else ("story:"+card["key"] if card.get("kind")=="official_story" else card["key"])
+    hidden=dict(csrf=review["csrf"],id=case_id,revision=card["revision"],projection=token,seq=seq)
+    hidden.update({k:params[k] for k in ("q","kind","lane","entry") if k in params})
     h=''.join('<input type="hidden" name="'+e(k)+'" value="'+e(v)+'">' for k,v in hidden.items())
     out+='<form method="post" action="/editorial-workspace-review">'+h+'<label>Заметка или причина отложения<textarea name="text" required maxlength="2000"></textarea></label><div class="row"><button name="action" value="note">Сохранить заметку</button><button name="action" value="defer" class="button secondary">Отложить</button></div></form>'
-    out+='<details class="details"><summary>Связи и откат</summary><p class="muted">Связь — кандидат для проверки, не объединение дел.</p><form method="post" action="/editorial-workspace-review">'+h+'<label>Точное дело и ревизия<input name="target" placeholder="forum:123@2" required maxlength="40"></label><label>Основание<textarea name="text" maxlength="300" required></textarea></label><button name="action" value="link">Предложить связь</button></form>'
+    out+='<details class="details"><summary>Связи и откат</summary><p class="muted">Связь — кандидат для проверки, не объединение дел.</p><form method="post" action="/editorial-workspace-review">'+h+'<label>Точное дело и ревизия<input name="target" placeholder="forum:123@2" required maxlength="128"></label><label>Основание<textarea name="text" maxlength="300" required></textarea></label><button name="action" value="link">Предложить связь</button></form>'
     reversible=[r for r in rows if r["action"] in ("note","defer","link") and r["seq"] not in reversed_ids]
     if reversible:
         opts=''.join('<option value="'+e(r["seq"])+'">'+e(str(r["seq"])+" · "+r["action"])+'</option>' for r in reversed(reversible[-20:]))
@@ -207,7 +208,7 @@ def readiness_html(view,card=None):
     return out+'</section>'
 
 
-def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None):
+def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None):
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
     out='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(presentation.get("headline",LABEL.get(card["kind"],"История")))+'</h2><p class="muted">Только датированные, текущие наблюдения. Итог и фактическое исполнение отдельно.</p></div>'
@@ -222,6 +223,7 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
     out+='</section>'
     out+=draft_html(draft,draft_error)+actual_context_html(observed_context)+plan_html(research_plan,plan_error)
     if readiness:out+=readiness_html(readiness,card)
+    if review is not None:out+=review_html(card,review,params)
     link=presentation.get("legacy_href")
     if link and only_safe_legacy(link):out+='<a class="button secondary" href="'+e(link)+'">Полная прежняя карточка</a>'
     return out

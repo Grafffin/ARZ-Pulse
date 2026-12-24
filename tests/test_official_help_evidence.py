@@ -74,6 +74,25 @@ with tempfile.TemporaryDirectory() as tmp:
    assert 'publication_date_unknown' in next(x for x in data['readiness']['rules'] if x['rule']=='F05')['missing']
    assert next(x for x in data['readiness']['rules'] if x['rule']=='F11')['state']=='blocked'
    h=get(q);assert '10 000 000 000 VC$' in h and 'Изменения обновления' in h and 'Дата публикации неизвестна' in h and 'publication_date_unknown' not in h
+   from editorial_ui.review import ReviewJournal
+   review_key='official:123456';review_revision=rev;review_token=data['dependencies']['projection_token']
+   assert 'Сохранить заметку' in h
+   def review_post(action,text,seq,expected=review_token,revision=review_revision,status=200,**extra):
+    body=urlencode(dict(csrf=m.CSRF,id=review_key,revision=revision,projection=expected,seq=seq,action=action,text=text,kind='official_update',lane='all',entry='radar',**extra)).encode()
+    try:
+     with urllib.request.urlopen(urllib.request.Request(url.replace('-v1','-review'),data=body,headers={'Authorization':auth})) as response:
+      assert response.status==status and 'entry=radar' in response.url
+      return response.read().decode()
+    except urllib.error.HTTPError as error:
+     assert error.code==status,(error.code,error.read())
+   assert 'fixture note multigenre' in review_post('note','fixture note multigenre',0)
+   journal=ReviewJournal(m.DATA/'workspace-review-fixture.db',initialize=False)
+   rows=journal.actions(review_key);assert len(rows)==1 and rows[0]['action']=='note' and rows[0]['projection']==review_token
+   review_post('note','fixture stale note',rows[-1]['seq'],expected='1'*64,status=409)
+   rows=journal.actions(review_key);assert len(rows)==2 and rows[-1]['action']=='stale_draft'
+   review_post('undo','fixture undo',rows[-1]['seq'],action_seq=rows[0]['seq'])
+   assert journal.actions(review_key)[-1]['action']=='undo'
+
  finally:server.shutdown();server.server_close();t.join()
  brief=m.editorial_brief('official:123456',rev)
  outline=brief['local_editorial_outline'];assert outline['state']=='draft_for_review' and not outline['publication_ready'],outline

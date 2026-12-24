@@ -62,6 +62,25 @@ with tempfile.TemporaryDirectory() as tmp:
    from cases.brief.dependencies import digest
    assert result['card']['digest']==digest({k:v for k,v in result['card'].items() if k!='digest'})
    h=get(q);assert 'Главное из источников' in h and 'Проверки по делу' in h and 'Фактический запуск не подтверждён' in h and 'actual_event_execution_unverified' not in h
+   from editorial_ui.review import ReviewJournal
+   review_key='story:'+sid;review_revision=packet['review_token'];review_token=result['dependencies']['projection_token']
+   assert 'Сохранить заметку' in h
+   def review_post(action,text,seq,expected=review_token,revision=review_revision,status=200,**extra):
+    body=urlencode(dict(csrf=m.CSRF,id=review_key,revision=revision,projection=expected,seq=seq,action=action,text=text,kind='official_story',lane='all',entry='radar',**extra)).encode()
+    try:
+     with urllib.request.urlopen(urllib.request.Request(url.replace('-v1','-review'),data=body,headers={'Authorization':auth})) as response:
+      assert response.status==status and 'entry=radar' in response.url
+      return response.read().decode()
+    except urllib.error.HTTPError as error:
+     assert error.code==status,(error.code,error.read())
+   assert 'fixture note multigenre' in review_post('note','fixture note multigenre',0)
+   journal=ReviewJournal(m.DATA/'workspace-review-fixture.db',initialize=False)
+   rows=journal.actions(review_key);assert len(rows)==1 and rows[0]['action']=='note' and rows[0]['projection']==review_token
+   review_post('note','fixture stale note',rows[-1]['seq'],expected='1'*64,status=409)
+   rows=journal.actions(review_key);assert len(rows)==2 and rows[-1]['action']=='stale_draft'
+   review_post('undo','fixture undo',rows[-1]['seq'],action_seq=rows[0]['seq'])
+   assert journal.actions(review_key)[-1]['action']=='undo'
+
    stale=json.loads(get('?'+urlencode(dict(id='story:'+sid,revision='0'*64,kind='official_story',format='json'))))
    assert stale['card'] is None and stale['draft'] is None
  finally:server.shutdown();server.server_close();t.join()

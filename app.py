@@ -7348,42 +7348,41 @@ class Panel(BaseHTTPRequestHandler):
    try:
     size=int(self.headers.get('Content-Length','0'))
     if not 0<size<=16000:raise ValueError('review size')
-    f=urllib.parse.parse_qs(self.rfile.read(size).decode(),strict_parsing=True,keep_blank_values=True,max_num_fields=11)
+    f=urllib.parse.parse_qs(self.rfile.read(size).decode(),strict_parsing=True,keep_blank_values=True,max_num_fields=13)
     required={'csrf','id','revision','projection','seq','action','text'}
-    if not required<=set(f) or set(f)-required-{'q','kind','lane','target','action_seq'} or any(len(v)!=1 for v in f.values()) or not hmac.compare_digest(f['csrf'][0],CSRF):raise ValueError('review fields')
+    if not required<=set(f) or set(f)-required-{'q','kind','lane','entry','target','action_seq'} or any(len(v)!=1 for v in f.values()) or not hmac.compare_digest(f['csrf'][0],CSRF):raise ValueError('review fields')
     p={k:v[0] for k,v in f.items()}
-    if not re.fullmatch(r'forum:[1-9][0-9]{0,19}',p['id']) or not re.fullmatch(r'[1-9][0-9]{0,9}',p['revision']) or not re.fullmatch(r'[0-9]{1,10}',p['seq']) or p['action'] not in ('note','defer','link','split','undo') or p['projection']=='0'*64:raise ValueError('review scope')
-    if len(p.get('q',''))>100 or p.get('kind','all') not in ('all','complaint','auction','official_story','official_update','secondary_change') or p.get('lane','all') not in ('all','primary','research'):raise ValueError('review return filters')
+    from editorial_ui.review_targets import valid_revision,current_target
+    if not valid_revision(p['id'],p['revision']) or not re.fullmatch(r'[0-9]{1,10}',p['seq']) or p['action'] not in ('note','defer','link','split','undo') or not re.fullmatch(r'[0-9a-f]{64}',p['projection']) or p['projection']=='0'*64:raise ValueError('review scope')
+    if len(p.get('q',''))>100 or p.get('kind','all') not in ('all','complaint','auction','official_story','official_update','secondary_change') or p.get('lane','all') not in ('all','primary','research') or p.get('entry','') not in ('','radar'):raise ValueError('review return filters')
     if ('target' in p)!=(p['action']=='link') or ('action_seq' in p)!=(p['action'] in ('split','undo')):raise ValueError('review action fields')
     from contextlib import closing
     from types import SimpleNamespace
-    from cases.brief.observed import read_complaint_dto
-    from cases.brief.dependencies import dependency_map
     from editorial_ui.review import ReviewJournal
-    adapter=SimpleNamespace(EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN)
+    adapter=SimpleNamespace(EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references)
     with closing(db()) as c:
+     if (DATA/'youtube-cache.db').is_file():external_yt_attach(c)
      c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
-     row=c.execute("SELECT revision FROM editorial_events WHERE event_id=? AND kind='complaint'",(p['id'],)).fetchone()
-     if not row:self.send_error(404);return
-     card=read_complaint_dto(adapter,c,p['id'],row[0],int(time.time()))
+     now=int(time.time());current=current_target(adapter,c,p['id'],now)
+     if not current:self.send_error(404);return
      if p['action']=='link':
-      match=re.fullmatch(r'(forum:[1-9][0-9]{0,19})@([1-9][0-9]{0,9})',p['target'])
-      if not match:raise ValueError('target')
-      target=read_complaint_dto(adapter,c,match[1],int(match[2]),int(time.time()))
-      if not target:self.send_error(409,'Target changed');return
-      action_payload=dict(target_id=match[1],target_projection=dependency_map(target)['projection_token'],reason=p['text'])
+      key,sep,rev=p['target'].rpartition('@')
+      if not sep or not valid_revision(key,rev) or key==p['id']:raise ValueError('target')
+      target=current_target(adapter,c,key,now)
+      if not target or target['revision']!=rev or not target['projection']:self.send_error(409,'Target changed');return
+      action_payload=dict(target_id=key,target_projection=target['projection'],reason=p['text'])
      elif p['action'] in ('split','undo'):
       if not re.fullmatch(r'[1-9][0-9]{0,9}',p['action_seq']):raise ValueError('action target')
       action_payload=dict(action_seq=int(p['action_seq']),reason=p['text'])
      else:action_payload={'text':p['text']}
      c.rollback()
-    token=dependency_map(card)['projection_token'] if card and str(row[0])==p['revision'] else '0'*64
-    result=ReviewJournal(DATA/'workspace-review-fixture.db').apply(case_id=p['id'],current_projection=token,expected_projection=p['projection'],expected_seq=int(p['seq']),action=p['action'],payload=action_payload,now=int(time.time()))
+    token=current['projection'] if current['projection'] and current['revision']==p['revision'] else '0'*64
+    result=ReviewJournal(DATA/'workspace-review-fixture.db').apply(case_id=p['id'],current_projection=token,expected_projection=p['projection'],expected_seq=int(p['seq']),action=p['action'],payload=action_payload,now=now)
     if result['state'] in ('conflict','conflict_draft_saved'):
      self.send_error(409,'Evidence changed; note draft preserved' if result['state']=='conflict_draft_saved' else 'Evidence changed');return
    except (ValueError,TypeError):self.send_error(400);return
    except Exception:self.send_error(503,'Local review unavailable');return
-   self.send_response(303);self.send_header('Location','/editorial-workspace-v1?'+urllib.parse.urlencode(dict(id=p['id'],revision=row[0],**{k:p[k] for k in ('q','kind','lane') if k in p})));self.send_header('Cache-Control','no-store');self.end_headers();return
+   self.send_response(303);self.send_header('Location','/editorial-workspace-v1?'+urllib.parse.urlencode(dict(id=p['id'],revision=current['revision'] or p['revision'],**{k:p[k] for k in ('q','kind','lane','entry') if k in p})));self.send_header('Cache-Control','no-store');self.end_headers();return
   try:
    size=int(self.headers.get('Content-Length','0'))
    if not 0<size<=8388608:raise ValueError()
@@ -7636,11 +7635,13 @@ class Panel(BaseHTTPRequestHandler):
     if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],research_plan=view['research_plan'],plan_error=view['plan_error'],primary_count=None if p.get('section') in ('radar','checks') else len(view['desk']['primary']),research_count=None if p.get('section') in ('radar','checks') else len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
     else:
      review=None;queue=None
-     if view['card'] and view['card'].get('schema')=='complaint_research_dto.v1':
+     if view['card'] and view['dependencies']:
+      rcard=view['card']
+      case_key=rcard['event_id'] if rcard.get('schema')=='complaint_research_dto.v1' else ('story:'+rcard['key'] if rcard.get('kind')=='official_story' else rcard['key'])
       review_rows=[];rp=DATA/'workspace-review-fixture.db'
       if rp.is_file():
        from editorial_ui.review import ReviewJournal
-       review_rows=ReviewJournal(rp,initialize=False).actions(view['card']['event_id'])
+       review_rows=ReviewJournal(rp,initialize=False).actions(case_key)
       review=dict(rows=review_rows,projection=view['dependencies']['projection_token'],csrf=CSRF)
      qp=DATA/'workspace-queue-fixture.db'
      if p.get('section')=='checks' and qp.is_file():

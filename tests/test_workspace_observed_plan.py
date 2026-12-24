@@ -69,6 +69,17 @@ class ObservedPlan(unittest.TestCase):
      with urllib.request.urlopen(urllib.request.Request(base+path,headers={"Authorization":auth}),timeout=10) as r:return r.read().decode()
     data=json.loads(get(q+"&format=json"));self.assertIsNone(data["plan_error"]);self.assertEqual(data["observed_context"],ctx);self.assertEqual(data["research_plan"],plan)
     h=get(q);self.assertIn("Ранее наблюдавшиеся изменения механики",h);self.assertIn("Item Market",h);self.assertIn("Проверить точный ответ",h);self.assertIn("Внешняя проверка не запущена",h);self.assertNotIn("PRIVATE_FIXTURE_BODY",h)
+    from editorial_ui.review import ReviewJournal
+    with m.db() as c:rev=c.execute("SELECT revision FROM editorial_events WHERE event_id='official:123456'").fetchone()[0]
+    def post(action,text,seq,**extra):
+     body=urlencode(dict(csrf=m.CSRF,id="forum:303",revision=card["revision"],projection=data["dependencies"]["projection_token"],seq=seq,action=action,text=text,entry="radar",**extra)).encode()
+     with urllib.request.urlopen(urllib.request.Request(base.replace("-v1","-review"),data=body,headers={"Authorization":auth}),timeout=10) as r:
+      self.assertEqual(r.status,200);self.assertIn("entry=radar",r.url);return r.read().decode()
+    self.assertIn("official:123456",post("link","case-local mechanic candidate",0,target=f"official:123456@{rev}"))
+    journal=ReviewJournal(m.DATA/"workspace-review-fixture.db",initialize=False);rows=journal.actions("forum:303")
+    self.assertEqual(rows[0]["payload"]["target_id"],"official:123456")
+    self.assertIn("Связь разделена",post("split","no merge",rows[0]["seq"],action_seq=rows[0]["seq"]))
+    self.assertEqual([x["action"] for x in journal.actions("forum:303")],["link","split"])
    # A conflict with exact current source token suppresses all other tasks.
    b=copy.deepcopy(card);b["state"]="conflict_review";b["review_checks"]=[dict(reason="fixture_conflict",source_tokens=[b["sources"][0]["source_token"]],source_urls=[b["sources"][0]["url"]])];b["digest"]=digest({k:v for k,v in b.items() if k!="digest"})
    p=build_plan(b,dependency_map(b));self.assertEqual([x["operation"] for x in p["tasks"]],["review_conflict"])

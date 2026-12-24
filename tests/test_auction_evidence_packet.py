@@ -89,6 +89,25 @@ with tempfile.TemporaryDirectory() as tmp:
    assert data['card']['digest']==digest({k:v for k,v in data['card'].items() if k!='digest'})
    assert not data['readiness']['authority_verified'] and 'currency_type_unspecified' in next(x for x in data['readiness']['rules'] if x['rule']=='C04')['missing']
    h=get(q);assert 'тип валюты не указан' in h and 'Объявленные итоги' in h and 'Не установлен раунд торгов' in h and 'round_unverified' not in h and 'Сравнение с аналогичными торгами' in h
+   from editorial_ui.review import ReviewJournal
+   review_key='forum:101';review_revision=rev;review_token=data['dependencies']['projection_token']
+   assert 'Сохранить заметку' in h
+   def review_post(action,text,seq,expected=review_token,revision=review_revision,status=200,**extra):
+    body=urlencode(dict(csrf=m.CSRF,id=review_key,revision=revision,projection=expected,seq=seq,action=action,text=text,kind='auction',lane='all',entry='radar',**extra)).encode()
+    try:
+     with urllib.request.urlopen(urllib.request.Request(url.replace('-v1','-review'),data=body,headers={'Authorization':auth})) as response:
+      assert response.status==status and 'entry=radar' in response.url
+      return response.read().decode()
+    except urllib.error.HTTPError as error:
+     assert error.code==status,(error.code,error.read())
+   assert 'fixture note multigenre' in review_post('note','fixture note multigenre',0)
+   journal=ReviewJournal(m.DATA/'workspace-review-fixture.db',initialize=False)
+   rows=journal.actions(review_key);assert len(rows)==1 and rows[0]['action']=='note' and rows[0]['projection']==review_token
+   review_post('note','fixture stale note',rows[-1]['seq'],expected='1'*64,status=409)
+   rows=journal.actions(review_key);assert len(rows)==2 and rows[-1]['action']=='stale_draft'
+   review_post('undo','fixture undo',rows[-1]['seq'],action_seq=rows[0]['seq'])
+   assert journal.actions(review_key)[-1]['action']=='undo'
+
    # Current conflicting result keeps the old draft unavailable, even at
    # the same editorial revision; direct case selection remains a warning.
    with m.db() as c:
@@ -99,6 +118,13 @@ with tempfile.TemporaryDirectory() as tmp:
     conflict=json.loads(get(q2+"&format=json"))
     assert conflict["card"] is None and conflict["draft"] is None and conflict["draft_error"]=="source_conflict",conflict
     assert "Сведения в текущих источниках расходятся" in get(q2)
+    seq=journal.actions(review_key)[-1]['seq']
+    review_post('note','fixture conflict preserved',seq,status=409)
+    assert journal.actions(review_key)[-1]['action']=='stale_draft'
+    seq=journal.actions(review_key)[-1]['seq']
+    review_post('defer','must not defer conflict',seq,status=409)
+    assert journal.actions(review_key)[-1]['seq']==seq
+
    finally:
     with m.db() as c:c.execute("UPDATE auction_checks SET state=? WHERE post_id='11'",(prior,))
 

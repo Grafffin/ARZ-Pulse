@@ -81,6 +81,18 @@ with tempfile.TemporaryDirectory() as tmp:
    review_post('undo','fixture undo',rows[-1]['seq'],action_seq=rows[0]['seq'])
    assert journal.actions(review_key)[-1]['action']=='undo'
 
+   filtered=dict(id='story:'+sid,revision=review_revision,kind='official_story',q='__missing_fixture_filter__',format='json')
+   assert json.loads(get('?'+urlencode(filtered)))['card'] is None
+   opened=json.loads(get('?'+urlencode(dict(filtered,entry='radar'))))
+   assert opened['card']['kind']=='official_story' and opened['dependencies']['projection_token']==review_token
+   assert json.loads(get('?'+urlencode(dict(filtered,revision='0'*64,entry='radar'))))['card'] is None
+   # Direct review-link access must never reopen a dismissed current story.
+   with m.db() as c:
+    c.execute("INSERT INTO knowledge_story_review(story_id,review_token,state,updated) VALUES(?,?,'dismissed',?)",(sid,review_revision,now))
+   try:
+    assert json.loads(get('?'+urlencode(dict(filtered,entry='radar'))))['card'] is None
+   finally:
+    with m.db() as c:c.execute("DELETE FROM knowledge_story_review WHERE story_id=? AND review_token=?",(sid,review_revision))
    stale=json.loads(get('?'+urlencode(dict(id='story:'+sid,revision='0'*64,kind='official_story',format='json'))))
    assert stale['card'] is None and stale['draft'] is None
  finally:server.shutdown();server.server_close();t.join()

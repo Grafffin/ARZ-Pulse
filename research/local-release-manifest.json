@@ -234,8 +234,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 8306,
-      "sha256": "a882818a818278ce664613c4e7664c46120ae99992bb1414db33d38cd904e670"
+      "bytes": 9107,
+      "sha256": "3d3d0113a3d96b050f551f5606a5cc2169d2967a6615c12ea6ad81da187d4040"
     },
     {
       "path": "editorial_ui/review.py",

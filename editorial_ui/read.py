@@ -43,6 +43,15 @@ def read_workspace(app,c,params,now):
                     from urllib.parse import urlencode
                     selected=dict(kind=r[0],title=r[1],href="/editorial-brief?"+urlencode(dict(id=id,revision=rev)))
                 except (ValueError,TypeError,KeyError):pass
+        if selected is None and params.get("entry")=="radar" and re.fullmatch(r"story:[a-f0-9]{32}",id) and re.fullmatch(r"[a-f0-9]{64}",rev):
+            # A journal candidate link may point to a story outside the
+            # filtered/limited desk. Only the exact current review packet
+            # authorizes opening it; stale or dismissed stories stay closed.
+            sid=id.removeprefix("story:")
+            packet=app.editorial_story_packet(c,sid,now) if "yt" in {r[1] for r in c.execute("PRAGMA database_list")} else None
+            if packet and packet.get("review_token")==rev and packet.get("current_refs"):
+                from urllib.parse import urlencode
+                selected=dict(kind="official_story",title=packet["title"],href="/editorial-story?"+urlencode(dict(id=sid)))
         if selected:
             kind=selected.get("kind")
             if kind=="complaint":

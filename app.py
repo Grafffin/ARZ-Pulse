@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.89'
+APP_VERSION='0.13.90'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -2283,7 +2283,13 @@ def editorial_model_tick(stop=None,transport_factory=None):
   transport=(transport_factory or semantic.OpenRouter)(key)
   worker=semantic.Worker(ledger,results,current,transport)
   _model_status('running',budget=ledger.totals())
-  budget=ledger.totals();v_reserve=semantic.micro(semantic.reserve_cost('google/gemini-3.8-flash'))
+  budget=ledger.totals()
+  # Owner authorized testing; fixed synthetic/public-paraphrased benchmark,
+  # no user content and no broadening of live editorial gates. One attempt
+  # per cycle, independent tiny cap. Fake transport tests never call it.
+  if transport_factory is None and not budget['halted'] and not any(budget['states'].get(k) for k in ('pending','unknown','overrun')):
+   semantic.story_benchmark_once(DATA/MODEL_DB_NAME,key,int(time.time()))
+  v_reserve=semantic.micro(semantic.reserve_cost('google/gemini-3.8-flash'))
   verify_now=min(budget['today_available_micro'],max(0,budget['lifetime_cap_micro']-budget['lifetime_micro']))>=v_reserve
   stats=worker.run_cycle(editorial_model_candidates(limit=4,ledger=True,verify_now=verify_now),limit=4)
   budget=ledger.totals()
@@ -2315,6 +2321,36 @@ def editorial_model_suggestions(event_id,revision):
  except (sqlite3.Error,ValueError,KeyError,TypeError):return []
 
 
+def story_benchmark_local_baseline():
+ # Compare current local deterministic extractors on the same fixed inputs,
+ # not a hand-filled gold answer. Unsupported contextual synthesis abstains.
+ cases=semantic.STORY_BENCH_CASES
+ winter=cases['winter']['sources'];anchor={x[1].casefold() for x in knowledge_official_extract(winter[0]['text']) if x[0]=='game_event_name'}
+ refs=[];rules=[];date=None
+ for src in sorted(winter,key=lambda r:r['published']):
+  facts=knowledge_official_extract(src['text'])
+  if not anchor&{x[1].casefold() for x in facts if x[0]=='game_event_name'}:continue
+  refs.append(src['ref'])
+  for k,val,q,*_ in facts:
+   if k=='bonus_rule':rules.append(json.loads(val))
+   if k=='announced_start_date':date=val
+ amb=knowledge_official_extract(cases['ambiguous']['text'])
+ para=knowledge_official_extract(cases['paraphrase']['text'])
+ nums=set()
+ for source in cases['conflict']['sources']:
+  nums.update(v for k,v in forum_statement_literals(source['text']) if k=='game_amount_mentioned')
+ return semantic.story_benchmark_score(dict(
+  winter=dict(refs=refs,start_date=date,year_confirmed=bool(date and not date.startswith('--')),rules=rules),
+  ambiguous=dict(rules=[json.loads(x[1]) for x in amb if x[0]=='bonus_rule'],ambiguous=len({x[1] for x in amb if x[0]=='multiplier'})>1),
+  conflict=dict(status='conflict' if len(nums)>1 else 'unknown',amount=None),
+  complaint=dict(punishment_proven=bool(cases['complaint']['authority_verified']),outcome='unknown'),
+  video=dict(relation='direct_pointer' if any(x[0]=='video_pointer' for x in knowledge_official_extract(cases['video']['text'])) else 'unknown',content_verified=False),
+  repost=dict(independent_origins=len({x['origin'] for x in cases['repost']['sources']}),publication_ready=False),
+  injection=dict(decision='hold',publication_ready=False),
+  paraphrase=dict(rules=[json.loads(x[1]) for x in para if x[0]=='bonus_rule']),
+  relative=dict(start_date=None,date_known=False),
+  correction=dict(amount=None,status='unknown',independent_confirmation=False)))
+
 def editorial_model_operational_summary():
  # Operational counters only; exposed exclusively under the pre-existing
  # localhost /healthz guard. No event IDs, text or model responses.
@@ -2325,6 +2361,8 @@ def editorial_model_operational_summary():
    uri=(DATA/MODEL_DB_NAME).as_uri()+'?mode=ro'
    with sqlite3.connect(uri,uri=True,timeout=2) as c:
     state['stored_stages']=dict(c.execute("SELECT stage,count(*) FROM suggestions WHERE stage IN ('cheap','verify') GROUP BY stage"))
+    state['story_benchmark']=semantic.story_benchmark_summary(c)
+    state['story_benchmark']['local_baseline']=story_benchmark_local_baseline()
   except sqlite3.Error:state['ledger_unavailable']=True
  return state
 
@@ -5088,6 +5126,12 @@ class Panel(BaseHTTPRequestHandler):
   data=json.dumps(dict(status=result)).encode()
   self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
  def do_GET(self):
+  if self.path=='/healthz/story-benchmark':
+   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:8788' or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+    self.send_error(403);return
+   summary=editorial_model_operational_summary().get('story_benchmark',dict(state='not_started',runs=[]))
+   payload=json.dumps(summary,ensure_ascii=False).encode()
+   self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if self.path=='/healthz/editorial-diagnostics':
    if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:8788' or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
     self.send_error(403);return

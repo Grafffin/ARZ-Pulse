@@ -112,7 +112,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.73'
+APP_VERSION='0.13.74'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -189,6 +189,8 @@ def editorial_init():
   c.execute("""CREATE TABLE IF NOT EXISTS editorial_manual_auction(event_id TEXT NOT NULL,post_id TEXT NOT NULL,event_revision INTEGER NOT NULL,
    outcome TEXT NOT NULL,public_game_alias TEXT NOT NULL,amount TEXT NOT NULL,currency TEXT NOT NULL,observed_date TEXT NOT NULL,
    authority_checked INTEGER NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(event_id,post_id))""")
+  c.execute("""CREATE TABLE IF NOT EXISTS editorial_manual_complaint(event_id TEXT NOT NULL,post_id TEXT NOT NULL,event_revision INTEGER NOT NULL,
+   outcome TEXT NOT NULL,observed_date TEXT NOT NULL,authority_checked INTEGER NOT NULL,created INTEGER NOT NULL,PRIMARY KEY(event_id,post_id))""")
   c.execute("""CREATE TABLE IF NOT EXISTS editorial_tg_pointers(event_id TEXT NOT NULL,peer INTEGER NOT NULL,message_id INTEGER NOT NULL,
    event_revision INTEGER NOT NULL,message_revision INTEGER NOT NULL,handle TEXT NOT NULL,created INTEGER NOT NULL,
    PRIMARY KEY(event_id,peer,message_id))""")
@@ -1136,6 +1138,59 @@ def editorial_manual_auction_remove(eid,revision,pid):
   c.execute('BEGIN IMMEDIATE')
   if not c.execute('SELECT 1 FROM editorial_events WHERE event_id=? AND revision=?',(eid,revision)).fetchone():raise ValueError('stale event')
   if not c.execute('DELETE FROM editorial_manual_auction WHERE event_id=? AND post_id=?',(eid,pid)).rowcount:raise ValueError('unknown observation')
+MANUAL_COMPLAINT_OUTCOMES={'accepted','denied','partial','reopened','closed_unspecified','not_final','unavailable'}
+MANUAL_COMPLAINT_AUTHORITY={'accepted','denied','partial','reopened'}
+def editorial_manual_complaint_choices(c,eid,revision,evidence):
+ # Exact current complaint detail reply only, from an enabled configured source.
+ # The original submission is never a ruling. No arbitrary URL or ID entry.
+ if not editorial_event_id_valid(eid) or not eid.startswith('forum:'):return {}
+ tid=eid.split(':')[1];choices={}
+ row=c.execute("""SELECT d.provider,d.revision,d.original_id,d.post_id,d.reply_url,d.source_id
+  FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+  JOIN external_sources s ON s.id=d.source_id AND s.enabled=1
+  WHERE d.thread_id=? AND d.provider='forum_thread' AND d.phase='done'
+  AND EXISTS(SELECT 1 FROM external_refs x WHERE x.source_id=d.source_id AND x.provider=d.provider AND x.remote_id=d.thread_id)""",(tid,)).fetchone()
+ if not row:return choices
+ provider,source_rev,orig,pid,url,sid=row
+ if EXT_FORUM_CONFIG.get(sid,{}).get('kind')!='complaint' or not all(isinstance(v,str) and re.fullmatch('[1-9][0-9]{0,19}',v) for v in (orig,pid)) or orig==pid or url!=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}':return choices
+ if any(isinstance(x,dict) and x.get('provider')==provider and x.get('id')==tid and x.get('revision')==source_rev and x.get('reply_url')==url and x.get('url')==f'https://forum.arizona-rp.com/threads/{tid}/' for x in evidence[:50]):
+  choices[pid]=url
+ return choices
+def editorial_manual_complaint_validate(outcome,date,confirmed,authority,now):
+ if confirmed is not True or type(authority) is not bool or not isinstance(outcome,str) or outcome not in MANUAL_COMPLAINT_OUTCOMES or not isinstance(date,str):raise ValueError('manual check fields')
+ if outcome in MANUAL_COMPLAINT_AUTHORITY and not authority:raise ValueError('authority check required')
+ if outcome=='unavailable' and (authority or date):raise ValueError('unavailable cannot prove role or date')
+ if date:
+  if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',date):raise ValueError('date only')
+  try:d=datetime.date.fromisoformat(date)
+  except ValueError:raise ValueError('invalid date')
+  if not datetime.date(2000,1,1)<=d<=datetime.datetime.fromtimestamp(now,datetime.timezone.utc).date()+datetime.timedelta(days=1):raise ValueError('date range')
+def editorial_manual_complaint_rows(c,eid,revision,choices):
+ current=[];stale=[]
+ for pid,er,outcome,date,authority in c.execute("""SELECT post_id,event_revision,outcome,observed_date,authority_checked FROM editorial_manual_complaint
+  WHERE event_id=? ORDER BY created DESC,post_id LIMIT 10""",(eid,)):
+  if er!=revision or pid not in choices:stale.append(dict(post_id=pid,event_revision=er));continue
+  current.append(dict(post_id=pid,post_url=choices[pid],event_revision=er,outcome=outcome,observed_post_date=date or None,
+   authority_checked_manually=bool(authority),status='manual_observation_not_confirmation'))
+ return current,stale
+def editorial_manual_complaint_set(eid,revision,pid,outcome,date,confirmed,authority):
+ if not editorial_event_id_valid(eid) or type(revision) is not int or not 1<=revision<=2**31-1 or not isinstance(pid,str) or not re.fullmatch('[1-9][0-9]{0,19}',pid):raise ValueError('event/post')
+ now=int(time.time());editorial_manual_complaint_validate(outcome,date,confirmed,authority,now)
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  kind,scope,verification,_,raw=editorial_current_for_relation(c,eid,revision)
+  if kind!='complaint' or pid not in editorial_manual_complaint_choices(c,eid,revision,json.loads(raw)):raise ValueError('post not in current complaint evidence')
+  old=c.execute('SELECT 1 FROM editorial_manual_complaint WHERE event_id=? AND post_id=?',(eid,pid)).fetchone()
+  if not old and c.execute('SELECT count(*) FROM editorial_manual_complaint WHERE event_id=?',(eid,)).fetchone()[0]>=10:raise ValueError('observation cap')
+  c.execute("""INSERT INTO editorial_manual_complaint VALUES(?,?,?,?,?,?,?) ON CONFLICT(event_id,post_id) DO UPDATE SET
+   event_revision=excluded.event_revision,outcome=excluded.outcome,observed_date=excluded.observed_date,authority_checked=excluded.authority_checked,created=excluded.created""",
+   (eid,pid,revision,outcome,date,int(authority),now))
+def editorial_manual_complaint_remove(eid,revision,pid):
+ if not editorial_event_id_valid(eid) or type(revision) is not int or not 1<=revision<=2**31-1 or not isinstance(pid,str) or not re.fullmatch('[1-9][0-9]{0,19}',pid):raise ValueError('event/post')
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  if not c.execute("SELECT 1 FROM editorial_events WHERE event_id=? AND revision=? AND kind='complaint'",(eid,revision)).fetchone():raise ValueError('stale event')
+  if not c.execute('DELETE FROM editorial_manual_complaint WHERE event_id=? AND post_id=?',(eid,pid)).rowcount:raise ValueError('unknown observation')
 EDITORIAL_HISTORY_STATES={'needs_review','reply_available','same_post_agreement','conflict','official_reference','secondary_reference','unavailable'}
 EDITORIAL_HISTORY_REPLY={x+' · требует проверки полномочий автора' for x in ('В тексте: аукцион завершён','В тексте: жалоба принята','В тексте: жалоба отклонена','В тексте: отказано','В тексте: одобрено')}|{'Решение не распознано · читать оригинал','Ответ не классифицирован'}
 def editorial_history_snapshot(raw,event_id,now):
@@ -1242,7 +1297,10 @@ def editorial_brief_read(c,event_id,revision):
  tg=editorial_tg_rows(c,event_id,rev,int(time.time())) if verification!='unavailable' else []
  choices=editorial_manual_auction_choices(event_id,records) if kind=='auction' and verification!='unavailable' else {}
  manual,stale=editorial_manual_auction_rows(c,event_id,rev,choices) if kind=='auction' else ([],[])
- return {'schema':'arzpulse.editorial_brief.v1','revision_changes':editorial_revision_changes(c,event_id,rev,verification,raw,int(time.time())),'manual_auction_choices':choices,'manual_auction_observations':manual,'manual_auction_stale':stale,'telegram_pointers':tg,'telegram_stale_count':sum(not x['current'] for x in tg),'related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
+ cchoices=editorial_manual_complaint_choices(c,event_id,rev,evidence) if kind=='complaint' and verification!='unavailable' else {}
+ cmanual,cstale=editorial_manual_complaint_rows(c,event_id,rev,cchoices) if kind=='complaint' else ([],[])
+
+ return {'schema':'arzpulse.editorial_brief.v1','revision_changes':editorial_revision_changes(c,event_id,rev,verification,raw,int(time.time())),'manual_auction_choices':choices,'manual_auction_observations':manual,'manual_auction_stale':stale,'manual_complaint_choices':cchoices,'manual_complaint_observations':cmanual,'manual_complaint_stale':cstale,'telegram_pointers':tg,'telegram_stale_count':sum(not x['current'] for x in tg),'related_events':editorial_relation_rows(c,event_id),'checklist':checklist,'checklist_complete':complete,'event_id':event_id,'revision':rev,'kind':kind,'headline_as_source_label':title,'server_labels_not_verified':scope or None,'verification':verification,'updated':updated,'source_count':len(records),'truncated_sources':len(evidence)>50,'source_records':records,'must_verify':required,'independent_confirmation':False,'publication_ready':False,'human_review_required':True}
 
 def editorial_packet_date(raw,now):
  # Preserve precision and date semantics; never substitute fetch/update time.
@@ -1316,7 +1374,7 @@ def editorial_packet(event_id,revision,selected):
   references={};now=int(time.time())
   for card in cards:
    card.pop('related_events',None)
-   card.pop('manual_auction_choices',None);card.pop('manual_auction_stale',None)
+   card.pop('manual_auction_choices',None);card.pop('manual_auction_stale',None);card.pop('manual_complaint_choices',None);card.pop('manual_complaint_stale',None)
    card['source_references']=[]
    for record in card.pop('source_records'):
     # Deduplicate identical URL strings, retain each route's metadata and provenance.
@@ -2178,7 +2236,7 @@ def forum_rows(query):
  servers=sorted({x['server'] for x in EXT_FORUM_CONFIG.values()},key=str.casefold)
  server=query.get('server',[''])[0];server=server if server in servers else ''
  kind=query.get('kind',['all'])[0];kind=kind if kind in ('complaint','auction','result','start') else 'all'
- state=query.get('state',['all'])[0];state=state if state in ('open','closed','unknown','answered','queued','manual','agreement','conflict','body_missing','partial','unchecked_result','review_result') else 'all'
+ state=query.get('state',['all'])[0];state=state if state in ('open','closed','unknown','answered','queued','manual','agreement','conflict','body_missing','partial','unchecked_result','review_result','reply_review') else 'all'
  q=query.get('q',[''])[0][:200].strip()
  page_raw=query.get('p',['1'])[0]
  page=max(1,min(100000,int(page_raw) if re.fullmatch('[0-9]{1,6}',page_raw) else 1))
@@ -2212,9 +2270,16 @@ def forum_rows(query):
  elif state in ('agreement','conflict','body_missing','partial'):where.append('check_state=?');args.append(state)
  elif state=='unchecked_result':where.append("provider='forum_result' AND check_state IN ('','stale')")
  elif state=='review_result':where.append("provider='forum_result' AND check_state IN ('partial','conflict','body_missing','manual')")
+ elif state=='reply_review':
+  # This is a worklist, not a verdict. Current observation is tied to exact response and event revision.
+  where.append("provider='forum_thread' AND phase='done' AND (detail_status='Закрыта' OR detail_status LIKE 'Закрыта · %') AND reply_label NOT IN ("+','.join('?' for _ in FORUM_REPLY_LABELS)+") AND EXISTS(SELECT 1 FROM forum_details dd JOIN external_sources ss ON ss.id=dd.source_id AND ss.enabled=1 JOIN editorial_events ev ON ev.event_id='forum:'||dd.thread_id AND ev.kind='complaint' AND ev.verification<>'unavailable' WHERE dd.provider=rows.provider AND dd.thread_id=rows.remote_id AND dd.revision=rows.revision AND forum_complaint_source(dd.source_id)=1 AND forum_positive_id(dd.original_id)=1 AND forum_positive_id(dd.post_id)=1 AND dd.original_id<>dd.post_id AND EXISTS(SELECT 1 FROM external_refs x WHERE x.source_id=dd.source_id AND x.provider=dd.provider AND x.remote_id=dd.thread_id) AND dd.reply_url='https://forum.arizona-rp.com/threads/'||dd.thread_id||'/post-'||dd.post_id AND EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(ev.evidence) THEN ev.evidence ELSE '[]' END) j WHERE j.key<50 AND json_extract(j.value,'$.provider')=dd.provider AND json_extract(j.value,'$.id')=dd.thread_id AND json_extract(j.value,'$.revision')=dd.revision AND json_extract(j.value,'$.reply_url')=dd.reply_url) AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=ev.event_id) AND NOT EXISTS(SELECT 1 FROM editorial_manual_complaint o WHERE o.event_id=ev.event_id AND o.event_revision=ev.revision AND o.post_id=dd.post_id))")
+  args.extend(sorted(FORUM_REPLY_LABELS))
+
  predicate=' WHERE '+' AND '.join(where)
  with db() as c:
   c.create_function('casefold',1,lambda text:(text or '').casefold(),deterministic=True)
+  c.create_function('forum_complaint_source',1,lambda sid:int(EXT_FORUM_CONFIG.get(sid,{}).get('kind')=='complaint'),deterministic=True)
+  c.create_function('forum_positive_id',1,lambda v:int(isinstance(v,str) and bool(re.fullmatch('[1-9][0-9]{0,19}',v))),deterministic=True)
   total=c.execute(cte+'SELECT count(*) FROM rows'+predicate,args).fetchone()[0]
   page=min(page,max(1,(total+29)//30))
   data=c.execute(cte+"""SELECT provider,remote_id,title,url,baseline,published_label,flags,source,phase,detail_status,reply_url,reply_date,reply_label,state,check_state,direct_winner,direct_amount,direct_currency,direct_closed
@@ -2222,6 +2287,26 @@ def forum_rows(query):
   data=[(*row[:6],external_forum_canonical_flags(c,row[0],row[1],row[6]),*row[7:]) for row in data]
   coverage=c.execute(f"SELECT count(*),coalesce(sum(enabled),0),coalesce(sum(last_success>0),0) FROM external_sources WHERE id IN ({marks})",params).fetchone()
  return data,total,page,dict(server=server,kind=kind,state=state,q=q),servers,coverage
+
+def forum_complaint_editorial_links(rows):
+ out={}
+ with db() as c:
+  for row in rows[:30]:
+   if row[0]!='forum_thread' or not row[10]:continue
+   tid=row[1];eid='forum:'+tid
+   if not editorial_event_id_valid(eid):continue
+   found=c.execute("SELECT revision,kind FROM editorial_events WHERE event_id=?",(eid,)).fetchone()
+   if not found or found[1]!='complaint':continue
+   rev=found[0]
+   try:kind,scope,verification,_,raw=editorial_current_for_relation(c,eid,rev)
+   except (ValueError,TypeError):continue
+   choices=editorial_manual_complaint_choices(c,eid,rev,json.loads(raw))
+   pid=next((k for k,v in choices.items() if v==row[10]),None)
+   if not pid:continue
+   obs=c.execute('SELECT event_revision FROM editorial_manual_complaint WHERE event_id=? AND post_id=?',(eid,pid)).fetchone()
+   out[tid]={'href':'/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev))+'#manual-complaint',
+    'observation':'current' if obs and obs[0]==rev else 'stale' if obs else 'none'}
+ return out
 
 def forum_result_editorial_links(rows):
  # Render at most one current exact post link per result on this page. No API,
@@ -2701,6 +2786,25 @@ def forum_reply_status_crosscheck(thread_status,value,present):
  else:old=None
  return ('same',None) if old is not None and value==old else ('changed','Статус изменился · открыть оригинал')
 
+def forum_manual_complaint_counts(c):
+ # Worklist counts are bounded to actual current closed complaint replies.
+ # The manual table never affects automated event verification.
+ c.create_function('forum_complaint_source',1,lambda sid:int(EXT_FORUM_CONFIG.get(sid,{}).get('kind')=='complaint'),deterministic=True)
+ c.create_function('forum_positive_id',1,lambda v:int(isinstance(v,str) and bool(re.fullmatch('[1-9][0-9]{0,19}',v))),deterministic=True)
+ rows=c.execute("""SELECT count(*),coalesce(sum(o.post_id IS NOT NULL),0),coalesce(sum(o.post_id IS NULL AND d.reply_label NOT IN ("""+','.join('?' for _ in FORUM_REPLY_LABELS)+""")),0)
+  FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+  JOIN external_sources s ON s.id=d.source_id AND s.enabled=1
+  JOIN editorial_events ev ON ev.event_id='forum:'||d.thread_id AND ev.kind='complaint' AND ev.verification<>'unavailable'
+  LEFT JOIN editorial_manual_complaint o ON o.event_id=ev.event_id AND o.post_id=d.post_id AND o.event_revision=ev.revision
+  WHERE d.provider='forum_thread' AND d.phase='done' AND (d.status='Закрыта' OR d.status LIKE 'Закрыта · %')
+   AND forum_complaint_source(d.source_id)=1 AND forum_positive_id(d.original_id)=1 AND forum_positive_id(d.post_id)=1 AND d.original_id<>d.post_id
+   AND d.reply_url='https://forum.arizona-rp.com/threads/'||d.thread_id||'/post-'||d.post_id
+   AND EXISTS(SELECT 1 FROM external_refs x WHERE x.source_id=d.source_id AND x.provider=d.provider AND x.remote_id=d.thread_id)
+   AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=ev.event_id)
+   AND EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(ev.evidence) THEN ev.evidence ELSE '[]' END) j
+      WHERE j.key<50 AND json_extract(j.value,'$.provider')=d.provider AND json_extract(j.value,'$.id')=d.thread_id AND json_extract(j.value,'$.revision')=d.revision AND json_extract(j.value,'$.reply_url')=d.reply_url)""",tuple(sorted(FORUM_REPLY_LABELS))).fetchone()
+ return dict(current_closed_with_reply=rows[0],current_manual_observations=rows[1],worklist_unrecognized_no_observation=rows[2],publication_ready=False)
+
 def forum_queue_dashboard(c=None,now=None):
  now=int(time.time()) if now is None else now
  if c is None:
@@ -2733,7 +2837,7 @@ def forum_queue_dashboard(c=None,now=None):
  completed_hour=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN d.reply_url<>'' THEN 1 ELSE 0 END),0)
   FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
   WHERE d.phase='done' AND d.updated BETWEEN ? AND ?""",(now-3600,now)).fetchone()
- return dict(reply_quality=forum_detail_quality(c,now),recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
+ return dict(manual_complaint_review=forum_manual_complaint_counts(c),reply_quality=forum_detail_quality(c,now),recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
 
 def external_forum_detail_primary_tick(now):return external_forum_detail_tick(now,allow_backfill=True)
 def external_forum_detail_tick(now,allow_backfill=False):
@@ -3671,6 +3775,12 @@ class Panel(BaseHTTPRequestHandler):
     if f.get('action',[''])[0]=='save':editorial_manual_auction_set(f['id'][0],int(f['revision'][0]),f['post_id'][0],f['outcome'][0],f.get('game_alias',[''])[0],f.get('amount',[''])[0],f.get('currency',[''])[0],f.get('source_date',[''])[0],f.get('confirmed',[''])[0]=='1',f.get('authority',[''])[0]=='1')
     elif f.get('action',[''])[0]=='remove':editorial_manual_auction_remove(f['id'][0],int(f['revision'][0]),f['post_id'][0])
     else:raise ValueError('observation action')
+   elif self.path=='/editorial-manual-complaint':
+    allowed={'csrf','id','revision','post_id','outcome','source_date','confirmed','authority','action'}
+    if set(f)-allowed or any(len(v)!=1 for v in f.values()):raise ValueError('observation fields')
+    if f.get('action',[''])[0]=='save':editorial_manual_complaint_set(f['id'][0],int(f['revision'][0]),f['post_id'][0],f['outcome'][0],f.get('source_date',[''])[0],f.get('confirmed',[''])[0]=='1',f.get('authority',[''])[0]=='1')
+    elif f.get('action',[''])[0]=='remove':editorial_manual_complaint_remove(f['id'][0],int(f['revision'][0]),f['post_id'][0])
+    else:raise ValueError('observation action')
    elif self.path=='/editorial-tg':
     if f.get('action',[''])[0]=='add':editorial_tg_add(f['id'][0],int(f['revision'][0]),f['url'][0],f.get('confirmed',[''])[0]=='1',int(f['message_revision'][0]) if 'message_revision' in f else None)
     elif f.get('action',[''])[0]=='remove':editorial_tg_remove(f['id'][0],int(f['revision'][0]),f['url'][0])
@@ -3706,8 +3816,8 @@ class Panel(BaseHTTPRequestHandler):
    else:raise ValueError()
   except (ValueError,KeyError,TypeError,OverflowError,IndexError):
    self.send_error(400,'Public post, current revisions and manual confirmation required' if self.path=='/editorial-tg' else 'Bad Request');return
-  if self.path in ('/editorial-check','/editorial-relation','/editorial-tg','/editorial-manual-auction'):
-   self.send_response(303);self.send_header('Location','/editorial-brief?'+urllib.parse.urlencode(dict(id=f['id'][0],revision=int(f['revision'][0])))+('#telegram-pointers' if self.path=='/editorial-tg' else '#manual-auction' if self.path=='/editorial-manual-auction' else ''));self.end_headers();return
+  if self.path in ('/editorial-check','/editorial-relation','/editorial-tg','/editorial-manual-auction','/editorial-manual-complaint'):
+   self.send_response(303);self.send_header('Location','/editorial-brief?'+urllib.parse.urlencode(dict(id=f['id'][0],revision=int(f['revision'][0])))+('#telegram-pointers' if self.path=='/editorial-tg' else '#manual-auction' if self.path=='/editorial-manual-auction' else '#manual-complaint' if self.path=='/editorial-manual-complaint' else ''));self.end_headers();return
   external_location='/?page=external'
   if self.path=='/external-toggle':
    external_location='/?'+urllib.parse.urlencode(dict(page='external',**{k:f[k][0][:200] for k in ('platform','state','view','q','p') if k in f}))
@@ -3874,7 +3984,7 @@ class Panel(BaseHTTPRequestHandler):
    except RuntimeError:self.send_error(409,'Evidence changed or recheck pending');return
    if q.get('format',['html'])[0]=='json':
     brief['telegram_pointers']=[row for row in brief.get('telegram_pointers',[]) if row['current']]
-    brief.pop('manual_auction_choices',None);brief.pop('manual_auction_stale',None)
+    brief.pop('manual_auction_choices',None);brief.pop('manual_auction_stale',None);brief.pop('manual_complaint_choices',None);brief.pop('manual_complaint_stale',None)
     payload=json.dumps(brief,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
    else:
     from panel_ui import editorial_brief_html
@@ -3920,7 +4030,7 @@ class Panel(BaseHTTPRequestHandler):
   elif page=='forum':
    from panel_ui import forum_table
    rows,total,pageno,filters,servers,coverage=forum_rows(query)
-   body+=forum_table(rows,total,pageno,filters,servers,coverage,forum_coverage_matrix(),queue=forum_queue_dashboard(),result_links=forum_result_editorial_links(rows))
+   body+=forum_table(rows,total,pageno,filters,servers,coverage,forum_coverage_matrix(),queue=forum_queue_dashboard(),result_links=forum_result_editorial_links(rows),complaint_links=forum_complaint_editorial_links(rows))
   elif page=='video':
    from panel_ui import youtube_discovery_table,video_worker_controls,manual_video_table,video_priority_table
    if not any(query.get(k,[''])[0] not in ('','all') for k in ('q','state','source','game','fresh')) and query.get('p',['1'])[0]=='1':

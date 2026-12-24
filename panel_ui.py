@@ -185,6 +185,9 @@ def forum_queue_card(queue):
  out+='</div>'
  out+=f'<p class=muted>Отложены: <b>{states.get("deferred",0)}</b> · На паузе: <b>{states.get("paused",0)}</b> · Ручная проверка: <b>{states.get("manual",0)}</b> · Устаревшие ревизии: <b>{states.get("stale",0)}</b> · Прочие / неопределённые: <b>{states.get("done_unknown",0)+states.get("other",0)}</b></p>'
  out+=f'<p><b>За час:</b> завершено {queue.get("completed_hour",0)} проверок, найдено {queue.get("replies_hour",0)} ссылок на ответы (актуальные ревизии).</p>'
+ manual=queue.get('manual_complaint_review')
+ if manual:
+  out+=f'<section style="margin-top:12px;padding:12px;border:1px solid #30394c;border-radius:9px"><h3>Ручная проверка жалоб</h3><p>Ожидают редактора: <b>{int(manual.get("worklist_unrecognized_no_observation",0))}</b> · Есть актуальное ручное наблюдение: {int(manual.get("current_manual_observations",0))} · Закрытые с точным ответом: {int(manual.get("current_closed_with_reply",0))}.</p><a class=action href="/?page=forum&amp;kind=complaint&amp;state=reply_review">Открыть задачи</a><p class=meta>Не автоматически подтверждённые решения. Откройте оригинал и отметьте только то, что лично установили.</p></section>'
  quality=queue.get('reply_quality')
  if quality:
   classifications=quality.get('classification',{});dates=quality.get('reply_date',{});cross=quality.get('status_crosscheck',{});body=quality.get('body_comparison',{})
@@ -212,11 +215,11 @@ def forum_queue_card(queue):
   out+=f'<div style="display:grid;grid-template-columns:minmax(85px,135px) 1fr 35px;align-items:center;gap:8px;margin:8px 0"><small>{E(label)}</small><div style="height:7px;border-radius:5px;background:#30394c;overflow:hidden"><div style="background:#7d9de8;height:100%;width:{pct}%"></div></div><b style="text-align:right">{n}</b></div>'
  out+=f'<p class=meta>Точные отметки: ≤2 ч {exact.get("two_hours",0)}, 2–6 ч {exact.get("six_hours",0)}, 6–24 ч {exact.get("day",0)}; без точного времени {exact.get("not_exact",0)}. Ожидают ≥7 часов: {triage.get("waiting_7h_or_more",0)} (обслуживаются по возрасту).</p>'
  out+=f'<div style="padding:12px;border:1px solid #30394c;border-radius:9px"><b>Прямые итоги аукционов</b><p class=muted>В очереди {auction.get("queued",0)} · Отложены {auction.get("deferred",0)} · На паузе {auction.get("paused",0)} · Поля совпали {auction.get("agreement",0)} · Частично {auction.get("partial",0)} · Тело отсутствует {auction.get("body_missing",0)} · Расхождение {auction.get("conflict",0)} · Ручная проверка {auction.get("manual",0)} · Устарели {auction.get("stale",0)}</p><small>Без прямой проверки: {queue.get("auction_without_check",0)} поисковых кандидатов. Доступны для постепенной проверки в штатных слотах: {queue.get("auction_backfill_eligible",0)}. Совпадение полей не подтверждает полномочия автора или победителя.</small></div>'
- out+='</details><div class=toolbar style="margin:12px 0 0"><a class=action href="/?page=forum&amp;state=queued">Темы в очереди</a><a class=action href="/?page=forum&amp;state=answered">С ответами</a><a class=action href="/?page=forum&amp;kind=result">Итоги аукционов</a><a class=action href="/?page=forum&amp;kind=result&amp;state=unchecked_result">Без прямой проверки</a><a class=action href="/?page=forum&amp;kind=result&amp;state=review_result">Нужен оригинал</a></div></section>'
+ out+='</details><div class=toolbar style="margin:12px 0 0"><a class=action href="/?page=forum&amp;state=queued">Темы в очереди</a><a class=action href="/?page=forum&amp;state=answered">С ответами</a><a class=action href="/?page=forum&amp;kind=complaint&amp;state=reply_review">Проверить итог жалобы</a><a class=action href="/?page=forum&amp;kind=result">Итоги аукционов</a><a class=action href="/?page=forum&amp;kind=result&amp;state=unchecked_result">Без прямой проверки</a><a class=action href="/?page=forum&amp;kind=result&amp;state=review_result">Нужен оригинал</a></div></section>'
  return out
 
-def forum_table(rows,total,page,filters,servers,coverage,matrix=None,queue=None,result_links=None):
- result_links=result_links or {}
+def forum_table(rows,total,page,filters,servers,coverage,matrix=None,queue=None,result_links=None,complaint_links=None):
+ result_links=result_links or {};complaint_links=complaint_links or {}
  def opt(name,options):
   return f'<select name="{name}">' + ''.join(f'<option value="{E(k)}" {"selected" if filters[name]==k else ""}>{E(v)}</option>' for k,v in options)+'</select>'
  def link(url,label):
@@ -244,7 +247,7 @@ def forum_table(rows,total,page,filters,servers,coverage,matrix=None,queue=None,
  out+=f'<input name=q value="{E(filters["q"])}" placeholder="Название темы, ID, префикс">'
  out+=opt('server',[('','Все серверы')]+[(s,s) for s in servers])
  out+=opt('kind',[('all','Все типы'),('complaint','Жалобы / пересмотры'),('auction','Аукционные темы'),('result','Поиск итогов аукционов'),('start','Поиск начавшихся аукционов')])
- out+=opt('state',[('all','Все статусы'),('open','Открытые'),('closed','Закрытые'),('unknown','Статус неизвестен'),('answered','Есть ссылка на ответ'),('queued','Ответ в очереди'),('manual','Ручная проверка'),('agreement','Итог совпал с ответом'),('conflict','Итог: расхождение'),('body_missing','Итог: тело недоступно'),('partial','Итог: частичные поля'),('unchecked_result','Итог: без прямой проверки'),('review_result','Итог: нужна сверка оригинала')])
+ out+=opt('state',[('all','Все статусы'),('open','Открытые'),('closed','Закрытые'),('unknown','Статус неизвестен'),('answered','Есть ссылка на ответ'),('reply_review','Закрытая жалоба: проверить итог'),('queued','Ответ в очереди'),('manual','Ручная проверка'),('agreement','Итог совпал с ответом'),('conflict','Итог: расхождение'),('body_missing','Итог: тело недоступно'),('partial','Итог: частичные поля'),('unchecked_result','Итог: без прямой проверки'),('review_result','Итог: нужна сверка оригинала')])
  out+='<button>Найти</button><a class=action href="/?page=forum">Сброс</a></form>'
  out+=f'<small>Найдено: {total} · Страница {page} из {max(1,(total+29)//30)}</small></div>'
  for provider,ident,title,url,baseline,date,flags,source,phase,status,reply_url,reply_date,reply_label,state,check_state,winner,amount,currency,closed in rows:
@@ -255,6 +258,11 @@ def forum_table(rows,total,page,filters,servers,coverage,matrix=None,queue=None,
   if phase:
    out+=f'<div style="margin-top:8px"><small>Ответ: {E(reply_label or ("В очереди" if phase in ("thread","posts","post") else "Нет данных"))} · {E(status)} {E(reply_date)}</small>'
    if reply_url:out+=' · '+link(reply_url,'Открыть ответ')
+   item=complaint_links.get(ident) if provider=='forum_thread' else None
+   if item:
+    hint={'current':'Ручное наблюдение есть, не независимое подтверждение','stale':'Наблюдение устарело','none':'Нет ручной проверки итога'}[item['observation']]
+    out+=f'<p><a class=action href="{E(item["href"])}">Проверить решение по жалобе</a> <small>{E(hint)}</small></p>'
+
    out+='</div>'
   if provider=='forum_result':
    labels={'queued':'В очереди проверки','agreement':'Поля совпали с прямым ответом; полномочия автора ещё проверить','partial':'Прямой ответ содержит только часть полей или тема не закрыта','conflict':'Расхождение между поиском и прямым ответом','body_missing':'Тело ответа недоступно или отсутствует явный результат','manual':'Ошибка проверки — открыть оригинал','stale':'Устаревшая проверка'}
@@ -397,6 +405,37 @@ def manual_auction_observation_html(row):
  out+='<p class=meta>Дата с оригинала: '+E(row.get('observed_post_date') or 'не указана')+' · '+('Редактор отметил проверку полномочий' if row.get('authority_checked_manually') else 'Полномочия не отмечены')+' · ручное наблюдение, не независимое подтверждение.</p>'
  return out
 
+def manual_complaint_observation_html(row):
+ labels={'accepted':'Редактор увидел принятие жалобы','denied':'Редактор увидел отклонение','partial':'Частичное решение','reopened':'Зафиксирован пересмотр / повторное рассмотрение',
+  'closed_unspecified':'Закрыта без явного решения в проверенном ответе','not_final':'Проверенный ответ не итоговый','unavailable':'Оригинал не прочитан'}
+ url=row.get('post_url','');safe=re.fullmatch(r'https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-[1-9][0-9]{0,19}',url)
+ link=f'<a target="_blank" rel="noopener noreferrer" href="{E(url)}">Исходный ответ #{E(row["post_id"])}</a>' if safe else 'Ссылка недоступна'
+ return '<b>'+E(labels.get(row.get('outcome'),'Ручное наблюдение'))+'</b> · '+link+'<p class=meta>Указанная дата оригинала: '+E(row.get('observed_post_date') or 'неизвестна')+' · '+('Редактор отметил проверку полномочий' if row.get('authority_checked_manually') else 'Полномочия не отмечены')+' · ручное наблюдение, не доказанный факт нарушения/наказания.</p>'
+def editorial_manual_complaint_html(brief,csrf):
+ if brief['kind']!='complaint':return ''
+ choices=brief.get('manual_complaint_choices',{});observations=brief.get('manual_complaint_observations',[]);stale=brief.get('manual_complaint_stale',[])
+ out='<section id=manual-complaint><h2>Ручная проверка решения по жалобе</h2><p class=meta>Только точный актуальный ответ из собранных оснований. Не исходная жалоба. Фиксируем, что лично увидел редактор, без имени игрока, сырого текста, обвинения или автоматического решения. Запись не меняет машинный статус и не разрешает публикацию.</p>'
+ for row in observations:
+  out+='<article>'+manual_complaint_observation_html(row)
+  if csrf:out+=f'<form method=post action="/editorial-manual-complaint"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}"><input type=hidden name=post_id value="{E(row["post_id"])}"><button name=action value=remove>Удалить наблюдение</button></form>'
+  out+='</article>'
+ for row in stale:
+  out+=f'<article class=meta>Наблюдение поста #{E(row["post_id"])} v{row["event_revision"]} устарело, содержание не используется.'
+  if csrf:out+=f'<form method=post action="/editorial-manual-complaint"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}"><input type=hidden name=post_id value="{E(row["post_id"])}"><button name=action value=remove>Удалить устаревшее</button></form>'
+  out+='</article>'
+ if not choices:out+='<p class=meta>Нет текущего точного ответа из включённого раздела жалоб. Дождитесь сбора или пересверки.</p>'
+ if csrf and choices:
+  out+='<details open><summary>Записать наблюдение</summary><p class=meta>Сначала откройте оригинал:</p>'
+  for pid,url in choices.items():
+   if re.fullmatch(r'https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-[1-9][0-9]{0,19}',url):out+=f'<a class=jump href="{E(url)}" target="_blank" rel="noopener noreferrer">Ответ #{E(pid)}</a> '
+  out+=f'<form method=post action="/editorial-manual-complaint" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;align-items:end"><input type=hidden name=csrf value="{E(csrf)}"><input type=hidden name=id value="{E(brief["event_id"])}"><input type=hidden name=revision value="{brief["revision"]}">'
+  style='style="display:block;width:100%;margin-top:5px;padding:8px;border:1px solid #465b7b;border-radius:6px;background:#111720;color:#e8edf7"'
+  out+='<label>Точный ответ <select name=post_id '+style+'>'+''.join(f'<option value="{E(pid)}">#{E(pid)}</option>' for pid in choices)+'</select></label>'
+  out+='<label>Что увидели <select name=outcome '+style+'><option value=not_final>Это не итог</option><option value=accepted>Жалоба принята</option><option value=denied>Жалоба отклонена</option><option value=partial>Частичное решение</option><option value=reopened>Пересмотр / повторное рассмотрение</option><option value=closed_unspecified>Закрыта без ясного решения</option><option value=unavailable>Оригинал недоступен</option></select></label>'
+  out+='<label>Дата ответа, если явно указана <input type=date name=source_date '+style+'></label>'
+  out+='<label style="grid-column:1/-1"><input type=checkbox name=confirmed value=1 required> Лично проверил оригинал или попытался открыть именно этот ответ</label><label style="grid-column:1/-1"><input type=checkbox name=authority value=1> Проверил полномочия автора (обязательно для принятия, отклонения, частичного решения или пересмотра)</label><button name=action value=save style="grid-column:1/-1">Сохранить наблюдение</button></form></details>'
+ return out+'</section>'
+
 def editorial_manual_auction_html(brief,csrf):
  if brief.get('kind')!='auction':return ''
  choices=brief.get('manual_auction_choices',{});observations=brief.get('manual_auction_observations',[]);stale=brief.get('manual_auction_stale',[])
@@ -496,7 +535,7 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
   if r.get('category_lookup'):
    c=r['category_lookup'];page+='<div class=meta>Прямая категория API: '+E(c.get('server') or 'не определена')+' · ID '+E(c.get('node_id') or '—')+'; это дополнительная проверка, не решение по событию.</div>'
   page+='</article>'
- page+='</section>'+editorial_manual_auction_html(brief,csrf)
+ page+='</section>'+editorial_manual_auction_html(brief,csrf)+editorial_manual_complaint_html(brief,csrf)
  context=E('/editorial-video-context?'+urllib.parse.urlencode(dict(id=brief['event_id'],revision=brief['revision'])))
  page+=f'<section id=video-context><h2>Видео по теме</h2><p class=meta>Поиск в уже собранных названиях YouTube и RUTUBE по игровым темам, серверным меткам и датам. Не просмотр содержимого и не фактчек.</p><a class=button href="{context}">Найти видеоматериалы</a></section>'
  page+='<section id=telegram-pointers><h2>Публикации Telegram</h2><p class=meta>Добавляйте только известную публикацию из подключённого публичного канала. Ссылка не подтверждает событие. Текст, вложения и авторы не экспортируются.</p>'
@@ -729,6 +768,7 @@ def editorial_packet_html(packet,selected):
   page+=f'<section><p class=meta>{E("Основная карточка" if anchor else ", ".join(relations))} · {E(card["event_id"])} · ревизия {card["revision"]}</p><h2><a href="{href}">{E(card["headline_as_source_label"])}</a></h2><p>{E(states.get(card["verification"],card["verification"]))} · {E(card["server_labels_not_verified"] or "Общее")}</p>'
   page+='<p>Основания: '+''.join(f'<a class=ref href="#ref-{rid}">#{rid}</a>' for rid in card['source_references'])+'</p><ul>'+''.join('<li>'+E(x)+'</li>' for x in card['must_verify'])+'</ul>'
   if card.get('revision_changes',{}).get('transitions'):page+=editorial_revision_changes_html(card['revision_changes'],compact=True)
+  if card.get('manual_complaint_observations'):page+='<h3>Ручная проверка жалобы — не независимое подтверждение</h3>'+''.join('<article>'+manual_complaint_observation_html(row)+'</article>' for row in card['manual_complaint_observations'])
   if card.get('manual_auction_observations'):
    page+='<h3>Ручные наблюдения — не независимое подтверждение</h3>'+''.join('<article>'+manual_auction_observation_html(row)+'</article>' for row in card['manual_auction_observations'])
   page+='</section>'

@@ -26683,7 +26683,7 @@
       "status": "active_verified",
       "network": "fozerov",
       "evidence_url": "https://www.youtube.com/watch?v=69R2DCE9EvQ",
-      "activity_evidence": "Штатный Data API 05:52 UTC+4 подтвердил точный канал и публичный игровой видеопример от 22.12; канал также публиковал разбор зимнего обновления. Регулярный опрос еще не включён.",
+      "activity_evidence": "Штатный Data API 05:52 UTC+4 подтвердил точный канал и публичный игровой видеопример от 22.12; канал также публиковал разбор зимнего обновления. Штатный VPS poll 06:00 UTC+4 24.12: OK, 50 публичных видео; 6h.",
       "subscribers_approx": 20600,
       "checked_date": "2026-12-24",
       "initial_enabled": false,
@@ -26702,12 +26702,12 @@
       "original_share_basis": null,
       "reliability_class": "context_verify_claims",
       "monitor_method": "YouTube Data API",
-      "monitor_status": "identity_live_confirmed",
-      "monitor_requires": "Серверный API key; только метаданные публичных видео; 28-дневный кэш.",
+      "monitor_status": "live_poll_ok",
+      "monitor_requires": "Серверный API key; публичные метаданные; 6h и общий бюджет.",
       "related_sources": [],
       "platform_id": "UCa79LlsC_s8TXXoFwCoPN7w",
       "access_category": "B",
-      "access_basis": "Канонический канал и uploads playlist подтверждены штатным API 05:52 UTC+4; регулярный опрос пока не включён.",
+      "access_basis": "Канонический ID и uploads playlist подтверждены Data API, штатный опрос OK (50 видеометаданных).",
       "editorial_value": 8,
       "editorial_value_basis": "Игровая тематика и информационная полезность; не оценка достоверности заявления.",
       "technical_profile": "youtube",
@@ -26758,8 +26758,8 @@
       "sample_video_views": 21240
     }
   ],
-  "updated_at_utc": "2026-12-24T01:54:00Z",
-  "last_pass_added": 2,
+  "updated_at_utc": "2026-12-24T02:01:00Z",
+  "last_pass_added": 0,
   "research_log": [
     {
       "at": "2026-12-23T09:40:58.764902+00:00",
@@ -26903,6 +26903,13 @@
       "total": 473,
       "strategy": "Два прямых публичных образца (свежий FOZEROV и исторический Ися) подтверждены штатной API партия Wave9. SAM THE ЖTA и КАТАЛИНА уже успешно опрошены.",
       "next": "FOZEROV включить 6h только с подтверждённым лимитом; Ися исторический, до свежего прямого тематического ролика не включать."
+    },
+    {
+      "at": "2026-12-24T02:01:00Z",
+      "new": 0,
+      "total": 473,
+      "strategy": "FOZEROV успешно включён в штатный цикл (50 видео), новых уникальных ID нет.",
+      "next": "Свежие явные публичные ролики остальных кандидатов до включения."
     }
   ],
   "source_metrics_policy": "Показатели только из доказательства с периодом/датой, неизвестное null. Discord участники не равны подписчикам канала. Статус API_possible/public_possible — техническая возможность, не факт подключённого доступа. Оригинальность только после измеренной выборки.",

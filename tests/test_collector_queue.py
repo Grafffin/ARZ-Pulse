@@ -19,7 +19,8 @@ class Scenario:
   tree=ast.parse(pathlib.Path(source).read_text())
   main=next(n for n in tree.body if isinstance(n,ast.AsyncFunctionDef) and n.name=='main')
   refresh=next(n for n in main.body if isinstance(n,ast.AsyncFunctionDef) and n.name=='refresh')
-  env=dict(db=self.db,client=self,active=set(),capacity=lambda:True,store=self.store,
+  async def no_recheck(*args):pass
+  env=dict(db=self.db,client=self,active=set(),capacity=lambda:True,store=self.store,official_model_recheck=no_recheck,
    utils=types.SimpleNamespace(get_peer_id=lambda x:x.peer),
    errors=types.SimpleNamespace(FloodWaitError=FloodWaitError),asyncio=types.SimpleNamespace(sleep=self.sleep),time=time,wait_provider=self.wait_provider,pause_provider=lambda s:None)
   extra=[n for n in tree.body if (isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='EDITORIAL_OFFICIAL_TG_HANDLE' for t in n.targets)) or (isinstance(n,ast.FunctionDef) and n.name in ('official_tg_entity_proof','official_tg_observe','official_tg_observation_failed'))]

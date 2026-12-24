@@ -28,6 +28,9 @@ with db() as c:
  if 'public_broadcast' not in {r[1] for r in c.execute('PRAGMA table_info(channel_info)')}:c.execute('ALTER TABLE channel_info ADD COLUMN public_broadcast INTEGER NOT NULL DEFAULT 0')
  # Single configured official handle; proof is only stored after observed provider resolution.
  c.execute('CREATE TABLE IF NOT EXISTS official_tg_identity(handle TEXT PRIMARY KEY,peer INTEGER,proof TEXT NOT NULL,observed INTEGER NOT NULL)')
+ c.execute('CREATE TABLE IF NOT EXISTS official_model_rechecks(peer INTEGER,mid INTEGER,checked INTEGER,state TEXT NOT NULL,PRIMARY KEY(peer,mid))')
+ c.execute('CREATE TABLE IF NOT EXISTS official_model_recheck_budget(id INTEGER PRIMARY KEY CHECK(id=1),next_due INTEGER NOT NULL)')
+ c.execute('INSERT OR IGNORE INTO official_model_recheck_budget VALUES(1,0)')
 MEDIA=DATA/'media'; MEDIA.mkdir(exist_ok=True)
 with db() as c:
  c.execute("CREATE TABLE IF NOT EXISTS media_jobs(chat INTEGER,id INTEGER,status TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0,next_due INTEGER NOT NULL DEFAULT 0,last_error TEXT NOT NULL DEFAULT '',PRIMARY KEY(chat,id))")
@@ -112,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.78'
+APP_VERSION='0.13.79'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -864,6 +867,43 @@ def editorial_official_tg_teaser(text):
  first=re.sub(r'(?<!\w)(?:\+?\d[\s().-]*){8,}(?!\w)','',first)
  first=' '.join(first.split())
  return (first[:110].rstrip()+'…') if len(first)>110 else first
+# Re-observe only legacy local hot posts of the verified official broadcast.
+# At most one bounded ordinary Telegram read per six hours; reserve before API.
+def official_model_lifecycle_summary(c,peer,now):
+ if peer is None:return dict(current=0,missing=0,recheck={})
+ r=c.execute("""SELECT coalesce(sum(l.revision IS NOT NULL AND l.deleted=0),0),coalesce(sum(l.revision IS NULL),0)
+ FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+ WHERE m.chat=? AND m.ts BETWEEN ? AND ? AND length(m.text) BETWEEN 1 AND 16000
+ AND coalesce(l.deleted,0)=0""",(peer,now-3*86400,now)).fetchone()
+ checks=dict(c.execute("SELECT state,count(*) FROM official_model_rechecks WHERE peer=? AND checked>=? GROUP BY state",(peer,now-7*86400)))
+ return dict(current=r[0],missing=r[1],recheck=checks)
+def official_model_recheck_reserve(peer,now):
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE')
+  if _model_official_peer(c)!=peer:return []
+  due=c.execute('SELECT next_due FROM official_model_recheck_budget WHERE id=1').fetchone()[0]
+  if due>now:return []
+  rows=c.execute("""SELECT m.id FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+   LEFT JOIN official_model_rechecks r ON r.peer=m.chat AND r.mid=m.id
+   WHERE m.chat=? AND m.ts BETWEEN ? AND ? AND l.revision IS NULL AND length(m.text) BETWEEN 1 AND 16000
+   AND (r.mid IS NULL OR r.checked<=?) ORDER BY m.ts,m.id LIMIT 5""",(peer,now-3*86400,now,now-21600)).fetchall()
+  ids=[x[0] for x in rows if type(x[0]) is int and 1<=x[0]<=2**31-1]
+  if ids:
+   c.execute('UPDATE official_model_recheck_budget SET next_due=? WHERE id=1',(now+21600,))
+   c.executemany("INSERT INTO official_model_rechecks VALUES(?,?,?,'reserved') ON CONFLICT(peer,mid) DO UPDATE SET checked=excluded.checked,state=excluded.state",[(peer,mid,now) for mid in ids])
+  return ids
+def official_model_recheck_finish(peer,mid,now,status):
+ if status not in ('observed_current','mismatch','not_returned','provider_error','floodwait'):raise ValueError('recheck status')
+ with db() as c:c.execute('UPDATE official_model_rechecks SET state=?,checked=? WHERE peer=? AND mid=? AND state=\'reserved\'',(status,now,peer,mid))
+def official_model_observe_unversioned(c,peer,mid,ts,text,media,ref):
+ # Remote message just observed via ordinary source route, exact local
+ # content/date/media. Revision 1 means first tracked local snapshot,
+ # not that the provider never edited the post.
+ if _model_official_peer(c)!=peer:return False
+ r=c.execute("SELECT text,ts,media FROM messages WHERE chat=? AND id=?",(peer,mid)).fetchone()
+ if not r or not isinstance(text,str) or r[0]!=text or r[1]!=ts or r[2]!=media:return False
+ return c.execute('INSERT OR IGNORE INTO message_lifecycle(chat,id,edit_ts,media_ref) VALUES(?,?,0,?)',(peer,mid,ref)).rowcount==1
+
 def editorial_official_tg_desk(c,now,days=3,topic='all',page=1,include_items=True):
  if days not in (1,3,7) or topic not in ('all','other',*EDITORIAL_OFFICIAL_TG_TOPICS) or type(page) is not int or not 1<=page<=100000:raise ValueError('bad official desk filter')
  handle=EDITORIAL_OFFICIAL_TG_HANDLE
@@ -873,6 +913,7 @@ def editorial_official_tg_desk(c,now,days=3,topic='all',page=1,include_items=Tru
  observed=c.execute('SELECT proof FROM official_tg_identity WHERE handle=?',(handle,)).fetchone()
  observation_recorded=bool(observed)
  empty=dict(available=peer is not None,availability_reason=reason,proof_kind=proof_kind,observation_recorded=observation_recorded,window_days=days,hot_retention_days=TG_HOT_RETENTION_DAYS,window_partial=days>TG_HOT_RETENTION_DAYS,scanned=0,unique=0,duplicates=0,topics={},truncated=False,total=0,page=1,filter=topic,items=[],publication_ready=False,human_review_required=True)
+ empty['model_lifecycle']=official_model_lifecycle_summary(c,peer,now)
  if peer is None:return empty
  # Bounded by one observed public source and seven-day window. Exact current
  # revision, tombstones removed. No original text copied to ledger or export.
@@ -1596,7 +1637,17 @@ def _model_official_display(peer,item,now):
  except (ValueError,TypeError,KeyError):return
  eid=f'official_tg:{-peer}:{mid}'
  with db() as c:current=_model_official_current(c,eid,now)
- if not current or current['revision']!=item['revision']:return
+ if not current:
+  with db() as c:
+   if _model_official_peer(c)!=peer:return
+   row=c.execute("SELECT m.text FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=? AND l.revision IS NULL AND m.ts BETWEEN ? AND ? AND length(m.text) BETWEEN 1 AND 16000",(peer,mid,now-3*86400,now)).fetchone()
+  if not row or not isinstance(row[0],str):return
+  categories=editorial_official_tg_tags(row[0])
+  if categories==['other']:return
+  context=_model_announcement_context(row[0],categories)
+  item['model_context']=context;item['local_model_angle']=semantic.announcement_baseline({'announcement':context,'gate_reason':'ready'})
+  item['model_context_unversioned']=True;item['model_needed']=False;return
+ if current['revision']!=item['revision']:return
  item['model_context']=current['payload'].get('announcement',{})
  item['local_model_angle']=semantic.announcement_baseline(current['payload'])
  item['model_needed']=semantic.announcement_model_needed(current['payload'])
@@ -4665,6 +4716,8 @@ async def main():
      (peer,m.id,(life[0] if life else 1)+int(changed),edit_ts,ref,(life[3] if life else 0)+int(media_changed)))
    elif life and life[1]:
     return True # A delayed original cannot change an edited media job.
+   elif not life:
+    official_model_observe_unversioned(c,peer,m.id,int(m.date.timestamp()),m.raw_text,int(kind not in ('ignored','none')),ref)
    if kind=='photo':
     c.execute("""INSERT OR IGNORE INTO media_jobs(chat,id)
       SELECT ?,? WHERE EXISTS(SELECT 1 FROM messages WHERE chat=? AND id=?)
@@ -4672,6 +4725,34 @@ async def main():
    elif kind not in ('ignored','none'):
     c.execute('INSERT OR IGNORE INTO attachments SELECT ?,?,?,NULL WHERE EXISTS(SELECT 1 FROM messages WHERE chat=? AND id=?)',(peer,m.id,kind,peer,m.id))
   return True
+ async def official_model_recheck(entity,peer):
+  now=int(time.time())
+  try:ids=official_model_recheck_reserve(peer,now)
+  except Exception:return
+  if not ids:return
+  try:
+   await wait_provider()
+   messages=await client.get_messages(entity,ids=ids)
+   found={}
+   for m in messages or []:
+    mid=getattr(m,'id',None)
+    try:match=type(mid) is int and mid in ids and utils.get_peer_id(m.peer_id)==peer and getattr(m,'date',None) is not None
+    except Exception:match=False
+    if match:found[mid]=m
+   for mid in ids:
+    m=found.get(mid)
+    if m is None:status='not_returned'
+    else:
+     await store(peer,m)
+     with db() as c:
+      row=c.execute('SELECT revision,deleted FROM message_lifecycle WHERE chat=? AND id=?',(peer,mid)).fetchone()
+     status='observed_current' if row and row[1]==0 else 'mismatch'
+    official_model_recheck_finish(peer,mid,int(time.time()),status)
+  except errors.FloodWaitError as e:
+   pause_provider(e.seconds+5)
+   for mid in ids:official_model_recheck_finish(peer,mid,int(time.time()),'floodwait')
+  except Exception:
+   for mid in ids:official_model_recheck_finish(peer,mid,int(time.time()),'provider_error')
  def media_active(c,peer,mid):
   return bool(c.execute("SELECT 1 FROM messages m WHERE m.chat=? AND m.id=? AND EXISTS(SELECT 1 FROM sources s WHERE s.peer=m.chat)",(peer,mid)).fetchone())
  def media_retry(peer,mid,attempts,reason,delay=None,generation=None):
@@ -4819,6 +4900,7 @@ async def main():
        c.execute('UPDATE sources SET peer=?,status=?,checked=?,next_due=? WHERE name=?',(peer,'Очередь: продолжение',now,now+15,name))
       else:
        c.execute('UPDATE sources SET peer=?,status=?,checked=?,success=?,next_due=0 WHERE name=?',(peer,'Опрос OK',now,now,name))
+     if official and not partial:await official_model_recheck(entity,peer)
     except errors.FloodWaitError as e:
      with db() as c:
       official_tg_observation_failed(c,name,int(time.time()))

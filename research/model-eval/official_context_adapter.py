@@ -83,7 +83,17 @@ def _model_official_display(peer,item,now):
  except (ValueError,TypeError,KeyError):return
  eid=f'official_tg:{-peer}:{mid}'
  with db() as c:current=_model_official_current(c,eid,now)
- if not current or current['revision']!=item['revision']:return
+ if not current:
+  with db() as c:
+   if _model_official_peer(c)!=peer:return
+   row=c.execute("SELECT m.text FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=? AND l.revision IS NULL AND m.ts BETWEEN ? AND ? AND length(m.text) BETWEEN 1 AND 16000",(peer,mid,now-3*86400,now)).fetchone()
+  if not row or not isinstance(row[0],str):return
+  categories=editorial_official_tg_tags(row[0])
+  if categories==['other']:return
+  context=_model_announcement_context(row[0],categories)
+  item['model_context']=context;item['local_model_angle']=semantic.announcement_baseline({'announcement':context,'gate_reason':'ready'})
+  item['model_context_unversioned']=True;item['model_needed']=False;return
+ if current['revision']!=item['revision']:return
  item['model_context']=current['payload'].get('announcement',{})
  item['local_model_angle']=semantic.announcement_baseline(current['payload'])
  item['model_needed']=semantic.announcement_model_needed(current['payload'])

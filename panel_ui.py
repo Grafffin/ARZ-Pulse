@@ -645,7 +645,8 @@ def editorial_official_tg_html(result):
   n=result['unique'] if k=='all' else result['topics'].get(k,0)
   active=' active' if k==result['filter'] else ''
   page+=f'<a class="stat{active}" href="{href(k)}"><small>{E(label)}</small><b>{int(n)}</b></a>'
- page+='</div></section><section><h2>Материалы для проверки</h2>'
+ life=result.get('model_lifecycle',{})
+ page+='</div><p class=meta>Точные текущие ревизии: '+str(int(life.get('current',0)))+' · Ожидают сверки локального снимка: '+str(int(life.get('missing',0)))+'. Актуальность проверяется в обычном цикле; без текущей ревизии платная модель не вызывается.</p></section><section><h2>Материалы для проверки</h2>'
  if not result['items']:page+='<p class=meta>Нет актуальных отобранных записей по фильтру.</p>'
  for item in result['items']:
   url=item['url']
@@ -654,6 +655,7 @@ def editorial_official_tg_html(result):
   page+='<article>'+''.join(f'<span class=tag>{E(tags.get(t,t))}</span>' for t in item['topics'])
   page+=f'<p><b>{E(item["teaser"] or "Открыть исходное объявление")}</b></p><p class=meta>{E(item["publication_date"])} · ревизия {int(item["revision"])}</p><nav><a target="_blank" rel="noopener noreferrer" href="{E(url)}">Оригинал</a><a href="{choose}">Связать с существующей карточкой</a></nav>'
   context=item.get('model_context',{})
+  if item.get('model_context_unversioned'):page+='<p class=meta>Локальный снимок: источник ожидает точной перепроверки, платный анализ исключён.</p>'
   signals={'update_mentioned':'обновление','maintenance_mentioned':'работа сервера','event_mentioned':'мероприятие','offer_mentioned':'игровая экономика','start_mentioned':'начало','end_mentioned':'завершение','reward_mentioned':'награды','discount_mentioned':'скидки'}
   labels=[signals[x] for x in context.get('signals',[]) if x in signals]
   if labels:

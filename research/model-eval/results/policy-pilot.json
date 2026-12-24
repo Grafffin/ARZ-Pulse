@@ -1,0 +1,139 @@
+{
+  "at": "2026-12-24T02:33:20.418530+00:00",
+  "cost": 0.00086644,
+  "reservation": 0.032475000000000004,
+  "results": [
+    {
+      "fixture": "complaint:no_direct_evidence",
+      "model": "z-ai/glm-5.3-flash",
+      "http": 200,
+      "seconds": 4.07,
+      "cost": 3.857e-05,
+      "reservation": 0.000875,
+      "finish_reason": "stop",
+      "validated": {
+        "priority": "high",
+        "action": "review_original",
+        "topic": "инвентарь",
+        "refs": [
+          "S1",
+          "S2"
+        ],
+        "verification": "needs_review",
+        "publication_ready": false,
+        "independent_confirmation": false,
+        "human_review_required": true
+      }
+    },
+    {
+      "fixture": "complaint:no_direct_evidence",
+      "model": "google/gemini-3.8-flash",
+      "http": 200,
+      "seconds": 2.62,
+      "cost": 0.00026025,
+      "reservation": 0.00995,
+      "finish_reason": "stop",
+      "validated": {
+        "priority": "normal",
+        "action": "review_original",
+        "topic": "инвентарь",
+        "refs": [
+          "S1",
+          "S2"
+        ],
+        "verification": "needs_review",
+        "publication_ready": false,
+        "independent_confirmation": false,
+        "human_review_required": true
+      }
+    },
+    {
+      "fixture": "auction:ready",
+      "model": "z-ai/glm-5.3-flash",
+      "http": 200,
+      "seconds": 5.8,
+      "cost": 3.935e-05,
+      "reservation": 0.000875,
+      "finish_reason": "stop",
+      "validated": {
+        "priority": "normal",
+        "action": "review_authority",
+        "topic": "торги",
+        "refs": [
+          "S1",
+          "S2"
+        ],
+        "verification": "same_post_agreement",
+        "publication_ready": false,
+        "independent_confirmation": false,
+        "human_review_required": true
+      }
+    },
+    {
+      "fixture": "auction:ready",
+      "model": "google/gemini-3.8-flash",
+      "http": 200,
+      "seconds": 5.31,
+      "cost": 0.00025275,
+      "reservation": 0.00995,
+      "finish_reason": "stop",
+      "validated": {
+        "priority": "normal",
+        "action": "review_authority",
+        "topic": "торги",
+        "refs": [
+          "S1",
+          "S2"
+        ],
+        "verification": "same_post_agreement",
+        "publication_ready": false,
+        "independent_confirmation": false,
+        "human_review_required": true
+      }
+    },
+    {
+      "fixture": "complaint:conflict",
+      "model": "z-ai/glm-5.3-flash",
+      "http": 200,
+      "seconds": 1.84,
+      "cost": 2.877e-05,
+      "reservation": 0.000875,
+      "finish_reason": "stop",
+      "validated": {
+        "priority": "high",
+        "action": "check_conflict",
+        "topic": "транспорт",
+        "refs": [
+          "S1",
+          "S2"
+        ],
+        "verification": "conflict",
+        "publication_ready": false,
+        "independent_confirmation": false,
+        "human_review_required": true
+      }
+    },
+    {
+      "fixture": "complaint:conflict",
+      "model": "google/gemini-3.8-flash",
+      "http": 200,
+      "seconds": 2.42,
+      "cost": 0.00024675,
+      "reservation": 0.00995,
+      "finish_reason": "stop",
+      "validated": {
+        "priority": "high",
+        "action": "check_conflict",
+        "topic": "транспорт",
+        "refs": [
+          "S1",
+          "S2"
+        ],
+        "verification": "conflict",
+        "publication_ready": false,
+        "independent_confirmation": false,
+        "human_review_required": true
+      }
+    }
+  ]
+}

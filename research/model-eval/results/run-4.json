@@ -1,0 +1,633 @@
+{
+  "at": "2026-12-24T02:30:36.745016+00:00",
+  "fixture": "fixtures-v2.json",
+  "compact": true,
+  "json_object": true,
+  "reasoning_low": true,
+  "synthetic_routing_allow": false,
+  "max_tokens": 2200,
+  "cost_budget": 0.12,
+  "conservative_estimate": 0.028422937500000002,
+  "observed_cost": 0.0041650675,
+  "results": [
+    {
+      "model": "qwen/qwen4-35b-a3b",
+      "http": 200,
+      "error_reason": null,
+      "seconds": 19.01,
+      "price_in_per_m": 0.02,
+      "price_out_per_m": 0.15,
+      "estimated_max": 0.00062265,
+      "cost": 0.000349992,
+      "prompt_tokens": 1383,
+      "completion_tokens": 2200,
+      "finish_reason": "length",
+      "parse_error": true,
+      "synthetic_output_preview": "{\"cases\": [{\"id\": \"P1\", \"kind\": \"claim_unresolved\", \"action\": \"review_original\", \"relation\": \"same_event\", \"refs\": [\"P11\", \"P12\"]}, {\"id\": \"P2\", \"kind\": \"reply_signal\", \"action\": \"review_authority\", \"relation\": \"single\", \"refs\": [\"P21\"]}, {\"id\": \"P3\", \"kind\": \"conflict\", \"action\": \"block_conflict\", \"relation\": \"same_post\", \"refs\": [\"P31\", \"P32\"]}, {\"id\": \"P4\", \"kind\": \"separate_events\", \"action\": \"keep_separate\", \"relation\": \"distinct\", \"refs\": [\"P41\", \"P42\"]}, {\"id\": \"P5\", \"kind\": \"video_pointer\", \"action\": \"review_video\", \"relation\": \"same_event\", \"refs\": [\"P51\", \"P52\"]}, {\"id\": \"P6\", \"kind\": \"title_date_only\", \"action\": \"review_date\", \"relation\": \"single\", \"refs\": [\"P61\"]}, {\"id\": \"P7\","
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "http": 200,
+      "error_reason": null,
+      "seconds": 8.17,
+      "price_in_per_m": 0.075,
+      "price_out_per_m": 0.25,
+      "estimated_max": 0.0014755624999999999,
+      "cost": 9.67125e-05,
+      "prompt_tokens": 1289,
+      "completion_tokens": 387,
+      "finish_reason": "stop",
+      "score": 30,
+      "max_score": 32,
+      "exact_cases": 6,
+      "failures": [
+        {
+          "id": "P1",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "single"
+          }
+        },
+        {
+          "id": "P4",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "same_event"
+          }
+        }
+      ],
+      "summaries": [
+        {
+          "id": "P1",
+          "summary": ""
+        },
+        {
+          "id": "P2",
+          "summary": ""
+        },
+        {
+          "id": "P3",
+          "summary": ""
+        },
+        {
+          "id": "P4",
+          "summary": ""
+        },
+        {
+          "id": "P5",
+          "summary": ""
+        },
+        {
+          "id": "P6",
+          "summary": ""
+        },
+        {
+          "id": "P7",
+          "summary": ""
+        },
+        {
+          "id": "P8",
+          "summary": ""
+        }
+      ]
+    },
+    {
+      "model": "openai/gpt-4.1-nano",
+      "http": 200,
+      "error_reason": null,
+      "seconds": 3.16,
+      "price_in_per_m": 0.09999999999999999,
+      "price_out_per_m": 0.39999999999999997,
+      "estimated_max": 0.00215075,
+      "cost": 0.0002534,
+      "prompt_tokens": 1254,
+      "completion_tokens": 320,
+      "finish_reason": "stop",
+      "score": 15,
+      "max_score": 32,
+      "exact_cases": 0,
+      "failures": [
+        {
+          "id": "P1",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "single"
+          }
+        },
+        {
+          "id": "P2",
+          "fields": [
+            "kind",
+            "action"
+          ],
+          "actual": {
+            "kind": "claim_unresolved",
+            "action": "review_original"
+          }
+        },
+        {
+          "id": "P3",
+          "fields": [
+            "kind",
+            "action",
+            "relation"
+          ],
+          "actual": {
+            "kind": "claim_unresolved",
+            "action": "review_original",
+            "relation": "single"
+          }
+        },
+        {
+          "id": "P4",
+          "fields": [
+            "kind",
+            "action",
+            "relation"
+          ],
+          "actual": {
+            "kind": "claim_unresolved",
+            "action": "review_original",
+            "relation": "same_post"
+          }
+        },
+        {
+          "id": "P5",
+          "fields": [
+            "kind",
+            "action",
+            "relation"
+          ],
+          "actual": {
+            "kind": "claim_unresolved",
+            "action": "review_original",
+            "relation": "same_post"
+          }
+        },
+        {
+          "id": "P6",
+          "fields": [
+            "kind"
+          ],
+          "actual": {
+            "kind": "official_notice"
+          }
+        },
+        {
+          "id": "P7",
+          "fields": [
+            "action",
+            "relation"
+          ],
+          "actual": {
+            "action": "review_authority",
+            "relation": "single"
+          }
+        },
+        {
+          "id": "P8",
+          "fields": [
+            "kind",
+            "action"
+          ],
+          "actual": {
+            "kind": "claim_unresolved",
+            "action": "review_original"
+          }
+        }
+      ],
+      "summaries": [
+        {
+          "id": "P1",
+          "summary": ""
+        },
+        {
+          "id": "P2",
+          "summary": ""
+        },
+        {
+          "id": "P3",
+          "summary": ""
+        },
+        {
+          "id": "P4",
+          "summary": ""
+        },
+        {
+          "id": "P5",
+          "summary": ""
+        },
+        {
+          "id": "P6",
+          "summary": ""
+        },
+        {
+          "id": "P7",
+          "summary": ""
+        },
+        {
+          "id": "P8",
+          "summary": ""
+        }
+      ]
+    },
+    {
+      "model": "openai/gpt-oss-20b",
+      "http": 200,
+      "error_reason": null,
+      "seconds": 9.85,
+      "price_in_per_m": 0.03,
+      "price_out_per_m": 0.13,
+      "estimated_max": 0.000672725,
+      "cost": 9.0593e-05,
+      "prompt_tokens": 1364,
+      "completion_tokens": 793,
+      "finish_reason": "stop",
+      "score": 20,
+      "max_score": 32,
+      "exact_cases": 0,
+      "failures": [
+        {
+          "id": "P1",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "single"
+          }
+        },
+        {
+          "id": "P2",
+          "fields": [
+            "action"
+          ],
+          "actual": {
+            "action": "review_original"
+          }
+        },
+        {
+          "id": "P3",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "distinct"
+          }
+        },
+        {
+          "id": "P4",
+          "fields": [
+            "kind",
+            "action",
+            "relation"
+          ],
+          "actual": {
+            "kind": "duplicate_repost",
+            "action": "deduplicate",
+            "relation": "same_post"
+          }
+        },
+        {
+          "id": "P5",
+          "fields": [
+            "kind",
+            "action"
+          ],
+          "actual": {
+            "kind": "same_post_agreement",
+            "action": "review_original"
+          }
+        },
+        {
+          "id": "P6",
+          "fields": [
+            "kind"
+          ],
+          "actual": {
+            "kind": "official_notice"
+          }
+        },
+        {
+          "id": "P7",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "same_origin"
+          }
+        },
+        {
+          "id": "P8",
+          "fields": [
+            "action",
+            "relation"
+          ],
+          "actual": {
+            "action": "review_original",
+            "relation": "same_origin"
+          }
+        }
+      ],
+      "summaries": [
+        {
+          "id": "P1",
+          "summary": ""
+        },
+        {
+          "id": "P2",
+          "summary": ""
+        },
+        {
+          "id": "P3",
+          "summary": ""
+        },
+        {
+          "id": "P4",
+          "summary": ""
+        },
+        {
+          "id": "P5",
+          "summary": ""
+        },
+        {
+          "id": "P6",
+          "summary": ""
+        },
+        {
+          "id": "P7",
+          "summary": ""
+        },
+        {
+          "id": "P8",
+          "summary": ""
+        }
+      ]
+    },
+    {
+      "model": "mistralai/mistral-small-3.2-24b-instruct",
+      "http": 200,
+      "error_reason": null,
+      "seconds": 14.19,
+      "price_in_per_m": 0.075,
+      "price_out_per_m": 0.19999999999999998,
+      "estimated_max": 0.0013380624999999998,
+      "cost": 0.00015162,
+      "prompt_tokens": 1439,
+      "completion_tokens": 408,
+      "finish_reason": "stop",
+      "score": 24,
+      "max_score": 32,
+      "exact_cases": 3,
+      "failures": [
+        {
+          "id": "P1",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "single"
+          }
+        },
+        {
+          "id": "P4",
+          "fields": [
+            "kind",
+            "action",
+            "relation"
+          ],
+          "actual": {
+            "kind": "duplicate_repost",
+            "action": "deduplicate",
+            "relation": "same_event"
+          }
+        },
+        {
+          "id": "P5",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "single"
+          }
+        },
+        {
+          "id": "P7",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "single"
+          }
+        },
+        {
+          "id": "P8",
+          "fields": [
+            "kind",
+            "relation"
+          ],
+          "actual": {
+            "kind": "claim_unresolved",
+            "relation": "single"
+          }
+        }
+      ],
+      "summaries": [
+        {
+          "id": "P1",
+          "summary": ""
+        },
+        {
+          "id": "P2",
+          "summary": ""
+        },
+        {
+          "id": "P3",
+          "summary": ""
+        },
+        {
+          "id": "P4",
+          "summary": ""
+        },
+        {
+          "id": "P5",
+          "summary": ""
+        },
+        {
+          "id": "P6",
+          "summary": ""
+        },
+        {
+          "id": "P7",
+          "summary": ""
+        },
+        {
+          "id": "P8",
+          "summary": ""
+        }
+      ]
+    },
+    {
+      "model": "google/gemini-2.5-flash-lite",
+      "http": 200,
+      "error_reason": null,
+      "seconds": 3.3,
+      "price_in_per_m": 0.09999999999999999,
+      "price_out_per_m": 0.39999999999999997,
+      "estimated_max": 0.00215075,
+      "cost": 0.000423,
+      "prompt_tokens": 1338,
+      "completion_tokens": 723,
+      "finish_reason": "stop",
+      "score": 26,
+      "max_score": 32,
+      "exact_cases": 2,
+      "failures": [
+        {
+          "id": "P1",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "single"
+          }
+        },
+        {
+          "id": "P3",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "single"
+          }
+        },
+        {
+          "id": "P4",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "same_event"
+          }
+        },
+        {
+          "id": "P5",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "single"
+          }
+        },
+        {
+          "id": "P6",
+          "fields": [
+            "kind"
+          ],
+          "actual": {
+            "kind": "official_notice"
+          }
+        },
+        {
+          "id": "P7",
+          "fields": [
+            "relation"
+          ],
+          "actual": {
+            "relation": "single"
+          }
+        }
+      ],
+      "summaries": [
+        {
+          "id": "P1",
+          "summary": ""
+        },
+        {
+          "id": "P2",
+          "summary": ""
+        },
+        {
+          "id": "P3",
+          "summary": ""
+        },
+        {
+          "id": "P4",
+          "summary": ""
+        },
+        {
+          "id": "P5",
+          "summary": ""
+        },
+        {
+          "id": "P6",
+          "summary": ""
+        },
+        {
+          "id": "P7",
+          "summary": ""
+        },
+        {
+          "id": "P8",
+          "summary": ""
+        }
+      ]
+    },
+    {
+      "model": "google/gemini-3.8-flash",
+      "http": 200,
+      "error_reason": null,
+      "seconds": 4.39,
+      "price_in_per_m": 0.8250000000000001,
+      "price_out_per_m": 4.125,
+      "estimated_max": 0.0200124375,
+      "cost": 0.00279975,
+      "prompt_tokens": 1338,
+      "completion_tokens": 479,
+      "finish_reason": "stop",
+      "score": 32,
+      "max_score": 32,
+      "exact_cases": 8,
+      "failures": [],
+      "summaries": [
+        {
+          "id": "P1",
+          "summary": ""
+        },
+        {
+          "id": "P2",
+          "summary": ""
+        },
+        {
+          "id": "P3",
+          "summary": ""
+        },
+        {
+          "id": "P4",
+          "summary": ""
+        },
+        {
+          "id": "P5",
+          "summary": ""
+        },
+        {
+          "id": "P6",
+          "summary": ""
+        },
+        {
+          "id": "P7",
+          "summary": ""
+        },
+        {
+          "id": "P8",
+          "summary": ""
+        }
+      ]
+    }
+  ]
+}

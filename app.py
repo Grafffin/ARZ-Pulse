@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.97'
+APP_VERSION='0.13.98'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1404,13 +1404,19 @@ def editorial_newsdesk_read(c,now,query=''):
    AND NOT EXISTS(SELECT 1 FROM editorial_dirty w WHERE w.event_id=e.event_id)
    AND d.original_id<>d.post_id AND d.reply_url='https://forum.arizona-rp.com/threads/'||d.thread_id||'/post-'||d.post_id
    ORDER BY d.reply_date DESC LIMIT 30""").fetchall()
+  closed_only=[]
   for tid,rev,title,scope,date,url in closed:
    eid='forum:'+tid
    if eid in picked or not editorial_event_id_valid(eid) or not now-7*86400<=editorial_basis_stamp(date,'complaint',now)<=now:continue
    picked.add(eid)
-   research.append(dict(kind='complaint',title=title,scope=scope or None,verification='closed_verdict_unknown',interest=66,source_count=1,
-    source_date=date,href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='closed_reply_needs_automatic_verdict',publication_ready=False))
-   if len(research)>=10-len(primary):break
+   packet=forum_case_editorial_packet(forum_case_timeline(c,eid,now),now)
+   row=dict(kind='complaint',title=title,scope=scope or None,verification='source_words_only' if packet else 'closed_verdict_unknown',interest=packet['interest'] if packet else 24,source_count=1,
+    source_date=date,href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='closed_case_with_substantive_statement' if packet else 'closed_reply_needs_automatic_verdict',publication_ready=False)
+   if packet:
+    row['facts']=[dict(kind=f['kind'],value=f['value']) for f in packet['claims'] if f['role']=='reply_statement'][:5]
+    research.append(row)
+   else:closed_only.append(row)
+  research.extend(closed_only[:3])
  if len(primary)<10:
   # Typed statements from current thread/post observations only. Never treat
   # unrecognized generic metadata or a title alone as a news candidate.
@@ -1935,6 +1941,7 @@ def editorial_brief(event_id, revision):
   if event_id.startswith('forum:') and brief['verification']!='unavailable':
    brief['forum_source_statements']=knowledge_forum_current(c,event_id)
    brief['forum_case_timeline']=forum_case_timeline(c,event_id,int(time.time()))
+   brief['forum_editorial_packet']=forum_case_editorial_packet(brief['forum_case_timeline'],int(time.time())) if brief['kind']=='complaint' else None
   return brief
 def editorial_brief_read(c,event_id,revision):
  row=c.execute('SELECT kind,title,scope,verification,revision,evidence,updated FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
@@ -4206,11 +4213,11 @@ def forum_case_timeline(c,eid,now):
   # Only directly observed replies with exact, plausible chronological date.
   ts=editorial_source_stamp(date,now)
   if forum_detail_exact_band(date,now)=='not_exact' or not ts or ts>now:continue
-  facts=[dict(kind=k,value=v) for k,v in c.execute("SELECT kind,value FROM knowledge_forum_facts WHERE token=? ORDER BY text_start",(token,))]
+  facts=[dict(kind=k,value=v,ref=hashlib.sha256(json.dumps([token,k,v,a,b],separators=(',',':')).encode()).hexdigest()[:24],offset=[a,b]) for k,v,a,b in c.execute("SELECT kind,value,text_start,text_end FROM knowledge_forum_facts WHERE token=? ORDER BY text_start",(token,))]
   if role=='reply_statement' and (cross!='same' or comp!='same_label'):
    # Keep independently paired literal facts, not contested verdict claims.
    facts=[f for f in facts if f['kind']!='outcome_phrase_mentioned']
-  timeline.append(dict(role=role,source_time=ts,source_date=date,url=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}',observed_current_revision=True,selected_reply=role=='reply_statement' and pid==selected and phase=='done',status_crosscheck=cross or 'unknown',comparison=comp or 'unknown',body_family=family or 'unknown',facts=facts,authority_verified=False))
+  timeline.append(dict(role=role,source_time=ts,source_date=date,url=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}',source_token=token,observed_current_revision=True,selected_reply=role=='reply_statement' and pid==selected and phase=='done',status_crosscheck=cross or 'unknown',comparison=comp or 'unknown',body_family=family or 'unknown',facts=facts,authority_verified=False))
  timeline.sort(key=lambda x:(x['source_time'],x['role']!='original_statement',x['url']))
  if not timeline:return None
  closed=status=='Закрыта' or status.startswith('Закрыта · ')
@@ -4219,6 +4226,40 @@ def forum_case_timeline(c,eid,now):
  outcomes={f['value'] for x in timeline if x['role']=='reply_statement' for f in x['facts'] if f['kind']=='outcome_phrase_mentioned'}
  groups={('accept' if v in ('accepted_mentioned','approved_mentioned') else 'reject' if v in ('rejected_mentioned','denied_mentioned') else v) for v in outcomes}
  return dict(method='forum_case_timeline_v1',thread_closed=closed,listing_prefix_signal=prefix_signal,phase=phase,source_revision=rev,posts=timeline,outcome_conflict=len(groups)>1,authority_verified=False,publication_ready=False)
+
+def forum_case_editorial_packet(case,now):
+ # Local plan for an observed public game complaint, no model or publication.
+ # Raw text, actor identity and alleged guilt never leave the source.
+ if not isinstance(case,dict) or not case.get('posts') or case.get('phase')!='done':return None
+ if not case.get('thread_closed'):return None
+ posts=case['posts']
+ if len(posts)>10 or not any(x.get('role')=='reply_statement' and x.get('selected_reply') for x in posts):return None
+ context=[];reply=[];claims=[]
+ for post in posts:
+  if not isinstance(post.get('source_time'),int) or not now-7*86400<=post['source_time']<=now:continue
+  role=post['role']
+  if role=='reply_statement' and post.get('status_crosscheck')!='same':continue
+  for f in post.get('facts',[]):
+   if role=='original_statement' and f['kind'] not in ('game_amount_mentioned','penalty_duration_mentioned','rule_reference_mentioned'):continue
+   if role=='reply_statement' and f['kind'] not in ('administrative_statement_mentioned','outcome_phrase_mentioned','penalty_duration_mentioned','rule_reference_mentioned'):continue
+   if not isinstance(f.get('ref'),str) or not re.fullmatch('[0-9a-f]{24}',f['ref']):continue
+   claims.append(dict(ref=f['ref'],kind=f['kind'],value=f['value'],source_url=post['url'],source_date=post['source_date'],source_token=post['source_token'],role=role,offset=f['offset']))
+   (context if role=='original_statement' else reply).append(f['ref'])
+ if len(claims)>40:return None
+ decisions=[f for f in claims if f['role']=='reply_statement' and f['kind'] in ('administrative_statement_mentioned','outcome_phrase_mentioned')]
+ if not decisions:return None # closed alone or a rule number is not a real candidate
+ missing=['authority_unverified','independent_confirmation_missing']
+ if not context:missing.append('original_specific_context_missing')
+ if case.get('outcome_conflict'):missing.append('inconsistent_reply_statements')
+ if not any(f['kind']=='outcome_phrase_mentioned' for f in decisions):missing.append('explicit_disposition_missing')
+ plan=[]
+ if context:plan.append(dict(section='original_claim',refs=context))
+ plan.append(dict(section='observed_replies',refs=reply))
+ plan.append(dict(section='unresolved',refs=[],missing=missing))
+ strength=65+min(15,5*len({f['kind'] for f in claims}))
+ if context:strength+=5
+ if case.get('outcome_conflict'):strength-=20
+ return dict(method='forum_editorial_packet_v1',source_revision=case['source_revision'],claims=claims,plan=plan,missing=missing,interest=min(90,strength),thread_closed=True,authority_verified=False,publication_ready=False)
 
 def knowledge_forum_summary(c):
  return dict(observations=dict(c.execute("SELECT role,count(*) FROM knowledge_forum_observations GROUP BY role")),

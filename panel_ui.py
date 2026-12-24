@@ -561,6 +561,20 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  page+=f'<nav><a class=button href="{back}">← К редакции</a><a class=button href="{export}">JSON для локального анализа</a></nav><div class=meta>ARZ PULSE / ФАКТЧЕК · {E(types.get(brief["kind"],brief["kind"]))} · ревизия {brief["revision"]}</div><h1>{title}</h1><p class=meta>Заголовок из источника, не установленный факт · {E(brief["event_id"])}</p><span class=badge>{E(states.get(brief["verification"],brief["verification"]))}</span>'
  page+=f'<section class=warning><h2>Публиковать пока нельзя</h2><p>Обязательна ручная проверка оригиналов. Серверы обнаружения: {E(brief["server_labels_not_verified"] or "не определены")}.</p></section>'
  page+=editorial_revision_changes_html(brief.get('revision_changes',{}))
+ packet=brief.get('forum_editorial_packet')
+ if packet:
+  page+='<section><h2>Черновой редакционный план</h2><p class=meta>Документ для расследования игрового события, не готовый текст новости. Полномочия автора и итог не подтверждены.</p>'
+  sections={'original_claim':'Что сказано в исходном заявлении','observed_replies':'Что сказано в наблюдавшихся ответах','unresolved':'Что требуется подтвердить'}
+  reasons={'authority_unverified':'Полномочия автора ответа','independent_confirmation_missing':'Независимое подтверждение','original_specific_context_missing':'Конкретика исходного заявления','inconsistent_reply_statements':'Противоречащие ответы','explicit_disposition_missing':'Явная формулировка решения'}
+  labels={'outcome_phrase_mentioned':'Утверждение об исходе','administrative_statement_mentioned':'Утверждение о действии или статусе','penalty_duration_mentioned':'Упомянутый срок','rule_reference_mentioned':'Упомянутый пункт правил','game_amount_mentioned':'Упомянутая игровая сумма'}
+  lookup={f['ref']:f for f in packet['claims']}
+  for section in packet['plan']:
+   page+='<article><b>'+E(sections[section['section']])+'</b>'
+   for ref in section['refs']:
+    f=lookup[ref];page+='<p>'+E(labels.get(f['kind'],'Сведение'))+' · '+safe_link(f['source_url'],'Источник')+' · '+E(ref[:8])+'</p>'
+   for reason in section.get('missing',[]):page+='<p class=meta>'+E(reasons.get(reason,reason))+'</p>'
+   page+='</article>'
+  page+='</section>'
  case=brief.get('forum_case_timeline')
  if case:
   page+='<section><h2>Хронология наблюдавшихся сообщений темы</h2><p class=meta>Это отдельные утверждения источников, а не установленное нарушение или окончательный вердикт. Полномочия автора не подтверждены.</p>'
@@ -1010,7 +1024,7 @@ def manual_video_table(rows,hidden):
 
 def editorial_newsdesk_html(result):
  labels={'official_story':'Официальное событие','auction':'Аукцион','complaint':'Жалоба / пересмотр','official_update':'Обновление','secondary_change':'Изменение предметов'}
- reasons={'current_named_statement':'Есть текущие сведения из объявления','historical_or_insufficient_current':'Не хватает текущих сведений','dated_direct_evidence_review_authority':'Датированное свидетельство · проверка полномочий','literal_statement_no_authority':'Утверждение источника · не проверено','closed_reply_needs_automatic_verdict':'Закрытая жалоба · есть ответ, исход уточняется автоматически'}
+ reasons={'current_named_statement':'Есть текущие сведения из объявления','historical_or_insufficient_current':'Не хватает текущих сведений','dated_direct_evidence_review_authority':'Датированное свидетельство · проверка полномочий','literal_statement_no_authority':'Утверждение источника · не проверено','closed_reply_needs_automatic_verdict':'Закрытая жалоба · есть ответ, исход уточняется автоматически','closed_case_with_substantive_statement':'Закрытая жалоба · есть конкретное утверждение в ответе'}
  facts_labels={'game_amount_mentioned':'Сумма в тексте','penalty_duration_mentioned':'Срок в тексте','rule_reference_mentioned':'Пункт правил','outcome_phrase_mentioned':'Формулировка исхода','auction_stake_mentioned':'Ставка в тексте'}
  page="""<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Редакционная подборка</title><style>
  *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.5}main{max-width:1120px;padding:28px;margin:auto}h1{font-size:clamp(26px,4vw,38px);margin:18px 0 6px}h2{font-size:20px;margin:0 0 10px}h3{font-size:18px;margin:8px 0}nav{display:flex;flex-wrap:wrap;gap:10px}a{color:#a7c5ff}a.button,button{background:#27344e;border:1px solid #43516c;border-radius:9px;color:#e8edf7;padding:9px 13px;text-decoration:none}button{cursor:pointer}input{background:#101722;border:1px solid #40506a;color:#e8edf7;padding:10px;border-radius:8px;max-width:100%}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:12px}.stat,section,article{background:#1a202c;border:1px solid #30394c;border-radius:12px;padding:16px}.stat b{display:block;font-size:26px}.meta{color:#a1aec4;font-size:13px}.tag,.pill{display:inline-block;border-radius:18px;padding:3px 9px;background:#25334c;color:#d4e2ff;margin:3px 4px 3px 0;font-size:12px}.pill.historical{background:#382f23;color:#ffdaa0}.pill.current{background:#203a33;color:#9ae0c5}.lane{margin-top:24px}article{margin:10px 0;overflow-wrap:anywhere}.source{padding:10px 0;border-top:1px solid #30394c}details{margin:12px 0}summary{cursor:pointer}form{display:flex;gap:8px;flex-wrap:wrap}.empty{border-style:dashed;color:#a1aec4}small{color:#a1aec4}@media(max-width:600px){main{padding:14px}.grid{grid-template-columns:1fr}section,article{padding:12px}} </style><body><main>"""

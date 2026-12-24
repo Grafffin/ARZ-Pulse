@@ -69,6 +69,24 @@ with tempfile.TemporaryDirectory() as tmp:
   assert case['posts'][1]['selected_reply'] and not case['posts'][2]['selected_reply']
   assert any(x['value']=='denied_mentioned' for x in case['posts'][1]['facts']),case
   assert not case['posts'][2]['facts']
+  packet=m.forum_case_editorial_packet(case,now)
+  assert packet and packet['thread_closed'] and not packet['authority_verified'] and not packet['publication_ready']
+  assert 'authority_unverified' in packet['missing'] and 'original_specific_context_missing' in packet['missing']
+  refset={x['ref'] for x in packet['claims']}
+  assert all(r in refset for sec in packet['plan'] for r in sec['refs'])
+  assert all(x['role']=='reply_statement' for x in packet['claims'])
+  assert not m.forum_case_editorial_packet(dict(case,thread_closed=False),now)
+  assert not m.forum_case_editorial_packet(dict(case,phase='post'),now)
+  import copy
+  no_evidence=copy.deepcopy(case)
+  for post in no_evidence['posts']:post['facts']=[]
+  assert m.forum_case_editorial_packet(no_evidence,now) is None
+  uncertain=copy.deepcopy(case)
+  uncertain['posts'][1]['status_crosscheck']='changed'
+  assert m.forum_case_editorial_packet(uncertain,now) is None
+  conflict=copy.deepcopy(case);conflict['outcome_conflict']=True
+  assert m.forum_case_editorial_packet(conflict,now)['interest']<packet['interest']
+  assert 'inconsistent_reply_statements' in m.forum_case_editorial_packet(conflict,now)['missing']
   assert ('outcome_phrase_mentioned','accepted_mentioned') not in m.forum_statement_literals('Жалоба принята?')
   assert ('outcome_phrase_mentioned','accepted_mentioned') not in m.forum_statement_literals('Если жалоба принята.')
   assert ('outcome_phrase_mentioned','accepted_mentioned') not in m.forum_statement_literals('Жалоба принята. Жалоба отклонена.')

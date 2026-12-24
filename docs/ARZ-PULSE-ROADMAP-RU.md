@@ -176,3 +176,7 @@ V7 live 11 current/retained, +3, legacy 3, V7 0; [срез](V7-LIVE-DIAGNOSTICS-
 
 ### 25.12.2026 01:00–01:08 UTC+04 · P02–P05 локально
 [Отчёт](MASTER-ROADMAP-P02-P05-RU.md): audit пробелов с непересекающимися причинами, 7 эталонов/26 шагов, точная дата дозагрузки, конфликт двух форм срока с отзывом текущего вывода, проверка ретро header/final и after-HTTP race. 87 quality, 7 fixtures, 11 brief, 10 legacy scripts и 4 targeted standalone PASS. Реальные данные/production не проверены, $0. Далее P06.
+
+
+### 25.12.2026 01:08–01:13 UTC+04 · P06–P09 / R0
+[Отчёт](MASTER-ROADMAP-P06-P09-RU.md): 6 локальных benchmark комбинаций, 20×50 — 1059 SQL reads list, 2400 batch истории; повторяемая сборка SHA20d3b... (65107 bytes), 6 cap guards, blind split с раздельными origins и labels, три отставших fixture восстановлены. 325/325 unittest, 19 standalone PASS, отдельные структурные/packet/replay PASS. R0 локально принят; live stages не проверены, $0. Далее P10.

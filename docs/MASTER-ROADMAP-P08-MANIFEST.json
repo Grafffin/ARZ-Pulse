@@ -1,0 +1,38 @@
+{
+  "train": {
+    "manifest": {
+      "method": "p08_label_commitment_v1",
+      "split": "train",
+      "input_sha256": "93e012639d77d4603716f5a2259a117377329fef0023783536aa5321fe9f33e3",
+      "labels_sha256": "208ecafd226d53bc2c403fdc8debb4f616623b8ebb94a58a6386e05bcfb2331f",
+      "item_count": 4
+    },
+    "coverage": {
+      "items": 4,
+      "known_events": 3,
+      "positive_pairs": 1,
+      "negative_pairs": 5,
+      "unknown_events": 0,
+      "not_newsworthy": 1,
+      "origin_groups": 3
+    }
+  },
+  "holdout": {
+    "manifest": {
+      "method": "p08_label_commitment_v1",
+      "split": "holdout",
+      "input_sha256": "ab6bcbc7461d516a7a2ab577d432f9ad873aeb4ae73e05aebb321c61c295d13b",
+      "labels_sha256": "9df841d32e497361668d621b20380731ae1c37dabd404c7a8367aae6224ae504",
+      "item_count": 10
+    },
+    "coverage": {
+      "items": 10,
+      "known_events": 6,
+      "positive_pairs": 3,
+      "negative_pairs": 33,
+      "unknown_events": 1,
+      "not_newsworthy": 1,
+      "origin_groups": 5
+    }
+  }
+}

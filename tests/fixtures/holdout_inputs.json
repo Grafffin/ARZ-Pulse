@@ -1,0 +1,16 @@
+[
+  {"item_id":"i001","observed_at":1798000000,"platform":"forum","source_id":"fixture:f1","server":"fixture_x","source_ref":"fixture:e01","text":"Автор жалобы указывает срок 30 дней."},
+  {"item_id":"i002","observed_at":1798000300,"platform":"forum","source_id":"fixture:f1","server":"fixture_x","source_ref":"fixture:e02","text":"В ответе по той же теме указано снижение до 7 дней."},
+  {"item_id":"i003","observed_at":1798000500,"platform":"official","source_id":"fixture:o1","server":"fixture_y","source_ref":"fixture:e03","text":"Акция для уровня 3 и выше объявлена."},
+  {"item_id":"i004","observed_at":1798000600,"platform":"collector","source_id":"fixture:c1","server":null,"source_ref":"fixture:e04","text":"Не поступают данные всех сборщиков."},
+  {"item_id":"i005","observed_at":1798100000,"platform":"forum","source_id":"fixture:f2","server":"fixture_x","source_ref":"fixture:e05","text":"Жалоба на блокировку, точный срок неизвестен."},
+  {"item_id":"i006","observed_at":1798100100,"platform":"video","source_id":"fixture:v2","server":"fixture_y","source_ref":"fixture:e06","text":"Видео о блокировке на другом сервере, указатель без проверки содержания."},
+  {"item_id":"i007","observed_at":1798100200,"platform":"social","source_id":"fixture:s2","server":"fixture_y","source_ref":"fixture:e07","text":"Пересылка того же видео, без новых свидетельств."},
+  {"item_id":"i008","observed_at":1798100300,"platform":"forum","source_id":"fixture:f2","server":"fixture_x","source_ref":"fixture:e08","text":"В ответе той же темы сообщено об отмене."},
+  {"item_id":"i009","observed_at":1798100400,"platform":"forum","source_id":"fixture:f3","server":"fixture_x","source_ref":"fixture:e09","text":"Итог торгов 80 млн VC$, раунд 1."},
+  {"item_id":"i010","observed_at":1798100500,"platform":"forum","source_id":"fixture:f3","server":"fixture_x","source_ref":"fixture:e10","text":"Новый раунд того же лота, старт 25 млн VC$."},
+  {"item_id":"i011","observed_at":1798100600,"platform":"market","source_id":"fixture:m1","server":"fixture_x","source_ref":"fixture:e11","text":"Одно объявление предмета 7,5 млн SA$, снимок неполный."},
+  {"item_id":"i012","observed_at":1798100700,"platform":"official","source_id":"fixture:o2","server":"fixture_x","source_ref":"fixture:e12","text":"Объявлены работы только на одном сервере."},
+  {"item_id":"i013","observed_at":1798100800,"platform":"official","source_id":"fixture:o2","server":"fixture_x","source_ref":"fixture:e13","text":"Объявлено завершение тех же работ."},
+  {"item_id":"i014","observed_at":1798100900,"platform":"social","source_id":"fixture:s3","server":null,"source_ref":"fixture:e14","text":"Короткий неподтверждённый слух без прямого указателя."}
+]

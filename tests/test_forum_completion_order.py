@@ -1,4 +1,4 @@
-import importlib.util,sys,types,tempfile,pathlib,shutil,time,json
+import importlib.util,sys,types,tempfile,pathlib,shutil,time,json,datetime
 with tempfile.TemporaryDirectory() as d:
  d=pathlib.Path(d);shutil.copy2('app.py',d/'app.py');(d/'telegram-sources.json').write_text('{"sources":[]}')
  sys.modules['telethon']=types.SimpleNamespace(TelegramClient=None,events=None,errors=None)
@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory() as d:
  spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.capacity=lambda:True
  key=m.DATA/'forum-api.key';key.write_text('a'*32);key.chmod(0o600);m.external_forum_enable(True)
  real=time.time;now=int(real());tick=now
- def entry(i):return (str(i),f'Аукцион {i}',f'https://forum.arizona-rp.com/threads/{i}/','2026-12-23','Drake · Аукционная тема · Открыта')
+ def entry(i):return (str(i),f'Аукцион {i}',f'https://forum.arizona-rp.com/threads/{i}/',datetime.datetime.fromtimestamp(now-86400,datetime.timezone.utc).date().isoformat(),'Drake · Аукционная тема · Открыта')
  m.external_save('forum.3767',[entry(111)],{},now-1000)
  m.external_save('forum.3767',[entry(222),entry(333),entry(444)],{},now-900)
  with m.db() as c:
@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as d:
   # Direct auction outcome with a verified post ID but absent timestamp stays a candidate, no fabricated date.
   flags='Drake · Непроверенный поисковый фрагмент · Аукцион завершён · В тексте победитель: Fake_Game · Сумма: 100 $'
   m.external_save('forum.results',[('888','Аукцион','https://forum.arizona-rp.com/threads/111/post-888','',flags)],{},tick)
-  def result(*a):return 200,{},json.dumps(dict(status='success',data=dict(id=888,thread=dict(id=111,is_closed=True),url='https://forum.arizona-rp.com/posts/888/',create_date=None,text_content='Аукцион завершен. Победитель: Fake_Game Ставка: 100$'))).encode()
+  def result(*a):return 200,{},json.dumps(dict(status='success',data=dict(id=888,thread=dict(id=111,is_closed=True),url='https://forum.arizona-rp.com/posts/888/',create_date=None,text_content='Аукцион завершен. Победитель: Fake_Game Ставка: 100$',html_content='<p>Аукцион завершен. Победитель: Fake_Game Ставка: 100$</p>'))).encode()
   m.external_forum_request=result;tick+=15;assert m.external_auction_tick(tick)
   with m.db() as c:
    assert c.execute("SELECT state,post_date FROM auction_checks WHERE post_id='888'").fetchone()==('agreement','')

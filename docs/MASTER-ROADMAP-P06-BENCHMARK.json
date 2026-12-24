@@ -1,0 +1,480 @@
+{
+  "method": "p06_history_benchmark_v1",
+  "python": "3.12.16",
+  "sqlite": "3.55.0",
+  "platform": "Linux x86_64",
+  "synthetic": true,
+  "external_requests": 0,
+  "repeats": 5,
+  "results": [
+    {
+      "cases": 1,
+      "posts_per_case": 1,
+      "seed_observations": 1,
+      "same_version_new": 0,
+      "bumped_extractor_new": 1,
+      "repeat_bumped_new": 0,
+      "retained_observations": 2,
+      "current_observations": 1,
+      "before": {
+        "list": {
+          "cold_first_call": {
+            "ms": 6.488,
+            "sql_statements": 27,
+            "reads": 25
+          },
+          "warm_samples": 5,
+          "p50_ms": 2.979,
+          "p95_ms": 3.925,
+          "sql_reads_min": 25,
+          "sql_reads_max": 25,
+          "sql_statements_min": 27,
+          "sql_statements_max": 27,
+          "html_utf8_bytes": 6328,
+          "visible_or_returned_rows": 1
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 6.05,
+            "sql_statements": 23,
+            "reads": 21
+          },
+          "warm_samples": 5,
+          "p50_ms": 1.6,
+          "p95_ms": 2.061,
+          "sql_reads_min": 21,
+          "sql_reads_max": 21,
+          "sql_statements_min": 23,
+          "sql_statements_max": 23,
+          "html_utf8_bytes": 12365,
+          "visible_or_returned_rows": 1
+        }
+      },
+      "after_version_change": {
+        "list": {
+          "cold_first_call": {
+            "ms": 2.339,
+            "sql_statements": 27,
+            "reads": 25
+          },
+          "warm_samples": 5,
+          "p50_ms": 2.81,
+          "p95_ms": 3.813,
+          "sql_reads_min": 25,
+          "sql_reads_max": 25,
+          "sql_statements_min": 27,
+          "sql_statements_max": 27,
+          "html_utf8_bytes": 6328,
+          "visible_or_returned_rows": 1
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 1.715,
+            "sql_statements": 23,
+            "reads": 21
+          },
+          "warm_samples": 5,
+          "p50_ms": 1.681,
+          "p95_ms": 2.14,
+          "sql_reads_min": 21,
+          "sql_reads_max": 21,
+          "sql_statements_min": 23,
+          "sql_statements_max": 23,
+          "html_utf8_bytes": 12365,
+          "visible_or_returned_rows": 1
+        }
+      }
+    },
+    {
+      "cases": 1,
+      "posts_per_case": 10,
+      "seed_observations": 10,
+      "same_version_new": 0,
+      "bumped_extractor_new": 10,
+      "repeat_bumped_new": 0,
+      "retained_observations": 20,
+      "current_observations": 10,
+      "before": {
+        "list": {
+          "cold_first_call": {
+            "ms": 2.644,
+            "sql_statements": 33,
+            "reads": 31
+          },
+          "warm_samples": 5,
+          "p50_ms": 2.383,
+          "p95_ms": 3.23,
+          "sql_reads_min": 31,
+          "sql_reads_max": 31,
+          "sql_statements_min": 33,
+          "sql_statements_max": 33,
+          "html_utf8_bytes": 6275,
+          "visible_or_returned_rows": 1
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 3.129,
+            "sql_statements": 42,
+            "reads": 40
+          },
+          "warm_samples": 5,
+          "p50_ms": 2.109,
+          "p95_ms": 3.843,
+          "sql_reads_min": 40,
+          "sql_reads_max": 40,
+          "sql_statements_min": 42,
+          "sql_statements_max": 42,
+          "html_utf8_bytes": 21231,
+          "visible_or_returned_rows": 10
+        }
+      },
+      "after_version_change": {
+        "list": {
+          "cold_first_call": {
+            "ms": 2.259,
+            "sql_statements": 33,
+            "reads": 31
+          },
+          "warm_samples": 5,
+          "p50_ms": 2.205,
+          "p95_ms": 2.362,
+          "sql_reads_min": 31,
+          "sql_reads_max": 31,
+          "sql_statements_min": 33,
+          "sql_statements_max": 33,
+          "html_utf8_bytes": 6275,
+          "visible_or_returned_rows": 1
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 2.814,
+            "sql_statements": 42,
+            "reads": 40
+          },
+          "warm_samples": 5,
+          "p50_ms": 2.17,
+          "p95_ms": 2.407,
+          "sql_reads_min": 40,
+          "sql_reads_max": 40,
+          "sql_statements_min": 42,
+          "sql_statements_max": 42,
+          "html_utf8_bytes": 21231,
+          "visible_or_returned_rows": 10
+        }
+      }
+    },
+    {
+      "cases": 1,
+      "posts_per_case": 50,
+      "seed_observations": 50,
+      "same_version_new": 0,
+      "bumped_extractor_new": 50,
+      "repeat_bumped_new": 0,
+      "retained_observations": 100,
+      "current_observations": 50,
+      "before": {
+        "list": {
+          "cold_first_call": {
+            "ms": 3.471,
+            "sql_statements": 73,
+            "reads": 71
+          },
+          "warm_samples": 5,
+          "p50_ms": 2.875,
+          "p95_ms": 3.601,
+          "sql_reads_min": 71,
+          "sql_reads_max": 71,
+          "sql_statements_min": 73,
+          "sql_statements_max": 73,
+          "html_utf8_bytes": 6275,
+          "visible_or_returned_rows": 1
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 4.231,
+            "sql_statements": 122,
+            "reads": 120
+          },
+          "warm_samples": 5,
+          "p50_ms": 3.176,
+          "p95_ms": 3.405,
+          "sql_reads_min": 120,
+          "sql_reads_max": 120,
+          "sql_statements_min": 122,
+          "sql_statements_max": 122,
+          "html_utf8_bytes": 33604,
+          "visible_or_returned_rows": 50
+        }
+      },
+      "after_version_change": {
+        "list": {
+          "cold_first_call": {
+            "ms": 3.87,
+            "sql_statements": 73,
+            "reads": 71
+          },
+          "warm_samples": 5,
+          "p50_ms": 3.821,
+          "p95_ms": 5.643,
+          "sql_reads_min": 71,
+          "sql_reads_max": 71,
+          "sql_statements_min": 73,
+          "sql_statements_max": 73,
+          "html_utf8_bytes": 6275,
+          "visible_or_returned_rows": 1
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 5.745,
+            "sql_statements": 122,
+            "reads": 120
+          },
+          "warm_samples": 5,
+          "p50_ms": 4.038,
+          "p95_ms": 5.221,
+          "sql_reads_min": 120,
+          "sql_reads_max": 120,
+          "sql_statements_min": 122,
+          "sql_statements_max": 122,
+          "html_utf8_bytes": 33604,
+          "visible_or_returned_rows": 50
+        }
+      }
+    },
+    {
+      "cases": 20,
+      "posts_per_case": 1,
+      "seed_observations": 20,
+      "same_version_new": 0,
+      "bumped_extractor_new": 20,
+      "repeat_bumped_new": 0,
+      "retained_observations": 40,
+      "current_observations": 20,
+      "before": {
+        "list": {
+          "cold_first_call": {
+            "ms": 4.233,
+            "sql_statements": 141,
+            "reads": 139
+          },
+          "warm_samples": 5,
+          "p50_ms": 4.016,
+          "p95_ms": 4.819,
+          "sql_reads_min": 139,
+          "sql_reads_max": 139,
+          "sql_statements_min": 141,
+          "sql_statements_max": 141,
+          "html_utf8_bytes": 11973,
+          "visible_or_returned_rows": 10
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 32.391,
+            "sql_statements": 460,
+            "reads": 420
+          },
+          "warm_samples": 5,
+          "p50_ms": 41.485,
+          "p95_ms": 56.747,
+          "sql_reads_min": 420,
+          "sql_reads_max": 420,
+          "sql_statements_min": 460,
+          "sql_statements_max": 460,
+          "html_utf8_bytes": 248972,
+          "visible_or_returned_rows": 20
+        }
+      },
+      "after_version_change": {
+        "list": {
+          "cold_first_call": {
+            "ms": 4.997,
+            "sql_statements": 141,
+            "reads": 139
+          },
+          "warm_samples": 5,
+          "p50_ms": 5.151,
+          "p95_ms": 6.514,
+          "sql_reads_min": 139,
+          "sql_reads_max": 139,
+          "sql_statements_min": 141,
+          "sql_statements_max": 141,
+          "html_utf8_bytes": 11973,
+          "visible_or_returned_rows": 10
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 49.912,
+            "sql_statements": 460,
+            "reads": 420
+          },
+          "warm_samples": 5,
+          "p50_ms": 38.456,
+          "p95_ms": 47.977,
+          "sql_reads_min": 420,
+          "sql_reads_max": 420,
+          "sql_statements_min": 460,
+          "sql_statements_max": 460,
+          "html_utf8_bytes": 248972,
+          "visible_or_returned_rows": 20
+        }
+      }
+    },
+    {
+      "cases": 20,
+      "posts_per_case": 10,
+      "seed_observations": 200,
+      "same_version_new": 0,
+      "bumped_extractor_new": 200,
+      "repeat_bumped_new": 0,
+      "retained_observations": 400,
+      "current_observations": 200,
+      "before": {
+        "list": {
+          "cold_first_call": {
+            "ms": 7.21,
+            "sql_statements": 261,
+            "reads": 259
+          },
+          "warm_samples": 5,
+          "p50_ms": 5.91,
+          "p95_ms": 7.856,
+          "sql_reads_min": 259,
+          "sql_reads_max": 259,
+          "sql_statements_min": 261,
+          "sql_statements_max": 261,
+          "html_utf8_bytes": 11831,
+          "visible_or_returned_rows": 10
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 64.885,
+            "sql_statements": 840,
+            "reads": 800
+          },
+          "warm_samples": 5,
+          "p50_ms": 46.52,
+          "p95_ms": 57.456,
+          "sql_reads_min": 800,
+          "sql_reads_max": 800,
+          "sql_statements_min": 840,
+          "sql_statements_max": 840,
+          "html_utf8_bytes": 424886,
+          "visible_or_returned_rows": 200
+        }
+      },
+      "after_version_change": {
+        "list": {
+          "cold_first_call": {
+            "ms": 7.123,
+            "sql_statements": 261,
+            "reads": 259
+          },
+          "warm_samples": 5,
+          "p50_ms": 6.702,
+          "p95_ms": 7.327,
+          "sql_reads_min": 259,
+          "sql_reads_max": 259,
+          "sql_statements_min": 261,
+          "sql_statements_max": 261,
+          "html_utf8_bytes": 11831,
+          "visible_or_returned_rows": 10
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 41.135,
+            "sql_statements": 840,
+            "reads": 800
+          },
+          "warm_samples": 5,
+          "p50_ms": 44.153,
+          "p95_ms": 52.036,
+          "sql_reads_min": 800,
+          "sql_reads_max": 800,
+          "sql_statements_min": 840,
+          "sql_statements_max": 840,
+          "html_utf8_bytes": 424886,
+          "visible_or_returned_rows": 200
+        }
+      }
+    },
+    {
+      "cases": 20,
+      "posts_per_case": 50,
+      "seed_observations": 1000,
+      "same_version_new": 0,
+      "bumped_extractor_new": 1000,
+      "repeat_bumped_new": 0,
+      "retained_observations": 2000,
+      "current_observations": 1000,
+      "before": {
+        "list": {
+          "cold_first_call": {
+            "ms": 20.044,
+            "sql_statements": 1061,
+            "reads": 1059
+          },
+          "warm_samples": 5,
+          "p50_ms": 17.808,
+          "p95_ms": 19.128,
+          "sql_reads_min": 1059,
+          "sql_reads_max": 1059,
+          "sql_statements_min": 1061,
+          "sql_statements_max": 1061,
+          "html_utf8_bytes": 11831,
+          "visible_or_returned_rows": 10
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 92.639,
+            "sql_statements": 2440,
+            "reads": 2400
+          },
+          "warm_samples": 5,
+          "p50_ms": 77.726,
+          "p95_ms": 101.026,
+          "sql_reads_min": 2400,
+          "sql_reads_max": 2400,
+          "sql_statements_min": 2440,
+          "sql_statements_max": 2440,
+          "html_utf8_bytes": 672346,
+          "visible_or_returned_rows": 1000
+        }
+      },
+      "after_version_change": {
+        "list": {
+          "cold_first_call": {
+            "ms": 22.69,
+            "sql_statements": 1061,
+            "reads": 1059
+          },
+          "warm_samples": 5,
+          "p50_ms": 22.488,
+          "p95_ms": 24.227,
+          "sql_reads_min": 1059,
+          "sql_reads_max": 1059,
+          "sql_statements_min": 1061,
+          "sql_statements_max": 1061,
+          "html_utf8_bytes": 11831,
+          "visible_or_returned_rows": 10
+        },
+        "history": {
+          "cold_first_call": {
+            "ms": 74.035,
+            "sql_statements": 2440,
+            "reads": 2400
+          },
+          "warm_samples": 5,
+          "p50_ms": 79.752,
+          "p95_ms": 103.685,
+          "sql_reads_min": 2400,
+          "sql_reads_max": 2400,
+          "sql_statements_min": 2440,
+          "sql_statements_max": 2440,
+          "html_utf8_bytes": 672346,
+          "visible_or_returned_rows": 1000
+        }
+      }
+    }
+  ],
+  "scope": "actual local server-side list and batch brief HTML"
+}

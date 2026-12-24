@@ -23,13 +23,18 @@ with tempfile.TemporaryDirectory() as d:
   c.execute("UPDATE forum_details SET phase='done' WHERE thread_id='109'")
   assert m.forum_detail_select(c,now)[0]=='108'
   c.execute("UPDATE forum_details SET phase='done' WHERE thread_id='108'")
-  assert m.forum_detail_select(c,now)[0]=='105' # older fresh complaint beats new auction
-  c.execute("UPDATE forum_details SET phase='done' WHERE thread_id='105'")
+  # The current weighted policy reserves oldest service on its explicit lane;
+  # fresh service uses fresh source dates + auction bonus, not wait time.
+  assert m.forum_detail_select_policy(c,now)[1:]==('fresh','fresh')
   assert m.forum_detail_select(c,now)[0]=='102'
   c.execute("UPDATE forum_details SET phase='done' WHERE thread_id='102'")
+  assert m.forum_detail_select(c,now)[0]=='105'
+  c.execute("UPDATE forum_details SET phase='done' WHERE thread_id='105'")
   assert m.forum_detail_select(c,now)[0]=='101'
   c.execute("UPDATE forum_details SET due=? WHERE thread_id='104'",(now-8*3600,))
-  assert m.forum_detail_select(c,now)[0]=='104' # aging beats any new job
+  c.execute("INSERT OR REPLACE INTO counters VALUES('forum_fair_start_seq',3)")
+  assert m.forum_detail_select_policy(c,now)[1:]==('oldest','oldest')
+  assert m.forum_detail_select(c,now)[0]=='104' # oldest lane reserves FIFO service
   assert m.forum_detail_priority('',complaint,now-8*3600,now)>m.forum_detail_priority(date(10),auction,now-7*3600,now)
   assert m.forum_detail_priority('',complaint,now-7*3600,now)>m.forum_detail_priority(date(10),auction,now-6*3600,now)
 
@@ -39,7 +44,9 @@ with tempfile.TemporaryDirectory() as d:
   assert m.forum_detail_select(c,now)[0]=='103' # pause respected; old dated vs future tie FIFO
   c.execute("UPDATE external_sources SET enabled=1 WHERE id=?",(complaint,))
   c.execute("UPDATE external_entries SET revision=2 WHERE remote_id='104'")
-  assert m.forum_detail_select(c,now)[0]=='101' # stale excluded
+  assert m.forum_detail_select(c,now)[0]!='104' # stale excluded even on oldest lane
+  c.execute("UPDATE counters SET value=0 WHERE name='forum_fair_start_seq'")
+  assert m.forum_detail_select(c,now)[0]=='101' # resumed fresh lane
  # Mock requests, prove unchanged real reservation + provider 429.
  calls=[]
  def req(uri,key):calls.append(uri);return 429,{'Retry-After':'120'},b''

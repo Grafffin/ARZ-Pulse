@@ -1,0 +1,16 @@
+[
+  {"item_id":"i001","true_event":"event:complaint_train","newsworthy":true,"usable":false,"origin_group":"origin:f1","split":"train"},
+  {"item_id":"i002","true_event":"event:complaint_train","newsworthy":true,"usable":false,"origin_group":"origin:f1","split":"train"},
+  {"item_id":"i003","true_event":"event:promo_train","newsworthy":true,"usable":true,"origin_group":"origin:o1","split":"train"},
+  {"item_id":"i004","true_event":"event:collector_train","newsworthy":false,"usable":false,"origin_group":"origin:c1","split":"train"},
+  {"item_id":"i005","true_event":"event:complaint_x","newsworthy":true,"usable":false,"origin_group":"origin:f2","split":"holdout"},
+  {"item_id":"i006","true_event":"event:complaint_y","newsworthy":null,"usable":false,"origin_group":"origin:v2","split":"holdout"},
+  {"item_id":"i007","true_event":"event:complaint_y","newsworthy":null,"usable":false,"origin_group":"origin:v2","split":"holdout"},
+  {"item_id":"i008","true_event":"event:complaint_x","newsworthy":true,"usable":false,"origin_group":"origin:f2","split":"holdout"},
+  {"item_id":"i009","true_event":"event:auction_round1","newsworthy":true,"usable":true,"origin_group":"origin:f3","split":"holdout"},
+  {"item_id":"i010","true_event":"event:auction_round2","newsworthy":true,"usable":true,"origin_group":"origin:f3","split":"holdout"},
+  {"item_id":"i011","true_event":"event:offer_single","newsworthy":false,"usable":false,"origin_group":"origin:m1","split":"holdout"},
+  {"item_id":"i012","true_event":"event:maintenance","newsworthy":true,"usable":true,"origin_group":"origin:o2","split":"holdout"},
+  {"item_id":"i013","true_event":"event:maintenance","newsworthy":true,"usable":true,"origin_group":"origin:o2","split":"holdout"},
+  {"item_id":"i014","true_event":null,"newsworthy":null,"usable":null,"origin_group":null,"split":"holdout"}
+]

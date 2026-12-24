@@ -93,7 +93,8 @@ def check_contract(source):
     routes=ast.literal_eval(constants['GLOBAL_MODEL_ROUTES'])
     expected_routes=(('production','reservations','created'),('story_benchmark','story_benchmark_runs','started'),('story_shadow','story_shadow_runs','started'),('forum_benchmark','forum_benchmark_runs','started'),('forum_shadow','forum_shadow_runs','started'))
     if routes!=expected_routes:raise ValueError('Global budget route drift')
-    for name,expected in [('GLOBAL_MODEL_ROLLING_MICRO',1000000),('DAY_CAP_MICRO',50000),('LIFETIME_CAP_MICRO',200000)]:
+    for name,expected in [('GLOBAL_MODEL_ROLLING_MICRO',1000000),('DAY_CAP_MICRO',50000),('LIFETIME_CAP_MICRO',200000),
+                          ('STORY_BENCH_TOTAL_MICRO',20000),('STORY_SHADOW_DAY_MICRO',15000),('STORY_SHADOW_LIFETIME_MICRO',50000)]:
         if not isinstance(constants.get(name),ast.Constant) or constants[name].value!=expected:raise ValueError('Budget cap drift: '+name)
 
 def write_atomic(path,raw):

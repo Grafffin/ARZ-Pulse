@@ -32,6 +32,13 @@ with tempfile.TemporaryDirectory() as tmp:
  brief=m.editorial_brief('forum:113',rev)
  assert brief['forum_editorial_packet']['plan'][0]['section']=='original_claim'
  assert brief['forum_editorial_packet']['plan'][1]['section']=='observed_replies'
+ outline=brief['local_editorial_outline'];assert outline['state']=='draft_for_review' and not outline['publication_ready']
+ assert {x['section'] for x in outline['facts']}=={'original','reply'}
+ assert any('снятии наказания' in x['attributed_text'] for x in outline['facts'])
+ assert all(ref in {x['ref'] for x in outline['facts']} for beat in outline['beats'] for ref in beat['refs'])
+ assert not m.editorial_source_draft(dict(brief,verification='conflict'),now)
+ assert not m.editorial_source_draft(dict(brief,forum_recheck_pending=True),now)
+
  from panel_ui import editorial_brief_html
  html=editorial_brief_html(brief);assert 'Черновой редакционный план' in html and 'Полномочия автора ответа' in html
  print('Forum case ranking PASS: structured older reply over 13 closed-only candidates, 3 filler cap, exact references, local human-review outline, no publication or model')

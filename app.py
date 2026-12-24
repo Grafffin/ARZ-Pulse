@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.106'
+APP_VERSION='0.13.107'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -2054,7 +2054,98 @@ def editorial_brief(event_id, revision):
    brief['auction_editorial_packet']=auction_editorial_packet(c,event_id,int(time.time())) if brief['kind']=='auction' else None
    brief['official_mechanic_context']=forum_official_mechanic_context(c,event_id,int(time.time()))
   if brief['kind']=='official_update' and brief['verification']!='unavailable':brief['official_help_packet']=official_help_packet(c,event_id,int(time.time()))
+  brief['local_editorial_outline']=editorial_source_draft(brief,int(time.time()))
   return brief
+EDITORIAL_DRAFT_ADMIN={
+ 'accepted_mentioned':'в ответе жалоба названа принятой','rejected_mentioned':'в ответе жалоба названа отклонённой',
+ 'denied_mentioned':'в ответе сформулирован отказ','approved_mentioned':'в ответе сформулировано одобрение',
+ 'penalty_correct':'в ответе наказание названо обоснованным','penalty_removed':'в ответе сказано о снятии наказания',
+ 'penalty_error':'в ответе наказание названо ошибочным','staff_action':'в ответе упомянуто действие в отношении администратора',
+ 'review_no_violation':'в ответе сказано, что нарушений не выявлено','partial':'в ответе сформулировано частичное решение'}
+EDITORIAL_DRAFT_ACTIONS={'added':'добавление','fixed':'исправление','improved':'улучшение','increased':'повышение','decreased':'снижение','changed':'изменение'}
+EDITORIAL_DRAFT_SUBJECTS={'sim_auction':'SIM-аукцион','item_market':'Item Market','interserver':'межсерверные перелёты','anticheat':'античит','battle_pass':'боевой пропуск','mining':'майнинг','family':'семьи','auction':'аукционы','transport':'транспорт','inventory':'предметы','market':'рынок','performance':'производительность','premium':'премиум','bonus':'бонусы','quest':'задания','snow':'снег','skin':'скины','bundle':'наборы','penalty':'наказания'}
+def editorial_draft_amount(amount,currency):
+ if not isinstance(amount,str) or not re.fullmatch(r'[1-9][0-9]{0,18}',amount):return None
+ if currency not in ('SA$','VC$','AZ','currency_unspecified_dollar_symbol'):return None
+ return format(int(amount),',').replace(',',' ')+(' $ (тип валюты не указан)' if currency=='currency_unspecified_dollar_symbol' else ' '+currency)
+
+def editorial_draft_fact_text(kind,value):
+ if not isinstance(value,str):return None
+ if kind in ('outcome_phrase_mentioned','administrative_statement_mentioned'):return EDITORIAL_DRAFT_ADMIN.get(value)
+ if kind in ('game_amount_mentioned','auction_start_bid_mentioned','auction_step_mentioned'):
+  amount,sep,unit=value.partition(':');render=editorial_draft_amount(amount,unit)
+  if render:return {'game_amount_mentioned':'упомянута игровая сумма: ','auction_start_bid_mentioned':'указана начальная ставка: ','auction_step_mentioned':'указан шаг ставки: '}[kind]+render
+ if kind=='rule_reference_mentioned' and re.fullmatch(r'[1-9][0-9]{0,2}(?:\.[0-9]{1,3}){1,3}',value):return 'упомянут пункт правил '+value
+ if kind=='penalty_duration_mentioned':
+  match=re.fullmatch(r'(ban|mute|jail|warn):([1-9][0-9]{0,5}):(days|hours|minutes)',value)
+  if match:return 'упомянут срок '+{'ban':'блокировки','mute':'мута','jail':'деморгана','warn':'предупреждения'}[match[1]]+': '+match[2]+' '+{'days':'дн.','hours':'ч.','minutes':'мин.'}[match[3]]
+ return None
+
+def editorial_source_draft(brief,now):
+ # Local, attributed human-review outline, no inference from titles, free-form
+ # generated prose, identities, or historical claims. A source ref accompanies
+ # every specific line. Not suitable for autonomous publication or voiceover.
+ if brief.get('verification') in ('conflict','unavailable') or brief.get('forum_recheck_pending'):return None
+ kind=brief.get('kind');facts=[];beats=[];missing=[]
+ def add(section,text,url,token,date,key):
+  if not isinstance(text,str) or not text or not isinstance(token,str) or not re.fullmatch(r'[0-9a-f]{64}',token):return
+  if not isinstance(url,str) or not re.fullmatch(r'https://(?:forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-[1-9][0-9]{0,19}|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+)',url):return
+  ident=hashlib.sha256(json.dumps([token,key,url,section],ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()[:24]
+  if any(x['ref']==ident or x['section']==section and x['attributed_text']==text for x in facts):return
+  if len(facts)>=12 or sum(x['section']==section for x in facts)>=5:return
+  facts.append(dict(ref=ident,section=section,attributed_text=text,source_url=url,source_token=token,source_date=date,date_kind='explicit_effective_date' if kind=='official_update' else 'source_post_date'))
+ if kind=='complaint':
+  packet=brief.get('forum_editorial_packet')
+  if not packet or 'inconsistent_reply_statements' in packet['missing']:return None
+  missing=list(packet['missing']);heading='Жалоба и наблюдавшийся ответ'
+  for f in packet['claims']:
+   section='original' if f['role']=='original_statement' else 'reply'
+   text=editorial_draft_fact_text(f['kind'],f['value'])
+   if text:add(section,('В исходном заявлении ' if section=='original' else 'В ответе ')+text.removeprefix('в ответе '),f['source_url'],f['source_token'],f['source_date'],f['ref'])
+  full=any(x['section']=='original' for x in facts) and any(x['section']=='reply' for x in facts)
+  labels={'original':'Что утверждалось в исходном сообщении','reply':'Что сказано в ответе'}
+ elif kind=='auction':
+  packet=brief.get('auction_editorial_packet')
+  if not packet or packet['conflict']:return None
+  missing=list(packet['missing']);heading='Условия и наблюдавшийся итог аукциона'
+  opening=packet.get('opening')
+  if opening:
+   for f in opening['terms']:
+    text=editorial_draft_fact_text(f['kind'],f['value'])
+    if text:add('opening','В первом посте '+text,opening['source_url'],opening['source_token'],opening['source_date'],[f['kind'],f['value']])
+  for f in packet['evidence']:
+   if not f['complete_fields']:continue
+   alias=f['game_alias'];amount=editorial_draft_amount(f['amount'],f['currency'] or 'currency_unspecified_dollar_symbol')
+   if not amount or not isinstance(alias,str) or not re.fullmatch(AUCTION_GAME_ALIAS_RE,alias):continue
+   add('result','В тексте поста назван победитель '+alias+'; указана ставка '+amount,f['source_url'],f['source_token'],f['source_date'],[alias,amount])
+  full=packet['complete_fields'] and any(x['section']=='result' for x in facts) and 'currency_type_unspecified' not in missing
+  labels={'opening':'Что указано в условиях','result':'Поля результата в источнике'}
+ elif kind=='official_update':
+  packet=brief.get('official_help_packet')
+  if not packet or not packet['recent_explicit_effective']:return None
+  heading='Что изменилось в официальном обновлении';missing=['publication_date_unknown','original_article_not_independently_checked']
+  date=packet['effective_date']
+  if not isinstance(date,str) or not re.fullmatch(r'20[0-9]{2}-[0-9]{2}-[0-9]{2}',date):return None
+  add('date','В официальной карточке указана дата доступности: '+date,packet['url'],packet['source_token'],date,'effective_date')
+  for f in packet['claims']:
+   action=EDITORIAL_DRAFT_ACTIONS.get(f['action']);subjects=[EDITORIAL_DRAFT_SUBJECTS[x] for x in f['subjects'] if x in EDITORIAL_DRAFT_SUBJECTS]
+   if not action or not subjects:continue
+   text='Официальная карточка упоминает '+action+'; тема: '+', '.join(subjects)+'.'
+   # Numeric mentions are not automatically assigned to one of several subjects.
+   for n in f['numerics'][:2]:
+    if type(n['value']) is int and 0<n['value']<=10**19 and n['unit'] in ('SA$','VC$','AZ','%') and n['qualifier'] in ('mentioned','upper_bound_mentioned'):
+     text+=' В том же фрагменте указано '+('до ' if n['qualifier']=='upper_bound_mentioned' else '')+format(n['value'],',').replace(',',' ')+' '+n['unit']+'.'
+   add('changes',text,packet['url'],packet['source_token'],date,f['source_hash'])
+  full=any(x['section']=='changes' for x in facts)
+  labels={'date':'Явно указанная дата доступности','changes':'Изменения и числовые сведения в карточке'}
+ else:return None
+ if not facts:return None
+ for section,label in labels.items():
+  refs=[f['ref'] for f in facts if f['section']==section]
+  if refs:beats.append(dict(section=section,label=label,refs=refs))
+ return dict(method='attributed_local_outline_v1',heading=heading,facts=facts,beats=beats,missing=missing,
+  state='draft_for_review' if full else 'research_only',model_used=False,independent_confirmation=False,publication_ready=False)
+
 def editorial_brief_read(c,event_id,revision):
  row=c.execute('SELECT kind,title,scope,verification,revision,evidence,updated FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
  if not row:raise KeyError('unknown event')

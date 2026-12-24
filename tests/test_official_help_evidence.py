@@ -31,6 +31,11 @@ with tempfile.TemporaryDirectory() as tmp:
   initial=c.execute("SELECT revision FROM external_entries WHERE provider='official_help' AND remote_id='123456'").fetchone()[0]
   rev=c.execute("SELECT revision FROM editorial_events WHERE event_id='official:123456'").fetchone()[0]
  brief=m.editorial_brief('official:123456',rev)
+ outline=brief['local_editorial_outline'];assert outline['state']=='draft_for_review' and not outline['publication_ready'],outline
+ assert any('до 10 000 000 000 VC$' in f['attributed_text'] for f in outline['facts'])
+ assert all('PRIVATE_FIXTURE_BODY' not in f['attributed_text'] for f in outline['facts'])
+ assert not m.editorial_source_draft(dict(brief,official_help_packet=dict(brief['official_help_packet'],recent_explicit_effective=False)),now)
+
  from panel_ui import editorial_brief_html
  assert 'Изменения из официальной карточки обновления' in editorial_brief_html(brief)
  entries,ev=m.external_parse_help_listing(page(11),now+5)

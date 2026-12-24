@@ -37,6 +37,11 @@ with tempfile.TemporaryDirectory() as tmp:
   assert any(x['reason']=='auction_direct_fields_observed' for x in feed['research']),feed
   rev=c.execute("SELECT revision FROM editorial_events WHERE event_id='forum:101'").fetchone()[0]
  brief=m.editorial_brief('forum:101',rev)
+ outline=brief['local_editorial_outline'];assert outline['state']=='research_only' and not outline['publication_ready'],outline
+ assert 'тип валюты не указан' in outline['facts'][0]['attributed_text']
+ assert '29 000 000 000' in outline['facts'][0]['attributed_text']
+ assert not m.editorial_source_draft(dict(brief,auction_editorial_packet=dict(packet,conflict=True)),now)
+
  from panel_ui import editorial_brief_html
  assert 'Итог аукциона · доказательные поля' in editorial_brief_html(brief)
  with m.db() as c:

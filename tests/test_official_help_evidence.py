@@ -64,6 +64,10 @@ with tempfile.TemporaryDirectory() as tmp:
    def get(q):
     with urllib.request.urlopen(urllib.request.Request(url+q,headers={'Authorization':auth})) as res:return res.read().decode()
    data=json.loads(get(q+'&format=json'));assert data['card']['kind']=='official_update',data
+   d0=data['draft'];assert data['draft_error'] is None and d0['state']=='research_summary',data
+   assert any('до 10 000 000 000 VC$' in s['text'] and s['modality']=='mentioned_upper_bound_not_assigned' for s in d0['sentences']),d0
+   assert any(s['modality']=='reported_effective_date_not_publication' for s in d0['sentences'])
+   assert 'publication_date_unknown' in d0['missing'] and not d0['publication_ready']
    from cases.brief.dependencies import digest
    assert data['card']['digest']==digest({k:v for k,v in data['card'].items() if k!='digest'})
    assert 'publication_date_unknown' in next(x for x in data['readiness']['rules'] if x['rule']=='F05')['missing']

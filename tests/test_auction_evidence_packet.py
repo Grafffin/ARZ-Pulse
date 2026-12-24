@@ -79,10 +79,27 @@ with tempfile.TemporaryDirectory() as tmp:
    def get(q):
     with urllib.request.urlopen(urllib.request.Request(url+q,headers={'Authorization':auth})) as res:return res.read().decode()
    data=json.loads(get(q+'&format=json'));assert data['card']['kind']=='auction',data
+   d0=data['draft'];assert data['draft_error'] is None and d0['state']=='research_summary',data
+   assert d0['projection_token']==data['dependencies']['projection_token'] and not d0['publication_ready']
+   assert any('29 000 000 000 $ (тип валюты не указан)' in s['text'] and s['modality']=='reported_result_amount_not_payment' for s in d0['sentences'])
+   assert any(s['modality']=='reported_winner_not_transfer' for s in d0['sentences']) and 'ownership_not_inferred' in d0['missing']
    from cases.brief.dependencies import digest
    assert data['card']['digest']==digest({k:v for k,v in data['card'].items() if k!='digest'})
    assert not data['readiness']['authority_verified'] and 'currency_type_unspecified' in next(x for x in data['readiness']['rules'] if x['rule']=='C04')['missing']
    h=get(q);assert 'тип валюты не указан' in h and 'Объявленные итоги' in h and 'Не установлен раунд торгов' in h and 'round_unverified' not in h and 'Сравнение с аналогичными торгами' in h
+   # Current conflicting result keeps the old draft unavailable, even at
+   # the same editorial revision; direct case selection remains a warning.
+   with m.db() as c:
+    prior=c.execute("SELECT state FROM auction_checks WHERE post_id='11'").fetchone()[0]
+    c.execute("UPDATE auction_checks SET state='conflict' WHERE post_id='11'")
+   try:
+    q2=q+"&entry=radar"
+    conflict=json.loads(get(q2+"&format=json"))
+    assert conflict["card"] is None and conflict["draft"] is None and conflict["draft_error"]=="source_conflict",conflict
+    assert "Сведения в текущих источниках расходятся" in get(q2)
+   finally:
+    with m.db() as c:c.execute("UPDATE auction_checks SET state=? WHERE post_id='11'",(prior,))
+
  finally:server.shutdown();server.server_close();t.join()
  brief=m.editorial_brief('forum:101',rev)
  outline=brief['local_editorial_outline'];assert outline['state']=='research_only' and not outline['publication_ready'],outline

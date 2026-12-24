@@ -55,11 +55,14 @@ with tempfile.TemporaryDirectory() as tmp:
    def get(q):
     with urllib.request.urlopen(urllib.request.Request(url+q,headers={'Authorization':auth})) as res:return res.read().decode()
    result=json.loads(get(q+'&format=json'));assert result['card']['kind']=='official_story' and next(x for x in result['readiness']['rules'] if x['rule']=='F03')['state']=='observed_partial',result
+   d0=result['draft'];assert result['draft_error'] is None and d0['state']=='research_summary',result
+   assert any(s['modality']=='announced_calendar_date_not_execution' for s in d0['sentences']),d0
+   assert 'event_execution_not_verified' in d0['missing'] and not d0['publication_ready']
    from cases.brief.dependencies import digest
    assert result['card']['digest']==digest({k:v for k,v in result['card'].items() if k!='digest'})
    h=get(q);assert 'Главное из источников' in h and 'Проверки по делу' in h and 'Фактический запуск не подтверждён' in h and 'actual_event_execution_unverified' not in h
    stale=json.loads(get('?'+urlencode(dict(id='story:'+sid,revision='0'*64,kind='official_story',format='json'))))
-   assert stale['card'] is None
+   assert stale['card'] is None and stale['draft'] is None
  finally:server.shutdown();server.server_close();t.join()
  with m.db() as c:
   result=m.editorial_newsdesk_read(c,now);assert all('weak title' not in x['title'] for x in result['primary']+result['research'])

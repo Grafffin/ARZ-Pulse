@@ -25,6 +25,11 @@ class Workspace(unittest.TestCase):
                     # Fixture may be primary; check actual route lane rather than invent.
                     if data["card"] is None:q=q.replace("lane=research","lane=all");data=json.loads(get(q+"&format=json"))
                     self.assertIsNotNone(data["card"])
+                    draft=data["draft"];self.assertIsNone(data["draft_error"]);self.assertEqual(draft["state"],"research_summary")
+                    self.assertTrue(draft["sentences"]);self.assertFalse(draft["publication_ready"])
+                    self.assertEqual(draft["projection_token"],data["dependencies"]["projection_token"])
+                    self.assertTrue(all(set(x["refs"])<={f["ref"] for f in data["card"]["facts"]} for x in draft["sentences"]))
+                    self.assertIn("Черновик для редактора",get(q))
                     h=get(q);self.assertIn("Точный пост",h);self.assertIn("Сохранить фильтры",h)
                     self.assertIn("Проверки по делу",h);self.assertIn("Заявление о блокировке",h)
                     self.assertFalse(data["readiness"]["sanction_verified"]);self.assertEqual(data["readiness"]["source_projection_token"],data["dependencies"]["projection_token"])
@@ -66,7 +71,7 @@ class Workspace(unittest.TestCase):
                     self.assertEqual(j.actions("forum:9000")[-1]["action"],"split")
                     post(m.CSRF,"link","bad stale target",0,target="forum:9001@999",code=409)
                     with m.db() as c:c.execute("UPDATE external_sources SET enabled=0 WHERE id='forum.3630'")
-                    self.assertIsNone(json.loads(get(q+"&format=json"))["card"])
+                    stale=json.loads(get(q+"&format=json"));self.assertIsNone(stale["card"]);self.assertIsNone(stale["draft"])
                     self.assertIn("Дело недоступно",get(q))
             finally:server.shutdown();server.server_close();t.join();m.c.close()
     def test_review_conflict_keeps_note_and_candidate_link_reverse(self):

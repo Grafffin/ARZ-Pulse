@@ -1,6 +1,7 @@
 """Local actual snapshot coordinator for workspace; no source write."""
 from cases.brief.observed import read_complaint_dto,read_event_card,read_story_card
-from cases.brief.dependencies import dependency_map,digest
+from cases.brief.dependencies import dependency_map
+from cases.brief.observed_drafts import observed_dependency_map,build_observed_draft
 from .workspace import visible_rows,identify
 from urllib.parse import urlsplit,parse_qs
 import re
@@ -10,14 +11,14 @@ def read_workspace(app,c,params,now):
         # Separate bounded read path: do not rebuild editorial/official views
         # or scan queue/storage on every early radar refresh.
         from .radar_intake import read_radar_intake
-        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=read_radar_intake(app,c,now),forum_worklist=None)
+        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=read_radar_intake(app,c,now),forum_worklist=None,draft=None,draft_error=None)
     if params.get("section")=="checks":
         # The checks page consumes only its bounded current worklist and the
         # separate fixture queue; don't rebuild the desk or source coverage.
         from .forum_worklist import read_forum_worklist
-        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=None,forum_worklist=read_forum_worklist(app,c,now))
+        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=None,forum_worklist=read_forum_worklist(app,c,now),draft=None,draft_error=None)
     desk=app.editorial_newsdesk_read(c,now)
-    card=None;deps=None;readiness=None;presentation=None
+    card=None;deps=None;readiness=None;presentation=None;draft=None;draft_error=None;selected=None
     # Current story revision is its exact review token, not a guessed integer.
     # This is local projection metadata only. The original href remains intact.
     for _,row in visible_rows(desk,params):
@@ -66,9 +67,25 @@ def read_workspace(app,c,params,now):
                         readiness=read_official_update_readiness(app,c,id,int(rev),now)
                 if card:
                     if readiness and readiness["source_digest"]!=card["digest"]:raise ValueError("observed_readiness_snapshot_mismatch")
-                    deps=dict(schema="observed_projection_dependencies.v1",projection_token=digest({k:v for k,v in card.items() if k not in ("digest","as_of")}),
-                              source_tokens=sorted({f["source_token"] for f in card["facts"]}),authority_verified=False,publication_ready=False)
+                    try:deps=observed_dependency_map(card)
+                    except (ValueError,TypeError,KeyError):draft_error="source_projection_invalid"
                     presentation=dict(headline=selected["title"],legacy_href=selected["href"])
+    if params.get("id") and selected and card is None:
+        # A current conflict is different from a stale or inaccessible card.
+        # Only the existing exact, current packet can justify this warning.
+        if selected.get("kind")=="auction":
+            try:
+                app.editorial_current_for_relation(c,id,int(rev))
+                if not c.execute("SELECT 1 FROM editorial_review WHERE event_id=? AND state='dismissed'",(id,)).fetchone():
+                    packet=app.auction_editorial_packet(c,id,now)
+                    if packet and packet.get("conflict") is True:draft_error="source_conflict"
+            except (ValueError,TypeError,KeyError):pass
+        elif selected.get("kind")=="official_story":
+            packet=app.editorial_story_packet(c,id.removeprefix("story:"),now)
+            if packet and packet.get("review_token")==rev and packet.get("conflicts"):draft_error="source_conflict"
+    if card is not None and deps is not None:
+        try:draft=build_observed_draft(card,deps)
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):draft_error="source_projection_invalid"
     sources=[]
     for sid,enabled,status,last_success,failures in c.execute("SELECT id,enabled,status,last_success,failures FROM external_sources ORDER BY id LIMIT 500"):
         state="Отключён" if not enabled else "Ошибка сбора" if failures else "Ещё нет подтверждённого чтения" if not last_success else "Последняя проверка сохранена"
@@ -77,4 +94,4 @@ def read_workspace(app,c,params,now):
     if params.get("section")=="sources":
         coverage=app.forum_coverage_matrix(c,now);queue=app.forum_queue_dashboard(c,now)
         diagnostics=dict(coverage=coverage,queue=queue.get("states",{}),auction=queue.get("auction_states",{}))
-    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,presentation=presentation,sources=sources,diagnostics=diagnostics,intake=None,forum_worklist=None)
+    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,presentation=presentation,sources=sources,diagnostics=diagnostics,intake=None,forum_worklist=None,draft=draft,draft_error=draft_error)

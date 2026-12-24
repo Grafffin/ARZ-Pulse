@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 723965,
-      "sha256": "dec248f1b9e1a7f6e2c9e7524fffa7ebbc919d2537974761032e310a18e32814"
+      "bytes": 724069,
+      "sha256": "c03c7a301b45dee9d1b508db4713eb9def3a7ace4b913de796095432bdfe8967"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -51,6 +51,11 @@
       "path": "cases/brief/observed.py",
       "bytes": 20804,
       "sha256": "347fe891c0aa7e0f0af8f804b5c93a7f51951ed18b7b8e69db5b477e8e14c500"
+    },
+    {
+      "path": "cases/brief/observed_drafts.py",
+      "bytes": 17150,
+      "sha256": "34023eec4db41616d5be302daf985896788063191f374f4a16d830ba4f95b891"
     },
     {
       "path": "cases/brief/render.py",
@@ -178,6 +183,11 @@
       "sha256": "7c68141a340efbc18634d5e8fbf8aa21a5a5638d61770abeb4d4cbd127a01a9c"
     },
     {
+      "path": "editorial_ui/draft_render.py",
+      "bytes": 7594,
+      "sha256": "7771288555179ec4c8a42f4382cd1674d72be683630894e69c36d3f12cbe033c"
+    },
+    {
       "path": "editorial_ui/forum_worklist.py",
       "bytes": 5685,
       "sha256": "f5df310c5851448666abfb29ffb440f8ca14c08c007716f2b18a7c0b3571c1ed"
@@ -204,8 +214,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 6226,
-      "sha256": "84f6b9e26af6b358b149f757413cd2829ad2b723c06f6755c1276f5326bef7db"
+      "bytes": 7425,
+      "sha256": "99907ed5dc72c0d7ecfbae60a8e701f9284a055dd5a48f016dc847bbc988b5f6"
     },
     {
       "path": "editorial_ui/review.py",
@@ -219,8 +229,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 34583,
-      "sha256": "8c6b512a3d41e1bd966d8351afe800716659ddfd6861e9c667f3b7614a8f542e"
+      "bytes": 35048,
+      "sha256": "2dbaa1d4f02b7b090e2d7e50574838f0fb7fec7547f99f373410fa9804bed93c"
     },
     {
       "path": "events/__init__.py",

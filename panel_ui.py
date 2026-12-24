@@ -137,6 +137,8 @@ def video_priority_table(result):
   reason=[]
   if x['official']:reason.append('Официальный канал')
   if x['forum_ref']:reason.append('Ссылка на форум в описании (не проверка факта)')
+  if x.get('official_ref'):reason.append('Ссылка на официальный источник в описании')
+  reason.extend(x.get('event_topics',[]))
   reason.extend(x['topics'])
   detail='/?'+urllib.parse.urlencode(dict(page='video',q=x['id']))
   original='https://www.youtube.com/watch?v='+x['id']
@@ -1088,6 +1090,28 @@ def editorial_newsdesk_html(result):
     page+='<p><a class=button href="'+E(href)+'">Проверить источники</a></p>'
    page+='</article>'
   page+='</div>'
+ leads=result.get('video_leads',{})
+ page+='<div class=lane><h2>Видеоразведка · идеи для проверки</h2><p class=meta>Не подтверждённые новости. Заголовок и ссылки из описания лишь помогают выбрать, что стоит посмотреть. Содержимое ролика не проверялось, автоматического скачивания нет.</p>'
+ if not leads.get('items'):page+='<section class=empty>Пока нет подходящих свежих роликов.</section>'
+ else:
+  page+='<p class=meta>Кандидатов: '+str(int(leads['candidates']))+' · уникальных групп: '+str(int(leads['groups']))+'</p>'
+  for x in leads['items'][:12]:
+   if not re.fullmatch(r'[A-Za-z0-9_-]{11}',x['id']):continue
+   url='https://www.youtube.com/watch?v='+x['id']
+   detail='/?'+urllib.parse.urlencode(dict(page='video',q=x['id']))
+   page+='<article><span class="pill historical">Непроверенный видеосигнал</span><h3><a href="'+E(url)+'" target="_blank" rel="noopener noreferrer">'+E(x['title'])+'</a></h3><p class=meta>'+E(x['channel'])+' · '+E(x['date'])+'</p>'
+   for label in x['event_topics']+x['topics']:page+='<span class=tag>'+E(label)+'</span>'
+   if x['official']:page+='<span class=tag>Официальный канал</span>'
+   for pointer in x['pointers']:
+    link=pointer.get('url','');kind=pointer.get('kind','')
+    if kind=='forum' and re.fullmatch(r'https://forum\.arizona-rp\.com/(?:threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|posts/[1-9][0-9]{0,19}/)',link):label='Форум'
+    elif kind=='official_tg' and re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',link):label='Официальный Telegram'
+    elif kind=='official_help' and re.fullmatch(r'https://chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+',link):label='Официальная карточка'
+    else:continue
+    page+='<div class=source><a href="'+E(link)+'" target="_blank" rel="noopener noreferrer">'+label+' · ссылка из описания</a></div>'
+   page+='<p><a class=button href="'+E(detail)+'">Открыть карточку ролика</a></p></article>'
+  page+='<p><a class=button href="/?page=video">Все видеоматериалы</a></p>'
+ page+='</div>'
  page+='<div class=lane><h2>История игровых событий</h2><p class=meta>До 30 дней сохранённых свидетельств. История не заменяет проверку актуального состояния.</p><form method=get action=/editorial-desk><input name=q maxlength=100 placeholder="Название события" value="'+E(result.get('history_query',''))+'"><button>Поиск</button></form>'
  for row in result.get('history',[]):
   page+='<details><summary>'+E(row['title'])+' · '+str(len(row['sources']))+' источников</summary>'

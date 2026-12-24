@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.105'
+APP_VERSION='0.13.106'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -613,7 +613,7 @@ def editorial_visible_packet_summary(c,now):
  desk=editorial_newsdesk_read(c,now)
  from collections import Counter
  return dict(method='visible_desk_sample_v1',primary=dict(Counter(x['reason'] for x in desk['primary'])),research=dict(Counter(x['reason'] for x in desk['research'])),
-  visible_by_kind={lane:dict(Counter(x['kind'] for x in desk[lane])) for lane in ('primary','research')},current_visible=len(desk['primary'])+len(desk['research']),candidate_counts=desk['candidate_counts'],official_history_visible=len(desk.get('official_history',[])),publication_ready=False)
+  visible_by_kind={lane:dict(Counter(x['kind'] for x in desk[lane])) for lane in ('primary','research')},current_visible=len(desk['primary'])+len(desk['research']),candidate_counts=desk['candidate_counts'],video_leads={k:desk['video_leads'][k] for k in ('candidates','groups','scanned','truncated')},video_leads_with_pointers=sum(bool(x['pointers']) for x in desk['video_leads']['items']),official_history_visible=len(desk.get('official_history',[])),publication_ready=False)
 
 def official_help_poll_summary(c,now):
  # Fixed source IDs and bounded classifications; no exception text or URLs.
@@ -1529,7 +1529,7 @@ def editorial_newsdesk_read(c,now,query=''):
  candidate_counts={lane:dict(Counter(x['kind'] for x in rows)) for lane,rows in (('primary',primary),('research',research))}
  primary=editorial_rank_lane(primary)
  research=editorial_rank_lane(research)
- return dict(primary=primary,research=research,history=knowledge_history_desk(c,query,now),official_history=official_help_history_read(c,query,now),history_query=query,
+ return dict(primary=primary,research=research,video_leads=video_priority_shortlist_read(c,now),history=knowledge_history_desk(c,query,now),official_history=official_help_history_read(c,query,now),history_query=query,
   candidate_counts=candidate_counts,legacy_gate_reasons=reasons,legacy_ready=sum(concrete.values()),publication_ready=False,method='source_backed_newsdesk_v1')
 
 def knowledge_official_summary(c):
@@ -3292,15 +3292,37 @@ def video_change(provider,remote,rev,state,note='',manifest=None,clear=False):
   c.execute("""INSERT INTO video_review VALUES(?,?,?,?,?,?,?) ON CONFLICT(provider,remote_id) DO UPDATE SET
    revision=excluded.revision,state=excluded.state,note=excluded.note,manifest=excluded.manifest,updated=excluded.updated""",
    (provider,remote,rev,state,note,manifest if manifest is not None else retained,int(time.time())))
+VIDEO_NEWS_LEAD_PATTERNS={
+ 'Аукцион':r'(?<![а-яёa-z])(?:аукцион[а-яё]*|торги)(?![а-яёa-z])',
+ 'Жалоба / наказание':r'(?<![а-яёa-z])(?:жалоб[а-яё]*|разбан[а-яё]*|бан(?:а|у|ом|е)?|наказани[а-яё]*)(?![а-яёa-z])',
+ 'Обновление / событие':r'(?<![а-яёa-z])(?:обновлен[а-яё]*|патчноут[а-яё]*|новый сезон|зимняя лихорадка|новый батл пасс)(?![а-яёa-z])',
+ 'Слух / расследование':r'(?<![а-яёa-z])(?:инсайд[а-яё]*|слив[а-яё]*|расследован[а-яё]*)(?![а-яёa-z])'}
+
+def youtube_news_lead_pointers(c,vid,rev,now):
+ # Exact links from the current public description, not verified claims.
+ pointers=[]
+ for kind,url in c.execute("""SELECT f.kind,f.target_url FROM yt.youtube_official_citations f JOIN yt.youtube_description_check d
+ ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
+ WHERE f.video_id=? AND f.revision=? AND f.checked BETWEEN ? AND ? ORDER BY f.kind,f.target_url LIMIT 5""",(vid,rev,now-EXT_YT_TTL,now)):
+  if (kind,url) in official_direct_reference(url):pointers.append(dict(kind=kind,url=url))
+ for tid,pid in c.execute("""SELECT f.thread_id,f.post_id FROM yt.youtube_forum_citations f JOIN yt.youtube_description_check d
+ ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
+ WHERE f.video_id=? AND f.revision=? AND f.checked BETWEEN ? AND ? ORDER BY f.thread_id,f.post_id LIMIT 5""",(vid,rev,now-EXT_YT_TTL,now)):
+  if not (tid or pid) or any(x and not re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (tid,pid)):continue
+  url='https://forum.arizona-rp.com/'+('threads/'+tid+'/'+('post-'+pid if pid else '') if tid else 'posts/'+pid+'/')
+  pointers.append(dict(kind='forum',url=url))
+ return pointers[:6]
+
 def video_priority_shortlist(now=None):
- # Metadata only: current, enabled, explicit Arizona titles with a known date.
- # Ranking isn't evidence/permission. No network, writes, raw descriptions or ASR.
  now=int(time.time()) if now is None else now
- with db() as c:
-  external_yt_attach(c)
-  c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
-  c.create_function('video_scope',1,video_game_scope,deterministic=True)
-  rows=c.execute("""SELECT e.remote_id,e.title,e.revision,e.published_label,e.url,
+ with db() as c:return video_priority_shortlist_read(c,now)
+
+def video_priority_shortlist_read(c,now):
+ # Shared with the newsdesk, bounded current metadata, no network or media.
+ if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:external_yt_attach(c)
+ c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
+ c.create_function('video_scope',1,video_game_scope,deterministic=True)
+ rows=c.execute("""SELECT e.remote_id,e.title,e.revision,e.published_label,e.url,
    (SELECT min(s.label) FROM yt.external_refs x JOIN main.external_sources s ON s.id=x.source_id
     WHERE x.provider='youtube' AND x.remote_id=e.remote_id AND s.enabled=1 AND x.last_seen BETWEEN ? AND ?) AS channel_label,
    EXISTS(SELECT 1 FROM yt.external_refs x JOIN main.external_sources s ON s.id=x.source_id
@@ -3308,35 +3330,44 @@ def video_priority_shortlist(now=None):
    EXISTS(SELECT 1 FROM yt.youtube_forum_citations f JOIN yt.youtube_description_check d
     ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
     WHERE f.video_id=e.remote_id AND f.revision=e.revision AND f.checked BETWEEN ? AND ?) AS forum_ref,
+   EXISTS(SELECT 1 FROM yt.youtube_official_citations f JOIN yt.youtube_description_check d
+    ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
+    WHERE f.video_id=e.remote_id AND f.revision=e.revision AND f.checked BETWEEN ? AND ?) AS official_ref,
    coalesce(r.state,'new')
    FROM yt.external_entries e LEFT JOIN yt.video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id AND r.revision=e.revision
-   WHERE e.provider='youtube' AND e.last_seen>=? AND e.last_seen<=? AND video_scope(e.title)='arizona'
+   WHERE e.provider='youtube' AND e.last_seen>=? AND e.last_seen<=? AND video_scope(e.title)<>'other'
     AND e.flags NOT LIKE '%трансляция/премьера%' AND editorial_stamp(e.published_label) BETWEEN ? AND ?
     AND coalesce(r.state,'new') IN ('new','review','await_media') AND coalesce(r.manifest,'')=''
     AND EXISTS(SELECT 1 FROM yt.external_refs x JOIN main.external_sources s ON s.id=x.source_id
       WHERE x.provider='youtube' AND x.remote_id=e.remote_id AND s.enabled=1 AND x.last_seen BETWEEN ? AND ?)
    ORDER BY editorial_stamp(e.published_label) DESC,e.remote_id LIMIT 1001""",
-   (now-EXT_YT_TTL,now,now-EXT_YT_TTL,now,now-EXT_YT_TTL,now,now-EXT_YT_TTL,now,now-7*86400,now,now-EXT_YT_TTL,now)).fetchall()
+   (now-EXT_YT_TTL,now,now-EXT_YT_TTL,now,now-EXT_YT_TTL,now,now-EXT_YT_TTL,now,now-EXT_YT_TTL,now,now-7*86400,now,now-EXT_YT_TTL,now)).fetchall()
  candidates=[]
- for vid,title,revision,pub,url,channel,official,forum,state in rows[:1000]:
+ for vid,title,revision,pub,url,channel,official,forum,official_ref,state in rows[:1000]:
   if not re.fullmatch(r'[A-Za-z0-9_-]{11}',vid) or url!='https://www.youtube.com/watch?v='+vid:continue
+  if video_game_scope(title)!='arizona' and not (forum or official_ref or official):continue
   topics=sorted(editorial_topic_tags(title))
-  # A fresh title alone is not enough: gameplay-specific topics, a forum
-  # reference or a known official channel. Unknown topic remains in the inbox.
-  if not (topics or official or forum):continue
+  event_topics=sorted(k for k,rx in VIDEO_NEWS_LEAD_PATTERNS.items() if re.search(rx,title,re.I))
+  if not (topics or official or forum or official_ref or event_topics):continue
   ts=editorial_source_stamp(pub,now);age=now-ts
-  score=35*bool(forum)+25*bool(official)+min(15,5*len(topics))+(20 if age<=86400 else 12 if age<=3*86400 else 5)
-  candidates.append(dict(id=vid,title=title,revision=revision,date=pub,channel=channel,official=bool(official),
-   forum_ref=bool(forum),topics=topics,score=score,stamp=ts,state=state,rights='not_established',independent_confirmation=False))
- # Keep identical title/channel copies in the ordinary inbox. One representative
- # in shortlist; this is display grouping, NOT a factual duplicate decision.
+  score=35*bool(forum)+35*bool(official_ref)+25*bool(official)+min(15,5*len(topics))+min(20,10*len(event_topics))+(20 if age<=86400 else 12 if age<=3*86400 else 5)
+  candidates.append(dict(id=vid,title=title,revision=revision,date=pub,channel=channel,official=bool(official),forum_ref=bool(forum),
+   official_ref=bool(official_ref),topics=topics,event_topics=event_topics,score=score,stamp=ts,state=state,rights='not_established',
+   independent_confirmation=False,content_verified=False,publication_ready=False))
  ranked=sorted(candidates,key=lambda x:(-x['score'],-x['stamp'],x['id']))
  groups={}
  for item in ranked:
   key=(item['channel'],' '.join(item['title'].casefold().split()))
   if key in groups:groups[key]['same_title_count']+=1
   else:groups[key]=dict(item,same_title_count=1)
- return dict(items=list(groups.values())[:12],candidates=len(candidates),groups=len(groups),scanned=min(1000,len(rows)),truncated=len(rows)>1000)
+ first=[];rest=[];channels=set()
+ for item in groups.values():
+  if item['channel'] not in channels:
+   channels.add(item['channel']);first.append(item)
+  else:rest.append(item)
+ selected=sorted((first+rest)[:12],key=lambda x:(-x['score'],-x['stamp'],x['id']))
+ for x in selected:x['pointers']=youtube_news_lead_pointers(c,x['id'],x['revision'],now)
+ return dict(items=selected,candidates=len(candidates),groups=len(groups),scanned=min(1000,len(rows)),truncated=len(rows)>1000,publication_ready=False)
 
 def video_rows(query):
  state=query.get('state',['all'])[0]

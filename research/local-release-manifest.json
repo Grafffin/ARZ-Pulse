@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 723863,
-      "sha256": "240578d1e938c24ac06073d7f8cb6f71c002cb709c0638569255c26588530d00"
+      "bytes": 723939,
+      "sha256": "589a8e93fab6c3cec0b9f17e8eacbba9c502bad05f7f5dc98167ffb7bcc606c8"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -178,6 +178,16 @@
       "sha256": "7c68141a340efbc18634d5e8fbf8aa21a5a5638d61770abeb4d4cbd127a01a9c"
     },
     {
+      "path": "editorial_ui/forum_worklist.py",
+      "bytes": 5685,
+      "sha256": "f5df310c5851448666abfb29ffb440f8ca14c08c007716f2b18a7c0b3571c1ed"
+    },
+    {
+      "path": "editorial_ui/forum_worklist_render.py",
+      "bytes": 3573,
+      "sha256": "ceeb45b53cf73cb89d17f555ab2bd3f50cec029d453419692a5aa73c611d1c4b"
+    },
+    {
       "path": "editorial_ui/radar_citations.py",
       "bytes": 4229,
       "sha256": "f794dee246e1de0120dc563f5047bab49673d68ba202d8636995dd48f37b77e7"
@@ -194,8 +204,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 5734,
-      "sha256": "1589f582081fb28690d6ba83d9f1ad3efd61b99b794663880cf3b6e33d569dd0"
+      "bytes": 5940,
+      "sha256": "f368e86720eba9571321180ff40f9a9ea7f29d336f1562a170c5f377e8768813"
     },
     {
       "path": "editorial_ui/review.py",
@@ -209,8 +219,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 34447,
-      "sha256": "07f90553c9677c25ed6bf1dc42b8f9e17589a98b0db0a7e81cb0388224cfb9f5"
+      "bytes": 34583,
+      "sha256": "8c6b512a3d41e1bd966d8351afe800716659ddfd6861e9c667f3b7614a8f542e"
     },
     {
       "path": "events/__init__.py",

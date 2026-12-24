@@ -10,7 +10,7 @@ def read_workspace(app,c,params,now):
         # Separate bounded read path: do not rebuild editorial/official views
         # or scan queue/storage on every early radar refresh.
         from .radar_intake import read_radar_intake
-        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=read_radar_intake(app,c,now))
+        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=read_radar_intake(app,c,now),forum_worklist=None)
     desk=app.editorial_newsdesk_read(c,now)
     card=None;deps=None;readiness=None;presentation=None
     # Current story revision is its exact review token, not a guessed integer.
@@ -72,4 +72,8 @@ def read_workspace(app,c,params,now):
     if params.get("section")=="sources":
         coverage=app.forum_coverage_matrix(c,now);queue=app.forum_queue_dashboard(c,now)
         diagnostics=dict(coverage=coverage,queue=queue.get("states",{}),auction=queue.get("auction_states",{}))
-    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,presentation=presentation,sources=sources,diagnostics=diagnostics,intake=None)
+    worklist=None
+    if params.get("section")=="checks":
+        from .forum_worklist import read_forum_worklist
+        worklist=read_forum_worklist(app,c,now)
+    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,presentation=presentation,sources=sources,diagnostics=diagnostics,intake=None,forum_worklist=worklist)

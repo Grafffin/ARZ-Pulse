@@ -902,12 +902,12 @@ def editorial_video_context_html(item):
  if item.get('truncated_scan'):page+='<p class=meta>Выборка ограничена 4 000 записей.</p>'
  messages={'event_conflict_or_unavailable':'Карточка содержит расхождение или недоступна. Сначала проверьте основания.','no_gameplay_topic':'Недостаточно конкретной игровой тематики для строгого автоматического поиска.','event_date_unknown':'Неизвестна дата источника события. Автоматический поиск по датам пропущен.','ambiguous_server':'Серверные метки расходятся. Сначала уточните сервер.','no_strict_match':'Ни одного достаточно точного совпадения. Попробуйте обычный поиск видео.'}
  if 'exact_references' in item:
-  page+='<section><h2>Прямые ссылки в описаниях YouTube</h2><p class=meta>В уже проверенном публичном описании была ссылка на ту же форумную тему или известный пост. Это не просмотр видео, не независимое подтверждение. Текст описания не хранится.</p>'
+  page+='<section><h2>Прямые ссылки в описаниях YouTube</h2><p class=meta>В уже проверенном публичном описании была ссылка на ту же тему, известный пост или официальную статью. Это не просмотр видео, не независимое подтверждение. Текст описания не хранится.</p>'
   if not item['exact_references']:page+='<p class=meta>В актуальной выборке пока нет прямых ссылок; проверка описаний идёт при штатном опросе.</p>'
   for row in item['exact_references']:
    vid=row['id'];url=row['url']
    if not re.fullmatch('[A-Za-z0-9_-]{11}',vid) or url!='https://www.youtube.com/watch?v='+vid:continue
-   text='Ссылка на известный пост' if row['known_post_ids'] else 'Ссылка на ту же тему'
+   text='Ссылка на официальный источник' if row.get('kind')=='official_source_pointer' else 'Ссылка на известный пост' if row['known_post_ids'] else 'Ссылка на ту же тему'
    link=E('/?'+urllib.parse.urlencode(dict(page='video',q=vid)))
    page+=f'<article><p class=meta>YouTube · {E(text)} · {E(row["publication_date"])}</p><a target="_blank" rel="noopener noreferrer" href="{E(url)}"><b>{E(row["title_as_source_label"])}</b></a>'
    if row['known_post_ids']:page+='<p class=meta>Посты: '+E(', '.join(row['known_post_ids']))+'</p>'
@@ -1141,4 +1141,10 @@ def editorial_story_packet_html(packet):
   for ref in src['refs']:
    f=refs[ref];page+='<div id="f-'+E(ref)+'">'+knowledge_fact_html(f)+' <code>'+E(ref[:8])+'</code></div>'
   page+='</article>'
+ if packet.get('video_pointers'):
+  page+='<h2>Видео с прямой ссылкой на объявление</h2><p class=meta>Ссылка в описании YouTube, не проверенное содержание ролика.</p>'
+  for row in packet['video_pointers']:
+   url=row['url']
+   if re.fullmatch(r'https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}',url):
+    page+='<article><a href="'+E(url)+'" target="_blank" rel="noopener noreferrer">'+E(row['title_as_source_label'])+'</a><p class=meta>'+E(row['publication_date'])+'</p></article>'
  return page+'</main></body></html>'

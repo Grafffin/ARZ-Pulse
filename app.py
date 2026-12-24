@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.82'
+APP_VERSION='0.13.83'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -571,6 +571,60 @@ def editorial_concrete_summary(c,now):
   reasons[why]=reasons.get(why,0)+n
  return counts,reasons
 def editorial_concrete_counts(c,now):return editorial_concrete_summary(c,now)[0]
+def editorial_diagnostics(c,now):
+ # T1 Opus audit. All outputs use fixed vocabulary and aggregate integers.
+ # This function performs SELECTs only; never emits IDs, text, URLs or actors.
+ from collections import Counter
+ intake={k.removeprefix('editorial_revision_'):v for k,v in c.execute(
+  "SELECT name,value FROM counters WHERE name IN ('editorial_revision_forum_activity_only','editorial_revision_forum_content_or_state','editorial_revision_forum_new','editorial_revision_forum_scope_only')")}
+ revision_counts={k:int(intake.get(k,0)) for k in ('forum_activity_only','forum_content_or_state','forum_new','forum_scope_only')}
+ rows=c.execute("""SELECT d.revision,e.revision,d.phase,d.due,e.published_label,d.source_id,coalesce(s.enabled,0),
+ d.thread_id,d.original_id,d.post_id,d.reply_url,d.status,d.reply_label,d.reply_date,
+ coalesce(o.body_comparison,'unknown'),coalesce(o.page_order,'unknown')
+ FROM forum_details d LEFT JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id
+ LEFT JOIN external_sources s ON s.id=d.source_id LEFT JOIN forum_detail_observation o
+ ON o.thread_id=d.thread_id AND o.provider=d.provider AND o.revision=d.revision""").fetchall()
+ alignment=Counter();queue=Counter();blockers=Counter();reply_total=0
+ for drev,erev,phase,due,stamp,sid,enabled,tid,orig,pid,url,status,label,date,body,order in rows:
+  if erev is None or drev!=erev:
+   alignment['missing_entry' if erev is None else 'revision_mismatch']+=1
+   continue
+  alignment['current']+=1
+  if not enabled:continue
+  if phase in ('thread','posts','post') and due<=now:
+   band=forum_detail_date_band(stamp,now)
+   queue['due_'+phase]+=1
+   if phase=='thread':
+    queue['thread_'+band]+=1
+    if now-due>=7*3600:queue['thread_waited_7h']+=1
+  if phase!='done':continue
+  reply_total+=1
+  valid=all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (tid,orig,pid)) and pid!=orig and url==f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}'
+  if not valid:
+   reason='invalid_reference' if url else 'no_reply_observed' if label=='Ответов пока нет' and order=='single_original' else 'no_current_reply'
+  elif status!='Закрыта' and not status.startswith('Закрыта · '):reason='thread_not_closed'
+  elif body=='conflicting_labels':reason='representation_conflict'
+  elif label not in FORUM_REPLY_LABELS:reason='body_unavailable' if label in ('Тело ответа недоступно','Тело ответа недоступно или слишком короткое') else 'unrecognized_outcome'
+  elif editorial_basis_stamp(date,'complaint',now)==0:reason='date_missing_or_invalid'
+  elif editorial_basis_stamp(date,'complaint',now)<now-7*86400:reason='outside_window'
+  else:reason='recognized_text_signal_not_authority_proof'
+  blockers[reason]+=1
+ selected=forum_detail_select(c,now)
+ picked='none'
+ if selected:
+  if selected[4]!='thread':picked=selected[4]
+  else:
+   row=c.execute('SELECT d.due,e.published_label FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id WHERE d.thread_id=?',(selected[0],)).fetchone()
+   picked='thread_waited_7h' if row and now-row[0]>=7*3600 else 'thread_'+forum_detail_date_band(row[1],now) if row else 'thread_unknown'
+ concrete,reasons=editorial_concrete_summary(c,now)
+ official=editorial_official_tg_desk(c,now,days=7,include_items=False)
+ return dict(method='opus_t1_v1',observed_at=now,cost_usd=0,revision_changes_since_instrumentation=revision_counts,
+  revision_alignment=dict(alignment),queue=dict(queue),next_selection_band=picked,
+  finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
+  concrete=concrete,editorial_gate_reasons=reasons,
+  official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
+  historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
  'action':EDITORIAL_ACTION,
@@ -4093,6 +4147,15 @@ def external_save(sid,entries,headers,now,issues=None,listing_count=None):
     c.execute('INSERT INTO external_refs VALUES(?,?,?,?) ON CONFLICT(source_id,provider,remote_id) DO UPDATE SET last_seen=excluded.last_seen',(sid,provider,remote,now))
     flags=external_forum_canonical_flags(c,provider,remote,flags)
     if before is None or before[:3]!=(title,url,pub) or before[3].split(' · ',1)[-1]!=flags.split(' · ',1)[-1]:changed.add(remote)
+    # Instrument actual listing revisions, not historical guesses. The label for
+    # thread listings is last_message_date, not necessarily a content edit.
+    cause=None
+    if before is None:cause='forum_new'
+    elif before[:2]!=(title,url) or before[3].split(' · ',1)[-1]!=flags.split(' · ',1)[-1]:cause='forum_content_or_state'
+    elif before[2]!=pub and provider=='forum_thread':cause='forum_activity_only'
+    elif before[2]!=pub:cause='forum_content_or_state'
+    elif before[3]!=flags or not before[4]:cause='forum_scope_only'
+    if cause:c.execute("INSERT INTO counters VALUES(?,1) ON CONFLICT(name) DO UPDATE SET value=value+1",('editorial_revision_'+cause,))
    c.execute("""INSERT INTO external_entries(provider,remote_id,title,url,first_seen,last_seen,baseline,published_label,flags) VALUES(?,?,?,?,?,?,?,?,?)
     ON CONFLICT(provider,remote_id) DO UPDATE SET revision=revision+CASE WHEN title<>excluded.title OR url<>excluded.url OR published_label<>excluded.published_label OR (CASE WHEN provider LIKE 'forum_%' AND instr(flags,' · ')>0 AND instr(excluded.flags,' · ')>0 THEN substr(flags,instr(flags,' · ')+3)<>substr(excluded.flags,instr(excluded.flags,' · ')+3) ELSE flags<>excluded.flags END) THEN 1 ELSE 0 END,
     title=excluded.title,url=excluded.url,last_seen=excluded.last_seen,published_label=excluded.published_label,flags=excluded.flags""",(provider,remote,title,url,now,now,0 if baseline else 1,pub,flags))
@@ -4526,6 +4589,14 @@ class Panel(BaseHTTPRequestHandler):
   data=json.dumps(dict(status=result)).encode()
   self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
  def do_GET(self):
+  if self.path=='/healthz/editorial-diagnostics':
+   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:8788' or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+    self.send_error(403);return
+   if not capacity():self.send_error(503);return
+   with db() as c:
+    c.execute('BEGIN')
+    payload=json.dumps(editorial_diagnostics(c,int(time.time())),ensure_ascii=False).encode()
+   self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(payload);return
   if self.path=='/healthz/editorial-crosslinks':
    if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:8788' or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
     self.send_error(403);return

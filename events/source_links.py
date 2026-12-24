@@ -196,10 +196,16 @@ def verify_source_link(source,target,observation,*,now):
     else:
         return _result("candidate","unsupported_relation")
     same_origin=s["origin_group"] is not None and s["origin_group"]==t["origin_group"]
+    if kind!="telegram_direct_reply":
+        # Exact citation establishes direction, not event identity. A video
+        # can cite multiple independent cases without merging any of them.
+        result=_result("linked","exact_citation_only",reach=same_origin)
+        result["relation"]={"kind":"cites","source":copy.deepcopy(o["source"]),"target":copy.deepcopy(o["target"]),
+                            "evidence_ref":o["evidence_ref"],"checked_at":o["checked_at"]}
+        return result
     return _result("eligible","exact_source_native_relation",reach=same_origin,
                    merge={"left":copy.deepcopy(o["source"]),"right":copy.deepcopy(o["target"]),
-                          "relationship":"native_reply" if kind=="telegram_direct_reply" else "native_link",
-                          "evidence_refs":[o["evidence_ref"]],"verified":True,"now":now})
+                          "relationship":"native_reply","evidence_refs":[o["evidence_ref"]],"verified":True,"now":now})
 
 
 EPISODE_FIELDS={"episode_id","role","subject_ref","measure_ref","case_ref","evidence_ref","reported_outcome","outcome_evidence_ref"}

@@ -1,0 +1,1267 @@
+{
+  "schema": "master_rule_registry.v1",
+  "source": "docs/ARZ-Pulse-Master-Roadmap-RU.md §07",
+  "count": 126,
+  "rules": [
+    {
+      "id": "A01",
+      "trigger": "У игрока в тексте жалобы упомянут бан",
+      "evidence": "Пост заявителя, сервер, тип и срок, ответ по тому же делу",
+      "output": "«Игрок оспаривает блокировку». До решения только атрибуция",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A02",
+      "trigger": "Срок кажется несоразмерным",
+      "evidence": "Сравнить с диапазоном конкретной редакции нормы, учесть повторность, исключения и единицы",
+      "output": "Показать расхождение чисел. При неизвестном модификаторе оставить вопрос",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A03",
+      "trigger": "Заявлена блокировка за необычную мелочь",
+      "evidence": "Проверить формулировку основания в решении и цитату жалобы, исключить шутку",
+      "output": "Показать разницу описаний. Не давать оценку справедливости",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A04",
+      "trigger": "Отказ сменился удовлетворением или наоборот",
+      "evidence": "Порядок постов, автор, точная ссылка на прежнее решение, область апелляции",
+      "output": "Одна карточка «итог пересмотрен», предыдущая формулировка снята",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A05",
+      "trigger": "Администрация признала ошибку",
+      "evidence": "Найти прямое признание и отдельно подтверждение исправления",
+      "output": "Развести «ошибка признана» и «наказание уже снято»",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A06",
+      "trigger": "Сообщение о разбане или снятии ограничения",
+      "evidence": "Идентичность санкции, причина снятия, дата, промежуточный и последний статус",
+      "output": "Выделить отмену. Окончание срока не является оправданием",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A07",
+      "trigger": "Наказание сокращено или изменён вид",
+      "evidence": "Старый и новый сроки одной санкции, единицы, пересчёт от даты начала",
+      "output": "«30 → 7 дней». Не представлять сокращение полной отменой",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A08",
+      "trigger": "Частичное одобрение по нескольким пунктам",
+      "evidence": "Разложить заявление на пункты и сопоставить с отдельными ответами",
+      "output": "Выписать принятые и отклонённые части без общего «выиграл»",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A09",
+      "trigger": "Префикс противоречит ответу или ответы друг другу",
+      "evidence": "Сравнить только актуальные решения, роль автора, порядок и явную замену",
+      "output": "Поставить конфликт первым. Скрыть общий итог и черновик",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A10",
+      "trigger": "Вместо решения обещали проверку",
+      "evidence": "Найти будущее время, передачу другому администратору и назначенный срок",
+      "output": "Вернуть в ожидание. По истечении отметить отсутствие ответа в наблюдаемых источниках",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A11",
+      "trigger": "Повторная или встречная жалоба",
+      "evidence": "Прямая ссылка на первое дело, другая сторона, отдельный предмет спора",
+      "output": "Связанные дела с разными исходами. Одно не доказывает другое",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A12",
+      "trigger": "Тема закрыта без прямого ответа",
+      "evidence": "Проверить наличие оригинала, доступность поста, удаление и точный ID",
+      "output": "Задание дозагрузки. Не выводить вид наказания или отказ",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A13",
+      "trigger": "Один инцидент затронул нескольких игроков",
+      "evidence": "Устойчивый идентификатор инцидента, отдельный исход каждого участника",
+      "output": "Одна сводка с числом уникальных подтверждённых случаев и неопределённых отдельно",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A14",
+      "trigger": "Скачок однотипных наказаний за короткое время",
+      "evidence": "Сопоставить правило, версию игры, сервер, число разных дел и обычный фон",
+      "output": "«Зафиксировано N жалоб». Массовый бан требует своей проверки",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A15",
+      "trigger": "Жалоба на действия сотрудника закончилась мерой к сотруднику",
+      "evidence": "Разделить адресата жалобы и затронутого наказанием, проверить прямой ответ",
+      "output": "Показать, к кому относится каждая мера. Не придумывать взыскание",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "A16",
+      "trigger": "Сообщили о компенсации после ошибки",
+      "evidence": "Отдельные ссылки на обещание, начисление, точную сумму и получателя в рамках случая",
+      "output": "Обещание ≠ выплата. При непроверенном получении убрать сумму из итога",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B01",
+      "trigger": "Наказание упомянуто рядом с должностью",
+      "evidence": "Состав на дату события, границы сервера, связь именно с затронутым персонажем",
+      "output": "Указать должность на дату. Текущую указать отдельно",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B02",
+      "trigger": "Новый руководитель, лидер или заместитель",
+      "evidence": "Официальное назначение, полномочия, дата начала, прежняя запись",
+      "output": "Переход должности. Кандидат и временно исполняющий обязанности имеют отдельный статус",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B03",
+      "trigger": "Руководитель пропал из списка",
+      "evidence": "Проверить полноту документа и сообщение об уходе, переводе или снятии",
+      "output": "Смена списка сама по себе не подтверждает увольнение",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B04",
+      "trigger": "Возвращение после перерыва",
+      "evidence": "Документы обеих каденций, интервал между ними и область",
+      "output": "Показать два срока. Не выдавать смену ника за возвращение",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B05",
+      "trigger": "Есть упоминание ЧС определённой организации",
+      "evidence": "Проверить саму строку, владельца списка, сервер, основание и срок",
+      "output": "Точное локальное ограничение. Не расширять на весь проект",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B06",
+      "trigger": "Есть прямое указание на ЧСП",
+      "evidence": "Установить расшифровку в документе, орган, характер записи и статус на дату",
+      "output": "Показать отдельно от ЧС. Если известно только со слов автора, отправить на проверку",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B07",
+      "trigger": "Запись исправлена, истекла или оспорена",
+      "evidence": "Сравнить редакции, решение об исключении и явный срок",
+      "output": "Снять текущую отметку при отсутствии опоры. Причину не домысливать",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B08",
+      "trigger": "Блокировка затрагивает владельца редкого актива",
+      "evidence": "Связь объекта с персонажем до решения, состояние после, вид права",
+      "output": "Контекст известного имущества. Не писать «потерял всё»",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B09",
+      "trigger": "Заявлена смена ника, перенос или однофамилец",
+      "evidence": "Устойчивый игровой ключ либо авторитетное подтверждение в конкретном деле",
+      "output": "При неоднозначности остановить объединение и предложить проверку",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B10",
+      "trigger": "Участник известен по турниру, рейтингу или достижению",
+      "evidence": "Результат с датой, официальная таблица и связь игрового ID",
+      "output": "«Победитель конкретного сезона». Не называть самым известным по числу перепостов",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B11",
+      "trigger": "Регламент запрещает совмещение должностей",
+      "evidence": "Точные интервалы полномочий, исключения, действовавший пункт",
+      "output": "Только предмет сверки для редактора. До решения не обвинять",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "B12",
+      "trigger": "Публичный состав массово изменился",
+      "evidence": "Сравнить два полных снимка одной структуры с одинаковыми фильтрами",
+      "output": "Число назначений и выбытий. Смена шаблона страницы блокирует сравнение",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "C01",
+      "trigger": "Открыли торги редким объектом",
+      "evidence": "Устойчивый ID, адрес в игре, начало, шаг, валюта, окончание и зона времени",
+      "output": "Кому доступно и сколько времени осталось",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "C02",
+      "trigger": "До закрытия мало времени",
+      "evidence": "Проверить последний перенос, часы и состояние лота",
+      "output": "Одно напоминание на ревизию. Закрытый лот немедленно убрать",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "C03",
+      "trigger": "Цена сильно выросла за последние минуты",
+      "evidence": "Валидные последовательные ставки, минимальный шаг и отменённые заявки",
+      "output": "Разница относительно старта. Не объявлять победителя",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "C04",
+      "trigger": "Опубликован результат аукциона",
+      "evidence": "Связать открытие и итог, проверить единственные сумму и победителя, уполномоченный источник",
+      "output": "Старт → итог, кратность, валюта. Если передача не известна, так и сказать",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "C05",
+      "trigger": "Переторжка или отмена итога",
+      "evidence": "Точный лот, номер раунда, основание и новая дата",
+      "output": "Старый итог уходит в историю. Ставки разных раундов не смешивать",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "C06",
+      "trigger": "Необычно низкая цена продажи",
+      "evidence": "Сравнимые завершённые торги одного класса и периода",
+      "output": "Перцентиль с размером выборки. Убрать «дёшево» при нехватке аналогов",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "C07",
+      "trigger": "Объект объявили рекордным",
+      "evidence": "Стабильная категория и полное или явно ограниченное окно истории",
+      "output": "«Максимум среди N известных итогов за период». Не «рекорд за всё время»",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "C08",
+      "trigger": "Игрок выиграл несколько связанных лотов",
+      "evidence": "Разные объекты, финальные результаты, подтверждённая игровая связь, возвраты",
+      "output": "Посчитать победы. Владение и траты требуют отдельных доказательств",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "C09",
+      "trigger": "Одновременно освободились бизнесы или киоски",
+      "evidence": "Сверить несколько объектов, статус государства, аукциона и региона",
+      "output": "Карта затронутых серверов. Возможный сбой не выдавать за причину",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "C10",
+      "trigger": "Торги идут в альтернативной валюте",
+      "evidence": "Условия и тип валюты отдельно от обычной цены имущества",
+      "output": "Показывать исходные единицы. Никакого произвольного курса",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "C11",
+      "trigger": "Выигрыш оспорен по процедуре",
+      "evidence": "Правило шага, точная дата ставки, часовой пояс, решение ответственного",
+      "output": "Связать апелляцию с раундом, не отменять итог самостоятельно",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "C12",
+      "trigger": "Имущество передали, вернули или изъяли",
+      "evidence": "Прямой акт, объект, основание и границы действия",
+      "output": "Сообщать только про перечисленные активы. Нет акта — нет вывода о судьбе имущества",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "D01",
+      "trigger": "Медиана цены предмета упала или выросла",
+      "evidence": "Вариант, сервер, валюта, сторона рынка, объём и повторное наблюдение",
+      "output": "Процент, абсолютная разница и тип цены. Одиночная заявка не повод",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "D02",
+      "trigger": "Товар почти исчез из предложений",
+      "evidence": "Число уникальных предложений и продавцов против исторического фона, качество снимка",
+      "output": "«Снизилось предложение». Не выводить дефицит по пропуску сбора",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "D03",
+      "trigger": "Расширился разрыв между спросом и предложением",
+      "evidence": "Синхронные снимки обеих сторон, количество и тип цены",
+      "output": "Показать разрыв и глубину. Не обещать заработок",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "D04",
+      "trigger": "Анонсирована повторная выдача редкости",
+      "evidence": "Анонс, сроки, первые снимки до и после, контрольный предмет",
+      "output": "Две временные линии. Совпадение по времени не доказывает причину",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "D05",
+      "trigger": "Сильно различаются цены на разных серверах",
+      "evidence": "Одинаковый объект, условия обмена, единицы и время сбора",
+      "output": "Сравнительная таблица. Несопоставимые экономики разнести",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "D06",
+      "trigger": "У предмета впервые появились цены",
+      "evidence": "Проверить дату появления в каталоге, первые независимые наблюдения",
+      "output": "Диапазон предложений. Не называть устоявшейся стоимостью",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "D07",
+      "trigger": "Отдельный вариант дороже базового",
+      "evidence": "Проверить заточку, уровень, износ, комплект, привязку и модификации",
+      "output": "Сравнить одно изменение за раз",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "D08",
+      "trigger": "Появился новый рецепт или обмен ресурсов",
+      "evidence": "Версия рецепта, количество, шанс из официальных условий, остатки при неудаче",
+      "output": "Стоимость попытки и диапазон сценариев. При неизвестном шансе не считать ожидание",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "D09",
+      "trigger": "Заканчивается сезон обмена жетонов",
+      "evidence": "Дата отключения, доступные награды, регион, лимит на аккаунт",
+      "output": "Срок и варианты использования, отдельная карточка продления",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "D10",
+      "trigger": "Изменили награду за деятельность или комиссию",
+      "evidence": "Сопоставить старые и новые правила для одного действия и условий",
+      "output": "Нейтральный расчёт разницы на 1 и 10 операций",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "D11",
+      "trigger": "Редкий транспорт выставлен за необычную сумму",
+      "evidence": "ID и модификации, аналоги, подтверждённый статус объявления",
+      "output": "Писать «просят», не «продали»",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "D12",
+      "trigger": "Объём торгов вырос при стабильной цене",
+      "evidence": "Только данные исполненных сделок и уникальные ID, убрать повторную выдачу истории",
+      "output": "Объём с методикой. При наличии только листингов заменить на «активность предложений»",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "E01",
+      "trigger": "Изменили пункт правил",
+      "evidence": "Выделить различие текста после удаления вёрстки, сравнить смысл и дату действия",
+      "output": "Было → стало → кого касается. Перенумерация не считается ужесточением",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "E02",
+      "trigger": "Появилось исключение или послабление",
+      "evidence": "Категория игроков, ограничения, область и пересечение документов",
+      "output": "Пример применения к синтетическому персонажу без обвинений",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "E03",
+      "trigger": "Уточнили спорный пункт в официальном ответе",
+      "evidence": "Полномочия автора и статус разъяснения относительно текста нормы",
+      "output": "Отдельно толкование и новая редакция",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "E04",
+      "trigger": "Новые требования к набору или конкурсу",
+      "evidence": "Сверить возраст игрового аккаунта, уровень, регион, срок и ограничения",
+      "output": "Чек-лист допуска. Частные данные кандидатов исключить",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "E05",
+      "trigger": "Правило вступит в силу позднее",
+      "evidence": "Дата объявления и дата применения, переходный период",
+      "output": "Задача сверить в момент вступления. До этого «анонсировано»",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "E06",
+      "trigger": "Официальные документы расходятся",
+      "evidence": "Область, иерархия, действующая редакция, указание о замене",
+      "output": "Честно показать два источника и вопрос к редактору",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "E07",
+      "trigger": "Изменили порядок подачи жалоб или апелляций",
+      "evidence": "Новый раздел, срок, обязательные поля и начало действия",
+      "output": "Короткая инструкция с актуальной ссылкой",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "E08",
+      "trigger": "При множестве похожих случаев изменился подход",
+      "evidence": "Независимые решения до и после, одна редакция норм и сопоставимые условия",
+      "output": "Тенденция на выборке с ограничениями. Не приписывать скрытый приказ",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "F01",
+      "trigger": "Разработчик опубликовал тизер",
+      "evidence": "Проверить источник, дату и границы увиденного на кадре",
+      "output": "«Показали» или «намекнули». Название и дату не выдумывать",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "F02",
+      "trigger": "Присутствует официальная дорожная карта",
+      "evidence": "Разделить обещания, ориентиры, точные сроки и платформы",
+      "output": "Календарь контрольных дат с напоминанием об изменениях",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "F03",
+      "trigger": "Стартовал ивент",
+      "evidence": "Сверить анонс с запуском, условия, длительность и область",
+      "output": "Что сделать сейчас, кто подходит, что гарантировано",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "F04",
+      "trigger": "Условия различаются по уровню или давности входа",
+      "evidence": "Проверить строгие и нестрогие границы, одновременность требований",
+      "output": "Таблица сценариев до порога, на пороге и после",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "F05",
+      "trigger": "Опубликован патчноут",
+      "evidence": "Разложить на независимые изменения, выбрать значимые по влиянию",
+      "output": "Одна родительская история и 2–4 обоснованных следствия без спама",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "F06",
+      "trigger": "Вышло незаявленное изменение",
+      "evidence": "Сравнение одинаковых версий предмета или механики, официальный комментарий",
+      "output": "Наблюдаемое отличие с условиями. «Скрытый нерф» не утверждать",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "F07",
+      "trigger": "Изменения появились на другом проекте раньше",
+      "evidence": "Раздельная принадлежность, прямые слова об отношении к Arizona",
+      "output": "Только справочный аналог до собственного подтверждения",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "F08",
+      "trigger": "Выдали промокод, подарок или бонус",
+      "evidence": "Кто опубликовал, срок, платформа, лимит, официальный способ получения",
+      "output": "Показывать проверенный способ без сторонних ссылок и самопроверки на аккаунте",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "F09",
+      "trigger": "Событие перенесли, продлили или досрочно завершили",
+      "evidence": "Старая дата, новая дата, первичное уведомление, регион",
+      "output": "Снять старый дедлайн и выделить тех, кто ещё успевает",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "F10",
+      "trigger": "Пользователи заметили расхождение с анонсом",
+      "evidence": "Одинаковые условия, два независимых наблюдения или исправление проекта",
+      "output": "Два столбца «обещали / наблюдали» и вопрос, который остаётся открытым",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "F11",
+      "trigger": "Исправление или срочный патч",
+      "evidence": "Список версий, точное обещание исправления, независимая проверка результата",
+      "output": "«В патчноуте указано исправление». Фактический результат отдельно",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "F12",
+      "trigger": "Новая сезонная система прогресса",
+      "evidence": "Условия получения очков, ограничения в сутки, дата конца",
+      "output": "Расчёт достижимого уровня с диапазоном и явными допущениями",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "F13",
+      "trigger": "Заканчивается короткая акция",
+      "evidence": "Убедиться в отсутствии продления, локальном времени и праве участвовать",
+      "output": "Служебное напоминание со сроком жизни, затем в архив",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "F14",
+      "trigger": "Разработчики ответили на вопросы в эфире",
+      "evidence": "Публичная запись и таймкод, полный вопрос и модальность",
+      "output": "Дайджест по темам. Планы и обещания разделить",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "G01",
+      "trigger": "В игре появился новый автомобиль",
+      "evidence": "Сверить название, комплектацию, доступность и источник выдачи",
+      "output": "Карточка «как получить» и параметры с источниками",
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "synthetic gate passed; no approved live adapter"
+    },
+    {
+      "id": "G02",
+      "trigger": "Заявили рекорд скорости",
+      "evidence": "Одинаковая трасса, модификации, версия и повторные замеры",
+      "output": "Таблица условий и диапазонов. Без протокола только заявление автора",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "G03",
+      "trigger": "Предмет получил новое свойство",
+      "evidence": "Разница описаний, условия активации, ограничения на сервере",
+      "output": "Один практический сценарий и тип игрока, для которого это важно",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "G04",
+      "trigger": "Новые награды в кейсе или событии",
+      "evidence": "Официальный список и подтверждённые единичные выпадения разделить",
+      "output": "«Возможные награды». Редкость и вероятность при наличии знаменателя",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "G05",
+      "trigger": "Игрок достиг редкой отметки",
+      "evidence": "Итоговый доступный рейтинг, период и охват",
+      "output": "«Первый в наблюдаемой таблице». До окончания сезона результат промежуточный",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "G06",
+      "trigger": "Появилась ничья или поменялся лидер",
+      "evidence": "Два сравнимых снимка, правило разрешения ничьей, актуальность",
+      "output": "История изменения мест, отдельно право на приз",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "G07",
+      "trigger": "Топ игрок не получит приз из-за условий",
+      "evidence": "Официальные критерии, доказанная применимость, финальное решение",
+      "output": "«Место не гарантирует награду». Без доказательств не называть лишённым приза",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "G08",
+      "trigger": "Публичный тест популярного игрового мифа",
+      "evidence": "Повторяемый сценарий, контрольный пример и версия",
+      "output": "Протокол результата с ограничением применимости",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "G09",
+      "trigger": "Вернулась старая редкая вещь",
+      "evidence": "Точный ID и вариант, история источников выдачи, доступность повторно",
+      "output": "Отличить полноценный возврат от визуального аналога",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "G10",
+      "trigger": "Обновление изменило полезность сочетания вещей",
+      "evidence": "До/после при фиксированном комплекте, совместимость, источник свойств",
+      "output": "Практическая таблица. Не обещать результат при неизвестных условиях",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "H01",
+      "trigger": "Короткая жалоба на недоступность сервера",
+      "evidence": "Проверить собственный сбор, независимые сообщения, статус или объявление",
+      "output": "Один сигнал в наблюдение. Подтверждённый сбой только с достаточным основанием",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "H02",
+      "trigger": "Несколько серверов одновременно недоступны",
+      "evidence": "Фактические интервалы и независимость проверок, общая инфраструктура источника",
+      "output": "Показать число проверенных и затронутых, не весь проект",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "H03",
+      "trigger": "Сервер восстановился",
+      "evidence": "Два последовательных нормальных измерения и состояние объявления",
+      "output": "Обновить дело. Длительность давать диапазоном при неполных границах",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "H04",
+      "trigger": "Жалобы на пропажу прогресса",
+      "evidence": "Сопоставимые даты, сервер, перезапуск, ответ администрации",
+      "output": "Отделить жалобы от подтверждения отката",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "H05",
+      "trigger": "Назначены техработы",
+      "evidence": "Время, платформа, ожидаемая продолжительность, уведомление о завершении",
+      "output": "Плановые работы отдельно от аварий",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "H06",
+      "trigger": "Объявлена компенсация за сбой",
+      "evidence": "Период, условия доступности, способ выдачи, подтверждение начисления",
+      "output": "Связать с инцидентом и указать, кому положено",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "H07",
+      "trigger": "Очередь входа выросла или онлайн достиг пика",
+      "evidence": "Сопоставимая метрика одного поставщика, временной ряд и лимит вместимости",
+      "output": "Пик за конкретное окно. Не смешивать очередь и число играющих",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "H08",
+      "trigger": "Жалобы на клиент после обновления",
+      "evidence": "Версия, платформа, повторяемость, сообщение поддержки",
+      "output": "Разделить ПК и мобильную версию. Не публиковать технические детали злоупотреблений",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "H09",
+      "trigger": "Открытие, объединение или перенос серверов",
+      "evidence": "Официальное объявление, сроки, правила сохранения имущества",
+      "output": "План изменений по серверам и отдельная сверка фактического запуска",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "H10",
+      "trigger": "Всплеск однотипных сообщений о потере игрового имущества",
+      "evidence": "Уникальные подтверждённые случаи, даты, признаки общего события",
+      "output": "Карточка масштаба и действия поддержки, без неподтверждённых обвинений",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "I01",
+      "trigger": "Объявлена локальная акция администрации",
+      "evidence": "Тема, ответственный, регион, дедлайн, официальная форма",
+      "output": "Кому доступна и как подать заявку",
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "synthetic gate passed; no approved live adapter"
+    },
+    {
+      "id": "I02",
+      "trigger": "Старт крупного RP-мероприятия",
+      "evidence": "Организатор, расписание, правила и фактический старт",
+      "output": "Одна история с этапами и итогом",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "I03",
+      "trigger": "Результат турнира или межсерверного матча",
+      "evidence": "Финальная сетка, одинаковые команды, технические поражения, апелляция",
+      "output": "Счёт, условия, изменение после пересмотра",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "I04",
+      "trigger": "Смена контроля территории или рейтинга семьи",
+      "evidence": "Два сравнимых состояния, дата сброса сезона, ключ фракции",
+      "output": "Изменения за период, без приписывания нарушений",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "I05",
+      "trigger": "Закрытие, слияние или возвращение объединения",
+      "evidence": "Официальные игровые объявления, старая и новая игровая организация",
+      "output": "Хронология. Похожие названия не объединять",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "I06",
+      "trigger": "Необычный итог игрового суда или RP-конфликта",
+      "evidence": "Документ события и игровые роли, отличить сюжет от модерации проекта",
+      "output": "Явная метка «внутриигровое RP»",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "I07",
+      "trigger": "Важный набор или выборы",
+      "evidence": "Условия, срок, официальные итоги, возможный повтор",
+      "output": "Список этапов и способ участия, без личных анкет",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "I08",
+      "trigger": "Игроки самостоятельно организовали значимое событие",
+      "evidence": "Подтверждённое событие, предоставленные материалы с разрешением, масштаб",
+      "output": "Локальная человеческая история только в игровом контексте",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "J01",
+      "trigger": "Ролик с точной ссылкой на дело",
+      "evidence": "Сопоставить ссылку на форум или официальный документ и дату публикации",
+      "output": "Указатель на ролик с проверяемым эпизодом. Заголовок ничего не доказывает",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "J02",
+      "trigger": "Во время эфира прозвучало заявление",
+      "evidence": "Найти доступную запись, таймкод, контекст до и после, источник полномочий",
+      "output": "Короткий пересказ с ролью говорящего. Не трактовать шутку буквально",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "J03",
+      "trigger": "Автор ответа выпустил уточнение",
+      "evidence": "Связь со старым высказыванием, изменившийся тезис и дата",
+      "output": "Что исправлено, что осталось без ответа",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "J04",
+      "trigger": "Множественные обсуждения одной темы",
+      "evidence": "Группы происхождения, нормализованная скорость, исходное основание",
+      "output": "Причина обсуждения и отдельно размер наблюдаемой реакции",
+      "state": "fixture_candidate",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "local typed rehearsal; per-rule five-case suite and live evidence pending"
+    },
+    {
+      "id": "J05",
+      "trigger": "Известный автор вернулся в игровой проект",
+      "evidence": "Официальный канал, игровая запись и дата, исключить старую нарезку",
+      "output": "Объявленный план отдельно от факта возвращения",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "J06",
+      "trigger": "Опрос о механике или функции",
+      "evidence": "Формулировка вопроса, выборка канала, число голосов, время снимка",
+      "output": "Мнение ответивших. Не «все игроки решили»",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "J07",
+      "trigger": "Старый ролик выдают за свежий",
+      "evidence": "Дата исходника, эпизод, версия клиента и совпадение контента",
+      "output": "Проверка даты или снятие дубля",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "J08",
+      "trigger": "Общественный спор после официального решения",
+      "evidence": "Позиции сторон, первичные высказывания и ответы",
+      "output": "Две позиции с равной проверкой фактов. Не поощрять травлю",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "J09",
+      "trigger": "Самый обсуждаемый материал получен от читателя",
+      "evidence": "Разрешение на использование, проверка происхождения, независимый оригинал",
+      "output": "Входящая подсказка до проверки. Анонимный источник не считается официальным",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "J10",
+      "trigger": "Рост числа копий без новых фактов",
+      "evidence": "Хеш содержания, предшествующий канал, время и пересылки",
+      "output": "Обновить только показатель распространения. Новая история не создаётся",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K01",
+      "trigger": "Вернулись к старому делу после тишины",
+      "evidence": "Новый факт относительно последней принятой версии и точная связь",
+      "output": "«Чем закончилось» с двумя опорными датами",
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "synthetic gate passed; no approved live adapter"
+    },
+    {
+      "id": "K02",
+      "trigger": "За неделю изменился типичный срок наказания",
+      "evidence": "Одинаковые нормы, состав случаев и полнота, медиана и размер выборки",
+      "output": "Сводка известных решений без генерализации на весь сервер",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K03",
+      "trigger": "Аукционы недели закрылись",
+      "evidence": "Полные итоги без отмен, одинаковые валюты и классы",
+      "output": "Три примечательных результата и кто не вошёл в сравнение",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K04",
+      "trigger": "Появились различия внедрения между серверами",
+      "evidence": "Одинаковая версия функции и даты, покрытие",
+      "output": "Матрица «уже действует / объявлено / неизвестно»",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K05",
+      "trigger": "Через неделю после обновления можно измерить эффект",
+      "evidence": "Периоды до и после, стабильность источника и внешние факторы",
+      "output": "Динамика цен или числа обращений. Причинность не установлена",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K06",
+      "trigger": "Закончился объявленный срок обещания",
+      "evidence": "Точная формулировка, новая дата, подтверждение выполнения",
+      "output": "«Статус на дату». Отсутствие сообщения не доказывает невыполнение",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K07",
+      "trigger": "Появилось много одинаковых практических вопросов",
+      "evidence": "Уникальные темы, одна механика, подтверждённые ответы",
+      "output": "FAQ со ссылками и версией. Убирать устаревшие советы",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K08",
+      "trigger": "Слух опровергнут или первоисточник исправлен",
+      "evidence": "Идентичность исходного тезиса, точное опровержение, последующие правки",
+      "output": "Исправление приоритетнее повторной подачи исходного слуха",
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
+      "production_enabled": false,
+      "reason": "synthetic gate passed; no approved live adapter"
+    },
+    {
+      "id": "K09",
+      "trigger": "Проект объявил несколько разных сроков",
+      "evidence": "Календарь по серверам, официальные даты и часовые пояса",
+      "output": "«Что успеть на выходных» без завершившихся дел",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K10",
+      "trigger": "Важное событие осталось без продолжения",
+      "evidence": "Крайняя известная стадия, доступные проверки, срок ожидания",
+      "output": "Очередь «к чему вернуться». Не делать пустую новость",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K11",
+      "trigger": "Новость мало обсуждают, но затронуты многие",
+      "evidence": "Официальные условия и подтверждённые группы адресатов",
+      "output": "Рубрика «можно было пропустить». Охват не вычислять из фантазий",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K12",
+      "trigger": "Хроника сезона или месяца",
+      "evidence": "Уникальные события и существенные изменения, исправленные итоги",
+      "output": "Подборка с основаниями отбора и ссылками на карточки",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K13",
+      "trigger": "Накопились исходы апелляций одного типа",
+      "evidence": "Сгруппировать по правилу и времени, отдельно посчитать ожидающие, отозванные и изменённые решения",
+      "output": "Доля пересмотров среди завершённых с указанием пропусков. Не рейтинг конкретных администраторов",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    },
+    {
+      "id": "K14",
+      "trigger": "Изменился фактический срок ожидания ответа",
+      "evidence": "Сравнить медиану и p90 времени от заявления до содержательного ответа, отдельно открытые дела и типы тем",
+      "output": "Практическая справка по серверу. Не смешивать автоответ и решение",
+      "state": "inactive",
+      "version": null,
+      "production_enabled": false,
+      "reason": "not activated; verify evidence availability/dependencies before implementation"
+    }
+  ]
+}

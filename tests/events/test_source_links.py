@@ -41,10 +41,10 @@ class Tests(unittest.TestCase):
         return r
 
     def test_exact_forum(self):
-        self.check(self.yt,self.f,"youtube_forum_citation","eligible")
-        r=self.check(self.yt,self.p,"youtube_forum_citation","eligible")
-        self.assertEqual(r["merge_args"]["relationship"],"native_link")
-        self.assertEqual(r["merge_args"]["left"],ref(self.yt))
+        self.check(self.yt,self.f,"youtube_forum_citation","linked")
+        r=self.check(self.yt,self.p,"youtube_forum_citation","linked")
+        self.assertEqual(r["relation"]["kind"],"cites")
+        self.assertEqual(r["relation"]["source"],ref(self.yt))
 
     def test_exact_tg_reply(self):
         r=self.check(self.tg2,self.tg1,"telegram_direct_reply","eligible")
@@ -52,13 +52,13 @@ class Tests(unittest.TestCase):
         self.check(self.tg1,self.tg2,"telegram_direct_reply","blocked","invalid_reply_direction")
 
     def test_telegram_forum(self):
-        self.check(self.tg2,self.p,"telegram_forum_citation","eligible")
+        self.check(self.tg2,self.p,"telegram_forum_citation","linked")
 
     def test_official_citations(self):
         official=record("official_help","help.synthetic","123456","https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/123456-example")
-        self.check(self.yt,official,"youtube_official_citation","eligible")
+        self.check(self.yt,official,"youtube_official_citation","linked")
         official=record("telegram","tg.synthetic","15","https://t.me/arizona_rpcom/15")
-        self.check(self.yt,official,"youtube_official_citation","eligible")
+        self.check(self.yt,official,"youtube_official_citation","linked")
         self.check(self.yt,self.tg1,"youtube_official_citation","blocked","invalid_platform_pair")
 
     def test_no_fuzzy_or_manual_merge(self):
@@ -136,13 +136,13 @@ class Tests(unittest.TestCase):
         r=self.check(self.yt,self.f,"repost","candidate","repost_reach_only")
         self.assertTrue(r["reach_only"])
         self.yt["signal"]["origin_group"]=self.f["signal"]["origin_group"]="origin.synthetic"
-        r=self.check(self.yt,self.f,"youtube_forum_citation","eligible")
+        r=self.check(self.yt,self.f,"youtube_forum_citation","linked")
         self.assertTrue(r["reach_only"])
 
     def test_inputs_read_only(self):
         before=copy.deepcopy((self.yt,self.f))
-        result=self.check(self.yt,self.f,"youtube_forum_citation","eligible")
-        result["merge_args"]["left"]["revision"]=9
+        result=self.check(self.yt,self.f,"youtube_forum_citation","linked")
+        result["relation"]["source"]["revision"]=9
         self.assertEqual((self.yt,self.f),before)
 
     def test_invalid_shape_and_identity(self):

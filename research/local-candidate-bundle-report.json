@@ -1,0 +1,15 @@
+{
+  "kind": "source_code_only",
+  "files": 108,
+  "uncompressed_bytes": 1760838,
+  "archive_bytes": 519187,
+  "archive_sha256": "761317a9dcfb9c75c8ca77f56cc86de0af55f0602129df58f6ef41d62c73c9cb",
+  "flags_default_off": {
+    "ARZPULSE_AUCTION_SCHEDULE_PREVIEW": false,
+    "ARZPULSE_CASEV1_PREVIEW": false,
+    "ARZPULSE_COMPLAINT_V1_PREVIEW": false,
+    "ARZPULSE_EDITORIAL_WORKSPACE": false,
+    "ARZPULSE_RADAR_V1_PREVIEW": false
+  },
+  "production_deploy_authorized": false
+}

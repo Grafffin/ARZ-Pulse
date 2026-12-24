@@ -36,6 +36,9 @@ class Queue:
               path TEXT, rights TEXT, state TEXT DEFAULT 'pending', attempts INTEGER DEFAULT 0,
               due INTEGER DEFAULT 0, lease INTEGER DEFAULT 0, error TEXT DEFAULT '', result TEXT DEFAULT '',
               peak_rss INTEGER DEFAULT 0, UNIQUE(source,hash))""")
+            c.execute("""CREATE TABLE IF NOT EXISTS combined_jobs(job TEXT PRIMARY KEY,state TEXT NOT NULL,
+              attempts INTEGER NOT NULL DEFAULT 0,due INTEGER NOT NULL DEFAULT 0,lease INTEGER NOT NULL DEFAULT 0,
+              result TEXT NOT NULL DEFAULT '',error TEXT NOT NULL DEFAULT '',peak_rss INTEGER NOT NULL DEFAULT 0)""")
     def db(self):
         c=sqlite3.connect(self.root/"jobs.sqlite",timeout=10)
         c.row_factory=sqlite3.Row
@@ -64,7 +67,8 @@ class Queue:
             c.execute("""UPDATE jobs SET state=CASE WHEN attempts>=? THEN 'failed' ELSE 'retry' END,
                        lease=0,error='expired_lease',due=? WHERE state='running' AND lease<=?""",(MAX_ATTEMPTS,now,now))
             c.execute("UPDATE jobs SET state='cancelled',lease=0 WHERE state='cancelling' AND lease<=?",(now,))
-            if c.execute("SELECT 1 FROM jobs WHERE state IN ('running','cancelling')").fetchone():return None
+            c.execute("UPDATE combined_jobs SET state=CASE WHEN attempts>=? THEN 'failed' ELSE 'retry' END,lease=0,error='expired_lease',due=? WHERE state='running' AND lease<=?",(MAX_ATTEMPTS,now,now))
+            if c.execute("SELECT 1 FROM jobs WHERE state IN ('running','cancelling')").fetchone() or c.execute("SELECT 1 FROM combined_jobs WHERE state='running'").fetchone():return None
             row=c.execute("SELECT * FROM jobs WHERE state IN ('pending','retry') AND due<=? ORDER BY due,id LIMIT 1",(now,)).fetchone()
             if not row:return None
             c.execute("UPDATE jobs SET state='running',attempts=attempts+1,lease=? WHERE id=?",(now+LEASE,row["id"]))
@@ -168,7 +172,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--root",type=Path,required=True)
     s=p.add_subparsers(dest="cmd",required=True)
     e=s.add_parser("enqueue");e.add_argument("source");e.add_argument("file",type=Path);e.add_argument("--rights",choices=["owner","permission"],required=True)
-    w=s.add_parser("work");w.add_argument("--model",type=Path,required=True);w.add_argument("--threads",type=int,default=2);w.add_argument("--once",action="store_true")
+    w=s.add_parser("work");w.add_argument("--model",type=Path,required=True);w.add_argument("--threads",type=int,default=2);w.add_argument("--once",action="store_true");w.add_argument("--semantic-model",type=Path,help="Optional installed E5 model for automatic local review after ASR")
     s.add_parser("status");c=s.add_parser("cancel");c.add_argument("id")
     a=p.parse_args();q=Queue(a.root)
     if a.cmd=="enqueue":print(q.enqueue(a.source,a.file,a.rights))
@@ -176,8 +180,13 @@ def main():
     elif a.cmd=="cancel":q.cancel(a.id)
     else:
         if not (a.model/"model.bin").is_file():raise ValueError("local model missing")
+        if a.semantic_model:
+            from review_cycle import review_tick,validate_model
+            validate_model(a.semantic_model)
         while True:
             result=tick(q,a.model,a.threads)
+            if a.semantic_model and result in ("done","idle"):
+                result=review_tick(q,a.semantic_model,a.threads)
             print(result,flush=True)
             if a.once:return
             time.sleep(2 if result=="done" else 30)

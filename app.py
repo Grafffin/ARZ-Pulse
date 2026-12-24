@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.95'
+APP_VERSION='0.13.96'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -2540,6 +2540,7 @@ def editorial_model_tick(stop=None,transport_factory=None):
   # per cycle, independent tiny cap. Fake transport tests never call it.
   if transport_factory is None and not budget['halted'] and not any(budget['states'].get(k) for k in ('pending','unknown','overrun')):
    semantic.story_benchmark_once(DATA/MODEL_DB_NAME,key,int(time.time()))
+   if not (stop and stop.is_set()) and heavy_ok():semantic.forum_benchmark_once(DATA/MODEL_DB_NAME,key,int(time.time()))
    if not (stop and stop.is_set()) and heavy_ok():
     candidate=story_shadow_candidate()
     if candidate:semantic.story_shadow_once(DATA/MODEL_DB_NAME,key,candidate,story_shadow_current,int(time.time()))
@@ -2605,6 +2606,15 @@ def story_benchmark_local_baseline():
   relative=dict(start_date=None,date_known=False),
   correction=dict(amount=None,status='unknown',independent_confirmation=False)))
 
+def forum_benchmark_local_baseline():
+ mapping={'accept':'accepted','approve':'accepted','reject':'rejected','deny':'rejected','penalty_removed':'penalty_removed','penalty_correct':'penalty_upheld','staff_action':'staff_action','review_closed':'review_only'}
+ out={}
+ for k,text,_ in semantic.FORUM_BENCH_CASES:
+  signals={mapping[x] for x in forum_reply_parse(text) if x in mapping}
+  substantive=signals-{'review_only'}
+  out[k]='ambiguous' if len(substantive)>1 else next(iter(substantive)) if substantive else 'review_only' if 'review_only' in signals else 'no_decision'
+ return semantic.forum_benchmark_score(out)
+
 def editorial_model_operational_summary():
  # Operational counters only; exposed exclusively under the pre-existing
  # localhost /healthz guard. No event IDs, text or model responses.
@@ -2618,6 +2628,9 @@ def editorial_model_operational_summary():
     state['story_benchmark']=semantic.story_benchmark_summary(c)
     state['story_benchmark']['local_baseline']=story_benchmark_local_baseline()
     state['story_benchmark']['shadow']=semantic.story_shadow_summary(c)
+    state['global_budget']=semantic.global_model_budget_summary(c,int(time.time()))
+    state['forum_benchmark']=semantic.forum_benchmark_summary(c)
+    state['forum_benchmark']['local_baseline']=forum_benchmark_local_baseline()
   except sqlite3.Error:state['ledger_unavailable']=True
  return state
 

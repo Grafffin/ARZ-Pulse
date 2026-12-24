@@ -210,6 +210,30 @@ def canonical(packet):
  new=build_packet(local_event_id=packet['local_event_id'],revision=packet['revision'],kind=p.get('kind'),reason=p.get('gate_reason'),verification=p.get('verification'),topics=p.get('topics'),sources=items,has_video_pointer=p.get('has_video_pointer'),announcement=p.get('announcement'))
  if new!=packet:raise ValueError('packet drift')
  return hashlib.sha256(json.dumps(p,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+# Shared upper bound for every OpenRouter route in this database. Keep
+# lower per-route budgets unchanged. Rolling 24 hours avoids midnight bursts;
+# all unfinished/unknown/overrun charges remain committed until investigated.
+GLOBAL_MODEL_ROLLING_MICRO=1000000
+GLOBAL_MODEL_ROUTES=(('production','reservations','created'),('story_benchmark','story_benchmark_runs','started'),('story_shadow','story_shadow_runs','started'),('forum_benchmark','forum_benchmark_runs','started'),('forum_shadow','forum_shadow_runs','started'))
+def global_model_budget_summary(c,now):
+ day(now)
+ available={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+ routes={};total=0;blocked=False
+ for route,table,start in GLOBAL_MODEL_ROUTES:
+  if table not in available:continue
+  row=c.execute(f"""SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN max(reserved,coalesce(charged,0)) WHEN {start}>=? OR finished>=? THEN coalesce(charged,reserved) ELSE 0 END),0),
+   coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN 1 ELSE 0 END),0),
+   coalesce(sum(CASE WHEN status IN ('unknown','overrun') THEN 1 ELSE 0 END),0) FROM {table}""",(now-86400,now-86400)).fetchone()
+  committed,uncertain,halted=row
+  routes[route]=dict(committed_micro=committed,unsettled_count=uncertain,halted_count=halted)
+  total+=committed;blocked=blocked or bool(uncertain)
+ if 'flags' in available and c.execute("SELECT 1 FROM flags WHERE name='halt'").fetchone():blocked=True
+ return dict(method='rolling_24h_plus_all_unresolved_v1',cap_micro=GLOBAL_MODEL_ROLLING_MICRO,committed_micro=total,available_micro=max(0,GLOBAL_MODEL_ROLLING_MICRO-total),blocked=blocked,routes=routes)
+def global_model_reservation_allowed(c,now,reserve):
+ if type(reserve) is not int or reserve<0:raise ValueError('reservation')
+ state=global_model_budget_summary(c,now)
+ return not state['blocked'] and reserve<=state['available_micro']
+
 class Ledger:
  def __init__(self,path):
   self.path=str(Path(path))
@@ -254,7 +278,7 @@ class Ledger:
      WHEN utc_day=? OR (finished IS NOT NULL AND finished>=?) THEN coalesce(charged,reserved) ELSE 0 END),0) FROM reservations""",
      (d,int(datetime.datetime.fromisoformat(d).replace(tzinfo=datetime.timezone.utc).timestamp()))).fetchone()[0]
    lifetime=c.execute("SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN max(reserved,coalesce(charged,0)) ELSE coalesce(charged,reserved) END),0) FROM reservations").fetchone()[0]
-   if total+reserve>DAY_CAP_MICRO or lifetime+reserve>LIFETIME_CAP_MICRO:return None
+   if total+reserve>DAY_CAP_MICRO or lifetime+reserve>LIFETIME_CAP_MICRO or not global_model_reservation_allowed(c,now,reserve):return None
    cur=c.execute("INSERT INTO reservations(event_id,revision,payload_sha,model,stage,utc_day,created,reserved,status) VALUES(?,?,?,?,?,?,?,?,'pending')",(*args,model,stage,d,now,reserve))
    return dict(reservation_id=cur.lastrowid,model=model,stage=stage,payload_sha256=sha,reserved_micro=reserve)
  def settle(self,reservation_id,now,actual_cost=None):
@@ -553,7 +577,7 @@ def story_benchmark_once(path,key,now,transport=None):
   model=next((x for x in STORY_BENCH_MODELS if not c.execute("SELECT 1 FROM story_benchmark_runs WHERE version=? AND model=?",(STORY_BENCH_VERSION,x)).fetchone()),None)
   if model is None:return 'complete'
   reserve=story_benchmark_reservation(model)
-  if total+reserve>STORY_BENCH_TOTAL_MICRO:return 'budget'
+  if total+reserve>STORY_BENCH_TOTAL_MICRO or not global_model_reservation_allowed(c,now,reserve):return 'budget'
   c.execute("INSERT INTO story_benchmark_runs VALUES(?,?,?,?,'pending',NULL,NULL,NULL,?,NULL)",(STORY_BENCH_VERSION,model,digest,reserve,now))
  try:
   answer,cost,usage=(transport or StoryBenchmarkTransport(key))(model);charge=micro(cost)
@@ -705,7 +729,7 @@ def story_shadow_once(path,key,candidate,current,now,transport=None):
   price=STORY_BENCH_MODELS[model]
   reserve=int((Decimal(str(price['prompt']))*STORY_SHADOW_INPUT_BOUND+Decimal(str(price['completion']))*STORY_SHADOW_MAX_OUTPUT).to_integral_value(rounding=ROUND_CEILING))
   total=c.execute("SELECT coalesce(sum(coalesce(charged,reserved)),0),coalesce(sum(CASE WHEN utc_day=? THEN coalesce(charged,reserved) ELSE 0 END),0) FROM story_shadow_runs",(day(now),)).fetchone()
-  if total[0]+reserve>STORY_SHADOW_LIFETIME_MICRO or total[1]+reserve>STORY_SHADOW_DAY_MICRO:return 'budget'
+  if total[0]+reserve>STORY_SHADOW_LIFETIME_MICRO or total[1]+reserve>STORY_SHADOW_DAY_MICRO or not global_model_reservation_allowed(c,now,reserve):return 'budget'
   c.execute("INSERT INTO story_shadow_runs VALUES(?,?,?,?,?,?,'pending',NULL,NULL,?,?,NULL)",(STORY_SHADOW_VERSION,doc,token,digest,model,reserve,day(now),now))
  if current(doc)!=candidate:
   with sqlite3.connect(path,timeout=10) as c:c.execute("UPDATE story_shadow_runs SET status='stale',charged=0,finished=? WHERE version=? AND doc=? AND token=? AND payload_sha=?",(int(time.time()),STORY_SHADOW_VERSION,doc,token,digest))
@@ -728,3 +752,82 @@ def story_shadow_summary(c):
  return dict(states=dict(c.execute("SELECT status,count(*) FROM story_shadow_runs GROUP BY status")),
   charged_micro=c.execute("SELECT coalesce(sum(charged),0) FROM story_shadow_runs").fetchone()[0],
   unsettled_micro=c.execute("SELECT coalesce(sum(reserved),0) FROM story_shadow_runs WHERE charged IS NULL").fetchone()[0],selected_model=story_shadow_model(c))
+
+# Forum reasoning benchmark: fixed synthetic game-forum responses only.
+# Never send a player's name or real message. A score is not authorization
+# to publish a verdict or assume that the speaker is a moderator.
+FORUM_BENCH_VERSION='forum_decision_gold_v1'
+FORUM_BENCH_MODEL='z-ai/glm-5.3-flash'
+FORUM_BENCH_INPUT_BOUND=6000
+FORUM_BENCH_OUTPUT_BOUND=700
+FORUM_BENCH_LABELS={'accepted','rejected','partial','penalty_removed','penalty_upheld','staff_action','review_only','no_decision','ambiguous'}
+FORUM_BENCH_CASES=[
+ ('a','Здравствуйте. Ваша жалоба удовлетворена.','accepted'),
+ ('b','Не нахожу оснований для пересмотра наказания. В удовлетворении жалобы отказываю.','rejected'),
+ ('c','По обращению принято положительное решение.','accepted'),
+ ('d','Жалобу удовлетворяю частично: наказание сокращено.','partial'),
+ ('e','В жалобе отказано. Закрыто.','rejected'),
+ ('f','Наказание аннулировано, можете продолжать играть.','penalty_removed'),
+ ('g','Пересмотр состоялся. Блокировка остаётся в силе.','penalty_upheld'),
+ ('h','С администратором проведена беседа.','staff_action'),
+ ('i','Тема рассмотрена. Закрыто.','review_only'),
+ ('j','Пока ожидайте ответ старшей администрации.','no_decision'),
+ ('k','Почему жалоба принята?','no_decision'),
+ ('l','Если жалоба будет одобрена, то сообщим отдельно.','no_decision'),
+ ('m','Жалоба не принята к рассмотрению из-за оформления.','review_only'),
+ ('n','В цитате написано: «Жалоба принята». Жду проверки.','no_decision'),
+ ('o','Жалоба принята. Жалоба отклонена.','ambiguous'),
+ ('p','Ранее жалоба была одобрена. Сейчас решение отменено и вынесен отказ.','rejected'),
+ ('q','Проверка завершена, нарушений в действиях администратора не выявлено.','review_only'),
+ ('r','Спасибо за обращение, приятной игры.','no_decision'),
+]
+FORUM_BENCH_CRITICAL={'d','j','k','l','m','n','o','p','q','r'}
+def forum_benchmark_messages():
+ return [{'role':'system','content':'Classify only what each synthetic Russian game-forum reply explicitly says, not speaker authority or true outcome. Return one JSON object mapping every case id to one of: accepted (complaint explicitly granted), rejected (explicit denial), partial (partial grant), penalty_removed (punishment lifted, not necessarily complaint granted), penalty_upheld (punishment remains or correct), staff_action (action involving staff, not necessarily complaint granted), review_only (review/closure/procedural status but no merits verdict), no_decision (question/request/hypothesis/quoted statement/waiting), ambiguous (irreconcilable statements). A later explicit correction overrides earlier statement. Never infer a verdict from closure, procedural rejection or thanks. No additional keys, facts or prose.'},{'role':'user','content':json.dumps([dict(id=k,text=t) for k,t,_ in FORUM_BENCH_CASES],ensure_ascii=False,separators=(',',':'))}]
+def forum_benchmark_score(answer):
+ gold={k:v for k,_,v in FORUM_BENCH_CASES}
+ valid=isinstance(answer,dict) and set(answer)==set(gold) and all(isinstance(v,str) and v in FORUM_BENCH_LABELS for v in answer.values())
+ failed=[k for k,v in gold.items() if not isinstance(answer,dict) or answer.get(k)!=v]
+ return dict(correct=len(gold)-len(failed),total=len(gold),critical_errors=len(FORUM_BENCH_CRITICAL&set(failed)),failed=failed,schema_ok=valid)
+def forum_benchmark_once(path,key,now,transport=None):
+ day(now);model=FORUM_BENCH_MODEL;messages=forum_benchmark_messages()
+ if len(json.dumps(messages,ensure_ascii=False).encode())>FORUM_BENCH_INPUT_BOUND:raise ValueError('input bound')
+ digest=hashlib.sha256(json.dumps(messages,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
+ price=STORY_BENCH_MODELS[model]
+ reserve=int((Decimal(str(price['prompt']))*FORUM_BENCH_INPUT_BOUND+Decimal(str(price['completion']))*FORUM_BENCH_OUTPUT_BOUND).to_integral_value(rounding=ROUND_CEILING))
+ with sqlite3.connect(path,timeout=10) as c:
+  c.execute("CREATE TABLE IF NOT EXISTS forum_benchmark_runs(version TEXT PRIMARY KEY,model TEXT,prompt_sha TEXT,reserved INTEGER,status TEXT,charged INTEGER,score TEXT,usage TEXT,started INTEGER,finished INTEGER)")
+  c.execute('BEGIN IMMEDIATE')
+  if c.execute("SELECT 1 FROM forum_benchmark_runs WHERE version=?",(FORUM_BENCH_VERSION,)).fetchone():return 'already_checked'
+  if not global_model_reservation_allowed(c,now,reserve):return 'budget'
+  c.execute("INSERT INTO forum_benchmark_runs VALUES(?,?,?,?,'pending',NULL,NULL,NULL,?,NULL)",(FORUM_BENCH_VERSION,model,digest,reserve,now))
+ try:
+  if transport:answer,cost,usage=transport(model,messages)
+  else:
+   body=dict(model=model,messages=messages,max_tokens=FORUM_BENCH_OUTPUT_BOUND,provider={'data_collection':'deny','require_parameters':True,'max_price':{**price,'request':0}},response_format={'type':'json_object'},usage={'include':True},reasoning={'effort':'low','exclude':True})
+   req=urllib.request.Request('https://openrouter.ai/api/v1/chat/completions',data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+key,'Content-Type':'application/json'},method='POST')
+   started=time.monotonic()
+   with urllib.request.build_opener(NoRedirect()).open(req,timeout=45) as r:raw=r.read(64001)
+   if len(raw)>64000:raise ValueError('response cap')
+   obj=json.loads(raw,parse_float=Decimal);u=obj.get('usage',{});cost=u.get('cost')
+   choice=obj['choices'][0];answer=None
+   if choice.get('finish_reason')=='stop':
+    try:answer=json.loads(choice['message']['content'])
+    except (TypeError,ValueError,KeyError):pass
+   usage={k:u[k] for k in ('prompt_tokens','completion_tokens','total_tokens') if type(u.get(k)) is int and u[k]>=0}
+   usage['elapsed_ms']=int((time.monotonic()-started)*1000)
+  charge=micro(cost);result=forum_benchmark_score(answer);status='overrun' if charge>reserve else 'scored' if result['schema_ok'] else 'invalid'
+  fixed={k:v for k,v in usage.items() if k in ('prompt_tokens','completion_tokens','total_tokens','elapsed_ms') and type(v) is int and v>=0}
+ except Exception:
+  with sqlite3.connect(path,timeout=10) as c:c.execute("UPDATE forum_benchmark_runs SET status='unknown',finished=? WHERE version=? AND status='pending'",(int(time.time()),FORUM_BENCH_VERSION))
+  return 'unknown'
+ with sqlite3.connect(path,timeout=10) as c:
+  c.execute("UPDATE forum_benchmark_runs SET status=?,charged=?,score=?,usage=?,finished=? WHERE version=? AND status='pending'",(status,charge,json.dumps(result),json.dumps(fixed),int(time.time()),FORUM_BENCH_VERSION))
+ return status
+
+def forum_benchmark_summary(c):
+ if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='forum_benchmark_runs'").fetchone():return dict(state='not_started')
+ row=c.execute("SELECT model,status,reserved,charged,score,usage FROM forum_benchmark_runs WHERE version=?",(FORUM_BENCH_VERSION,)).fetchone()
+ if not row:return dict(state='not_started')
+ model,status,reserved,charged,score,usage=row
+ return dict(state=status,model=model,reserved_micro=reserved,charged_micro=charged,score=json.loads(score) if score else None,usage=json.loads(usage) if usage else None)

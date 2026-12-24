@@ -33,8 +33,8 @@ def visible_rows(desk,params):
 
 def _nav(section):
     lines=[("desk","Сегодня","/editorial-workspace-v1"),("radar","Радар","/?page=radar"),("checks","Проверки","/editorial-workspace-v1?section=checks"),
-           ("sources","Ещё","/editorial-workspace-v1?section=sources"),("all","Все истории","/?page=editorial"),("sourceadmin","Источники","/?page=sources"),("system","Система","/editorial-model-state")]
-    return '<nav class="nav" aria-label="Основная навигация"><div class="brand">ARZ <b>Pulse</b><p class="muted">Редакция</p></div>'+''.join('<a '+('class="desktop-only" ' if i in ("all","sourceadmin","system") else '')+('aria-current="page" ' if i==section else '')+'href="'+e(url)+'">'+e(label)+'</a>' for i,label,url in lines)+'</nav>'
+           ("sources","Ещё","/editorial-workspace-v1?section=sources"),("all","Все истории","/?page=editorial"),("sourceadmin","Источники","/?page=sources"),("analytics","Аналитика","/editorial-workspace-v1?section=analytics"),("system","Система","/editorial-model-state")]
+    return '<nav class="nav" aria-label="Основная навигация"><div class="brand">ARZ <b>Pulse</b><p class="muted">Редакция</p></div>'+''.join('<a '+('class="desktop-only" ' if i in ("all","sourceadmin","system","analytics") else '')+('aria-current="page" ' if i==section else '')+'href="'+e(url)+'">'+e(label)+'</a>' for i,label,url in lines)+'</nav>'
 
 def _filter(p):
     def options(vals,key):
@@ -105,12 +105,15 @@ def sources_html(sources,diagnostics=None):
         out+='<div class="fact"><strong>'+e(r["id"])+'</strong><p>'+e(r["state"])+'</p><small>'+e(r.get("detail",""))+'</small></div>'
     return out+'</section><a class="button secondary" href="/?page=external">Управление источниками</a>'
 
-def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None):
+def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None,analytics=None):
     section=params.get("section","desk")
-    title={"desk":"Сегодня","checks":"Проверки","sources":"Покрытие и сбор"}[section]
+    title={"desk":"Сегодня","checks":"Проверки","sources":"Покрытие и сбор","analytics":"Качество и аналитика"}[section]
     body='<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARZ Pulse · '+e(title)+'</title><style>'+CSS+'</style></head><body><div class="shell">'+_nav(section)+'<main class="main"><header class="top"><div><p class="muted">Закрытый локальный стенд · публикация отключена</p><h1>'+e(title)+'</h1></div><div class="actions"><a class="button secondary" href="/editorial-desk">Прежний вид</a></div></header>'
     if section=="checks":body+=checks_html(queue)
     elif section=="sources":body+=sources_html(sources,diagnostics)
+    elif section=="analytics":
+        from .analytics import analytics_html
+        body+=analytics_html(analytics)+'<section class="card"><h2>Текущий локальный список</h2><p>Приоритет: '+str(len(desk.get("primary",[])))+' · Проверка: '+str(len(desk.get("research",[])))+'</p><p class="muted">Это показанные материалы, не знаменатель обнаружения.</p><a class="button secondary" href="/editorial-workspace-v1?section=sources">Покрытие и расходы</a></section>'
     else:
         selected=bool(params.get("id"))
         body+=_filter(params)+'<div class="panels'+(' selected-detail' if selected else '')+'"><div class="pane listpane"><div class="sectionhead"><h2>В работе редакции</h2><small class="numbers">'+str(len(visible_rows(desk,params)))+' материалов</small></div>'+_rows(desk,params)+'</div><div class="pane">'+(_detail(card,params,context,review) if selected else empty("Выберите историю","Откройте карточку, чтобы увидеть основания и следующий шаг."))+'</div></div>'

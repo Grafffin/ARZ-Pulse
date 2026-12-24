@@ -1,0 +1,48 @@
+{
+  "synthetic": true,
+  "metrics": {
+    "legacy": {
+      "result": {
+        "mode": "legacy",
+        "legacy": {
+          "visible": 5,
+          "missed": 2,
+          "false_merges": 5,
+          "missed_links": 0
+        },
+        "candidate": null,
+        "main_stream_writes": 0,
+        "publication_ready": false
+      },
+      "p50_ms": 0.05,
+      "p95_ms": 0.136,
+      "python_peak_bytes": 9556,
+      "samples": 30
+    },
+    "local_shadow": {
+      "result": {
+        "mode": "local_shadow",
+        "legacy": {
+          "visible": 5,
+          "missed": 2,
+          "false_merges": 5,
+          "missed_links": 0
+        },
+        "candidate": {
+          "visible": 7,
+          "missed": 0,
+          "false_merges": 0,
+          "missed_links": 0
+        },
+        "main_stream_writes": 0,
+        "publication_ready": false,
+        "early": "early_signal_triage.v1"
+      },
+      "p50_ms": 1.803,
+      "p95_ms": 2.12,
+      "python_peak_bytes": 114848,
+      "samples": 30
+    }
+  },
+  "not_live_performance": true
+}

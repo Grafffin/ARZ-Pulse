@@ -29,6 +29,9 @@ class Workspace(unittest.TestCase):
                     self.assertIn("kind=complaint",h);self.assertIn("q=Fixture",h)
                     get("/editorial-workspace-v1?lane=bad",400)
                     self.assertIn("Источники и сбор",get("/editorial-workspace-v1?section=sources"))
+                    self.assertIn("Контрольная выборка недоступна",get("/editorial-workspace-v1?section=analytics"))
+                    (m.DATA/"workspace-analytics-fixture.json").write_text(json.dumps(dict(mode="synthetic",cohort="fixture",rows=[])))
+                    self.assertIn("не определено",get("/editorial-workspace-v1?section=analytics"))
                     self.assertIn("Нет локальных задач",get("/editorial-workspace-v1?section=checks"))
                     from cases.brief.demo import build_demo
                     from cases.research.queue import LocalQueue

@@ -27,13 +27,13 @@ def official_story(rows,*,now,player_level=None):
         if not history:
             out.append(dict(story_id=story,scope=scope,state="conflict",publication_ready=False));continue
         last=history[-1]
-        previous=None;level=None;start=None;end=None;started=False;changes={}
+        previous=None;level=None;start=None;end=None;started=False;changes={};field_refs={}
         for r in history:
             if r["kind"]=="correction":previous=level
-            if r["level"] is not None:level=r["level"]
-            if r["start"] is not None:start=r["start"]
-            if r["end"] is not None:end=r["end"]
-            if r["kind"]=="started":started=True
+            if r["level"] is not None:level=r["level"];field_refs["level"]=r["source_ref"]
+            if r["start"] is not None:start=r["start"];field_refs["start"]=r["source_ref"]
+            if r["end"] is not None:end=r["end"];field_refs["end"]=r["source_ref"]
+            if r["kind"]=="started":started=True;field_refs["started"]=r["source_ref"]
             if r["kind"] in ("patchnote","rule_change"):
                 for x in r["changes"]:changes[x["id"]]=x
         state="teaser" if last["kind"]=="teaser" and not start else "started" if started and start is not None and start<=now and (end is None or now<end) else "ended" if end is not None and now>=end else "announced"
@@ -45,5 +45,5 @@ def official_story(rows,*,now,player_level=None):
                         start=start,end=end,level=level,eligible=eligible(level),previous_eligible=eligible(previous),
                         correction=last["kind"]=="correction",reminder_key=None if state!="announced" or start is None or start<=now else digest([story,scope,last["revision"],start]),
                         changes=sorted(changes.values(),key=lambda x:(-x["impact"],x["id"]))[:4],
-                        history_refs=[r["source_ref"] for r in history],reward_issued_verified=False,publication_ready=False))
+                        history_refs=[r["source_ref"] for r in history],source_tokens={r["source_ref"]:r["digest"] for r in history},field_refs=field_refs,reward_issued_verified=False,publication_ready=False))
     return out

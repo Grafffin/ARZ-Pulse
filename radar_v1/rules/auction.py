@@ -45,7 +45,7 @@ def auction_rounds(rows,*,now):
              multiplier=result["amount"]/base if state=="result_observed" else None,
              growth_pct=(result["amount"]-base)*100/base if state=="result_observed" else None,
              reminder_key=digest([lot,scope,round_,items[-1]["revision"],end]) if state=="open" and 0<end-now<=3600 else None,
-             source_refs=[r["source_ref"] for r in items],ownership_verified=False,publication_ready=False))
+             source_refs=[r["source_ref"] for r in items],source_tokens={r["source_ref"]:r["digest"] for r in items},field_refs={"opening":opening["source_ref"],"result":None if state!="result_observed" else result["source_ref"],"rejected":[r["source_ref"] for r in items if r["kind"]=="rejected"]},ownership_verified=False,publication_ready=False))
     latest={}
     for r in out:latest[(r["lot_id"],r["scope"])]=max(latest.get((r["lot_id"],r["scope"]),0),r["round"])
     for r in out:

@@ -84,7 +84,7 @@ class Worker:
  def stage(self,packet,stage,cheap=None):
   if not self.is_current(packet):return 'stale',None
   cached=self.results.get(packet,stage)
-  if cached:return 'cached',cached
+  if cached:return ('cached',cached) if self.is_current(packet) else ('stale',None)
   res=self.ledger.reserve(packet,stage,self.clock(),cheap_suggestion=cheap)
   if not res:return 'blocked',None
   rid=res['reservation_id']

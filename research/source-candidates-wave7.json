@@ -1,8 +1,8 @@
 {
   "checked_at_utc": "2026-12-24T00:45:00Z",
-  "master_unique": 461,
-  "verified_new_master": 0,
-  "status": "research_candidates_only_not_enabled",
+  "master_unique": 467,
+  "verified_new_master": 6,
+  "status": "six_identities_live_confirmed_cataloged_not_enabled",
   "records": [
     {
       "source_id": "youtube:sample:QfR1rM-xL-E",
@@ -10,7 +10,11 @@
       "name": "NEKO — Christmas",
       "url": "https://www.youtube.com/watch?v=QfR1rM-xL-E",
       "candidate_channel_id": "UCso7DheAFaZm7XEQcF-2cmw",
-      "evidence": ["https://www.youtube.com/watch?v=QfR1rM-xL-E", "https://www.youtube.com/watch?v=XBAjiPlr-pY", "https://livegg.io/bloggers/neko/"],
+      "evidence": [
+        "https://www.youtube.com/watch?v=QfR1rM-xL-E",
+        "https://www.youtube.com/watch?v=XBAjiPlr-pY",
+        "https://livegg.io/bloggers/neko/"
+      ],
       "category": "small_creator_streams_shorts",
       "server": "Christmas",
       "topics": "Игровые стримы и короткие ролики, локальная жизнь сервера.",
@@ -18,30 +22,44 @@
       "additional_activity": "LiveGG сообщает последний эфир 05.12.2026 и 23 эфира за 30 дней; это вторичная статистика.",
       "subscribers_approx": 728,
       "metrics_source": "YouTube indexed public sample; views 706 for short, 14 for stream; third-party LiveGG has different snapshot 755.",
-      "access_category": "A",
+      "access_category": "B",
       "editorial_value": 5,
-      "status": "recent_public_video_verified_channel_api_pending",
+      "status": "identity_live_confirmed_candidate",
       "initial_enabled": false,
-      "proposed_interval_seconds": 21600
+      "proposed_interval_seconds": 21600,
+      "resolved_channel_id": "UCso7DheAFaZm7XEQcF-2cmw",
+      "channel_url": "https://www.youtube.com/channel/UCso7DheAFaZm7XEQcF-2cmw",
+      "live_identity_checked_at_utc": "2026-12-24T00:50:00Z",
+      "master_id": "youtube:https://www.youtube.com/channel/ucso7dheafazm7xeqcf-2cmw"
     },
     {
       "source_id": "youtube:sample:Xv1LvV59S3M",
       "platform": "youtube",
       "name": "Logan&Lans",
       "url": "https://www.youtube.com/watch?v=Xv1LvV59S3M",
-      "evidence": ["https://www.youtube.com/watch?v=Xv1LvV59S3M", "https://www.youtube.com/watch?v=RPnrO0swSF4", "https://www.youtube.com/watch?v=mdDnCyMy3Zw"],
+      "evidence": [
+        "https://www.youtube.com/watch?v=Xv1LvV59S3M",
+        "https://www.youtube.com/watch?v=RPnrO0swSF4",
+        "https://www.youtube.com/watch?v=mdDnCyMy3Zw"
+      ],
       "category": "creator_roleplay_story",
       "server": "Yuma; Home — исторический пример",
       "topics": "Истории игрового процесса, RP госструктур, авторские игровые сюжеты; заявления не считаются установленными фактами.",
       "last_activity_date": "2026-12-13",
       "subscribers_approx": 102000,
       "metrics_source": "YouTube indexed videos 11 and 13 December: 14483 and 29632 views respectively, not average.",
-      "access_category": "A",
+      "access_category": "B",
       "editorial_value": 8,
-      "status": "recent_public_video_verified_channel_api_pending",
+      "status": "identity_live_confirmed_candidate",
       "initial_enabled": false,
       "proposed_interval_seconds": 21600,
-      "related_candidates": ["Telegram mentioned without exact public handle"]
+      "related_candidates": [
+        "Telegram mentioned without exact public handle"
+      ],
+      "resolved_channel_id": "UCYwMQrIhEa7uqsHovK71Twg",
+      "channel_url": "https://www.youtube.com/channel/UCYwMQrIhEa7uqsHovK71Twg",
+      "live_identity_checked_at_utc": "2026-12-24T00:50:00Z",
+      "master_id": "youtube:https://www.youtube.com/channel/ucywmqrihea7uqshovk71twg"
     },
     {
       "source_id": "youtube:sample:-bL3m1S6kco",
@@ -49,7 +67,11 @@
       "name": "akioMORI",
       "url": "https://www.youtube.com/channel/UCpainYajTSxpTVLCC0nzOtQ",
       "candidate_channel_id": "UCpainYajTSxpTVLCC0nzOtQ",
-      "evidence": ["https://www.youtube.com/channel/UCpainYajTSxpTVLCC0nzOtQ", "https://www.youtube.com/watch?v=-bL3m1S6kco", "https://livegg.io/samp/arizona/videos/"],
+      "evidence": [
+        "https://www.youtube.com/channel/UCpainYajTSxpTVLCC0nzOtQ",
+        "https://www.youtube.com/watch?v=-bL3m1S6kco",
+        "https://livegg.io/samp/arizona/videos/"
+      ],
       "category": "creator_economy",
       "server": "Mirage",
       "topics": "Экономика, игровые обновления, развитие персонажа, рынок.",
@@ -57,19 +79,31 @@
       "additional_activity": "Неопределённая точная дата более свежего ролика об обновлении на индексированной странице самого канала; не переводится в точную дату.",
       "subscribers_approx": 7750,
       "metrics_source": "YouTube public channel indexed; 604 views on 28.11 sample from secondary LiveGG; not average.",
-      "access_category": "A",
+      "access_category": "B",
       "editorial_value": 7,
-      "status": "primary_channel_and_game_topic_verified_sample_api_pending",
+      "status": "identity_live_confirmed_candidate",
       "initial_enabled": false,
       "proposed_interval_seconds": 21600,
-      "related_candidates": ["https://t.me/kubishkaMori", "https://vk.com/morisquad", "https://www.twitch.tv/akiomori9"]
+      "related_candidates": [
+        "https://t.me/kubishkaMori",
+        "https://vk.com/morisquad",
+        "https://www.twitch.tv/akiomori9"
+      ],
+      "resolved_channel_id": "UCpainYajTSxpTVLCC0nzOtQ",
+      "channel_url": "https://www.youtube.com/channel/UCpainYajTSxpTVLCC0nzOtQ",
+      "live_identity_checked_at_utc": "2026-12-24T00:50:00Z",
+      "master_id": "youtube:https://www.youtube.com/channel/ucpainyajtsxptvlcc0nzotq"
     },
     {
       "source_id": "youtube:sample:pw1u1K6NjEs",
       "platform": "youtube",
       "name": "sletuchev",
       "url": "https://www.youtube.com/watch?v=pw1u1K6NjEs",
-      "evidence": ["https://www.youtube.com/watch?v=pw1u1K6NjEs", "https://www.youtube.com/watch?v=HGHDO0r1NlY", "https://livegg.io/samp/arizona/videos/"],
+      "evidence": [
+        "https://www.youtube.com/watch?v=pw1u1K6NjEs",
+        "https://www.youtube.com/watch?v=HGHDO0r1NlY",
+        "https://livegg.io/samp/arizona/videos/"
+      ],
       "category": "creator_economy",
       "server": "Home (исторический прямой образец); текущий сервер не определён",
       "topics": "Игровая экономика, крафт, развитие.",
@@ -77,11 +111,15 @@
       "additional_activity": "LiveGG связывает пример 27.11.2026 с этим автором; прямой API должен подтвердить.",
       "subscribers_approx": 2140,
       "metrics_source": "YouTube public August sample, indexed subscriber value; recent secondary listing 1312 views.",
-      "access_category": "A",
+      "access_category": "B",
       "editorial_value": 7,
-      "status": "historical_primary_recent_secondary_api_pending",
+      "status": "identity_live_confirmed_candidate",
       "initial_enabled": false,
-      "proposed_interval_seconds": 21600
+      "proposed_interval_seconds": 21600,
+      "resolved_channel_id": "UCizu0efBNZLvX4pIK_w60ww",
+      "channel_url": "https://www.youtube.com/channel/UCizu0efBNZLvX4pIK_w60ww",
+      "live_identity_checked_at_utc": "2026-12-24T00:50:00Z",
+      "master_id": "youtube:https://www.youtube.com/channel/ucizu0efbnzlvx4pik_w60ww"
     },
     {
       "source_id": "youtube:sample:X7HhaB3zk9c",
@@ -89,7 +127,11 @@
       "name": "Визз Кэмптон",
       "url": "https://www.youtube.com/watch?v=X7HhaB3zk9c",
       "candidate_channel_id": "UC0qGrrcGukDkm53Dk7_xBaw",
-      "evidence": ["https://www.youtube.com/watch?v=X7HhaB3zk9c", "https://livegg.io/samp/arizona/videos/", "https://socialblade.com/youtube/channel/UC0qGrrcGukDkm53Dk7_xBaw"],
+      "evidence": [
+        "https://www.youtube.com/watch?v=X7HhaB3zk9c",
+        "https://livegg.io/samp/arizona/videos/",
+        "https://socialblade.com/youtube/channel/UC0qGrrcGukDkm53Dk7_xBaw"
+      ],
       "category": "creator_commentary",
       "server": "Не указан",
       "topics": "Обсуждения игрового сообщества и контента; сведения требуют проверки.",
@@ -97,18 +139,27 @@
       "additional_activity": "27.11.2026 — дата конкретного игрового примера от LiveGG; первичный ответ не получен.",
       "subscribers_approx": 11400,
       "metrics_source": "SocialBlade dated 23 November; LiveGG 1153 просмотров у примера; secondary.",
-      "access_category": "A",
+      "access_category": "B",
       "editorial_value": 7,
-      "status": "recent_secondary_reference_api_validation_required",
+      "status": "identity_live_confirmed_candidate",
       "initial_enabled": false,
-      "proposed_interval_seconds": 21600
+      "proposed_interval_seconds": 21600,
+      "resolved_channel_id": "UC0qGrrcGukDkm53Dk7_xBaw",
+      "channel_url": "https://www.youtube.com/channel/UC0qGrrcGukDkm53Dk7_xBaw",
+      "live_identity_checked_at_utc": "2026-12-24T00:50:00Z",
+      "master_id": "youtube:https://www.youtube.com/channel/uc0qgrrcgukdkm53dk7_xbaw"
     },
     {
       "source_id": "youtube:sample:WhNZDJQL7cs",
       "platform": "youtube",
       "name": "Maras Cuts",
       "url": "https://www.youtube.com/watch?v=WhNZDJQL7cs",
-      "evidence": ["https://www.youtube.com/watch?v=WhNZDJQL7cs", "https://www.youtube.com/watch?v=tFegAyZcMKg", "https://www.youtube.com/watch?v=1VLHPPiDBEY", "https://livegg.io/samp/arizona/videos/"],
+      "evidence": [
+        "https://www.youtube.com/watch?v=WhNZDJQL7cs",
+        "https://www.youtube.com/watch?v=tFegAyZcMKg",
+        "https://www.youtube.com/watch?v=1VLHPPiDBEY",
+        "https://livegg.io/samp/arizona/videos/"
+      ],
       "category": "clip_channel_secondary",
       "server": "Несколько",
       "topics": "Нарезки публичных эфиров. Содержимое пересказывает оригинал; дублирующие ролики не равны независимым источникам; только метаданные.",
@@ -116,18 +167,24 @@
       "additional_activity": "LiveGG указывает 28.11.2026 в качестве даты игрового примера, исторические публичные образцы подтверждены первичным индексом.",
       "subscribers_approx": 27400,
       "metrics_source": "YouTube indexed historical sample, LiveGG 18933 views for November clip, not average.",
-      "access_category": "A",
+      "access_category": "B",
       "editorial_value": 6,
-      "status": "historical_primary_recent_secondary_api_pending",
+      "status": "identity_live_confirmed_candidate",
       "initial_enabled": false,
-      "proposed_interval_seconds": 21600
+      "proposed_interval_seconds": 21600,
+      "resolved_channel_id": "UCoLLs2vieXfEQQBH42Mn1Tw",
+      "channel_url": "https://www.youtube.com/channel/UCoLLs2vieXfEQQBH42Mn1Tw",
+      "live_identity_checked_at_utc": "2026-12-24T00:50:00Z",
+      "master_id": "youtube:https://www.youtube.com/channel/ucolls2viexfeqqbh42mn1tw"
     },
     {
       "source_id": "tg:kubishkamori",
       "platform": "tg",
       "name": "akioMORI — авторский Telegram",
       "url": "https://t.me/kubishkaMori",
-      "evidence": ["https://www.youtube.com/channel/UCpainYajTSxpTVLCC0nzOtQ"],
+      "evidence": [
+        "https://www.youtube.com/channel/UCpainYajTSxpTVLCC0nzOtQ"
+      ],
       "category": "creator",
       "server": "Mirage",
       "topics": "Публичная игровая тематика возможно; доступ и содержание не проверены.",

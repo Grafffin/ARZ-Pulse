@@ -112,7 +112,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.72'
+APP_VERSION='0.13.73'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -161,6 +161,9 @@ def external_init():
 
   c.execute("CREATE TABLE IF NOT EXISTS forum_details(thread_id TEXT PRIMARY KEY,source_id TEXT NOT NULL,provider TEXT NOT NULL,revision INTEGER NOT NULL,title TEXT NOT NULL,phase TEXT NOT NULL,due INTEGER NOT NULL,updated INTEGER NOT NULL,failures INTEGER DEFAULT 0,pages INTEGER DEFAULT 0,original_id TEXT DEFAULT '',post_id TEXT DEFAULT '',status TEXT DEFAULT '',reply_date TEXT DEFAULT '',reply_url TEXT DEFAULT '',reply_label TEXT DEFAULT '')")
   c.execute('CREATE INDEX IF NOT EXISTS forum_details_due ON forum_details(phase,due)')
+  # One bounded snapshot per detail task, no raw post body or extra post IDs.
+  c.execute("CREATE TABLE IF NOT EXISTS forum_detail_observation(thread_id TEXT PRIMARY KEY,provider TEXT NOT NULL,revision INTEGER NOT NULL,page_size INTEGER,page_order TEXT NOT NULL DEFAULT 'unknown',other_candidates INTEGER NOT NULL DEFAULT 0,status_crosscheck TEXT NOT NULL DEFAULT 'unknown',body_comparison TEXT NOT NULL DEFAULT 'unknown',checked INTEGER NOT NULL)")
+
   c.execute("CREATE TABLE IF NOT EXISTS auction_checks(post_id TEXT PRIMARY KEY,thread_id TEXT NOT NULL,source_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL,due INTEGER NOT NULL,updated INTEGER NOT NULL,failures INTEGER DEFAULT 0,winner TEXT DEFAULT '',amount TEXT DEFAULT '',currency TEXT DEFAULT '',closed INTEGER,post_date TEXT DEFAULT '')")
   c.execute('CREATE INDEX IF NOT EXISTS auction_checks_due ON auction_checks(state,due)')
   c.execute('CREATE TABLE IF NOT EXISTS youtube_calls(seq INTEGER PRIMARY KEY,ts INTEGER NOT NULL)')
@@ -2514,6 +2517,61 @@ def external_forum_detail_label(body):
  for pattern,label in ((r'^аукцион\s+заверш[её]н\b','В тексте: аукцион завершён'),(r'^жалоба\s+(?:одобрена|принята)\b','В тексте: жалоба принята'),(r'^жалоба\s+(?:отклонена|отказана)\b','В тексте: жалоба отклонена'),(r'^отказано\b','В тексте: отказано'),(r'^одобрено\b','В тексте: одобрено')):
   if re.search(pattern,text,re.I):return label+' · требует проверки полномочий автора'
  return 'Решение не распознано · читать оригинал'
+FORUM_REPLY_LABELS={
+ 'В тексте: жалоба принята · требует проверки полномочий автора',
+ 'В тексте: жалоба отклонена · требует проверки полномочий автора',
+ 'В тексте: отказано · требует проверки полномочий автора',
+ 'В тексте: одобрено · требует проверки полномочий автора',
+ 'В тексте: аукцион завершён · требует проверки полномочий автора'}
+def forum_reply_html_signal(body):
+ # Bounded parsing of the same API response: exclude quotes, signatures,
+ # code/spoilers and hidden content. Not a second source or role verification.
+ if not isinstance(body,str) or not body.strip():return None,False
+ if len(body)>64000:return None,False
+ class Visible(html.parser.HTMLParser):
+  VOID={'area','base','br','col','embed','hr','img','input','link','meta','param','source','track','wbr'}
+  BLOCK={'blockquote','script','style','template','pre','code','noscript'}
+  def __init__(self):super().__init__(convert_charrefs=True);self.stack=[];self.parts=[];self.excluded=False;self.size=0;self.overflow=False
+  def handle_starttag(self,tag,attrs):
+   if len(self.stack)>=80:self.overflow=True;return
+   attrs=dict(attrs);cls=' '.join((attrs.get('class') or '',attrs.get('data-type') or '')).casefold()
+   css=(attrs.get('style') or '').replace(' ','').casefold()
+   hidden=(tag in self.BLOCK or any(t in cls for t in ('quote','signature','spoiler','bbcodeblock--code')) or
+    'hidden' in attrs or attrs.get('aria-hidden')=='true' or 'display:none' in css or 'visibility:hidden' in css)
+   if hidden:self.excluded=True
+   skip=hidden or bool(self.stack and self.stack[-1][1])
+   if tag not in self.VOID:self.stack.append((tag,skip))
+   if not skip:self.handle_data(' ')
+  def handle_startendtag(self,tag,attrs):
+   self.handle_starttag(tag,attrs)
+   if tag not in self.VOID:self.handle_endtag(tag)
+  def handle_endtag(self,tag):
+   for i in range(len(self.stack)-1,-1,-1):
+    if self.stack[i][0]==tag:
+     del self.stack[i:];break
+   if not self.stack or not self.stack[-1][1]:self.handle_data(' ')
+  def handle_data(self,data):
+   if self.stack and self.stack[-1][1]:return
+   if self.size+len(data)>8000:self.overflow=True;return
+   self.size+=len(data);self.parts.append(data)
+ p=Visible()
+ try:p.feed(body);p.close()
+ except (ValueError,TypeError,RecursionError):return None,False
+ if p.overflow:return None,p.excluded
+ return external_forum_detail_label(' '.join(p.parts)),p.excluded
+
+def forum_reply_representation(text_body,html_body):
+ text=external_forum_detail_label(text_body);own,excluded=forum_reply_html_signal(html_body)
+ tr=text in FORUM_REPLY_LABELS;hr=own in FORUM_REPLY_LABELS
+ if tr and hr:
+  if text==own:return text,'same_label'
+  return 'Формулировки ответа расходятся · читать оригинал','conflicting_labels'
+ if tr and excluded and own is not None:
+  return 'Формулировка может относиться к цитате · читать оригинал','quoted_or_hidden'
+ if hr:return text,'html_only_signal'
+ if tr:return text,'text_only_signal'
+ return text,'no_recognized_signal' if own is not None else 'html_unavailable'
+
 def forum_detail_date_band(source_date,now):
  ts=editorial_source_stamp(source_date,now)
  if not ts or ts>now:return 'unknown'
@@ -2587,6 +2645,62 @@ def external_forum_detail_backfill(c,now):
  phase='thread',due=excluded.due,updated=excluded.updated,failures=0,pages=0,original_id='',post_id='',status='',reply_date='',reply_url='',reply_label='' ''',(tid,sid,provider,rev,title,now,now))
  return True
 
+def forum_detail_quality(c,now):
+ # Count only current finished revisions of enabled sources. Classification is
+ # a text signal, not an administrative ruling. Legacy page shapes are unknown.
+ rows=c.execute("""SELECT d.thread_id,d.provider,d.original_id,d.post_id,d.status,d.reply_url,d.reply_date,d.reply_label,
+  coalesce(o.page_order,'unknown'),o.page_size,coalesce(o.other_candidates,0),coalesce(o.status_crosscheck,'unknown'),coalesce(o.body_comparison,'unknown')
+  FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+  JOIN external_sources s ON s.id=d.source_id AND s.enabled=1
+  LEFT JOIN forum_detail_observation o ON o.thread_id=d.thread_id AND o.provider=d.provider AND o.revision=d.revision
+  WHERE d.phase='done'""").fetchall()
+ states={};dates={};checks={};orders={};representations={};closed=0;closed_unrecognized=0;closed_missing=0;eligible=0;observed=0
+ def inc(target,k):target[k]=target.get(k,0)+1
+ for tid,provider,orig,pid,status,url,date,label,order,size,others,cross,comparison in rows:
+  valid=bool(all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (tid,pid,orig)) and pid!=orig and url==f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}')
+  is_closed=isinstance(status,str) and (status=='Закрыта' or status.startswith('Закрыта · '))
+  if valid:
+   observed+=1
+   state=('recognized' if label in FORUM_REPLY_LABELS else
+    'body_unavailable' if label in ('Тело ответа недоступно','Тело ответа недоступно или слишком короткое') else 'unrecognized')
+   inc(dates,'exact' if forum_detail_exact_band(date,now)!='not_exact' else 'missing_or_invalid')
+   inc(representations,comparison if comparison in ('same_label','conflicting_labels','quoted_or_hidden','html_only_signal','text_only_signal','no_recognized_signal','html_unavailable','unknown') else 'unknown')
+  elif url:state='invalid_reference'
+  elif label=='Ответов пока нет':state='no_reply_observed' if size==1 and order=='single_original' else 'no_reply_legacy'
+  else:state='unknown'
+  inc(states,state);inc(checks,cross if cross in ('same','changed','missing','invalid','unknown') else 'unknown')
+  inc(orders,order if order in ('single_original','ascending_unique','single_other','unordered_unique','ambiguous_original','unknown') else 'unknown')
+  if is_closed:
+   closed+=1
+   if state!='recognized':closed_missing+=1
+   if valid and state in ('body_unavailable','unrecognized'):
+    closed_unrecognized+=1
+    if order=='ascending_unique' and type(others) is int and others>0 and cross not in ('changed','invalid'):eligible+=1
+ return dict(total=len(rows),observed_reply=observed,classification=states,reply_date=dates,closed=closed,closed_missing_recognition=closed_missing,
+  closed_observed_unrecognized=closed_unrecognized,last_page_shape=orders,status_crosscheck=checks,body_comparison=representations,
+  candidate_pages_for_review=eligible,automatic_extra_requests=0,method='current_enabled_revision_v1')
+
+def forum_page_observation(data,orig,pages):
+ # API documents IDs on a page, not chronological ordering. Record shape only.
+ # Never guess an ID; "no reply" is observed only on page 1 with sole original.
+ if not isinstance(orig,str) or not re.fullmatch(r'[1-9][0-9]{0,19}',orig) or type(pages) is not int or not 1<=pages<=100000 or not isinstance(data,list) or not data or len(data)>100 or not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in data) or len(set(data))!=len(data):
+  raise ValueError('posts_shape')
+ post=data[-1]
+ if post==orig:
+  if pages==1 and len(data)==1:return dict(phase='done',reply_label='Ответов пока нет'),(1,'single_original',0)
+  return dict(phase='done',reply_label='Список ответов неоднозначен · читать оригинал'),(len(data),'ambiguous_original',0)
+ order='single_other' if len(data)==1 else 'ascending_unique' if all(int(a)<int(b) for a,b in zip(data,data[1:])) else 'unordered_unique'
+ others=sum(x not in (orig,post) for x in data)
+ return dict(phase='post',post_id=post),(len(data),order,others)
+
+def forum_reply_status_crosscheck(thread_status,value,present):
+ if not present:return 'missing',None
+ if type(value) is not bool:return 'invalid','Статус ответа не подтверждён · открыть оригинал'
+ if thread_status=='Закрыта' or thread_status.startswith('Закрыта · '):old=True
+ elif thread_status=='Открыта' or thread_status.startswith('Открыта · '):old=False
+ else:old=None
+ return ('same',None) if old is not None and value==old else ('changed','Статус изменился · открыть оригинал')
+
 def forum_queue_dashboard(c=None,now=None):
  now=int(time.time()) if now is None else now
  if c is None:
@@ -2619,7 +2733,7 @@ def forum_queue_dashboard(c=None,now=None):
  completed_hour=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN d.reply_url<>'' THEN 1 ELSE 0 END),0)
   FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
   WHERE d.phase='done' AND d.updated BETWEEN ? AND ?""",(now-3600,now)).fetchone()
- return dict(recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
+ return dict(reply_quality=forum_detail_quality(c,now),recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
 
 def external_forum_detail_primary_tick(now):return external_forum_detail_tick(now,allow_backfill=True)
 def external_forum_detail_tick(now,allow_backfill=False):
@@ -2652,30 +2766,44 @@ def external_forum_detail_tick(now,allow_backfill=False):
   obj=json.loads(raw)
   if not isinstance(obj,dict) or obj.get('status')!='success':raise ValueError('detail_response')
   data=obj.get('data')
-  patch={};issues={}
+  patch={};issues={};page_observation=None;status_crosscheck=None;body_comparison=None
   if phase=='thread':
    if not isinstance(data,dict) or str(data.get('id'))!=tid or type(data.get('pages_count')) is not int or not 1<=data['pages_count']<=100000 or type(data.get('is_closed')) is not bool or not re.fullmatch(r'[1-9][0-9]{0,19}',str(data.get('thread_post_id'))):raise ValueError('thread_shape')
    prefix=data.get('prefix') or ''
    if not isinstance(prefix,str):raise ValueError('thread_prefix')
    patch={'phase':'posts','pages':data['pages_count'],'original_id':str(data['thread_post_id']),'status':('Закрыта' if data['is_closed'] else 'Открыта')+(' · '+' '.join(prefix.split())[:80] if prefix else '')}
   elif phase=='posts':
-   if not isinstance(data,list) or not data or len(data)>100 or not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in data):raise ValueError('posts_shape')
-   post=data[-1]
-   patch={'phase':'done','reply_label':'Ответов пока нет'} if post==orig else {'phase':'post','post_id':post}
+   patch,page_observation=forum_page_observation(data,orig,pages)
   else:
    if not isinstance(data,dict):raise ValueError('post_shape')
    u=urllib.parse.urlsplit(data.get('url',''))
    if str(data.get('id'))!=pid or not isinstance(data.get('thread'),dict) or str(data['thread'].get('id'))!=tid:raise ValueError('post_identity')
    if u.scheme!='https' or u.netloc!='forum.arizona-rp.com' or u.query or u.fragment or not (re.fullmatch(r'/threads/'+tid+r'/post-'+pid+r'/?',u.path) or re.fullmatch(r'/posts/'+pid+r'/?',u.path)):raise ValueError('post_link')
    date=data.get('create_date')
-   patch={'phase':'done','reply_url':f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}','reply_date':forum_listing_stamp(date,issues),'reply_label':external_forum_detail_label(data.get('text_content'))}
+   label,body_comparison=forum_reply_representation(data.get('text_content'),data.get('html_content'))
+   patch={'phase':'done','reply_url':f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}','reply_date':forum_listing_stamp(date,issues),'reply_label':label}
+   status_crosscheck,status_patch=forum_reply_status_crosscheck(thread_status,data['thread'].get('is_closed'),'is_closed' in data['thread'])
+   if status_patch:patch['status']=status_patch
+
   with db() as c:
    c.execute('BEGIN IMMEDIATE')
    valid=c.execute("SELECT 1 FROM external_entries e JOIN external_sources s ON s.id=? WHERE e.provider=? AND e.remote_id=? AND e.revision=? AND s.enabled=1",(sid,provider,tid,rev)).fetchone()
    if valid:
-    c.execute('UPDATE forum_details SET '+','.join(k+'=?' for k in patch)+',failures=0,due=?,updated=? WHERE thread_id=? AND revision=? AND phase=?',(*patch.values(),now+15,now,tid,rev,phase))
-    for reason,count in issues.items():forum_record_error(c,'detail_'+phase,reason,now,count)
-    editorial_mark_post(c,provider,tid,now)
+    changed=c.execute('UPDATE forum_details SET '+','.join(k+'=?' for k in patch)+',failures=0,due=?,updated=? WHERE thread_id=? AND revision=? AND provider=? AND phase=?',(*patch.values(),now+15,now,tid,rev,provider,phase)).rowcount
+    if changed:
+     if phase=='thread':c.execute('DELETE FROM forum_detail_observation WHERE thread_id=?',(tid,))
+     elif page_observation:
+      c.execute("""INSERT INTO forum_detail_observation(thread_id,provider,revision,page_size,page_order,other_candidates,status_crosscheck,checked)
+       VALUES(?,?,?,?,?,?,'unknown',?) ON CONFLICT(thread_id) DO UPDATE SET provider=excluded.provider,revision=excluded.revision,page_size=excluded.page_size,page_order=excluded.page_order,
+       other_candidates=excluded.other_candidates,status_crosscheck='unknown',body_comparison='unknown',checked=excluded.checked""",(tid,provider,rev,*page_observation,now))
+     elif status_crosscheck:
+      c.execute("""INSERT INTO forum_detail_observation(thread_id,provider,revision,status_crosscheck,body_comparison,checked) VALUES(?,?,?,?,?,?)
+       ON CONFLICT(thread_id) DO UPDATE SET page_size=CASE WHEN revision=excluded.revision AND provider=excluded.provider THEN page_size END,
+       page_order=CASE WHEN revision=excluded.revision AND provider=excluded.provider THEN page_order ELSE 'unknown' END,
+       other_candidates=CASE WHEN revision=excluded.revision AND provider=excluded.provider THEN other_candidates ELSE 0 END,
+       provider=excluded.provider,revision=excluded.revision,status_crosscheck=excluded.status_crosscheck,body_comparison=excluded.body_comparison,checked=excluded.checked""",(tid,provider,rev,status_crosscheck,body_comparison,now))
+     for reason,count in issues.items():forum_record_error(c,'detail_'+phase,reason,now,count)
+     editorial_mark_post(c,provider,tid,now)
   return True
  except Exception as exc:
   reason=forum_error_reason(exc)

@@ -34,3 +34,5 @@ raw/visible only 0, conflicts 0. Отдельный aggregate reply корпус
 known_statement_family 26, other_text 26, decision_vocabulary_unresolved
 15, no_visible_text 2, acknowledgement_like 4, very_short 4. Cap 512,
 данные продолжают поступать. Ни превосходства, ни accuracy не заявляем.
+
+Срез 14:15:22 UTC+4: current/retained 13/13 (+2), 5 исходных и 8 ответов, все recent. Legacy 3, V7 0, дополнительных 0, raw/visible only 0, conflicts 0. Отдельный aggregate reply корпус 78: known_statement_family 26, other_text 27, decision_vocabulary_unresolved 15, no_visible_text 2, acknowledgement_like 4, very_short 4. Пока 13 наблюдений недостаточно для вывода. Сбор продолжен без изменений, V8 готов локально, не деплоился.

@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory() as d:
  m.editorial_relation_add('forum:111',1,'forum:222',1,'context',True)
  def q(**kwargs):return m.editorial_rows({k:[str(v)] for k,v in kwargs.items()})
  counts=m.editorial_desk_counts(now)
- assert counts==dict(total=4,signals_today=1,unchecked=2,conflicts=1,related=2,dirty=0,yt_refs=0,concrete=1,official_titles=0,official_tg=0),counts
+ assert counts==dict(total=4,signals_today=1,unchecked=2,conflicts=1,related=2,dirty=0,yt_refs=0,concrete=1,action=1,official_titles=0,official_tg=0),counts
  assert q(focus='signals',fresh='day')[1]==1 and q(focus='unchecked')[1]==2 and q(focus='conflicts')[1]==1 and q(focus='related')[1]==2
  assert q(focus='invalid')[3]['focus']=='all'
  options=m.editorial_find_related('forum:111',1,'отель')

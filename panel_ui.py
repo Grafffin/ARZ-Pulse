@@ -280,7 +280,7 @@ def editorial_table(rows,total,page,filters,hidden,video_links=None,servers=(),d
  out='<h1>Редакция · карта событий</h1><p class=muted>Один инфоповод объединяет ссылки на одну тему. Это кандидаты на новости, не готовая публикация. Две ручки одного поста не считаются независимыми источниками. Приоритет зависит от последней даты темы или связанного ответа, типа и проверки, а не времени первой загрузки; это не вероятность достоверности.</p>'
  if desk is not None:
   out+='<div class=panel><h2 style="margin:0 0 6px">Рабочий стол редакции</h2><p class=muted>Глобальные показатели · помогают выбрать материал, не подтверждают факты. Ссылки из видео ведут к той же теме или известному сообщению, но не подтверждают рассказ.</p><p><a class=action href="/editorial-youtube-citations">Разобрать ссылки из YouTube</a></p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">'
-  cards=[('Все события','total','all','all'),('Свежие основания','signals_today','signals','day'),('Конкретные основания · 7 дней','concrete','concrete','all'),('Даты в официальных патчноутах','official_titles','official_titles','all'),('Есть точная ссылка из YouTube','yt_refs','yt_refs','all'),('На первичную проверку','unchecked','unchecked','all'),('Конфликты','conflicts','conflicts','all'),('Связанные истории','related','related','all'),('Пересборка данных','dirty','dirty','all')]
+  cards=[('Все события','total','all','all'),('Свежие основания','signals_today','signals','day'),('Конкретные основания · 7 дней','concrete','concrete','all'),('Требуют решения редактора','action','action','all'),('Даты в официальных патчноутах','official_titles','official_titles','all'),('Есть точная ссылка из YouTube','yt_refs','yt_refs','all'),('На первичную проверку','unchecked','unchecked','all'),('Конфликты','conflicts','conflicts','all'),('Связанные истории','related','related','all'),('Пересборка данных','dirty','dirty','all')]
   for label,key,focus,fresh in cards:
    href=E('/?'+urllib.parse.urlencode(dict(page='editorial',focus=focus,fresh=fresh)))
    border='#7ea9fa' if filters['focus']==focus and filters['fresh']==fresh else '#30394c'
@@ -288,10 +288,13 @@ def editorial_table(rows,total,page,filters,hidden,video_links=None,servers=(),d
   out+=f'<a href="/editorial-official-tg" style="display:block;text-decoration:none;padding:12px;border:1px solid #30394c;border-radius:8px;background:#1a202c;color:#e8edf7"><small>Официальные объявления TG · 3 дня</small><div style="font-size:25px;font-weight:650">{int(desk.get("official_tg",0))}</div></a>'
   out+='</div></div>'
  out+='<div class=panel><form method=get class=toolbar><input type=hidden name=page value=editorial>'
- out+=f'<input name=q value="{E(filters["q"])}" placeholder="Тема, сервер, ID события">'+choose('focus',[('all','Все карточки'),('signals','Есть основания для проверки'),('concrete','Конкретные основания · 7 дней'),('official_titles','Даты в официальных заголовках'),('yt_refs','Точные ссылки из YouTube'),('unchecked','Первичная проверка'),('conflicts','Конфликты'),('related','Связанные истории'),('dirty','Пересборка данных')])+choose('kind',[('all','Все типы')]+list(kinds.items()))+choose('state',[('all','Все статусы')]+list(states.items()))+choose('verification',[('all','Любая проверка')]+list(verifications.items()))+choose('server',[('','Все серверы')]+[(v,v) for v in servers])+choose('sort',[('priority','По редакционному приоритету'),('updated','Недавно обнаруженные')])+choose('fresh',[('all','Любая дата'),('day','Последние сутки'),('week','Последняя неделя'),('archive','Старые источники'),('unknown','Дата неизвестна')])+'<button>Поиск</button><a class=action href="/?page=editorial">Сброс</a></form>'
+ out+=f'<input name=q value="{E(filters["q"])}" placeholder="Тема, сервер, ID события">'+choose('focus',[('all','Все карточки'),('signals','Есть основания для проверки'),('concrete','Конкретные основания · 7 дней'),('action','Решить блокировку проверки'),('official_titles','Даты в официальных заголовках'),('yt_refs','Точные ссылки из YouTube'),('unchecked','Первичная проверка'),('conflicts','Конфликты'),('related','Связанные истории'),('dirty','Пересборка данных')])+choose('kind',[('all','Все типы')]+list(kinds.items()))+choose('state',[('all','Все статусы')]+list(states.items()))+choose('verification',[('all','Любая проверка')]+list(verifications.items()))+choose('server',[('','Все серверы')]+[(v,v) for v in servers])+choose('sort',[('priority','По редакционному приоритету'),('updated','Недавно обнаруженные')])+choose('fresh',[('all','Любая дата'),('day','Последние сутки'),('week','Последняя неделя'),('archive','Старые источники'),('unknown','Дата неизвестна')])+'<button>Поиск</button><a class=action href="/?page=editorial">Сброс</a></form>'
+ if filters['focus']=='action':out+='<p class=muted>Конфликт, неподтверждённый сервер или неполное прямое основание в текущих карточках. Исключены отложенные, устаревшие и ожидающие пересборки. Сначала конфликт; не считать очередь готовыми новостями.</p>'
  if filters['focus']=='concrete':out+='<p class=muted>Официальная публикация с датой, свежий явный ответ по закрытой жалобе или согласованный итог аукциона с указанными полями. Это приоритет ручной проверки, не доказанный факт. Сервер — метка источника.</p>'
  out+=f'<small>Событий: {total} · Страница {page} из {max(1,(total+29)//30)}</small></div>'
- for eid,kind,title,scope,verification,rev,updated,evidence,state,note,source_ts,baseline,score,basis_ts,title_ts,history in rows:
+ for row in rows:
+  eid,kind,title,scope,verification,rev,updated,evidence,state,note,source_ts,baseline,score,basis_ts,title_ts,history=row[:16]
+  gate=row[16] if len(row)>16 else None
   claims=json.loads(evidence)
   source_time=datetime.datetime.fromtimestamp(source_ts,datetime.timezone.utc).strftime('%d.%m.%Y %H:%M UTC') if source_ts else 'Дата неизвестна'
   basis_time=datetime.datetime.fromtimestamp(basis_ts,datetime.timezone.utc).strftime('%d.%m.%Y UTC') if basis_ts else ''
@@ -307,6 +310,21 @@ def editorial_table(rows,total,page,filters,hidden,video_links=None,servers=(),d
   elif kind=='complaint':next_step='Проверить первичное заявление, решение и полномочия ответившего. Закрытая тема не равна наказанию.'
   elif kind=='official_update':next_step='Сверить дату и содержание официального объявления.'
   else:next_step='Сверить изменение с официальным источником или игрой.'
+  gate_labels={'ready':('Конкретное основание в окне','Открыть фактчек-бриф, проверить оригинал, затем отметить ручные проверки.'),
+   'dismissed':('Отложено редактором','Никакой автоматической публикации.'),
+   'conflict':('Противоречие','Сверить оригиналы, раздел и сервер. Не публиковать до устранения расхождения.'),
+   'unavailable':('Нет доступа к источнику','Не выдавать отсутствие данных за результат.'),
+   'dirty':('Ожидает пересборки','Дождаться штатной сверки текущих ревизий.'),
+   'secondary_only':('Только вторичный источник','Найти первичный источник или проверку в игре.'),
+   'no_direct_evidence':('Нет прямого основания','Не делать вывод из одного заголовка; проверить первичный пост/ответ.'),
+   'stale_or_other':('Устаревшее/неполное основание','Дождаться актуальной сверки источника и ревизии.'),
+   'scope_unconfirmed':('Сервер не подтверждён','Сверить раздел темы и конкретный сервер по первичной ссылке.'),
+   'official_title_date_only':('Дата только в заголовке','Прочитать объявление и проверить дату публикации отдельно от даты обновления.'),
+   'basis_missing_or_invalid':('Основание неполное','Проверить активность источника, точную дату, статус, текст ответа или обязательные поля итога.'),
+   'outside_window':('Основание старше 7 дней','Оставить в историческом контексте; искать новое подтверждённое развитие.')}
+  if gate in gate_labels:
+   why,gate_step=gate_labels[gate]
+   out+=f'<p class=muted>Причина отбора: {E(why)} · {E(gate_step)}</p>'
   out+=f'<section style="margin-top:8px;padding:10px"><small>Следующее действие</small><br>{E(next_step)}</section>'
   brief_href=E('/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)))
   out+=f'<p><a class="action" target="_blank" rel="noopener noreferrer" href="{brief_href}">Открыть фактчек-бриф</a></p>'

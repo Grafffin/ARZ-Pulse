@@ -96,7 +96,9 @@ EXT_YT_WAVE6={'IRINA PLAY':('id','UCBhr4pvjzmiUv1JtKB2ixQg'),'Фейкез':('vi
 EXT_YT_WAVE7={'NEKO — Christmas':('video','QfR1rM-xL-E'),'Logan&Lans':('video','Xv1LvV59S3M'),'akioMORI':('video','-bL3m1S6kco'),'sletuchev':('video','pw1u1K6NjEs'),'Визз Кэмптон':('video','X7HhaB3zk9c'),'Maras Cuts':('video','WhNZDJQL7cs')}
 # Wave 8: two verified channels scheduled above; remaining identities are research only.
 EXT_YT_WAVE8={'SAM THE ЖTA':('video','3Mn79D4oWwE'),'SC MASON':('id','UCci6Co7lyyuC2f-QfCn1bJg'),'QUINCY NEY':('video','oPGUA5D1YxY'),'КАТАЛИНА':('id','UC1JWn8yCrQOeJL9VCihrKQg'),'Ися':('video','rGGZDta7b-w')}
-EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3,**EXT_YT_WAVE4,**EXT_YT_WAVE5,**EXT_YT_WAVE6,**EXT_YT_WAVE7,**EXT_YT_WAVE8}
+# Wave 9: metadata evidence only. Isya's alternate sample is historical; identity does not prove current activity.
+EXT_YT_WAVE9={'FOZEROV':('video','69R2DCE9EvQ'),'Ися — альтернативный пример':('video','fC6Arv0VN8M')}
+EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3,**EXT_YT_WAVE4,**EXT_YT_WAVE5,**EXT_YT_WAVE6,**EXT_YT_WAVE7,**EXT_YT_WAVE8,**EXT_YT_WAVE9}
 # Explicit alternate game names; preserve Arizona comparisons and unknown titles for human triage.
 VIDEO_OTHER_GAME=re.compile(r'(?<![A-Za-zА-Яа-яЁё0-9])(?:RMRP|Grand[ _-]*Mobile|Black[ _-]*Russia|Russia[ _-]*Online|Roblox|Rob[ _-]*Run|Majestic(?:[ _-]*RP)?|Radmir(?:[ _-]*RP)?|Rodina(?:[ _-]*RP)?|Amazing[ _-]*RP|Next[ _-]*RP|GTA[ _-]*[5V][ _-]*RP|ГТА[ _-]*5[ _-]*РП|РМРП|Гранд[ _-]*Мобайл|Блэк[ _-]*Раша|Россия[ _-]*Онлайн|Роблокс|Маджестик|Радмир|Родина[ _-]*РП)(?![A-Za-zА-Яа-яЁё0-9])',re.I)
 def video_game_scope(title):
@@ -106,7 +108,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.70'
+APP_VERSION='0.13.71'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -529,11 +531,8 @@ def editorial_youtube_citation_desk(reason='all',page=1,now=None):
 EDITORIAL_BASIS_TS="CASE WHEN e.kind='official_update' AND e.verification='official_reference' THEN coalesce(m.official_basis,0) WHEN e.kind='complaint' AND e.verification='reply_available' AND editorial_known_scope(e.scope)=1 THEN coalesce(m.complaint_basis,0) WHEN e.kind='auction' AND e.verification='same_post_agreement' AND editorial_known_scope(e.scope)=1 THEN coalesce(m.auction_basis,0) ELSE 0 END"
 EDITORIAL_STALE="EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(e.evidence) THEN e.evidence ELSE '[]' END) j LEFT JOIN external_entries z ON z.provider=json_extract(j.value,'$.provider') AND z.remote_id=json_extract(j.value,'$.id') WHERE editorial_basis_identity(json_extract(j.value,'$.provider'),json_extract(j.value,'$.id'),json_extract(j.value,'$.url'))=e.event_id AND (z.revision IS NULL OR z.revision<>json_extract(j.value,'$.revision')))"
 EDITORIAL_CONCRETE="("+EDITORIAL_BASIS_TS+")>=max(1,editorial_basis_cutoff()) AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id) AND NOT "+EDITORIAL_STALE
-def editorial_concrete_summary(c,now):
- # Same exact gate as the concrete desk. A single grouped query counts the
- # positive lane and the first unmet condition; no source IDs/text, no inference.
- editorial_basis_register(c,now)
- reason="""CASE WHEN ("""+EDITORIAL_CONCRETE+""") THEN 'ready'
+# Shared between health, filters and card-level explanation; first unmet condition.
+EDITORIAL_GATE_REASON="""CASE WHEN ("""+EDITORIAL_CONCRETE+""") THEN 'ready'
  WHEN """+EDITORIAL_REVIEW_STATE+"""='dismissed' THEN 'dismissed'
  WHEN e.verification='conflict' THEN 'conflict'
  WHEN e.verification='unavailable' THEN 'unavailable'
@@ -546,6 +545,13 @@ def editorial_concrete_summary(c,now):
  WHEN ("""+EDITORIAL_BASIS_TS+""")=0 THEN 'basis_missing_or_invalid'
  WHEN ("""+EDITORIAL_BASIS_TS+""")<max(1,editorial_basis_cutoff()) THEN 'outside_window'
  ELSE 'stale_or_other' END"""
+
+EDITORIAL_ACTION_REASONS=('basis_missing_or_invalid','scope_unconfirmed','conflict')
+EDITORIAL_ACTION='('+EDITORIAL_GATE_REASON+') IN ('+','.join(repr(x) for x in EDITORIAL_ACTION_REASONS)+') AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id) AND NOT '+EDITORIAL_STALE
+
+def editorial_concrete_summary(c,now):
+ editorial_basis_register(c,now)
+ reason=EDITORIAL_GATE_REASON
  counts={};reasons={}
  for kind,why,n in c.execute(EDITORIAL_SOURCE_CTE+" SELECT e.kind,"+reason+" AS reason,count(*) FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id GROUP BY e.kind,reason"):
   if why=='ready':counts[kind]=n
@@ -554,6 +560,7 @@ def editorial_concrete_summary(c,now):
 def editorial_concrete_counts(c,now):return editorial_concrete_summary(c,now)[0]
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
+ 'action':EDITORIAL_ACTION,
  'official_titles':"e.kind='official_update' AND e.verification='official_reference' AND coalesce(m.official_title_ts,0)>0 AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id) AND NOT "+EDITORIAL_STALE,
  'signals':"e.verification IN ('reply_available','same_post_agreement','official_reference') AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)",
  'unchecked':"e.verification='needs_review' AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)",
@@ -602,6 +609,7 @@ def editorial_rows(query):
  src=' FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id WHERE '+' AND '.join(where)
  score='editorial_score(e.kind,e.verification,'+date_expr+',coalesce(m.baseline,1))'
  ordering='score DESC,'+date_expr+' DESC,e.updated DESC,e.event_id' if sort=='priority' else 'e.updated DESC,e.event_id'
+ if focus=='action' and sort=='priority':ordering="CASE gate_reason WHEN 'conflict' THEN 0 WHEN 'scope_unconfirmed' THEN 1 ELSE 2 END,"+ordering
  with db() as c:
   if focus=='yt_refs':
    external_yt_attach(c);editorial_youtube_match_register(c,now)
@@ -609,8 +617,8 @@ def editorial_rows(query):
   editorial_basis_register(c,now)
   c.create_function('editorial_score',4,lambda kind,verification,ts,baseline:editorial_priority(kind,verification,ts,baseline,now),deterministic=True)
   total=c.execute(cte+' SELECT count(*)'+src,args).fetchone()[0];page=min(page,max(1,(total+29)//30))
-  data=c.execute(cte+" SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,"+review_state+",CASE WHEN e.revision=r.revision THEN r.note ELSE '' END,coalesce(m.source_ts,0),coalesce(m.baseline,1),"+score+' AS score,'+EDITORIAL_BASIS_TS+' AS basis_ts,coalesce(m.official_title_ts,0) AS official_title_ts'+src+' ORDER BY '+ordering+' LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
-  data=[(*row,c.execute('SELECT revision,verification,observed FROM editorial_history WHERE event_id=? ORDER BY revision DESC LIMIT 5',(row[0],)).fetchall()) for row in data]
+  data=c.execute(cte+" SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,"+review_state+",CASE WHEN e.revision=r.revision THEN r.note ELSE '' END,coalesce(m.source_ts,0),coalesce(m.baseline,1),"+score+' AS score,'+EDITORIAL_BASIS_TS+' AS basis_ts,coalesce(m.official_title_ts,0) AS official_title_ts,'+EDITORIAL_GATE_REASON+' AS gate_reason'+src+' ORDER BY '+ordering+' LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
+  data=[(*row[:-1],c.execute('SELECT revision,verification,observed FROM editorial_history WHERE event_id=? ORDER BY revision DESC LIMIT 5',(row[0],)).fetchall(),row[-1]) for row in data]
  return data,total,page,dict(kind=kind,state=state,q=text,sort=sort,fresh=fresh,verification=verification,server=server,focus=focus)
 EDITORIAL_CHECKS={
  'auction':(

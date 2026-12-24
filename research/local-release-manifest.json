@@ -373,6 +373,11 @@
       "sha256": "9a08ebd99708ecceb13cfab33d4d53352deefdf4c409582b62217a913f63ca86"
     },
     {
+      "path": "radar_v1/rules/gameplay_extensions.py",
+      "bytes": 9402,
+      "sha256": "843e3923ea1493edc68dff82f76e7384c34da0b97679d98b56800706c4e60667"
+    },
+    {
       "path": "radar_v1/rules/incident_evidence.py",
       "bytes": 8810,
       "sha256": "16b9f9c90a3380085c168d137b0a98c69c8a31804973bd5ddb4794c5416aad0a"

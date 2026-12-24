@@ -1202,90 +1202,144 @@
       "trigger": "Заявили рекорд скорости",
       "evidence": "Одинаковая трасса, модификации, версия и повторные замеры",
       "output": "Таблица условий и диапазонов. Без протокола только заявление автора",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_gameplay_extension_matrix.py",
+        "method": "test_G02_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "G03",
       "trigger": "Предмет получил новое свойство",
       "evidence": "Разница описаний, условия активации, ограничения на сервере",
       "output": "Один практический сценарий и тип игрока, для которого это важно",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_gameplay_extension_matrix.py",
+        "method": "test_G03_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "G04",
       "trigger": "Новые награды в кейсе или событии",
       "evidence": "Официальный список и подтверждённые единичные выпадения разделить",
       "output": "«Возможные награды». Редкость и вероятность при наличии знаменателя",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_gameplay_extension_matrix.py",
+        "method": "test_G04_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "G05",
       "trigger": "Игрок достиг редкой отметки",
       "evidence": "Итоговый доступный рейтинг, период и охват",
       "output": "«Первый в наблюдаемой таблице». До окончания сезона результат промежуточный",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_gameplay_extension_matrix.py",
+        "method": "test_G05_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "G06",
       "trigger": "Появилась ничья или поменялся лидер",
       "evidence": "Два сравнимых снимка, правило разрешения ничьей, актуальность",
       "output": "История изменения мест, отдельно право на приз",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_gameplay_extension_matrix.py",
+        "method": "test_G06_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "G07",
       "trigger": "Топ игрок не получит приз из-за условий",
       "evidence": "Официальные критерии, доказанная применимость, финальное решение",
       "output": "«Место не гарантирует награду». Без доказательств не называть лишённым приза",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_gameplay_extension_matrix.py",
+        "method": "test_G07_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "G08",
       "trigger": "Публичный тест популярного игрового мифа",
       "evidence": "Повторяемый сценарий, контрольный пример и версия",
       "output": "Протокол результата с ограничением применимости",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_gameplay_extension_matrix.py",
+        "method": "test_G08_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "G09",
       "trigger": "Вернулась старая редкая вещь",
       "evidence": "Точный ID и вариант, история источников выдачи, доступность повторно",
       "output": "Отличить полноценный возврат от визуального аналога",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_gameplay_extension_matrix.py",
+        "method": "test_G09_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "G10",
       "trigger": "Обновление изменило полезность сочетания вещей",
       "evidence": "До/после при фиксированном комплекте, совместимость, источник свойств",
       "output": "Практическая таблица. Не обещать результат при неизвестных условиях",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_gameplay_extension_matrix.py",
+        "method": "test_G10_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "H01",

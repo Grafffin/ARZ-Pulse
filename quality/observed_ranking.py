@@ -163,8 +163,9 @@ def _legacy_keys(desk):
                 seen.add(key);rows.append(dict(event_id=key,revision=rev,kind=row.get("kind"),lane=lane,position=i))
     return rows
 
-def read_observed_ranking(app,c,now):
+def read_observed_ranking(app,c,now,*,include_pool=False):
     _require_snapshot(c,now)
+    if type(include_pool) is not bool:raise ValueError('pool_option')
     # The comparator is the unchanged old desk on exactly this database snapshot.
     old_desk=app.editorial_newsdesk_read(c,now)
     legacy=_legacy_keys(old_desk)
@@ -236,7 +237,7 @@ def read_observed_ranking(app,c,now):
     common=[r for r in scored if (r["event_id"],r["revision"]) in legacy_by]
     common_order=rank_observed(common)
     # Comparison does not call an absent candidate 'wrong' or accuracy.
-    return dict(schema="observed_selection_snapshot.v1",as_of=now,candidate_pool=len(pool),qualified=len(scored),
+    result=dict(schema="observed_selection_snapshot.v1",as_of=now,candidate_pool=len(pool),qualified=len(scored),
                 drops=dict(sorted(drops.items())),pool_limited=limits,story_cache_available=cache_attached,
                 legacy_visible=legacy,legacy_visible_all=old_visible_total,legacy_unsupported_or_duplicate=old_visible_total-len(legacy),legacy_common_count=len(common),
                 common_new_order=[r["event_id"] for r in common_order],new_only_top=[r["event_id"] for r in chosen if (r["event_id"],r["revision"]) not in legacy_by],
@@ -244,3 +245,5 @@ def read_observed_ranking(app,c,now):
                 selected_corrections=sum(r["priority"]=="correction_review" for r in chosen),
                 qualification_counts=dict(sorted(Counter(r["kind"] for r in scored).items())),
                 sample_complete=False,production_selection_changed=False,publication_ready=False,main_stream_writes=0,model_used=False)
+    if include_pool:result["internal_qualified_pool"]=scored
+    return result

@@ -51,6 +51,9 @@ try:
    qview=json.loads(request("/editorial-workspace-v1?section=investigations&format=json"))["investigations"]
    assert qview["cases"][0]["source_check"]=="current"
    assert any(j["state"]=="done" and j["operation"]=="revalidate_case_projection" for j in qview["cases"][0]["jobs"])
+   assert "Последний локальный цикл" in request("/editorial-workspace-queue",body=urllib.parse.urlencode(dict(csrf=m.CSRF,action="pilot")).encode())
+   cycle=json.loads(request("/editorial-workspace-v1?section=investigations&format=json"))["investigations"]["last_cycle"]["summary"]
+   assert cycle["admitted"]==1 and cycle["external_calls"]==0 and not cycle["publication_ready"]
  with m.db() as c:
   after=tuple(c.execute("SELECT count(*) FROM "+name).fetchone()[0] for name in ("external_entries","editorial_events","knowledge_forum_observations","forum_details"))
   assert before==after and c.execute("PRAGMA integrity_check").fetchone()[0]=="ok"

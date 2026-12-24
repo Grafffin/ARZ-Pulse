@@ -8,7 +8,7 @@ A separate DB stores only bounded references/statuses, never raw bodies.
 from __future__ import annotations
 from contextlib import contextmanager,closing
 from pathlib import Path
-import sqlite3,secrets,json
+import sqlite3,secrets,json,re
 from cases.brief.dependencies import digest,TOKEN
 from .observed_basis import verify_basis,valid_key,valid_revision,read_current_basis
 OPERATIONS=frozenset(("review_conflict","obtain_original","obtain_reply","resolve_reply_id","review_current_reply",
@@ -43,6 +43,18 @@ def expected_jobs(basis):
         result.append(dict(operation=op,priority=priority,state=state,reason=reason))
     return result
 
+def validate_trigger(basis,trigger):
+    x=trigger if trigger is not None else {"kind":"manual_case"}
+    if not isinstance(x,dict):raise ValueError("trigger_shape")
+    if x.get("kind") in ("manual_case","ranked_case","local_refresh") and set(x)=={"kind"}:return x
+    if set(x)!={"kind","source_url","source_revision","target_url","target_revision"} or x["kind"]!="exact_reference":raise ValueError("trigger_kind")
+    source=x["source_url"];target=x["target_url"]
+    if not isinstance(source,str) or not re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",source) or type(x["source_revision"]) is not int or not 1<=x["source_revision"]<=2**31-1 or str(x["target_revision"])!=basis["revision"]:raise ValueError("trigger_source")
+    card=basis["card"]
+    urls={z["url"] for z in card["sources"]} if card.get("schema")=="complaint_research_dto.v1" else {z["source_url"] for z in card["timeline"]}
+    if target not in urls or target==source:raise ValueError("trigger_target_not_current")
+    return x
+
 class ObservedQueue:
     def __init__(self,path,*,initialize=True):
         self.path=Path(path)
@@ -56,6 +68,8 @@ class ObservedQueue:
                   CREATE INDEX IF NOT EXISTS observed_jobs_ready ON observed_jobs(state,due,priority,id);
                   CREATE INDEX IF NOT EXISTS observed_jobs_case ON observed_jobs(case_key,generation);
                   CREATE TABLE IF NOT EXISTS observed_queue_log(seq INTEGER PRIMARY KEY AUTOINCREMENT,job_id TEXT NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,ts INTEGER NOT NULL);
+                  CREATE TABLE IF NOT EXISTS observed_admissions(case_key TEXT NOT NULL,generation INTEGER NOT NULL,kind TEXT NOT NULL,source_url TEXT,source_revision INTEGER,target_url TEXT,observed_at INTEGER NOT NULL,PRIMARY KEY(case_key,generation));
+                  CREATE TABLE IF NOT EXISTS observed_cycles(seq INTEGER PRIMARY KEY AUTOINCREMENT,ts INTEGER NOT NULL,summary TEXT NOT NULL);
                 """)
     @contextmanager
     def _tx(self):
@@ -82,8 +96,9 @@ class ObservedQueue:
         rows=c.execute("SELECT id FROM observed_jobs WHERE case_key=? AND state<>'superseded'",(key,)).fetchall()
         c.execute("UPDATE observed_jobs SET state='superseded',reason=?,due=NULL,lease=NULL,lease_until=NULL,result=NULL,updated=? WHERE case_key=? AND state<>'superseded'",(reason,now,key))
         for row in rows:self._log(c,row[0],"superseded",reason,now)
-    def sync(self,basis,now,expected_generation):
+    def sync(self,basis,now,expected_generation,trigger=None):
         _now(now);_generation(expected_generation);b=verify_basis(basis);jobs=expected_jobs(b);key=b["case_key"]
+        trigger=validate_trigger(b,trigger)
         with self._tx() as c:
             old=c.execute("SELECT * FROM observed_cases WHERE case_key=?",(key,)).fetchone()
             gen=old["generation"] if old else 0
@@ -98,6 +113,7 @@ class ObservedQueue:
             if old:self._supersede(c,key,now,"current_case_basis_changed")
             gen+=1
             c.execute("INSERT OR REPLACE INTO observed_cases VALUES(?,?,?,?,?,?,?,?,?)",(key,b["revision"],b["projection"],b["plan_digest"],b["fingerprint"],gen,now,"active",self._next_check(c)))
+            c.execute("INSERT INTO observed_admissions VALUES(?,?,?,?,?,?,?)",(key,gen,trigger["kind"],trigger.get("source_url"),trigger.get("source_revision"),trigger.get("target_url"),now))
             for job in jobs:
                 jid=digest([key,gen,b["fingerprint"],job["operation"]])
                 c.execute("INSERT INTO observed_jobs(id,case_key,generation,revision,fingerprint,operation,priority,state,reason,due,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -185,6 +201,32 @@ class ObservedQueue:
         _generation(generation)
         with self._read() as c:
             return [dict(r) for r in c.execute("SELECT * FROM observed_jobs WHERE case_key=? AND generation=? ORDER BY priority DESC,id LIMIT 11",(key,generation))]
+    def admitted(self,key,generation):
+        if not valid_key(key):raise ValueError("case_key")
+        _generation(generation)
+        with self._read() as c:
+            if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='observed_admissions'").fetchone():return None
+            row=c.execute("SELECT kind,source_url,source_revision,target_url,observed_at FROM observed_admissions WHERE case_key=? AND generation=?",(key,generation)).fetchone()
+            return dict(row) if row else None
+    def exclusions(self):
+        with self._read() as c:
+            return {(r["case_key"],r["projection"]) for r in c.execute("SELECT case_key,projection FROM observed_cases WHERE state='active' LIMIT ?",(MAX_CASES,))}
+    def record_cycle(self,summary,now):
+        _now(now)
+        fields={"schema","discovered","examined","admitted","admission_states","worker_states","refresh_states","external_calls","publication_ready"}
+        if not isinstance(summary,dict) or set(summary)!=fields or summary["schema"]!="local_investigation_cycle.v1" or summary["external_calls"]!=0 or summary["publication_ready"] is not False:raise ValueError("cycle_shape")
+        for field in ("discovered","examined","admitted"):
+            if type(summary[field]) is not int or not 0<=summary[field]<=20:raise ValueError("cycle_bounds")
+        for field in ("admission_states","worker_states","refresh_states"):
+            if not isinstance(summary[field],dict) or len(summary[field])>16 or any(not re.fullmatch(r"[a-z_]{1,60}",k) or type(v) is not int or not 0<=v<=50 for k,v in summary[field].items()):raise ValueError("cycle_counts")
+        with self._tx() as c:
+            if c.execute("SELECT count(*) FROM observed_cycles").fetchone()[0]>=1000:raise QueueLimit("fixture_cycle_limit")
+            c.execute("INSERT INTO observed_cycles(ts,summary) VALUES(?,?)",(now,json.dumps(summary,sort_keys=True)))
+    def last_cycle(self):
+        with self._read() as c:
+            if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='observed_cycles'").fetchone():return None
+            row=c.execute("SELECT ts,summary FROM observed_cycles ORDER BY seq DESC LIMIT 1").fetchone()
+            return dict(ts=row["ts"],summary=json.loads(row["summary"])) if row else None
     def log(self,limit=50):
         if type(limit) is not int or not 1<=limit<=200:raise ValueError("log_limit")
         with self._read() as c:
@@ -203,7 +245,7 @@ def work_one(queue,read_current,clock,lease_seconds=30):
             ok=queue.unavailable(key,clock(),gen)
             return dict(state="source_unavailable" if ok else "generation_conflict",external_calls=0)
         if b["fingerprint"]!=job["fingerprint"]:
-            r=queue.sync(b,clock(),gen)
+            r=queue.sync(b,clock(),gen,{"kind":"local_refresh"})
             return dict(state=r["state"],basis_changed=True,external_calls=0)
         return None
     try:
@@ -233,7 +275,7 @@ def refresh_cases(queue,read_current,clock,limit=20):
             basis=read_current(key,now)
             if basis is None:
                 state="source_unavailable" if queue.unavailable(key,now,gen) else "generation_conflict"
-            else:state=queue.sync(basis,now,gen)["state"]
+            else:state=queue.sync(basis,now,gen,{"kind":"local_refresh"})["state"]
         except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):
             queue.defer_failed_check(key,gen,now);state="local_check_unavailable"
         counts[state]+=1

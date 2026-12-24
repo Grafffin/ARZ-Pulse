@@ -1,6 +1,6 @@
 """Read-only local investigation queue view; validity rechecked on GET."""
 from urllib.parse import urlencode
-import sqlite3
+import sqlite3,re
 from cases.research.observed_basis import read_current_basis,basis_from_view
 from cases.research.observed_queue import ObservedQueue
 from .tokens import e,badge,empty
@@ -33,6 +33,8 @@ def read_view(app,c,path,now,enabled):
     except (sqlite3.Error,OSError,ValueError):
         view["error"]="local_queue_unavailable";return view
     view["exists"]=True;view["sample_limited"]=len(rows)>20
+    try:view["last_cycle"]=q.last_cycle()
+    except (sqlite3.Error,OSError,ValueError):view["last_cycle"]=None
     for old in rows[:20]:
         key=old["case_key"];gen=old["generation"]
         try:
@@ -51,8 +53,10 @@ def read_view(app,c,path,now,enabled):
             # their prior result; the read-only view never modifies either DB.
             jobs.append(dict(operation=job["operation"],recorded_state=job["state"],state=job["state"] if status=="current" else "superseded",
                              reason=job["reason"],due=job["due"] if status=="current" else None,attempts=job["attempts"]))
+        try:admission=q.admitted(key,gen if old["state"]!="unavailable" else max(0,gen-1))
+        except (sqlite3.Error,OSError,ValueError):admission=None
         view["cases"].append(dict(case_key=key,revision=old["revision"] if status=="current" else None,
-                                 generation=gen,source_check=status,recorded_state=old["state"],jobs=jobs))
+                                 generation=gen,source_check=status,recorded_state=old["state"],jobs=jobs,admission=admission))
     return view
 def action_html(info):
     if not info:return ""
@@ -65,8 +69,14 @@ def html(view,csrf=None):
         return empty("Локальная очередь пока отключена","Функция предусмотрена для отдельной проверки. Основная очередь сборщика не изменена.")
     if view.get("error"):return empty("Локальная очередь недоступна","Журнал не изменён; откройте текущую карточку отдельно.")
     out='<section class="card"><h2>Локальная очередь расследований</h2><p class="muted">Отдельный тестовый журнал. Проверка — сверка текущих опор; не внешнее чтение источников, не решение по жалобе. Старые результаты скрываются при изменении основания.</p>'
-    if csrf and view["exists"]:
-        out+='<form method="post" action="/editorial-workspace-queue"><input type="hidden" name="csrf" value="'+e(csrf)+'"><input type="hidden" name="action" value="tick"><button>Сверить изменения и выполнить один локальный шаг</button></form>'
+    if csrf:
+        out+='<form method="post" action="/editorial-workspace-queue"><input type="hidden" name="csrf" value="'+e(csrf)+'"><div class="row"><button name="action" value="pilot">Локальный цикл: отобрать и перепроверить</button>'
+        if view["exists"]:out+='<button class="button secondary" name="action" value="tick">Сверить изменения и выполнить один локальный шаг</button>'
+        out+='</div></form>'
+    out+='<p class="muted">Цикл ограничен шестью новыми делами, двумя локальными работами и пятью пересверками. Внешние запросы не выполняются.</p>'
+    if view.get("last_cycle"):
+        cycle=view["last_cycle"]["summary"]
+        out+='<div class="notice"><strong>Последний локальный цикл</strong><p>Кандидатов: '+e(cycle["discovered"])+' · Добавлено: '+e(cycle["admitted"])+' · Готово локальных работ: '+e(cycle["worker_states"].get("done",0))+' · Внешних вызовов: 0</p></div>'
     out+='</section>'
     if not view["cases"]:out+=empty("Нет планов в очереди","Откройте актуальное дело и добавьте его план.", "/editorial-workspace-v1?section=selection","К подборке")
     desc={"current":"Основание актуально","basis_changed":"Текущая проекция или план изменились","source_unavailable":"Текущая опора недоступна","local_check_unavailable":"Локальная сверка не удалась"}
@@ -75,6 +85,14 @@ def html(view,csrf=None):
         status=row["source_check"]
         out+='<section class="card"><div class="row"><h3>'+e(kind)+'</h3>'+badge("research_only" if status=="current" else "superseded")+'</div><p>'+e(desc[status])+'</p><small>Редакция очереди: '+e(row["generation"])+'</small>'
         if status=="current":out+='<p><a href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=key,revision=row["revision"],entry="radar")))+'">Открыть актуальное дело</a></p>'
+        trigger=row.get("admission") or {}
+        if trigger.get("kind")=="exact_reference":
+            out+='<p class="muted">Основание постановки: точная ссылка из радара. Исторический указатель, не независимое подтверждение.</p>'
+            link=trigger.get("source_url")
+            if isinstance(link,str) and re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",link):
+                out+='<p><a rel="noreferrer" href="'+e(link)+'">Цитирующее сообщение на момент отбора</a></p>'
+        elif trigger.get("kind")=="ranked_case":out+='<p class="muted">Основание постановки: текущая редакционная подборка.</p>'
+
         for job in row["jobs"]:
             state=job["state"];out+='<div class="fact"><div class="row"><strong>'+e(LOCAL.get(job["operation"],OP.get(job["operation"],"Проверка")) )+'</strong>'+badge(state)+'</div><p>'+e(STATE[state])+' · '+e(WHY.get(job["reason"],REASON.get(job["reason"],"Требуется сверка основания.")))+'</p>'
             if job["due"] is not None:out+='<small>Следующая допустимая локальная проверка: '+e(job["due"])+'</small>'

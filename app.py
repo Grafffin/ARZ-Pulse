@@ -7355,7 +7355,8 @@ class Panel(BaseHTTPRequestHandler):
     from types import SimpleNamespace
     from cases.research.observed_basis import read_current_basis,valid_revision
     from cases.research.observed_queue import ObservedQueue,work_one,refresh_cases
-    adapter=SimpleNamespace(EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references,forum_official_mechanic_context=forum_official_mechanic_context)
+    from cases.research.observed_pilot import discover_candidates,read_admission_basis,pilot_cycle
+    adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,editorial_observed_tg_handles=editorial_observed_tg_handles,editorial_tg_public_peer=editorial_tg_public_peer,editorial_tg_url=editorial_tg_url,editorial_forum_references=editorial_forum_references,official_direct_reference=official_direct_reference,editorial_current_for_relation=editorial_current_for_relation,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references,forum_official_mechanic_context=forum_official_mechanic_context)
     def read_case(key,now):
      with closing(db()) as c:
       if (DATA/'youtube-cache.db').is_file():external_yt_attach(c)
@@ -7369,12 +7370,25 @@ class Panel(BaseHTTPRequestHandler):
      if not basis or (basis['revision'],basis['projection'],basis['plan_digest'])!=(p['revision'],p['projection'],p['plan_digest']):self.send_error(409,'Current case plan changed');return
      result=ObservedQueue(qp).sync(basis,now,int(p['generation']))
      if result['state'] not in ('queued','duplicate'):self.send_error(409,'Local queue changed');return
-    elif p['action']=='tick':
+    elif p['action'] in ('tick','pilot'):
      if set(p)!={'csrf','action'}:raise ValueError('queue tick')
-     if qp.is_file():
-      q=ObservedQueue(qp,initialize=False)
-      refresh_cases(q,read_case,clock,limit=5)
-      work_one(q,read_case,clock)
+     if p['action']=='tick':
+      if qp.is_file():
+       q=ObservedQueue(qp)
+       refresh_cases(q,read_case,clock,limit=5)
+       work_one(q,read_case,clock)
+     else:
+      def discover(excluded,now,limit):
+       with closing(db()) as c:
+        if (DATA/'youtube-cache.db').is_file():external_yt_attach(c)
+        c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+        return discover_candidates(adapter,c,now,excluded,limit)
+      def admission(lead,now):
+       with closing(db()) as c:
+        if (DATA/'youtube-cache.db').is_file():external_yt_attach(c)
+        c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+        return read_admission_basis(adapter,c,lead,now)
+      pilot_cycle(ObservedQueue(qp),discover,read_case,clock,read_admission=admission)
     else:raise ValueError('queue operation')
    except (ValueError,TypeError):self.send_error(400);return
    except Exception:self.send_error(503,'Local queue unavailable');return

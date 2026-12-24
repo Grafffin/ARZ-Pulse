@@ -1,0 +1,32 @@
+{
+  "mode": "synthetic_ingest_actual_local_sqlite",
+  "case_count": 28,
+  "cycles": 7,
+  "admissions_per_cycle": [
+    6,
+    6,
+    6,
+    6,
+    4,
+    0,
+    0
+  ],
+  "local_completed_per_cycle": [
+    5,
+    5,
+    5,
+    5,
+    5,
+    3,
+    0
+  ],
+  "complete_unique": 28,
+  "duplicates": 0,
+  "blocked_jobs": 82,
+  "median_cycle_ms": 123.289,
+  "p95_cycle_ms": 137.046,
+  "main_source_counts_unchanged": true,
+  "external_calls": 0,
+  "publication_ready": false,
+  "real_vps_measurement": false
+}

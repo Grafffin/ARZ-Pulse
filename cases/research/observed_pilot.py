@@ -1,0 +1,107 @@
+"""P28 local automatic discovery -> exact case -> plan -> bounded work.
+
+Inputs are only already-observed current local snapshots. A reference is a
+reason to investigate, never independent testimony, identity or an event merge.
+No provider, new read, model, publication or production scheduler.
+"""
+from collections import Counter
+import re
+from cases.brief.observed import _require_snapshot
+from cases.research.observed_basis import read_current_basis
+from cases.research.observed_queue import work_one,refresh_cases,validate_trigger
+from quality.observed_ranking import read_observed_ranking,score_observed,rank_observed
+from editorial_ui.radar_intake import read_radar_intake
+from editorial_ui.radar_citations import CitationLookup
+
+MAX_ADMISSIONS=8
+def discover_candidates(app,c,now,excluded,limit=6):
+    _require_snapshot(c,now)
+    if not isinstance(excluded,set) or len(excluded)>200 or type(limit) is not int or not 1<=limit<=MAX_ADMISSIONS:raise ValueError("pilot_bounds")
+    snapshot=read_observed_ranking(app,c,now,include_pool=True)
+    by={}
+    for row in snapshot["internal_qualified_pool"]:
+        if row["priority"]!="ordinary_review" or row["N_features"]["utility"]["points"]:
+            by[row["event_id"]]=row
+    intake=read_radar_intake(app,c,now)
+    triggers={};looked=set()
+    # Reserve a small number of exact-reference leads, not fuzzy phrases.
+    for source in intake["rows"]:
+        for ref in source.get("citations",[]):
+            if ref.get("relationship") not in ("same_known_post","exact_official_card_reference"):continue
+            key,rev=ref.get("case_key"),ref.get("case_revision")
+            if not isinstance(key,str) or type(rev) is not int or key in triggers:continue
+            if key not in looked and len(looked)>=12:continue
+            looked.add(key)
+            basis=read_current_basis(app,c,key,now)
+            if not basis or basis["revision"]!=str(rev):continue
+            trigger=dict(kind="exact_reference",source_url=source["url"],source_revision=source["revision"],target_url=ref["target_url"],target_revision=str(rev))
+            try:validate_trigger(basis,trigger)
+            except ValueError:continue
+            row=score_observed(basis["card"],now)
+            if row:
+                by[key]=row;triggers[key]=trigger
+    candidates=[r for r in by.values() if (r["event_id"],r["projection_token"]) not in excluded]
+    # Corrections and time-sensitive checks first; then one or two new exact
+    # references from the radar before the general ranked remainder.
+    urgent=[r for r in candidates if r["priority"] in ("correction_review","deadline_review")]
+    order=rank_observed(urgent,limit)
+    used={r["event_id"] for r in order}
+    if len(order)<limit:
+        radar=rank_observed([r for r in candidates if r["event_id"] in triggers and r["event_id"] not in used],min(2,limit-len(order)))
+        order+=radar;used.update(r["event_id"] for r in radar)
+    if len(order)<limit:
+        order+=rank_observed([r for r in candidates if r["event_id"] not in used],limit-len(order))
+    return [dict(case_key=r["event_id"],revision=r["revision"],projection=r["projection_token"],
+                 trigger=triggers.get(r["event_id"],{"kind":"ranked_case"})) for r in order]
+
+def read_admission_basis(app,c,lead,now):
+    """Repeat the current case AND exact citing-message revision check before admission."""
+    _require_snapshot(c,now)
+    basis=read_current_basis(app,c,lead["case_key"],now)
+    if not basis or (basis["revision"],basis["projection"])!=(lead["revision"],lead["projection"]):return None
+    trigger=validate_trigger(basis,lead["trigger"])
+    if trigger["kind"]!="exact_reference":return basis
+    m=re.fullmatch(r"https://t\.me/([A-Za-z][A-Za-z0-9_]{3,31})/([1-9][0-9]{0,9})",trigger["source_url"])
+    if not m:return None
+    handles=[h for h in app.editorial_observed_tg_handles(c,512) if isinstance(h,str) and h.casefold()==m[1].casefold()]
+    if len(set(handles))!=1:return None
+    peer=app.editorial_tg_public_peer(c,handles[0])
+    if type(peer) is not int:return None
+    row=c.execute("""SELECT m.ts,substr(coalesce(m.text,''),1,16001),l.revision,l.deleted,l.edit_ts
+       FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+       WHERE m.chat=? AND m.id=?""",(peer,int(m[2]))).fetchone()
+    if not row:return None
+    ts,body,rev,deleted,edit=row
+    if type(ts) is not int or not now-900<ts<=now or rev!=trigger["source_revision"] or deleted!=0 or type(edit) is not int or not 0<=edit<=now or not isinstance(body,str) or not 1<=len(body)<=16000:return None
+    if not any(r.get("relationship") in ("same_known_post","exact_official_card_reference") and r.get("target_url")==trigger["target_url"] and r.get("case_key")==lead["case_key"] and str(r.get("case_revision"))==lead["revision"] for r in CitationLookup(app,c).extract(body)):
+        return None
+    return basis
+
+def pilot_cycle(queue,discover,read_current,clock,admission_limit=6,worker_limit=2,refresh_limit=5,*,read_admission=None):
+    if type(admission_limit) is not int or not 1<=admission_limit<=MAX_ADMISSIONS or type(worker_limit) is not int or not 1<=worker_limit<=5 or type(refresh_limit) is not int or not 1<=refresh_limit<=20:raise ValueError("pilot_limits")
+    refresh=refresh_cases(queue,read_current,clock,refresh_limit)
+    leads=discover(queue.exclusions(),clock(),admission_limit)
+    if not isinstance(leads,list) or len(leads)>admission_limit:raise ValueError("pilot_leads")
+    outcomes=Counter();seen=set();admitted=0
+    for lead in leads:
+        if set(lead)!={"case_key","revision","projection","trigger"} or lead["case_key"] in seen:raise ValueError("pilot_lead")
+        key=lead["case_key"];seen.add(key);now=clock()
+        try:
+            if read_admission is not None:current=read_admission(lead,now)
+            elif lead["trigger"]["kind"]=="exact_reference":current=None
+            else:current=read_current(key,now)
+            if not current or (current["revision"],current["projection"])!=(lead["revision"],lead["projection"]):
+                outcomes["source_changed_before_admission"]+=1;continue
+            queue_current=queue.current(key);generation=queue_current["generation"] if queue_current else 0
+            result=queue.sync(current,now,generation,lead["trigger"])
+            outcomes[result["state"]]+=1;admitted+=result["state"]=="queued"
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            outcomes["local_admission_rejected"]+=1
+    work=Counter()
+    for _ in range(worker_limit):
+        r=work_one(queue,read_current,clock);work[r["state"]]+=1
+        if r["state"]=="idle":break
+    summary=dict(schema="local_investigation_cycle.v1",discovered=len(leads),examined=len(seen),admitted=admitted,
+                 admission_states=dict(sorted(outcomes.items())),worker_states=dict(sorted(work.items())),
+                 refresh_states=refresh["counts"],external_calls=0,publication_ready=False)
+    queue.record_cycle(summary,clock());return summary

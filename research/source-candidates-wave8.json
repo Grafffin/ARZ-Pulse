@@ -18,12 +18,13 @@
       "subscribers_approx": 24400,
       "subscribers_basis": "public video search snapshot (channel snapshot 24.3k), rounded and potentially stale",
       "views_single_video_observed": 39138,
-      "access_category": "A",
+      "access_category": "B",
       "editorial_value": 8,
       "editorial_value_basis": "Recent long-form game analysis, not a daily source; independent claims require corroboration",
       "state": "identity_live_confirmed_not_activated",
       "activation": false,
-      "live_checked_at": "2026-12-24T01:28:59Z"
+      "live_checked_at": "2026-12-24T01:28:59Z",
+      "access_basis": "Официальный YouTube Data API требует API key; публичное ручное чтение не равно авторизованной автоматизации."
     },
     {
       "platform": "youtube",
@@ -39,12 +40,13 @@
       "category": "project_analysis",
       "subscribers_approx": 162000,
       "subscribers_basis": "public YouTube channel snapshot",
-      "access_category": "A",
+      "access_category": "B",
       "editorial_value": 9,
       "editorial_value_basis": "Project-related announcements and commentary; official attribution must be checked per video.",
       "state": "identity_live_confirmed_not_activated",
       "activation": false,
-      "live_checked_at": "2026-12-24T01:28:59Z"
+      "live_checked_at": "2026-12-24T01:28:59Z",
+      "access_basis": "Официальный YouTube Data API требует API key; публичное ручное чтение не равно авторизованной автоматизации."
     },
     {
       "platform": "youtube",
@@ -60,12 +62,13 @@
       "category": "gameplay",
       "subscribers_approx": 108000,
       "subscribers_basis": "public historic video search & current index snapshot",
-      "access_category": "A",
+      "access_category": "B",
       "editorial_value": 6,
       "editorial_value_basis": "Mixed GTA gaming feed, Arizona topic per individual video",
       "state": "identity_live_confirmed_not_activated",
       "activation": false,
-      "live_checked_at": "2026-12-24T01:28:59Z"
+      "live_checked_at": "2026-12-24T01:28:59Z",
+      "access_basis": "Официальный YouTube Data API требует API key; публичное ручное чтение не равно авторизованной автоматизации."
     },
     {
       "platform": "tg",
@@ -90,11 +93,12 @@
       "category": "economy/gameplay",
       "subscribers_approx": 190000,
       "subscribers_basis": "public channel snapshot",
-      "access_category": "A",
+      "access_category": "B",
       "editorial_value": 7,
       "state": "identity_live_confirmed_not_activated",
       "activation": false,
-      "live_checked_at": "2026-12-24T01:28:59Z"
+      "live_checked_at": "2026-12-24T01:28:59Z",
+      "access_basis": "Официальный YouTube Data API требует API key; публичное ручное чтение не равно авторизованной автоматизации."
     },
     {
       "platform": "youtube",
@@ -107,12 +111,13 @@
       "category": "faction/gameplay",
       "subscribers_approx": 412000,
       "subscribers_basis": "public video search snapshot",
-      "access_category": "A",
+      "access_category": "B",
       "editorial_value": 7,
       "state": "topic_unverified_by_strict_title_gate",
       "activation": false,
       "note": "Public game video on Bumble Bee; current Arizona activity unknown. Do not retain in-game player-specific data or allegations. Первичная API вернула topic_unverified: заголовок первого видео без Arizona; следующий исторический ролик имеет явный игровой заголовок. Не активировать.",
-      "next_public_video_url": "https://www.youtube.com/watch?v=BqzMIkbzUOM"
+      "next_public_video_url": "https://www.youtube.com/watch?v=BqzMIkbzUOM",
+      "access_basis": "Официальный YouTube Data API требует API key; публичное ручное чтение не равно авторизованной автоматизации."
     }
   ],
   "excluded": [

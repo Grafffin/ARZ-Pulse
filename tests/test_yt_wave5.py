@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory() as d:
  spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
  k=m.DATA/'youtube-api.key';k.write_text('a'*32);k.chmod(0o600);m.capacity=lambda:True
  now=int(time.time());m.external_yt_enable(True)
- assert len(m.EXT_YT_CHANNELS)==68 and len(m.EXT_YT_WAVE5)==4
+ assert len(m.EXT_YT_CHANNELS)==70 and len(m.EXT_YT_WAVE5)==4
  with m.external_yt_db() as c:c.executemany("UPDATE channel_discovery SET next_due=? WHERE candidate=?",[(now+86400,n) for n in (*m.EXT_YT_DISCOVERY,*m.EXT_YT_BATCH_CANDIDATES) if n not in m.EXT_YT_WAVE5])
  vids=[v for method,v in m.EXT_YT_WAVE5.values()];existing=next(iter(m.EXT_YT_CHANNELS));new='UC'+'a'*22
  calls=[]
@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as d:
  assert m.external_yt_discovery_tick(now) and len(calls)==2
  with m.db() as c:
   assert c.execute('SELECT count(*) FROM youtube_calls').fetchone()==(2,)
-  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(68,)
+  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(70,)
  statuses={x[0]:x[1] for x in m.external_yt_discovery_rows()}
  assert statuses['Arizona RP Christmas']=='already_monitored' and statuses['Дядя Ярик']=='resolved' and statuses['Jeezly']=='topic_unverified' and statuses['Fasty']=='not_found'
  assert not m.external_yt_discovery_tick(now+1)

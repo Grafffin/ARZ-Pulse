@@ -67,6 +67,10 @@ EXT_YT_INTERVALS.update({cid:3600 for cid in EXT_YT_WAVE5_CHANNELS})
 EXT_YT_WAVE7_CHANNELS={'UCso7DheAFaZm7XEQcF-2cmw':'NEKO — Christmas','UCYwMQrIhEa7uqsHovK71Twg':'Logan&Lans','UCpainYajTSxpTVLCC0nzOtQ':'akioMORI','UCizu0efBNZLvX4pIK_w60ww':'sletuchev','UC0qGrrcGukDkm53Dk7_xBaw':'Визз Кэмптон','UCoLLs2vieXfEQQBH42Mn1Tw':'Maras Cuts — нарезки'}
 EXT_YT_CHANNELS.update(EXT_YT_WAVE7_CHANNELS)
 EXT_YT_INTERVALS.update({cid:21600 for cid in EXT_YT_WAVE7_CHANNELS})
+# Wave 8: only the two channels with verified recent public Arizona footage.
+EXT_YT_WAVE8_CHANNELS={'UCaFX4qLyWd5g36nqnQZC3dw':'SAM THE ЖTA','UC1JWn8yCrQOeJL9VCihrKQg':'КАТАЛИНА'}
+EXT_YT_CHANNELS.update(EXT_YT_WAVE8_CHANNELS)
+EXT_YT_INTERVALS.update({cid:21600 for cid in EXT_YT_WAVE8_CHANNELS})
 
 EXT_YT_DISCOVERY={'Pakemaker': ('forHandle', 'pakemakergamechannel'), 'LennyFirst': ('forUsername', 'LennyFirst'), 'Young Seller': ('forHandle', 'YoungSellerSAMP'), 'Smoke Rivero': ('forHandle', 'Smoke_Rivero'), 'Leonardo Toren': ('forHandle', 'yumatoren'), 'Алик Лезгин': ('forHandle', 'alik.lezgin'), 'Рекс?': ('id', 'UC5hQyIjhY8o7Vqxni791log')}
 EXT_WAVE2_VID=re.compile(r'[A-Za-z0-9_-]{11}')
@@ -90,7 +94,7 @@ EXT_YT_WAVE6={'IRINA PLAY':('id','UCBhr4pvjzmiUv1JtKB2ixQg'),'Фейкез':('vi
 # Wave 7: six recent public game-video candidates; direct API validation pending.
 # Existing batch validation only; resolve identity before any activation.
 EXT_YT_WAVE7={'NEKO — Christmas':('video','QfR1rM-xL-E'),'Logan&Lans':('video','Xv1LvV59S3M'),'akioMORI':('video','-bL3m1S6kco'),'sletuchev':('video','pw1u1K6NjEs'),'Визз Кэмптон':('video','X7HhaB3zk9c'),'Maras Cuts':('video','WhNZDJQL7cs')}
-# Wave 8: candidate identity check only, no automatic activation or budget expansion.
+# Wave 8: two verified channels scheduled above; remaining identities are research only.
 EXT_YT_WAVE8={'SAM THE ЖTA':('video','3Mn79D4oWwE'),'SC MASON':('id','UCci6Co7lyyuC2f-QfCn1bJg'),'QUINCY NEY':('video','oPGUA5D1YxY'),'КАТАЛИНА':('id','UC1JWn8yCrQOeJL9VCihrKQg'),'Ися':('video','rGGZDta7b-w')}
 EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3,**EXT_YT_WAVE4,**EXT_YT_WAVE5,**EXT_YT_WAVE6,**EXT_YT_WAVE7,**EXT_YT_WAVE8}
 # Explicit alternate game names; preserve Arizona comparisons and unknown titles for human triage.
@@ -102,7 +106,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.69'
+APP_VERSION='0.13.70'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1711,6 +1715,52 @@ def video_change(provider,remote,rev,state,note='',manifest=None,clear=False):
   c.execute("""INSERT INTO video_review VALUES(?,?,?,?,?,?,?) ON CONFLICT(provider,remote_id) DO UPDATE SET
    revision=excluded.revision,state=excluded.state,note=excluded.note,manifest=excluded.manifest,updated=excluded.updated""",
    (provider,remote,rev,state,note,manifest if manifest is not None else retained,int(time.time())))
+def video_priority_shortlist(now=None):
+ # Metadata only: current, enabled, explicit Arizona titles with a known date.
+ # Ranking isn't evidence/permission. No network, writes, raw descriptions or ASR.
+ now=int(time.time()) if now is None else now
+ with db() as c:
+  external_yt_attach(c)
+  c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
+  c.create_function('video_scope',1,video_game_scope,deterministic=True)
+  rows=c.execute("""SELECT e.remote_id,e.title,e.revision,e.published_label,e.url,
+   (SELECT min(s.label) FROM yt.external_refs x JOIN main.external_sources s ON s.id=x.source_id
+    WHERE x.provider='youtube' AND x.remote_id=e.remote_id AND s.enabled=1 AND x.last_seen BETWEEN ? AND ?) AS channel_label,
+   EXISTS(SELECT 1 FROM yt.external_refs x JOIN main.external_sources s ON s.id=x.source_id
+     WHERE x.provider='youtube' AND x.remote_id=e.remote_id AND s.enabled=1 AND x.last_seen BETWEEN ? AND ? AND s.id='youtube.UCXotYezBideUT6nfBryO1uw') AS official_channel,
+   EXISTS(SELECT 1 FROM yt.youtube_forum_citations f JOIN yt.youtube_description_check d
+    ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
+    WHERE f.video_id=e.remote_id AND f.revision=e.revision AND f.checked BETWEEN ? AND ?) AS forum_ref,
+   coalesce(r.state,'new')
+   FROM yt.external_entries e LEFT JOIN yt.video_review r ON r.provider=e.provider AND r.remote_id=e.remote_id AND r.revision=e.revision
+   WHERE e.provider='youtube' AND e.last_seen>=? AND e.last_seen<=? AND video_scope(e.title)='arizona'
+    AND e.flags NOT LIKE '%трансляция/премьера%' AND editorial_stamp(e.published_label) BETWEEN ? AND ?
+    AND coalesce(r.state,'new') IN ('new','review','await_media') AND coalesce(r.manifest,'')=''
+    AND EXISTS(SELECT 1 FROM yt.external_refs x JOIN main.external_sources s ON s.id=x.source_id
+      WHERE x.provider='youtube' AND x.remote_id=e.remote_id AND s.enabled=1 AND x.last_seen BETWEEN ? AND ?)
+   ORDER BY editorial_stamp(e.published_label) DESC,e.remote_id LIMIT 1001""",
+   (now-EXT_YT_TTL,now,now-EXT_YT_TTL,now,now-EXT_YT_TTL,now,now-EXT_YT_TTL,now,now-7*86400,now,now-EXT_YT_TTL,now)).fetchall()
+ candidates=[]
+ for vid,title,revision,pub,url,channel,official,forum,state in rows[:1000]:
+  if not re.fullmatch(r'[A-Za-z0-9_-]{11}',vid) or url!='https://www.youtube.com/watch?v='+vid:continue
+  topics=sorted(editorial_topic_tags(title))
+  # A fresh title alone is not enough: gameplay-specific topics, a forum
+  # reference or a known official channel. Unknown topic remains in the inbox.
+  if not (topics or official or forum):continue
+  ts=editorial_source_stamp(pub,now);age=now-ts
+  score=35*bool(forum)+25*bool(official)+min(15,5*len(topics))+(20 if age<=86400 else 12 if age<=3*86400 else 5)
+  candidates.append(dict(id=vid,title=title,revision=revision,date=pub,channel=channel,official=bool(official),
+   forum_ref=bool(forum),topics=topics,score=score,stamp=ts,state=state,rights='not_established',independent_confirmation=False))
+ # Keep identical title/channel copies in the ordinary inbox. One representative
+ # in shortlist; this is display grouping, NOT a factual duplicate decision.
+ ranked=sorted(candidates,key=lambda x:(-x['score'],-x['stamp'],x['id']))
+ groups={}
+ for item in ranked:
+  key=(item['channel'],' '.join(item['title'].casefold().split()))
+  if key in groups:groups[key]['same_title_count']+=1
+  else:groups[key]=dict(item,same_title_count=1)
+ return dict(items=list(groups.values())[:12],candidates=len(candidates),groups=len(groups),scanned=min(1000,len(rows)),truncated=len(rows)>1000)
+
 def video_rows(query):
  state=query.get('state',['all'])[0]
  text=query.get('q',[''])[0][:200].casefold()
@@ -3671,7 +3721,9 @@ class Panel(BaseHTTPRequestHandler):
    rows,total,pageno,filters,servers,coverage=forum_rows(query)
    body+=forum_table(rows,total,pageno,filters,servers,coverage,forum_coverage_matrix(),queue=forum_queue_dashboard(),result_links=forum_result_editorial_links(rows))
   elif page=='video':
-   from panel_ui import youtube_discovery_table,video_worker_controls,manual_video_table
+   from panel_ui import youtube_discovery_table,video_worker_controls,manual_video_table,video_priority_table
+   if not any(query.get(k,[''])[0] not in ('','all') for k in ('q','state','source','game','fresh')) and query.get('p',['1'])[0]=='1':
+    body+=video_priority_table(video_priority_shortlist())
    videos,total,pageno=video_rows(query)
    suggestions={}
    sp=query.get('suggest_provider',[''])[0];sv=query.get('suggest_video',[''])[0];ss=query.get('suggest_segment',[''])[0]

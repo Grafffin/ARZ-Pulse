@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as d:
  assert [x[0] for x in calls]==['videos','channels']
  with m.external_yt_db() as c:
   rows={a:(b,v) for a,b,v in c.execute("SELECT candidate,status,channel_id FROM channel_discovery") if a in m.EXT_YT_WAVE8}
- assert len(rows)==5 and all(v[0]=='resolved' for v in rows.values()),rows
+ assert len(rows)==5 and all(v[0]==('already_monitored' if n in m.EXT_YT_WAVE8_CHANNELS.values() else 'resolved') for n,v in rows.items()),rows
  assert set(m.EXT_YT_CHANNELS)==existing
  with m.db() as c:assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(len(existing),)
  print('PASS 5 research-only candidates, two batched API steps, no activation or changed channel plan')

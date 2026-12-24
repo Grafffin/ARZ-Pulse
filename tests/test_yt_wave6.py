@@ -6,7 +6,7 @@ with tempfile.TemporaryDirectory() as d:
  sys.modules['ocr']=types.SimpleNamespace(init=lambda db:None,status='fixture')
  spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.capacity=lambda:True
  key=m.DATA/'youtube-api.key';key.write_text('a'*32);key.chmod(0o600);m.external_yt_enable(True);now=int(time.time())
- assert len(m.EXT_YT_CHANNELS)==68 and len(m.EXT_YT_WAVE6)==2
+ assert len(m.EXT_YT_CHANNELS)==70 and len(m.EXT_YT_WAVE6)==2
  with m.external_yt_db() as c:c.executemany("UPDATE channel_discovery SET next_due=? WHERE candidate=?",[(now+86400,n) for n in (*m.EXT_YT_DISCOVERY,*m.EXT_YT_BATCH_CANDIDATES) if n not in m.EXT_YT_WAVE6])
  irina=m.EXT_YT_WAVE6['IRINA PLAY'][1];vid=m.EXT_YT_WAVE6['Фейкез'][1];fakez='UC'+'z'*22;calls=[]
  def req(method,params,key):
@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as d:
  out={r[0]:(r[1],r[2]) for r in m.external_yt_discovery_rows()}
  assert out['IRINA PLAY']==('resolved',irina) and out['Фейкез']==('resolved',fakez)
  with m.db() as c:
-  assert c.execute("SELECT COUNT(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(68,)
+  assert c.execute("SELECT COUNT(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(70,)
   assert c.execute("SELECT COUNT(*) FROM youtube_calls").fetchone()==(2,)
  assert not m.external_yt_discovery_tick(now+1)
- print('PASS two evidence candidates in one normal 2-unit batch, not auto-enabled, unchanged 68 configured sources')
+ print('PASS two evidence candidates in one normal 2-unit batch, not auto-enabled, unchanged 70 configured sources')

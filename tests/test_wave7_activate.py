@@ -7,7 +7,7 @@ with tempfile.TemporaryDirectory() as d:
  spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.capacity=lambda:True
  key=m.DATA/'youtube-api.key';key.write_text('a'*32);key.chmod(0o600);now=int(time.time())
  wave=list(m.EXT_YT_WAVE7_CHANNELS);old=[x for x in m.EXT_YT_CHANNELS if x not in wave];paused='youtube.'+old[0]
- assert len(old)==62 and len(wave)==6 and all(m.EXT_YT_INTERVALS[x]==21600 for x in wave)
+ assert len(old)==64 and len(wave)==6 and all(m.EXT_YT_INTERVALS[x]==21600 for x in wave)
  with m.db() as c:
   c.executemany("UPDATE external_sources SET enabled=1,status='OK',last_success=?,last_attempt=?,next_due=? WHERE id=?",[(now-50,now-50,now+3600,'youtube.'+k) for k in old])
   c.execute("UPDATE external_sources SET enabled=0,status='paused' WHERE id=?",(paused,))
@@ -18,9 +18,9 @@ with tempfile.TemporaryDirectory() as d:
   assert new==[(1,'pending',now+i*15,0) for i in range(6)],new
   assert c.execute('SELECT enabled,status FROM external_sources WHERE id=?',(paused,)).fetchone()==(0,'paused')
   assert c.execute('SELECT cooldown FROM youtube_budget').fetchone()==(now+90,)
-  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(67,)
+  assert c.execute("SELECT count(*) FROM external_sources WHERE id LIKE 'youtube.%' AND enabled=1").fetchone()==(69,)
   assert c.execute("SELECT next_due FROM external_sources WHERE id=?",('youtube.'+old[1],)).fetchone()==(now+3600,)
  assert m.external_yt_reserve(now,1)
- assert sum(2*((86400+m.EXTERNAL_SPECS['youtube.'+x][3]-1)//m.EXTERNAL_SPECS['youtube.'+x][3])+1 for x in m.EXT_YT_CHANNELS)+len(m.EXT_YT_DISCOVERY)+2==2421
+ assert sum(2*((86400+m.EXTERNAL_SPECS['youtube.'+x][3]-1)//m.EXTERNAL_SPECS['youtube.'+x][3])+1 for x in m.EXT_YT_CHANNELS)+len(m.EXT_YT_DISCOVERY)+2==2439
  assert 'youtube' not in m.external_auto_activate(now+1)
- print('PASS 6 live-confirmed new-only 6h channels, 0–75s stagger, preserve old pause/interval/cooldown, forecast2421<2500')
+ print('PASS 6 live-confirmed new-only 6h channels, 0–75s stagger, preserve old pause/interval/cooldown, forecast2439<2500')

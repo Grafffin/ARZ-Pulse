@@ -87,6 +87,21 @@ def external_table(sources,links,hidden,forum_ready=False,forum_calls=0,youtube_
  return out
 
 
+def video_priority_table(result):
+ out='<section class=panel><h2>Видео · приоритет редактора</h2><p class=muted>Последние 7 дней, явно Arizona RP. Приоритет основан только на заголовке, официальном источнике, возрасте и ссылках из описания. Не проверенные факты, не разрешение на использование.</p>'
+ out+=f'<small>Кандидатов {result["candidates"]} · групп {result["groups"]} · проверено метаданных {result["scanned"]}{" (ограниченная выборка)" if result["truncated"] else ""}</small>'
+ for x in result['items']:
+  reason=[]
+  if x['official']:reason.append('Официальный канал')
+  if x['forum_ref']:reason.append('Ссылка на форум в описании (не проверка факта)')
+  reason.extend(x['topics'])
+  detail='/?'+urllib.parse.urlencode(dict(page='video',q=x['id']))
+  original='https://www.youtube.com/watch?v='+x['id']
+  count=f' · {x["same_title_count"]} одинаковых заголовков канала' if x['same_title_count']>1 else ''
+  out+=f'<article><small>{E(x["channel"])} · {E(x["date"])} · Приоритет {x["score"]}{count}</small><h3><a href="{E(original)}" target="_blank" rel="noopener noreferrer">{E(x["title"])}</a></h3><p class=muted>{E(" · ".join(reason))} · Нужен разрешённый исходник</p><a class=action href="{E(detail)}">Открыть карточку / разметка</a></article>'
+ if not result['items']:out+='<p class=muted>Пока нет подходящих непросмотренных роликов. Полный каталог ниже.</p>'
+ return out+'</section>'
+
 def video_table(rows,total,page,query,hidden,links=None,suggestions=None,source_choices=None,citation_stats=None):
  links=links or {};suggestions=suggestions or {}
  labels={'new':'Не просмотрено','review':'На проверке','await_media':'Нужен разрешённый исходник','reviewed':'Проверено редактором','discarded':'Неинтересно'}

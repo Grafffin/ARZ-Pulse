@@ -1209,3 +1209,9 @@ def editorial_story_packet_html(packet):
    if re.fullmatch(r'https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}',url):
     page+='<article><a href="'+E(url)+'" target="_blank" rel="noopener noreferrer">'+E(row['title_as_source_label'])+'</a><p class=meta>'+E(row['publication_date'])+'</p></article>'
  return page+'</main></body></html>'
+
+
+def editorial_case_v1_preview_html(packet,current_tokens):
+ # Local synthetic route only, verified by app before this lazy import.
+ from cases.brief.render import case_card_html
+ return case_card_html(packet,current_tokens)

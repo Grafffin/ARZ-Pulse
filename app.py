@@ -6665,6 +6665,24 @@ class Panel(BaseHTTPRequestHandler):
    payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'external_timing':external_timing,'editorial_concrete_week':editorial_concrete,'editorial_concrete_reasons':editorial_concrete_reasons,'editorial_intake_since_01367':intake_counts,'editorial_official_tg':official_tg,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_model':editorial_model_operational_summary(),'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_official_citations':yt_official_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-case-v1-preview':
+   # K4 synthetic-only fixture path. Disabled by default; no DB, source,
+   # model or external request. Never enable on the production service.
+   if os.environ.get('ARZPULSE_CASEV1_PREVIEW')!='synthetic-fixture-v1':self.send_error(404);return
+   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:'+str(self.server.server_port) or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+    self.send_error(403);return
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=2)
+    if set(q)-{'format','scenario'} or any(len(v)!=1 for v in q.values()) or q.get('format',['html'])[0] not in ('html','json') or q.get('scenario',['verified'])[0] not in ('verified','unverified'):raise ValueError('preview options')
+    from cases.brief.demo import build_demo
+    result,tokens=build_demo(attested=q.get('scenario',['verified'])[0]=='verified')
+    if q.get('format',['html'])[0]=='json':payload=json.dumps(result,ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+    else:
+     from panel_ui import editorial_case_v1_preview_html
+     payload=editorial_case_v1_preview_html(result,tokens).encode();mime='text/html; charset=utf-8'
+   except (ValueError,TypeError):self.send_error(400);return
+   except Exception:self.send_error(503,'Offline preview unavailable');return
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-story':
    try:
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=2)

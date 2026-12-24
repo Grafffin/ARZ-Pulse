@@ -990,3 +990,43 @@ def manual_video_table(rows,hidden):
   for value,label in [('new','Новый'),('review','На проверке'),('dismissed','Отложен')]:out+=f'<option value="{value}" {"selected" if state==value else ""}>{label}</option>'
   out+=f'</select> <input name=note maxlength=300 value="{E(note)}"><button>Сохранить</button></form><form method=post action="/manual-video-change">{hidden}<input type=hidden name=id value="{E(ident)}"><button name=state value=remove class=danger>Удалить из очереди</button></form></article>'
  return out+'</details>'
+
+
+def editorial_newsdesk_html(result):
+ labels={'official_story':'Официальное событие','auction':'Аукцион','complaint':'Жалоба / пересмотр','official_update':'Обновление','secondary_change':'Изменение предметов'}
+ reasons={'current_named_statement':'Есть текущие сведения из объявления','historical_or_insufficient_current':'Не хватает текущих сведений','dated_direct_evidence_review_authority':'Датированное свидетельство · проверка полномочий','literal_statement_no_authority':'Утверждение источника · не проверено'}
+ facts_labels={'game_amount_mentioned':'Сумма в тексте','penalty_duration_mentioned':'Срок в тексте','rule_reference_mentioned':'Пункт правил','outcome_phrase_mentioned':'Формулировка исхода','auction_stake_mentioned':'Ставка в тексте'}
+ page="""<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Редакционная подборка</title><style>
+ *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.5}main{max-width:1120px;padding:28px;margin:auto}h1{font-size:clamp(26px,4vw,38px);margin:18px 0 6px}h2{font-size:20px;margin:0 0 10px}h3{font-size:18px;margin:8px 0}nav{display:flex;flex-wrap:wrap;gap:10px}a{color:#a7c5ff}a.button,button{background:#27344e;border:1px solid #43516c;border-radius:9px;color:#e8edf7;padding:9px 13px;text-decoration:none}button{cursor:pointer}input{background:#101722;border:1px solid #40506a;color:#e8edf7;padding:10px;border-radius:8px;max-width:100%}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:12px}.stat,section,article{background:#1a202c;border:1px solid #30394c;border-radius:12px;padding:16px}.stat b{display:block;font-size:26px}.meta{color:#a1aec4;font-size:13px}.tag,.pill{display:inline-block;border-radius:18px;padding:3px 9px;background:#25334c;color:#d4e2ff;margin:3px 4px 3px 0;font-size:12px}.pill.historical{background:#382f23;color:#ffdaa0}.pill.current{background:#203a33;color:#9ae0c5}.lane{margin-top:24px}article{margin:10px 0;overflow-wrap:anywhere}.source{padding:10px 0;border-top:1px solid #30394c}details{margin:12px 0}summary{cursor:pointer}form{display:flex;gap:8px;flex-wrap:wrap}.empty{border-style:dashed;color:#a1aec4}small{color:#a1aec4}@media(max-width:600px){main{padding:14px}.grid{grid-template-columns:1fr}section,article{padding:12px}} </style><body><main>"""
+ page+='<nav><a class=button href="/?page=editorial">← Все карточки</a><a class=button href="/editorial-official-tg">Официальные объявления</a></nav><h1>Сегодня в редакции</h1><p class=meta>Только отобранные свидетельства. Интерес не равен подтверждению; ничего не публикуется автоматически.</p>'
+ page+='<div class=grid><div class=stat><small>Приоритет проверки</small><b>'+str(len(result['primary']))+'</b></div><div class=stat><small>Нужно доисследовать</small><b>'+str(len(result['research']))+'</b></div><div class=stat><small>Редакционные материалы с датой</small><b>'+str(int(result['legacy_ready']))+'</b></div></div>'
+ for lane,title in (('primary','Приоритет редактора'),('research','Нужна проверка и контекст')):
+  page+='<div class=lane><h2>'+title+'</h2>'
+  if not result[lane]:page+='<section class=empty>Нет подходящих материалов. Не подставляем старые заголовки и неподтверждённые решения.</section>'
+  for row in result[lane]:
+   page+='<article><span class="pill '+('current' if lane=='primary' else 'historical')+'">'+E(labels.get(row['kind'],'История'))+'</span><h3>'+E(row['title'])+'</h3><p class=meta>'+E(reasons.get(row['reason'],'Требует проверки'))+' · интерес '+str(int(row['interest']))+'/100</p>'
+   if row.get('scope'):page+='<p class=meta>Метка сервера: '+E(row['scope'])+'</p>'
+   if row.get('source_date'):page+='<p class=meta>Дата свидетельства: '+E(row['source_date'])+'</p>'
+   for f in row.get('facts',[]):
+    page+='<span class=tag>'+E(facts_labels.get(f['kind'],'Сведение'))+': '+E(f['value'])+'</span>'
+   for src in row.get('members',[])[:5]:
+    url=src['url']
+    if not re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',url):continue
+    page+='<div class=source><a href="'+E(url)+'" target="_blank" rel="noopener noreferrer">Первичный пост</a> · <small>'+E(src['published_at'])+' · '+('текущий' if src['status']=='observed_current' else 'исторический')+'</small><br>'+''.join(knowledge_fact_html(f) for f in src['facts'][:10])+'</div>'
+   href=row['href']
+   if href=='/editorial-official-tg#story-proposals' or href.startswith('/editorial-brief?'):
+    page+='<p><a class=button href="'+E(href)+'">Проверить источники</a></p>'
+   page+='</article>'
+  page+='</div>'
+ page+='<div class=lane><h2>История игровых событий</h2><p class=meta>До 30 дней сохранённых свидетельств. История не заменяет проверку актуального состояния.</p><form method=get action=/editorial-desk><input name=q maxlength=100 placeholder="Название события" value="'+E(result.get('history_query',''))+'"><button>Поиск</button></form>'
+ for row in result.get('history',[]):
+  page+='<details><summary>'+E(row['title'])+' · '+str(len(row['sources']))+' источников</summary>'
+  for src in row['sources']:
+   url=src['url']
+   if re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',url):page+='<div class=source><a href="'+E(url)+'" target="_blank" rel="noopener noreferrer">Исторический снимок</a> · '+E(src['published_at'])+'<br>'+''.join(knowledge_fact_html(f) for f in src['facts'][:12])+'</div>'
+  page+='</details>'
+ if not result.get('history'):page+='<p class=meta>История пока не найдена.</p>'
+ page+='</div><details><summary>Почему остальной поток не показан</summary>'
+ names={'no_direct_evidence':'Нет прямого свидетельства','basis_missing_or_invalid':'Неясное основание','official_title_date_only':'Дата только в заголовке','outside_window':'Старые','conflict':'Расхождения','secondary_only':'Вторичный источник','dirty':'На перепроверке','scope_unconfirmed':'Сервер не подтверждён','stale_or_other':'Устаревшие'}
+ for k,v in sorted(result['legacy_gate_reasons'].items(),key=lambda x:-x[1]):page+='<p>'+E(names.get(k,k))+': '+str(int(v))+'</p>'
+ return page+'</details></main></body></html>'

@@ -29,6 +29,7 @@ with db() as c:
  # Single configured official handle; proof is only stored after observed provider resolution.
  c.execute('CREATE TABLE IF NOT EXISTS official_tg_identity(handle TEXT PRIMARY KEY,peer INTEGER,proof TEXT NOT NULL,observed INTEGER NOT NULL)')
  c.execute('CREATE TABLE IF NOT EXISTS official_model_rechecks(peer INTEGER,mid INTEGER,checked INTEGER,state TEXT NOT NULL,PRIMARY KEY(peer,mid))')
+ c.execute('CREATE TABLE IF NOT EXISTS official_recheck_error_bands(reason TEXT PRIMARY KEY,count INTEGER NOT NULL,checked INTEGER NOT NULL)')
  c.execute('CREATE TABLE IF NOT EXISTS official_model_recheck_budget(id INTEGER PRIMARY KEY CHECK(id=1),next_due INTEGER NOT NULL)')
  c.execute('INSERT OR IGNORE INTO official_model_recheck_budget VALUES(1,0)')
 MEDIA=DATA/'media'; MEDIA.mkdir(exist_ok=True)
@@ -115,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.91'
+APP_VERSION='0.13.92'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -959,7 +960,7 @@ def official_model_lifecycle_summary(c,peer,now):
  WHERE m.chat=? AND m.ts BETWEEN ? AND ? AND length(m.text) BETWEEN 1 AND 16000
  AND coalesce(l.deleted,0)=0""",(peer,now-3*86400,now)).fetchone()
  checks=dict(c.execute("SELECT state,count(*) FROM official_model_rechecks WHERE peer=? AND checked>=? GROUP BY state",(peer,now-7*86400)))
- return dict(current=r[0],missing=r[1],recheck=checks)
+ return dict(current=r[0],missing=r[1],recheck=checks,error_bands=dict(c.execute('SELECT reason,count FROM official_recheck_error_bands')))
 def official_model_recheck_reserve(peer,now):
  with db() as c:
   c.execute('BEGIN IMMEDIATE')
@@ -975,6 +976,21 @@ def official_model_recheck_reserve(peer,now):
    c.execute('UPDATE official_model_recheck_budget SET next_due=? WHERE id=1',(now+21600,))
    c.executemany("INSERT INTO official_model_rechecks VALUES(?,?,?,'reserved') ON CONFLICT(peer,mid) DO UPDATE SET checked=excluded.checked,state=excluded.state",[(peer,mid,now) for mid in ids])
   return ids
+def official_recheck_error_band(exc,now):
+ # Fixed vocabulary, no exception body, message, peer ID or credentials.
+ name=type(exc).__name__
+ if isinstance(exc,(TimeoutError,asyncio.TimeoutError)):reason='timeout'
+ elif isinstance(exc,OSError):reason='network_or_io'
+ elif name in ('ChannelPrivateError','ChatAdminRequiredError','AuthKeyUnregisteredError','UnauthorizedError','ForbiddenError'):reason='access_or_auth'
+ elif name in ('FloodWaitError',):reason='rate_limit'
+ elif name in ('BadRequestError','ChannelInvalidError','PeerIdInvalidError','MessageIdInvalidError'):reason='provider_bad_request'
+ elif isinstance(exc,(TypeError,ValueError,AttributeError)):reason='local_shape_or_call'
+ else:reason='other_provider_error'
+ try:
+  with db() as c:c.execute("INSERT INTO official_recheck_error_bands VALUES(?,1,?) ON CONFLICT(reason) DO UPDATE SET count=count+1,checked=excluded.checked",(reason,now))
+ except sqlite3.Error:pass
+ return reason
+
 def official_model_recheck_finish(peer,mid,now,status):
  if status not in ('observed_current','mismatch','not_returned','provider_error','floodwait','local_db_error','local_io_error','local_store_error','local_deferred'):raise ValueError('recheck status')
  with db() as c:c.execute('UPDATE official_model_rechecks SET state=?,checked=? WHERE peer=? AND mid=? AND state=\'reserved\'',(status,now,peer,mid))
@@ -1243,6 +1259,80 @@ def knowledge_story_desk(c,now):
   stories.append(dict(title=name,story_id=sid,interest=score,current_sources=current,historical_sources=legacy,independent_origins=1,
    verification='official_statements_only' if current else 'historical_only',relation='same_named_event_proposed',publication_ready=False,members=members,excluded_members=excluded_members,review_token=review['review_token'] if review else None,review_state=review['state'] if review else 'stale'))
  return sorted(stories,key=lambda x:(x['review_state']=='dismissed',x['review_state']!='interesting',-x['current_sources'],-x['interest'],x['title'].casefold()))[:10]
+
+def knowledge_history_desk(c,query,now):
+ # Search only retained public first-party event evidence. Never re-read mixed
+ # private archive files, infer a live revision, or resurrect deleted bodies.
+ if not isinstance(query,str) or len(query)>100:raise ValueError('history query')
+ peer=_model_official_peer(c)
+ if peer is None:return []
+ q=' '.join(query.casefold().replace('ё','е').split())
+ rows=c.execute("""SELECT story_id,name,state,last_publication,fingerprint FROM knowledge_story_candidates
+ WHERE peer=? AND last_publication BETWEEN ? AND ? AND (?='' OR instr(name_key,?)>0)
+ ORDER BY last_publication DESC LIMIT 20""",(peer,now-30*86400,now,q,q)).fetchall()
+ out=[]
+ for sid,name,state,last,fingerprint in rows:
+  sources=[]
+  for doc,token,url,ts,old_state,current_state in c.execute("""SELECT h.doc_id,h.token,d.url,d.published,h.source_state,d.state
+    FROM knowledge_story_history h JOIN knowledge_documents d ON d.doc_id=h.doc_id
+    WHERE h.story_id=? AND h.fingerprint=? AND d.peer=? AND d.state NOT IN ('withdrawn','proof_unavailable')
+    ORDER BY d.published,d.doc_id LIMIT 15""",(sid,fingerprint,peer)):
+   # Honor a new tombstone even before the next periodic index update.
+   mid=int(doc.rsplit(':',1)[-1])
+   tomb=c.execute("SELECT deleted FROM message_lifecycle WHERE chat=? AND id=?",(peer,mid)).fetchone()
+   if tomb and tomb[0]:continue
+   facts=[dict(kind=k,value=v,qualifier=q) for k,v,q in c.execute("SELECT kind,value,qualifier FROM knowledge_claims WHERE doc_id=? AND token=? AND kind<>'game_event_name' ORDER BY start_offset LIMIT 20",(doc,token))]
+   sources.append(dict(url=url,published_at=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),historical=True,prior_state=old_state,facts=facts))
+  if sources:out.append(dict(title=name,story_id=sid,current_proposal=state=='proposed',sources=sources,publication_ready=False))
+ return out
+
+def editorial_newsdesk_read(c,now,query=''):
+ if not isinstance(query,str) or len(query)>100:raise ValueError('query')
+ concrete,reasons=editorial_concrete_summary(c,now)
+ proposals=knowledge_story_desk(c,now)
+ primary=[];research=[]
+ for story in proposals:
+  if story['review_state']=='dismissed':continue
+  current_facts=sum(len(x['facts']) for x in story['members'] if x['status']=='observed_current')
+  bucket=primary if current_facts>=2 else research
+  bucket.append(dict(kind='official_story',title=story['title'],interest=story['interest'],source_count=len(story['members']),
+   current_facts=current_facts,legacy_sources=story['historical_sources'],verification=story['verification'],review_state=story['review_state'],
+   members=story['members'],href='/editorial-official-tg#story-proposals',reason='current_named_statement' if current_facts>=2 else 'historical_or_insufficient_current',
+   publication_ready=False))
+ # Old gate selects exact dated source evidence, not title metadata. Distinct
+ # current evidence and typed facts from the ingest path can also merit research.
+ editorial_basis_register(c,now)
+ rows=c.execute(EDITORIAL_SOURCE_CTE+""" SELECT e.event_id,e.revision,e.kind,e.title,e.scope,e.verification,
+  """+EDITORIAL_BASIS_TS+""" AS basis FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id
+  LEFT JOIN sources m ON m.event_id=e.event_id WHERE """+EDITORIAL_CONCRETE+""" ORDER BY basis DESC LIMIT 20""").fetchall()
+ picked=set()
+ for eid,rev,kind,title,scope,verification,basis in rows:
+  if not editorial_event_id_valid(eid):continue
+  picked.add(eid)
+  primary.append(dict(kind=kind,title=title,scope=scope or None,verification=verification,
+   interest=70 if kind in ('auction','official_update') else 55,source_count=None,source_date=datetime.datetime.fromtimestamp(basis,datetime.timezone.utc).isoformat(),
+   href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='dated_direct_evidence_review_authority',publication_ready=False))
+ if len(primary)<10:
+  # Typed statements from current thread/post observations only. Never treat
+  # unrecognized generic metadata or a title alone as a news candidate.
+  tids=c.execute("""SELECT DISTINCT o.thread_id FROM knowledge_forum_observations o
+   JOIN knowledge_forum_facts f ON f.token=o.token
+   WHERE o.observed>=? ORDER BY o.observed DESC LIMIT 30""",(now-7*86400,)).fetchall()
+  for tid, in tids:
+   eid='forum:'+tid
+   if eid in picked:continue
+   row=c.execute("""SELECT e.revision,e.kind,e.title,e.scope,e.verification FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id
+   WHERE e.event_id=? AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)""",(eid,)).fetchone()
+   if not row:continue
+   current=knowledge_forum_current(c,eid);facts=[f for x in current for f in x['facts']]
+   if not facts:continue
+   rev,kind,title,scope,verification=row
+   research.append(dict(kind=kind,title=title,scope=scope or None,verification='source_words_only',interest=min(65,20+10*len({f['kind'] for f in facts})),
+    source_count=len(current),facts=facts[:10],href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='literal_statement_no_authority',publication_ready=False))
+ primary=sorted(primary,key=lambda x:-x['interest'])[:10]
+ research=sorted(research,key=lambda x:-x['interest'])[:max(0,10-len(primary))]
+ return dict(primary=primary,research=research,history=knowledge_history_desk(c,query,now),history_query=query,
+  legacy_gate_reasons=reasons,legacy_ready=sum(concrete.values()),publication_ready=False,method='source_backed_newsdesk_v1')
 
 def knowledge_official_summary(c):
  return dict(documents=dict(c.execute('SELECT state,count(*) FROM knowledge_documents GROUP BY state')),
@@ -5279,6 +5369,18 @@ class Panel(BaseHTTPRequestHandler):
    payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'external_timing':external_timing,'editorial_concrete_week':editorial_concrete,'editorial_concrete_reasons':editorial_concrete_reasons,'editorial_intake_since_01367':intake_counts,'editorial_official_tg':official_tg,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_model':editorial_model_operational_summary(),'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-desk':
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=2)
+    if set(q)-{'q','format'} or any(len(v)!=1 for v in q.values()):raise ValueError()
+    with db() as c:
+     c.execute('BEGIN');result=editorial_newsdesk_read(c,int(time.time()),q.get('q',[''])[0])
+   except (ValueError,TypeError):self.send_error(400);return
+   if q.get('format',['html'])[0]=='json':payload=json.dumps(result,ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+   else:
+    from panel_ui import editorial_newsdesk_html
+    payload=editorial_newsdesk_html(result).encode();mime='text/html; charset=utf-8'
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-official-tg':
    try:
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=4)
@@ -5441,6 +5543,7 @@ class Panel(BaseHTTPRequestHandler):
   elif page=='editorial':
    from panel_ui import editorial_table,editorial_model_runtime_card
    body+=editorial_model_runtime_card(editorial_model_runtime_state())
+   body+='<div class=panel><b>Редакционная подборка</b><p class=muted>Только истории и выводы с источниками, без спама из заголовков.</p><a class=action href=/editorial-desk>Открыть подборку и историю событий</a></div>'
    rows,total,pageno,filters=editorial_rows(query)
    body+=editorial_table(rows,total,pageno,filters,hidden,video_event_rows_batch(event_ids=[row[0] for row in rows]),servers=sorted({x['server'] for x in EXT_FORUM_CONFIG.values()},key=str.casefold),desk=editorial_desk_counts())
   elif page=='forum':
@@ -5631,7 +5734,8 @@ async def main():
   except errors.FloodWaitError as e:
    pause_provider(e.seconds+5)
    for mid in ids:official_model_recheck_finish(peer,mid,int(time.time()),'floodwait')
-  except Exception:
+  except Exception as exc:
+   official_recheck_error_band(exc,int(time.time()))
    for mid in ids:official_model_recheck_finish(peer,mid,int(time.time()),'provider_error')
  def media_active(c,peer,mid):
   return bool(c.execute("SELECT 1 FROM messages m WHERE m.chat=? AND m.id=? AND EXISTS(SELECT 1 FROM sources s WHERE s.peer=m.chat)",(peer,mid)).fetchone())

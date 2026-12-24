@@ -1,0 +1,57 @@
+import base64,datetime,importlib.util,json,pathlib,shutil,sys,tempfile,threading,time,types,urllib.request,urllib.error
+sys.path.insert(0,str(pathlib.Path.cwd()))
+with tempfile.TemporaryDirectory() as tmp:
+ d=pathlib.Path(tmp);shutil.copy2('app.py',d/'app.py');(d/'telegram-sources.json').write_text('{"sources":[]}');(d/'panel.password').write_text('fixture-password')
+ sys.modules['telethon']=types.SimpleNamespace(TelegramClient=None,events=None,errors=None);sys.modules['radar']=types.SimpleNamespace();sys.modules['ocr']=types.SimpleNamespace(init=lambda db:None,status='fixture')
+ spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.capacity=lambda:True
+ key=m.DATA/'forum-api.key';key.write_text('a'*32);key.chmod(0o600);m.external_forum_enable(True)
+ now=int(time.time());peer=-1001234567890;h=m.EDITORIAL_OFFICIAL_TG_HANDLE;root='https://forum.arizona-rp.com/threads/'
+ item=dict(id='tg:'+h,platform='tg',handle=h,url='https://t.me/'+h,status='active_verified',ingest_mode='public_posts_only');e=types.SimpleNamespace(username=h,usernames=[],broadcast=True)
+ def stamp(delta):return datetime.datetime.fromtimestamp(now+delta,datetime.timezone.utc).isoformat()
+ m.external_save('forum.3630',[(str(i),f'weak title {i}',root+str(i)+'/',stamp(-50),'Drake · Жалоба: заявление, не доказанный факт · Открыта') for i in range(100,120)],{},now)
+ with m.db() as c:
+  c.execute("INSERT INTO sources(name,peer,status,success) VALUES(?,?,'Опрос OK',?)",(h,peer,now));c.execute("INSERT INTO channel_info(peer,title,username,public_broadcast) VALUES(?,'fixture',?,1)",(peer,h));c.execute("INSERT INTO catalog VALUES(?,?,?)",(item['id'],'tg',json.dumps(item)));assert m.official_tg_observe(c,h,peer,peer,e,now)
+  c.execute("INSERT INTO messages VALUES(?,?,?,?,0)",(peer,11,now-100,'Зимняя лихорадка стартует 23 декабря. x3. 7 дней.'))
+  m.knowledge_official_sync(c,now);m.knowledge_story_sync(c,now)
+  result=m.editorial_newsdesk_read(c,now)
+  assert result['primary']==[] and len(result['research'])==1 and result['research'][0]['legacy_sources']==1
+  assert len(result['history'])==1 and not result['publication_ready']
+  assert m.knowledge_history_desk(c,'лихорадка',now) and not m.knowledge_history_desk(c,'Opel',now)
+  c.execute("INSERT INTO message_lifecycle(chat,id,revision) VALUES(?,?,1)",(peer,11));m.knowledge_official_sync(c,now);m.knowledge_story_sync(c,now)
+  result=m.editorial_newsdesk_read(c,now)
+  assert len(result['primary'])==1 and result['primary'][0]['current_facts']>=2
+  assert not result['primary'][0]['publication_ready']
+ m.editorial_reconcile(now)
+ with m.db() as c:
+  result=m.editorial_newsdesk_read(c,now);assert all('weak title' not in x['title'] for x in result['primary']+result['research'])
+  assert result['legacy_gate_reasons']['no_direct_evidence']==20
+  # Archive removes hot body without explicit deletion: retain prior history.
+  c.execute("DELETE FROM messages WHERE chat=? AND id=11",(peer,))
+  c.execute("UPDATE knowledge_documents SET state='archived_unverified'");m.knowledge_story_sync(c,now)
+  result=m.editorial_newsdesk_read(c,now);assert not result['primary'] and len(result['history'])==1
+  c.execute("UPDATE message_lifecycle SET deleted=1 WHERE chat=? AND id=11",(peer,))
+  assert m.knowledge_history_desk(c,'',now)==[]
+ assert m.official_recheck_error_band(TimeoutError('secret fixture'),now)=='timeout'
+ with m.db() as c:assert 'secret fixture' not in repr(list(c.execute('SELECT * FROM official_recheck_error_bands')))
+ with m.db() as c:
+  c.execute("INSERT OR REPLACE INTO forum_details(thread_id,source_id,provider,revision,title,phase,due,updated,original_id,post_id,status,reply_date,reply_url,reply_label) VALUES('100','forum.3630','forum_thread',1,'fixture','done',?,?,'10','11','Закрыта',?,?,?)",(now,now,stamp(-10),root+'100/post-11','В тексте: жалоба принята · требует проверки полномочий автора'))
+  c.execute("INSERT OR REPLACE INTO forum_details(thread_id,source_id,provider,revision,title,phase,due,updated,original_id,status) VALUES('101','forum.3630','forum_thread',1,'fixture','posts',?,?,'12','Открыта')",(now,now))
+  m.knowledge_forum_ingest(c,'forum_thread','101','12',1,'original_statement',dict(text_content='Упомянуто 3.500.000 SA$',html_content='<p>Упомянуто 3.500.000 SA$</p>',create_date=now-50),now)
+  m.editorial_mark_post(c,'forum_thread','100',now);m.editorial_mark_post(c,'forum_thread','101',now)
+ m.editorial_reconcile(now)
+ with m.db() as c:
+  feed=m.editorial_newsdesk_read(c,now)
+  assert any('forum%3A100' in x['href'] and x['reason']=='dated_direct_evidence_review_authority' for x in feed['primary']),feed
+  assert any('forum%3A101' in x['href'] and x['reason']=='literal_statement_no_authority' for x in feed['research']),feed
+  assert not any(x['publication_ready'] for x in feed['primary']+feed['research'])
+ from panel_ui import editorial_newsdesk_html
+ html=editorial_newsdesk_html(result);assert 'Сегодня в редакции' in html and 'История игровых событий' in html
+ pathlib.Path('newsdesk-fixture.html').write_text(html,encoding='utf-8')
+ server=m.ThreadingHTTPServer(('127.0.0.1',0),m.Panel);t=threading.Thread(target=server.serve_forever,daemon=True);t.start();base=f'http://127.0.0.1:{server.server_port}/editorial-desk'
+ try:
+  try:urllib.request.urlopen(base);assert False
+  except urllib.error.HTTPError as exc:assert exc.code==401
+  auth='Basic '+base64.b64encode(b'admin:fixture-password').decode()
+  with urllib.request.urlopen(urllib.request.Request(base+'?format=json',headers={'Authorization':auth})) as res:assert not json.load(res)['publication_ready']
+ finally:server.shutdown();server.server_close();t.join()
+ print('Newsdesk PASS: weak records omitted, legacy/current lanes, historical search after archive, tombstone exclusion, read auth, safe error band; $0')

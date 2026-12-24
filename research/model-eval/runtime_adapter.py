@@ -54,11 +54,13 @@ def editorial_model_runtime_state():
  return val
 
 def editorial_model_current(event_id,now=None):
- if not editorial_event_id_valid(event_id):return None
+ official=_model_official_id(event_id)
+ if not official and not editorial_event_id_valid(event_id):return None
  now=int(time.time()) if now is None else now
  try:
   with db() as c:
    c.execute('BEGIN')
+   if official:return _model_official_current(c,event_id,now)
    row=c.execute('SELECT revision FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
    if not row:return None
    preview=editorial_model_preview_read(c,event_id,row[0],now)
@@ -68,7 +70,7 @@ def editorial_model_current(event_id,now=None):
    return result
  except (KeyError,ValueError,RuntimeError,sqlite3.Error):return None
 
-def editorial_model_candidates(now=None,limit=4,ledger=False):
+def editorial_model_candidates(now=None,limit=4,ledger=False,verify_now=True):
  # Single pre-ranking query, maximum 48 source-bound previews; single-event
  # CTE for each preview. Never load all event bodies or use collection time.
  if type(limit) is not int or not 1<=limit<=12:raise ValueError('model candidate cap')
@@ -77,6 +79,7 @@ def editorial_model_candidates(now=None,limit=4,ledger=False):
   if ledger:
    if not _model_db_valid():return []
    c.execute('ATTACH DATABASE ? AS model_local',(str(DATA/MODEL_DB_NAME),))
+   external_yt_attach(c)
   editorial_basis_register(c,now)
   prior=""
   pending="0"
@@ -84,7 +87,15 @@ def editorial_model_candidates(now=None,limit=4,ledger=False):
    pending="""EXISTS(SELECT 1 FROM model_local.suggestions j WHERE j.event_id=e.event_id AND j.revision=e.revision AND j.stage='cheap'
    AND (json_extract(j.suggestion,'$.priority')='high' OR e.verification='conflict'))
    AND NOT EXISTS(SELECT 1 FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='verify')"""
-   prior=""" AND (NOT EXISTS(SELECT 1 FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='cheap') OR ("""+pending+"))"
+   if not verify_now:pending="0"
+   # A newly evidenced video may merit one bounded re-review for the same
+   # event revision. The exact payload digest is tested below before queuing.
+   video_new="""e.event_id LIKE 'forum:%' AND
+    (SELECT count(*) FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='cheap')<2
+    AND EXISTS(SELECT 1 FROM yt.youtube_forum_citations f JOIN yt.youtube_description_check d
+      ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
+      WHERE f.thread_id=substr(e.event_id,7) AND f.checked>=?)"""
+   prior=""" AND (NOT EXISTS(SELECT 1 FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='cheap') OR ("""+pending+") OR ("+video_new+"))"
   primary="""EXISTS(SELECT 1 FROM forum_primary_observation o WHERE e.event_id='forum:'||o.thread_id
    AND o.body_shape='both' AND json_valid(o.topics) AND o.topics<>'[]' AND editorial_basis_stamp(o.source_date,'complaint')>=?)"""
   sql=EDITORIAL_SOURCE_CTE+""" SELECT e.event_id,e.revision FROM editorial_events e
@@ -93,19 +104,30 @@ def editorial_model_candidates(now=None,limit=4,ledger=False):
    AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
    AND NOT ("""+EDITORIAL_STALE+""")
    AND (coalesce(m.source_ts,0)>=? OR """+primary+""")
-   AND (e.verification IN ('reply_available','same_post_agreement','conflict') OR """+primary+""")"""+prior+"""
+   AND (e.verification IN ('reply_available','same_post_agreement','conflict','official_reference') OR """+primary+""")"""+prior+"""
    ORDER BY CASE WHEN ("""+pending+""") THEN 0 WHEN e.verification='conflict' THEN 1 WHEN ("""+EDITORIAL_CONCRETE+""") THEN 2 ELSE 3 END,
    coalesce(m.source_ts,0) DESC,e.updated DESC,e.event_id LIMIT 48"""
   c.execute('BEGIN')
   cutoff=now-7*86400
-  selected=c.execute(sql,(cutoff,cutoff,cutoff)).fetchall()
-  out=[]
+  params=(cutoff,cutoff,cutoff,now-EXT_YT_TTL) if ledger else (cutoff,cutoff,cutoff)
+  selected=c.execute(sql,params).fetchall()
+  out=_model_official_candidates(c,now,min(2,limit),ledger,verify_now)
+  if len(out)>=limit:return out
   for eid,rev in selected:
    try:
     view=editorial_model_preview_read(c,eid,rev,now)
     if view['status']!='preview_only':continue
     packet=dict(local_event_id=eid,revision=rev,payload=view['payload'])
-    if semantic.canonical(packet)!=view['payload_sha256']:continue
+    digest=semantic.canonical(packet)
+    if digest!=view['payload_sha256']:continue
+    if ledger:
+     args=(eid,rev,digest)
+     prior_cheap=c.execute("SELECT count(*) FROM model_local.reservations WHERE event_id=? AND revision=? AND stage='cheap'",(eid,rev)).fetchone()[0]
+     exact=c.execute("SELECT 1 FROM model_local.reservations WHERE event_id=? AND revision=? AND payload_sha=? AND stage='cheap'",args).fetchone()
+     if exact:
+      stage=c.execute("SELECT 1 FROM model_local.suggestions WHERE event_id=? AND revision=? AND payload_sha=? AND stage='cheap' AND (json_extract(suggestion,'$.priority')='high' OR ?='conflict')",(*args,packet['payload']['gate_reason'])).fetchone()
+      if not verify_now or not stage or c.execute("SELECT 1 FROM model_local.reservations WHERE event_id=? AND revision=? AND payload_sha=? AND stage='verify'",args).fetchone():continue
+     elif prior_cheap and (prior_cheap>=2 or not packet['payload']['has_video_pointer']):continue
     out.append(packet)
     if len(out)>=limit:break
    except (ValueError,RuntimeError,KeyError):continue
@@ -130,7 +152,9 @@ def editorial_model_tick(stop=None,transport_factory=None):
   transport=(transport_factory or semantic.OpenRouter)(key)
   worker=semantic.Worker(ledger,results,current,transport)
   _model_status('running',budget=ledger.totals())
-  stats=worker.run_cycle(editorial_model_candidates(limit=4,ledger=True),limit=4)
+  budget=ledger.totals();v_reserve=semantic.micro(semantic.reserve_cost('google/gemini-3.8-flash'))
+  verify_now=min(budget['today_available_micro'],max(0,budget['lifetime_cap_micro']-budget['lifetime_micro']))>=v_reserve
+  stats=worker.run_cycle(editorial_model_candidates(limit=4,ledger=True,verify_now=verify_now),limit=4)
   budget=ledger.totals()
   phase='halted' if any(k.startswith('halted_') or k.endswith('_uncertain') or k.endswith('_overrun') for k in stats) else 'idle'
   if stats.get('paused_pending'):phase='paused_pending'
@@ -154,7 +178,7 @@ def editorial_model_suggestions(event_id,revision):
   for stage,raw in rows:
    if stage not in ('cheap','verify'):continue
    v=json.loads(raw)
-   result=semantic.validate(packet['payload'],{k:v[k] for k in ('priority','action','topic','refs')})
+   result=semantic.validate(packet['payload'],{k:v[k] for k in semantic.model_fields(packet['payload'])})
    if v==result:out.append(dict(stage=stage,**result))
   return out
  except (sqlite3.Error,ValueError,KeyError,TypeError):return []

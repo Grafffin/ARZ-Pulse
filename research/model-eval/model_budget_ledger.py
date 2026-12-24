@@ -8,7 +8,7 @@ from __future__ import annotations
 import sqlite3,hashlib,json,re,datetime
 from decimal import Decimal,InvalidOperation,ROUND_CEILING
 from pathlib import Path
-from editorial_policy import MODELS,DAY_CAP,reserve_cost,build_packet
+from editorial_policy import MODELS,DAY_CAP,reserve_cost,build_packet,model_fields,announcement_model_needed
 DAY_CAP_MICRO=50000
 LIFETIME_CAP_MICRO=200000
 MODEL_STAGE={'cheap':'z-ai/glm-5.3-flash','verify':'google/gemini-3.8-flash'}
@@ -30,7 +30,7 @@ def canonical(packet):
  for src in p['sources']:
   if not isinstance(src,dict) or set(src)!={'ref','type','date_precision','same_origin_group'}:raise ValueError('source')
   items.append({k:v for k,v in src.items() if k!='ref'})
- new=build_packet(local_event_id=packet['local_event_id'],revision=packet['revision'],kind=p.get('kind'),reason=p.get('gate_reason'),verification=p.get('verification'),topics=p.get('topics'),sources=items,has_video_pointer=p.get('has_video_pointer'))
+ new=build_packet(local_event_id=packet['local_event_id'],revision=packet['revision'],kind=p.get('kind'),reason=p.get('gate_reason'),verification=p.get('verification'),topics=p.get('topics'),sources=items,has_video_pointer=p.get('has_video_pointer'),announcement=p.get('announcement'))
  if new!=packet:raise ValueError('packet drift')
  return hashlib.sha256(json.dumps(p,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 class Ledger:
@@ -56,13 +56,13 @@ class Ledger:
   if stage not in MODEL_STAGE:raise ValueError('stage')
   model=MODEL_STAGE[stage]
   p=packet['payload'];args=(packet['local_event_id'],packet['revision'],sha)
-  if p['required_action'] in ('discard','hold_archive','wait_refresh'):return None
+  if p['required_action'] in ('discard','hold_archive','wait_refresh') or ('announcement' in p and not announcement_model_needed(p)):return None
   if stage=='verify':
    # Only escalate a validated cheap suggestion, or a deterministic conflict.
    # The second pass is an editorial recommendation, not a proof.
    from editorial_policy import validate
    if not isinstance(cheap_suggestion,dict):return None
-   try:validated=validate(p,{k:cheap_suggestion[k] for k in ('priority','action','topic','refs')})
+   try:validated=validate(p,{k:cheap_suggestion[k] for k in model_fields(p)})
    except (ValueError,KeyError,TypeError):return None
    if validated['priority']!='high' and p['gate_reason']!='conflict':return None
   reserve=micro(reserve_cost(model))

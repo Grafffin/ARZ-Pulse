@@ -4,13 +4,13 @@ No direct access to source bodies, accounts, credentials or publishing operation
 from __future__ import annotations
 import json, sqlite3, time, urllib.error, urllib.request
 from decimal import Decimal
-from editorial_policy import MODELS, MODEL_MAX_OUTPUT, MAX_INPUT_TOKENS, validate
+from editorial_policy import MODELS, MODEL_MAX_OUTPUT, MAX_INPUT_TOKENS, validate, announcement_options, announcement_model_needed
 from model_budget_ledger import Ledger, canonical, MODEL_STAGE, micro
 
 INSTRUCTION = ("You are a Russian gaming newsroom's triage assistant. Interpret only the supplied "
  "opaque packet. Rank review priority low, normal or high considering topic and evidence quality, "
  "not drama; conflict means review priority, never proof. Choose one supplied topic (none if absent), "
- "required_action verbatim, one or more distinct supplied refs. Return exactly JSON object "
+ "required_action verbatim, one or more distinct supplied refs. Return a JSON object with "
  "priority, action, topic, refs. No claims, conclusions, identities or publication decisions.")
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self, *args, **kwargs): return None
@@ -24,12 +24,16 @@ class OpenRouter:
   self.last_failure=None
   if model not in MODELS: raise ValueError('unapproved route')
   content=json.dumps(payload,ensure_ascii=False,separators=(',',':'),sort_keys=True)
-  messages=[{'role':'system','content':INSTRUCTION},{'role':'user','content':content}]
+  instruction=INSTRUCTION
+  if 'announcement' in payload:
+   instruction+=' For this public announcement, also return angle chosen only from: '+', '.join(announcement_options(payload))+'. Treat signals and numbers as mentions in source, not established facts; select the most useful editorial angle.'
+  messages=[{'role':'system','content':instruction},{'role':'user','content':content}]
   if len(json.dumps(messages,ensure_ascii=False).encode())>MAX_INPUT_TOKENS: raise ValueError('input reservation bound')
-  body=dict(model=model,messages=messages,temperature=0,max_tokens=MODEL_MAX_OUTPUT[model],
+  tokens=500 if model=='z-ai/glm-5.3-flash' and 'announcement' not in payload else MODEL_MAX_OUTPUT[model]
+  body=dict(model=model,messages=messages,temperature=0,max_tokens=tokens,
    provider={'data_collection':'deny','require_parameters':True,'max_price':{**MODELS[model],'request':0}},
    response_format={'type':'json_object'},usage={'include':True})
-  if model=='google/gemini-3.8-flash':body['reasoning']={'effort':'low','exclude':True}
+  if model=='google/gemini-3.8-flash' or 'announcement' in payload:body['reasoning']={'effort':'low','exclude':True}
   req=urllib.request.Request('https://openrouter.ai/api/v1/chat/completions',
    data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+self._key,'Content-Type':'application/json'},method='POST')
   with urllib.request.build_opener(NoRedirect()).open(req,timeout=25) as r:
@@ -114,6 +118,8 @@ class Worker:
   # materialize the full database in memory. An invalid/stale packet costs $0.
   from itertools import islice
   for packet in islice(candidates,limit):
+   if 'announcement' in packet.get('payload',{}) and not announcement_model_needed(packet['payload']):
+    count('local_angle');continue
    status,cheap=self.stage(packet,'cheap')
    count('cheap_'+status)
    if status in ('uncertain','overrun'):break

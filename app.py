@@ -112,7 +112,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.77'
+APP_VERSION='0.13.78'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1415,6 +1415,13 @@ def editorial_model_action(kind,reason,verification):
  if verification in ('same_post_agreement','reply_available'):return 'review_authority'
  return 'review_original'
 def editorial_model_preview(event_id,revision,now=None):
+ if _model_official_id(event_id):
+  if type(revision) is not int or not 1<=revision<=2**31-1:raise ValueError('bad revision')
+  now=int(time.time()) if now is None else now
+  with db() as c:
+   c.execute('BEGIN');packet=_model_official_current(c,event_id,now)
+   if not packet or packet['revision']!=revision:raise RuntimeError('source stale')
+   return dict(contract=EDITORIAL_MODEL_CONTRACT,status='preview_only',payload=packet['payload'],payload_sha256=semantic.canonical(packet),external_calls=0,model_enabled=False,human_review_required=True,publication_ready=False,independent_confirmation=False)
  if not editorial_event_id_valid(event_id) or type(revision) is not int or not 1<=revision<=2**31-1:raise ValueError('bad review request')
  now=int(time.time()) if now is None else now
  with db() as c:
@@ -1456,7 +1463,7 @@ def editorial_model_preview_read(c,event_id,revision,now):
   row=c.execute("""SELECT x.revision,x.published_label FROM external_entries x
    WHERE x.provider=? AND x.remote_id=? AND x.url=? AND EXISTS(SELECT 1 FROM external_refs z JOIN external_sources s ON s.id=z.source_id AND s.enabled=1 AND s.provider=x.provider WHERE z.provider=x.provider AND z.remote_id=x.remote_id)""",(e['provider'],e['id'],e['url'])).fetchone()
   if not row or e.get('revision')!=row[0]:return result('needs_source_review')
-  records.append(dict(provider=e['provider'],revision=row[0],url=e['url']))
+  records.append(dict(provider=e['provider'],revision=row[0],url=e['url'],id=e['id']))
   add(e['provider'],e['url'],row[1])
   reply=e.get('reply_url')
   if reply:
@@ -1473,6 +1480,11 @@ def editorial_model_preview_read(c,event_id,revision,now):
  # two representations support the coarse topic. It is not a verdict.
  original=forum_primary_current(c,event_id,records,now)
  topics=original['topics'] if original else []
+ if kind=='official_update' and reason=='ready':
+  for record in records:
+   if record['provider']!='official_help':continue
+   title=c.execute('SELECT title FROM external_entries WHERE provider=? AND remote_id=? AND url=? AND revision=?',(record['provider'],record['id'],record['url'],record['revision'])).fetchone()
+   if title and isinstance(title[0],str):topics=sorted(set(topics)|editorial_topic_tags(title[0]))
  # No new source type in the v1 model contract. Topic indicates local first
  # post context; related reference remains internal and is never exported.
  if not 1<=len(sources)<=12:return result('needs_source_review')
@@ -1481,11 +1493,130 @@ def editorial_model_preview_read(c,event_id,revision,now):
   # useful for potential news when there is no concrete evidentiary basis.
   stamp=editorial_source_stamp(original['source_date'],now) if original else 0
   if not topics or not stamp or not now-7*86400<=stamp<=now:return result('local_only')
+ # A fresh exact reference in a public video description is a pointer only.
+ # The proof gate is unchanged; do not make a claim more verified, send no
+ # video title/URL/ID or raw text, and keep grouping conservative.
+ video_pointer=False
+ if event_id.startswith('forum:') and len(sources)<12:
+  if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:external_yt_attach(c)
+  references=editorial_video_exact_references(c,{'event_id':event_id,'source_records':evidence},now)
+  for ref in references:
+   stamp=editorial_source_stamp(ref['publication_date'],now)
+   if stamp and now-7*86400<=stamp<=now:
+    add('public_video_pointer',ref['url'],ref['publication_date']);video_pointer=True
+    if sum(x['type']=='public_video_pointer' for x in sources)>=2 or len(sources)>=12:break
  if not topics and len(sources)==1 and reason!='conflict':return result('local_only')
  packet=dict(kind=kind,gate_reason=reason,verification=verification,topics=sorted(set(topics)),sources=sources,
-  required_action=action,has_video_pointer=False,independent_confirmation=False,publication_ready=False)
+  required_action=action,has_video_pointer=video_pointer,independent_confirmation=False,publication_ready=False)
  if len(json.dumps(packet,ensure_ascii=False).encode())>5000:return result('needs_source_review')
  return result('preview_only',packet)
+
+# First-party public announcements are separate source statements, not proofs
+# that announced events actually happened; no raw text to models or result store.
+MODEL_TG_TOPICS={'update':'обновления','operations':'технические работы','event':'события','economy':'экономика'}
+def _model_official_id(eid):
+ return isinstance(eid,str) and re.fullmatch(r'official_tg:([1-9][0-9]{12,19}):([1-9][0-9]{0,9})',eid)
+def _model_official_peer(c):
+ peer,why=editorial_official_tg_availability(c)
+ if why!='ok' or peer is None:return None
+ proof=c.execute('SELECT proof FROM official_tg_identity WHERE handle=?',(EDITORIAL_OFFICIAL_TG_HANDLE,)).fetchone()
+ return peer if proof and proof[0] in ('primary','active_alias') else None
+
+def _model_announcement_context(text,categories):
+ # Local lexical extraction only. Values mean percentages *mentioned* near
+ # the discount wording, not an actual verified offer. Strip URLs/handles
+ # before detecting them; never send sentences or arbitrary text.
+ clean=re.sub(r'https?://\S+|(?:www\.)\S+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|@[A-Za-z0-9_]+','',text,flags=re.I).casefold().replace('ё','е')
+ signals={v for k,v in {'update':'update_mentioned','operations':'maintenance_mentioned','event':'event_mentioned','economy':'offer_mentioned'}.items() if k in categories}
+ for tag,pattern in (('start_mentioned',r'(?<![а-я])(?:стартует|начинается|откроется|начнутся)'),('end_mentioned',r'(?<![а-я])(?:завершится|закончится|завершается|закроется)'),('reward_mentioned',r'(?<![а-я])(?:награда|призы|подарок|подарки)'),('discount_mentioned',r'(?<![а-я])скидк')):
+  if re.search(pattern,clean):signals.add(tag)
+ metrics=[]
+ if 'discount_mentioned' in signals:
+  for m in re.finditer(r'(?<![а-я])скидк[а-я]*[^!?.;\n%0-9]{0,40}?(?:(до)\s+)?([1-9][0-9]{0,2})\s*%',clean):
+   value=int(m[2])
+   if not 1<=value<=100:continue
+   # The wording before the number is checked explicitly; the optional
+   # qualifier cannot be lost to a greedy generic prefix.
+   lead=m[0][:m.start(2)-m.start()].rstrip()
+   qualifier='up_to_mentioned' if re.search(r'(?<![а-я])до$',lead) else 'exact_mentioned'
+   row=dict(metric='discount_percent',value=value,qualifier=qualifier)
+   if row not in metrics:metrics.append(row)
+   if len(metrics)>=3:break
+ return dict(signals=sorted(signals),metrics=metrics)
+
+def _model_official_packet(peer,mid,text,rev):
+ if type(peer) is not int or peer>=-1000000000000 or type(mid) is not int or not 1<=mid<=2**31-1 or type(rev) is not int or not 1<=rev<=2**31-1 or not isinstance(text,str) or not 1<=len(text)<=16000:return None
+ categories=editorial_official_tg_tags(text)
+ if categories==['other']:return None
+ topics=sorted(editorial_topic_tags(text)|{MODEL_TG_TOPICS[t] for t in categories if t in MODEL_TG_TOPICS})[:10]
+ return semantic.build_packet(local_event_id=f'official_tg:{-peer}:{mid}',revision=rev,kind='official_update',reason='ready',verification='official_reference',topics=topics,
+  sources=[dict(type='official_telegram',date_precision='exact',same_origin_group=1)],announcement=_model_announcement_context(text,categories))
+def _model_official_current(c,eid,now):
+ match=_model_official_id(eid)
+ if not match:return None
+ peer=_model_official_peer(c)
+ if peer is None or -peer!=int(match[1]):return None
+ mid=int(match[2])
+ row=c.execute("""SELECT m.text,l.revision FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+  WHERE m.chat=? AND m.id=? AND m.ts BETWEEN ? AND ? AND l.deleted=0 AND length(m.text) BETWEEN 1 AND 16000""",
+  (peer,mid,now-3*86400,now)).fetchone()
+ return _model_official_packet(peer,mid,row[0],row[1]) if row else None
+def _model_official_candidates(c,now,limit,ledger,verify_now=True):
+ peer=_model_official_peer(c)
+ if peer is None:return []
+ rows=c.execute("""SELECT m.id,m.text,l.revision,m.ts FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+ WHERE m.chat=? AND m.ts BETWEEN ? AND ? AND l.deleted=0 AND length(m.text) BETWEEN 1 AND 16000
+ ORDER BY m.ts,m.id LIMIT 201""",(peer,now-3*86400,now)).fetchall()
+ if len(rows)>200:return [] # can't guarantee dedup within bounded hot window
+ groups={}
+ for mid,text,rev,ts in rows:
+  p=_model_official_packet(peer,mid,text,rev)
+  if p is None or not semantic.announcement_model_needed(p['payload']):continue
+  # The hash never leaves local selection and is not stored. Keep earliest
+  # representative so a new identical repost does not trigger a new job.
+  signature=hashlib.sha256(' '.join(text.casefold().split()).encode()).digest()
+  groups.setdefault(signature,(p,ts))
+ out=[]
+ for p,_ in sorted(groups.values(),key=lambda x:x[1],reverse=True):
+  if ledger:
+   args=(p['local_event_id'],p['revision'])
+   if c.execute("SELECT 1 FROM model_local.reservations WHERE event_id=? AND revision=? AND stage='cheap'",args).fetchone():
+    high=c.execute("SELECT 1 FROM model_local.suggestions WHERE event_id=? AND revision=? AND stage='cheap' AND json_extract(suggestion,'$.priority')='high'",args).fetchone()
+    if not verify_now or not high or c.execute("SELECT 1 FROM model_local.reservations WHERE event_id=? AND revision=? AND stage='verify'",args).fetchone():continue
+  out.append(p)
+  if len(out)>=limit:break
+ return out
+
+
+def _model_official_display(peer,item,now):
+ # Desk may show the most recent identical repost, while the worker keeps the
+ # earliest current representative to avoid duplicate spend. Bind any shown
+ # recommendation explicitly to the original post, never to the repost.
+ try:mid=editorial_tg_url(item['url'])[1]
+ except (ValueError,TypeError,KeyError):return
+ eid=f'official_tg:{-peer}:{mid}'
+ with db() as c:current=_model_official_current(c,eid,now)
+ if not current or current['revision']!=item['revision']:return
+ item['model_context']=current['payload'].get('announcement',{})
+ item['local_model_angle']=semantic.announcement_baseline(current['payload'])
+ item['model_needed']=semantic.announcement_model_needed(current['payload'])
+ item['model_suggestions']=editorial_model_suggestions(eid,item['revision'])
+ if item['model_suggestions'] or not _model_db_valid():return
+ with db() as c:
+  if _model_official_peer(c)!=peer:return
+  row=c.execute("SELECT m.text,l.revision FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=? AND l.deleted=0",(peer,mid)).fetchone()
+  if not row or row[1]!=item['revision'] or not isinstance(row[0],str) or not 1<=len(row[0])<=16000:return
+  # The same literal text (whitespace/case normalized) is a duplicate, not a
+  # new claim. Exact source ID/revision of the original remains in local UI.
+  target=' '.join(row[0].casefold().split())
+  rows=c.execute("SELECT m.id,m.text,l.revision FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.ts BETWEEN ? AND ? AND l.deleted=0 AND length(m.text) BETWEEN 1 AND 16000 ORDER BY m.ts,m.id LIMIT 201",(peer,now-3*86400,now)).fetchall()
+  if len(rows)>200:return
+  original=next(((oid,orev) for oid,text,orev in rows if isinstance(text,str) and ' '.join(text.casefold().split())==target),None)
+ if not original or original[0]==mid:return
+ origin_id,origin_rev=original
+ suggestions=editorial_model_suggestions(f'official_tg:{-peer}:{origin_id}',origin_rev)
+ if suggestions:
+  item['model_suggestions']=suggestions;item['model_origin']='https://t.me/'+EDITORIAL_OFFICIAL_TG_HANDLE+'/'+str(origin_id)
 
 # ARZ Pulse service adapter: canonical source copied into app.py by patch script.
 # Only opaque preview packets leave the server. Disabled unless two explicit,
@@ -1543,11 +1674,13 @@ def editorial_model_runtime_state():
  return val
 
 def editorial_model_current(event_id,now=None):
- if not editorial_event_id_valid(event_id):return None
+ official=_model_official_id(event_id)
+ if not official and not editorial_event_id_valid(event_id):return None
  now=int(time.time()) if now is None else now
  try:
   with db() as c:
    c.execute('BEGIN')
+   if official:return _model_official_current(c,event_id,now)
    row=c.execute('SELECT revision FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
    if not row:return None
    preview=editorial_model_preview_read(c,event_id,row[0],now)
@@ -1557,7 +1690,7 @@ def editorial_model_current(event_id,now=None):
    return result
  except (KeyError,ValueError,RuntimeError,sqlite3.Error):return None
 
-def editorial_model_candidates(now=None,limit=4,ledger=False):
+def editorial_model_candidates(now=None,limit=4,ledger=False,verify_now=True):
  # Single pre-ranking query, maximum 48 source-bound previews; single-event
  # CTE for each preview. Never load all event bodies or use collection time.
  if type(limit) is not int or not 1<=limit<=12:raise ValueError('model candidate cap')
@@ -1566,6 +1699,7 @@ def editorial_model_candidates(now=None,limit=4,ledger=False):
   if ledger:
    if not _model_db_valid():return []
    c.execute('ATTACH DATABASE ? AS model_local',(str(DATA/MODEL_DB_NAME),))
+   external_yt_attach(c)
   editorial_basis_register(c,now)
   prior=""
   pending="0"
@@ -1573,7 +1707,15 @@ def editorial_model_candidates(now=None,limit=4,ledger=False):
    pending="""EXISTS(SELECT 1 FROM model_local.suggestions j WHERE j.event_id=e.event_id AND j.revision=e.revision AND j.stage='cheap'
    AND (json_extract(j.suggestion,'$.priority')='high' OR e.verification='conflict'))
    AND NOT EXISTS(SELECT 1 FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='verify')"""
-   prior=""" AND (NOT EXISTS(SELECT 1 FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='cheap') OR ("""+pending+"))"
+   if not verify_now:pending="0"
+   # A newly evidenced video may merit one bounded re-review for the same
+   # event revision. The exact payload digest is tested below before queuing.
+   video_new="""e.event_id LIKE 'forum:%' AND
+    (SELECT count(*) FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='cheap')<2
+    AND EXISTS(SELECT 1 FROM yt.youtube_forum_citations f JOIN yt.youtube_description_check d
+      ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
+      WHERE f.thread_id=substr(e.event_id,7) AND f.checked>=?)"""
+   prior=""" AND (NOT EXISTS(SELECT 1 FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='cheap') OR ("""+pending+") OR ("+video_new+"))"
   primary="""EXISTS(SELECT 1 FROM forum_primary_observation o WHERE e.event_id='forum:'||o.thread_id
    AND o.body_shape='both' AND json_valid(o.topics) AND o.topics<>'[]' AND editorial_basis_stamp(o.source_date,'complaint')>=?)"""
   sql=EDITORIAL_SOURCE_CTE+""" SELECT e.event_id,e.revision FROM editorial_events e
@@ -1582,19 +1724,30 @@ def editorial_model_candidates(now=None,limit=4,ledger=False):
    AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
    AND NOT ("""+EDITORIAL_STALE+""")
    AND (coalesce(m.source_ts,0)>=? OR """+primary+""")
-   AND (e.verification IN ('reply_available','same_post_agreement','conflict') OR """+primary+""")"""+prior+"""
+   AND (e.verification IN ('reply_available','same_post_agreement','conflict','official_reference') OR """+primary+""")"""+prior+"""
    ORDER BY CASE WHEN ("""+pending+""") THEN 0 WHEN e.verification='conflict' THEN 1 WHEN ("""+EDITORIAL_CONCRETE+""") THEN 2 ELSE 3 END,
    coalesce(m.source_ts,0) DESC,e.updated DESC,e.event_id LIMIT 48"""
   c.execute('BEGIN')
   cutoff=now-7*86400
-  selected=c.execute(sql,(cutoff,cutoff,cutoff)).fetchall()
-  out=[]
+  params=(cutoff,cutoff,cutoff,now-EXT_YT_TTL) if ledger else (cutoff,cutoff,cutoff)
+  selected=c.execute(sql,params).fetchall()
+  out=_model_official_candidates(c,now,min(2,limit),ledger,verify_now)
+  if len(out)>=limit:return out
   for eid,rev in selected:
    try:
     view=editorial_model_preview_read(c,eid,rev,now)
     if view['status']!='preview_only':continue
     packet=dict(local_event_id=eid,revision=rev,payload=view['payload'])
-    if semantic.canonical(packet)!=view['payload_sha256']:continue
+    digest=semantic.canonical(packet)
+    if digest!=view['payload_sha256']:continue
+    if ledger:
+     args=(eid,rev,digest)
+     prior_cheap=c.execute("SELECT count(*) FROM model_local.reservations WHERE event_id=? AND revision=? AND stage='cheap'",(eid,rev)).fetchone()[0]
+     exact=c.execute("SELECT 1 FROM model_local.reservations WHERE event_id=? AND revision=? AND payload_sha=? AND stage='cheap'",args).fetchone()
+     if exact:
+      stage=c.execute("SELECT 1 FROM model_local.suggestions WHERE event_id=? AND revision=? AND payload_sha=? AND stage='cheap' AND (json_extract(suggestion,'$.priority')='high' OR ?='conflict')",(*args,packet['payload']['gate_reason'])).fetchone()
+      if not verify_now or not stage or c.execute("SELECT 1 FROM model_local.reservations WHERE event_id=? AND revision=? AND payload_sha=? AND stage='verify'",args).fetchone():continue
+     elif prior_cheap and (prior_cheap>=2 or not packet['payload']['has_video_pointer']):continue
     out.append(packet)
     if len(out)>=limit:break
    except (ValueError,RuntimeError,KeyError):continue
@@ -1619,7 +1772,9 @@ def editorial_model_tick(stop=None,transport_factory=None):
   transport=(transport_factory or semantic.OpenRouter)(key)
   worker=semantic.Worker(ledger,results,current,transport)
   _model_status('running',budget=ledger.totals())
-  stats=worker.run_cycle(editorial_model_candidates(limit=4,ledger=True),limit=4)
+  budget=ledger.totals();v_reserve=semantic.micro(semantic.reserve_cost('google/gemini-3.8-flash'))
+  verify_now=min(budget['today_available_micro'],max(0,budget['lifetime_cap_micro']-budget['lifetime_micro']))>=v_reserve
+  stats=worker.run_cycle(editorial_model_candidates(limit=4,ledger=True,verify_now=verify_now),limit=4)
   budget=ledger.totals()
   phase='halted' if any(k.startswith('halted_') or k.endswith('_uncertain') or k.endswith('_overrun') for k in stats) else 'idle'
   if stats.get('paused_pending'):phase='paused_pending'
@@ -1643,7 +1798,7 @@ def editorial_model_suggestions(event_id,revision):
   for stage,raw in rows:
    if stage not in ('cheap','verify'):continue
    v=json.loads(raw)
-   result=semantic.validate(packet['payload'],{k:v[k] for k in ('priority','action','topic','refs')})
+   result=semantic.validate(packet['payload'],{k:v[k] for k in semantic.model_fields(packet['payload'])})
    if v==result:out.append(dict(stage=stage,**result))
   return out
  except (sqlite3.Error,ValueError,KeyError,TypeError):return []
@@ -4231,6 +4386,10 @@ class Panel(BaseHTTPRequestHandler):
    if q.get('format',['html'])[0]=='json':payload=json.dumps(result,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
    else:
     from panel_ui import editorial_official_tg_html
+    with db() as c:peer=_model_official_peer(c)
+    if peer is not None:
+     for item in result.get('items',[]):
+      _model_official_display(peer,item,int(time.time()))
     payload=editorial_official_tg_html(result).encode();mime='text/html; charset=utf-8'
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-youtube-citations':

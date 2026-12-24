@@ -652,7 +652,27 @@ def editorial_official_tg_html(result):
   if not re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',url):continue
   choose=E('/editorial-tg-choose?'+urllib.parse.urlencode(dict(url=url)))
   page+='<article>'+''.join(f'<span class=tag>{E(tags.get(t,t))}</span>' for t in item['topics'])
-  page+=f'<p><b>{E(item["teaser"] or "Открыть исходное объявление")}</b></p><p class=meta>{E(item["publication_date"])} · ревизия {int(item["revision"])}</p><nav><a target="_blank" rel="noopener noreferrer" href="{E(url)}">Оригинал</a><a href="{choose}">Связать с существующей карточкой</a></nav></article>'
+  page+=f'<p><b>{E(item["teaser"] or "Открыть исходное объявление")}</b></p><p class=meta>{E(item["publication_date"])} · ревизия {int(item["revision"])}</p><nav><a target="_blank" rel="noopener noreferrer" href="{E(url)}">Оригинал</a><a href="{choose}">Связать с существующей карточкой</a></nav>'
+  context=item.get('model_context',{})
+  signals={'update_mentioned':'обновление','maintenance_mentioned':'работа сервера','event_mentioned':'мероприятие','offer_mentioned':'игровая экономика','start_mentioned':'начало','end_mentioned':'завершение','reward_mentioned':'награды','discount_mentioned':'скидки'}
+  labels=[signals[x] for x in context.get('signals',[]) if x in signals]
+  if labels:
+   page+='<p class=meta>Контекст для ИИ (упоминания, не проверенные факты): '+E(', '.join(labels))
+   for metric in context.get('metrics',[]):
+    val=metric.get('value')
+    if metric.get('metric')=='discount_percent' and type(val) is int and 1<=val<=100:
+     page+=' · скидка '+('до ' if metric.get('qualifier')=='up_to_mentioned' else '')+str(val)+'%'
+   page+='</p>'
+  local_angles={'read_announcement':'прочитать объявление','explain_change':'объяснить изменения','service_availability':'объяснить доступность сервера','participation':'как участвовать','economy_impact':'влияние на экономику','verify_conflict':'разобрать противоречие'}
+  if item.get('local_model_angle') in local_angles:
+   page+='<p class=meta>Локальная идея материала: '+E(local_angles[item['local_model_angle']])+(' · нужна модель для выбора между несколькими темами' if item.get('model_needed') else ' · платный запрос не нужен')+'</p>'
+  origin=item.get('model_origin','')
+  if re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',origin):page+='<p class=meta>Подсказка к <a target="_blank" rel="noopener noreferrer" href="'+E(origin)+'">первой идентичной публикации</a> · это повтор текста, не новый источник.</p>'
+  for suggestion in item.get('model_suggestions',[]):
+   label={'cheap':'GLM','verify':'Gemini'}.get(suggestion.get('stage'),'Модель');priority={'low':'низкий','normal':'обычный','high':'высокий'}.get(suggestion.get('priority'),'—')
+   angles={'read_announcement':'прочитать объявление','explain_change':'объяснить изменения','service_availability':'объяснить доступность сервера','participation':'как участвовать','economy_impact':'влияние на экономику','verify_conflict':'разобрать противоречие'}
+   page+='<p class=meta><b>'+E(label)+'</b>: приоритет проверки '+E(priority)+' · '+E(suggestion.get('topic','—'))+(' · Идея материала: '+E(angles[suggestion['angle']]) if suggestion.get('angle') in angles else '')+' · объявление не является подтверждением факта</p>'
+  page+='</article>'
  total=result['total'];current=result['page'];last=max(1,(total+29)//30)
  page+=f'</section><nav><span class=meta>Материалов: {total} · страница {current} из {last}</span>'
  if current>1:page+=f'<a class=button href="{href(result["filter"],current-1)}">← Назад</a>'

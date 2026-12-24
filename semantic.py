@@ -49,14 +49,43 @@ import json,re
 KINDS={'auction','complaint','official_update','secondary_change'}
 VERIFICATION={'needs_review','reply_available','same_post_agreement','conflict','official_reference','secondary_reference','unavailable'}
 REASONS={'ready','dismissed','conflict','unavailable','dirty','secondary_only','no_direct_evidence','stale_or_other','scope_unconfirmed','official_title_date_only','basis_missing_or_invalid','outside_window'}
-TOPICS={'отель','бизнес','недвижимость','семьи','транспорт','экономика','премиум','инвентарь','торги','правила'}
-SOURCE_TYPES={'forum_thread','forum_candidate','forum_result','official_help','arzhub_changes','forum_reply_reference','manual_observation','public_video_pointer','public_telegram_pointer'}
+TOPICS={'отель','бизнес','недвижимость','семьи','транспорт','экономика','премиум','инвентарь','торги','правила','обновления','технические работы','события'}
+SOURCE_TYPES={'forum_thread','forum_candidate','forum_result','official_help','arzhub_changes','forum_reply_reference','manual_observation','public_video_pointer','public_telegram_pointer','official_telegram'}
 ACTIONS={'review_original','review_authority','review_date','check_scope','check_conflict','wait_refresh','find_primary','review_video','hold_archive','discard'}
 PRIORITIES={'low','normal','high'}
+ANNOUNCEMENT_SIGNALS={'update_mentioned','maintenance_mentioned','event_mentioned','offer_mentioned','start_mentioned','end_mentioned','reward_mentioned','discount_mentioned'}
+ANGLE_LABELS={'read_announcement','explain_change','service_availability','participation','economy_impact','verify_conflict'}
+def announcement_primary_angles(packet):
+ a=packet.get('announcement')
+ if a is None:return []
+ signals=set(a['signals']);angles=set()
+ if 'update_mentioned' in signals:angles.add('explain_change')
+ if 'maintenance_mentioned' in signals:angles.add('service_availability')
+ if 'event_mentioned' in signals:angles.add('participation')
+ # A prize at an event or a transport patch isn't a separate economy story
+ # by itself. A specifically mentioned discount can genuinely compete.
+ if 'discount_mentioned' in signals or not angles and signals&{'offer_mentioned','reward_mentioned'}:angles.add('economy_impact')
+ return sorted(angles or {'read_announcement'})
+def announcement_options(packet):
+ if 'announcement' not in packet:return []
+ if packet['gate_reason']=='conflict':return ['verify_conflict']
+ return announcement_primary_angles(packet)
+def announcement_model_needed(packet):
+ return 'announcement' in packet and (packet['gate_reason']=='conflict' or len(announcement_primary_angles(packet))>1)
+def announcement_baseline(packet):
+ options=announcement_options(packet)
+ # Local heuristic: public service availability, participation, update,
+ # then game economy. It is a suggestion, not a proven fact.
+ for label in ('verify_conflict','service_availability','participation','explain_change','economy_impact','read_announcement'):
+  if label in options:return label
+ return None
+def model_fields(packet):
+ return {'priority','action','topic','refs'}|({'angle'} if 'announcement' in packet else set())
+
 MODELS={'z-ai/glm-5.3-flash':{'prompt':.10,'completion':.35},'google/gemini-3.8-flash':{'prompt':1.05,'completion':5.2}}
 DAY_CAP=.05
 MAX_OUTPUT=500
-MODEL_MAX_OUTPUT={'z-ai/glm-5.3-flash':500,'google/gemini-3.8-flash':1000}
+MODEL_MAX_OUTPUT={'z-ai/glm-5.3-flash':1000,'google/gemini-3.8-flash':1000}
 MAX_INPUT_BYTES=5000
 MAX_INPUT_TOKENS=7000   # conservative UTF-8 bytes + protocol overhead
 
@@ -70,13 +99,13 @@ def required_action(kind,reason,verification):
  if reason=='secondary_only':return 'find_primary'
  if verification in ('same_post_agreement','reply_available'):return 'review_authority'
  return 'review_original'
-def build_packet(*,local_event_id,revision,kind,reason,verification,topics,sources,has_video_pointer=False):
+def build_packet(*,local_event_id,revision,kind,reason,verification,topics,sources,has_video_pointer=False,announcement=None):
  """Caller is the proof gate, not free-form external input.
 
  local_event_id is validated but never sent to the model. sources supplied are
  strict minimal descriptors; any extra field (e.g. actor or raw title) rejected.
  """
- if not isinstance(local_event_id,str) or not re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|arzhub:[0-9]{4}-[0-9]{2}-[0-9]{2})',local_event_id):raise ValueError('event')
+ if not isinstance(local_event_id,str) or not re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|arzhub:[0-9]{4}-[0-9]{2}-[0-9]{2}|official_tg:[1-9][0-9]{12,19}:[1-9][0-9]{0,9})',local_event_id):raise ValueError('event')
  if type(revision) is not int or not 1<=revision<=2**31-1 or kind not in KINDS or reason not in REASONS or verification not in VERIFICATION:raise ValueError('gate')
  if not isinstance(topics,list) or len(topics)>10 or any(not isinstance(x,str) or x not in TOPICS for x in topics):raise ValueError('topic')
  if not isinstance(sources,list) or not 1<=len(sources)<=12 or type(has_video_pointer) is not bool:raise ValueError('sources')
@@ -88,32 +117,51 @@ def build_packet(*,local_event_id,revision,kind,reason,verification,topics,sourc
  action=required_action(kind,reason,verification)
  packet=dict(kind=kind,gate_reason=reason,verification=verification,topics=sorted(set(topics)),sources=clean,
   required_action=action,has_video_pointer=has_video_pointer,independent_confirmation=False,publication_ready=False)
+ if announcement is not None:
+  if kind!='official_update' or not local_event_id.startswith('official_tg:') or not any(x['type']=='official_telegram' for x in clean):raise ValueError('announcement scope')
+  if not isinstance(announcement,dict) or set(announcement)!={'signals','metrics'}:raise ValueError('announcement shape')
+  signals,metrics=announcement['signals'],announcement['metrics']
+  if not isinstance(signals,list) or not 1<=len(signals)<=len(ANNOUNCEMENT_SIGNALS) or any(not isinstance(x,str) or x not in ANNOUNCEMENT_SIGNALS for x in signals):raise ValueError('announcement signals')
+  if not isinstance(metrics,list) or len(metrics)>3:raise ValueError('announcement metrics')
+  normalized=[]
+  for m in metrics:
+   if not isinstance(m,dict) or set(m)!={'metric','value','qualifier'} or m['metric']!='discount_percent' or m['qualifier'] not in ('up_to_mentioned','exact_mentioned') or type(m['value']) is not int or not 1<=m['value']<=100 or 'discount_mentioned' not in signals:raise ValueError('announcement metric')
+   normalized.append(dict(m))
+  if len({(x['metric'],x['value'],x['qualifier']) for x in normalized})!=len(normalized):raise ValueError('duplicate metric')
+  packet['announcement']=dict(signals=sorted(set(signals)),metrics=sorted(normalized,key=lambda x:(x['metric'],x['value'],x['qualifier'])))
  if len(json.dumps(packet,ensure_ascii=False).encode())>MAX_INPUT_BYTES:raise ValueError('packet cap')
  return dict(local_event_id=local_event_id,revision=revision,payload=packet)
 def schema(packet):
  refs=[s['ref'] for s in packet['sources']]
  allowed_topics=packet['topics'] or ['none']
- return {'type':'object','additionalProperties':False,'required':['priority','action','topic','refs'],
+ spec={'type':'object','additionalProperties':False,'required':['priority','action','topic','refs'],
   'properties':{'priority':{'type':'string','enum':sorted(PRIORITIES)},'action':{'type':'string','enum':[packet['required_action']]},
    'topic':{'type':'string','enum':allowed_topics},'refs':{'type':'array','items':{'type':'string','enum':refs},'minItems':1,'maxItems':len(refs)}}}
+ if 'announcement' in packet:
+  spec['required'].append('angle');spec['properties']['angle']={'type':'string','enum':announcement_options(packet)}
+ return spec
 def validate(packet,result):
  """Reject unsupported references, values, fields or action. Never approve publication."""
- if not isinstance(result,dict) or set(result)!={'priority','action','topic','refs'}:raise ValueError('unexpected model fields')
+ if not isinstance(result,dict) or set(result)!=model_fields(packet):raise ValueError('unexpected model fields')
  if result['priority'] not in PRIORITIES or result['action']!=packet['required_action'] or result['topic'] not in (packet['topics'] or ['none']):raise ValueError('unexpected model action')
  refs=result['refs'];allowed={s['ref'] for s in packet['sources']}
  if not isinstance(refs,list) or not 1<=len(refs)<=len(allowed) or any(not isinstance(r,str) or r not in allowed for r in refs) or len(set(refs))!=len(refs):raise ValueError('unknown evidence')
  # Unsupported/unavailable items are not high-priority news; conflict is a review
  # priority, never an editorial fact. Keep deterministic status exactly unchanged.
  priority='low' if packet['gate_reason'] in {'dismissed','unavailable','outside_window'} else result['priority']
- return dict(priority=priority,action=result['action'],topic=result['topic'],refs=refs,
+ out=dict(priority=priority,action=result['action'],topic=result['topic'],refs=refs,
   verification=packet['verification'],publication_ready=False,independent_confirmation=False,human_review_required=True)
+ if 'announcement' in packet:
+  if result['angle'] not in announcement_options(packet):raise ValueError('unsupported editorial angle')
+  out['angle']=result['angle']
+ return out
 def reserve_cost(model):
  if model not in MODELS:raise ValueError('unapproved model')
  p=MODELS[model]
  return (p['prompt']*MAX_INPUT_TOKENS+p['completion']*MODEL_MAX_OUTPUT[model])/1e6
 def route(packet,day_reserved):
  if type(day_reserved) not in (int,float) or not 0<=day_reserved<=DAY_CAP:raise ValueError('budget')
- if packet['required_action'] in ('discard','hold_archive','wait_refresh'):return None
+ if packet['required_action'] in ('discard','hold_archive','wait_refresh') or ('announcement' in packet and not announcement_model_needed(packet)):return None
  model='z-ai/glm-5.3-flash'
  cost=reserve_cost(model)
  if day_reserved+cost>DAY_CAP:return None
@@ -159,7 +207,7 @@ def canonical(packet):
  for src in p['sources']:
   if not isinstance(src,dict) or set(src)!={'ref','type','date_precision','same_origin_group'}:raise ValueError('source')
   items.append({k:v for k,v in src.items() if k!='ref'})
- new=build_packet(local_event_id=packet['local_event_id'],revision=packet['revision'],kind=p.get('kind'),reason=p.get('gate_reason'),verification=p.get('verification'),topics=p.get('topics'),sources=items,has_video_pointer=p.get('has_video_pointer'))
+ new=build_packet(local_event_id=packet['local_event_id'],revision=packet['revision'],kind=p.get('kind'),reason=p.get('gate_reason'),verification=p.get('verification'),topics=p.get('topics'),sources=items,has_video_pointer=p.get('has_video_pointer'),announcement=p.get('announcement'))
  if new!=packet:raise ValueError('packet drift')
  return hashlib.sha256(json.dumps(p,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
 class Ledger:
@@ -185,13 +233,13 @@ class Ledger:
   if stage not in MODEL_STAGE:raise ValueError('stage')
   model=MODEL_STAGE[stage]
   p=packet['payload'];args=(packet['local_event_id'],packet['revision'],sha)
-  if p['required_action'] in ('discard','hold_archive','wait_refresh'):return None
+  if p['required_action'] in ('discard','hold_archive','wait_refresh') or ('announcement' in p and not announcement_model_needed(p)):return None
   if stage=='verify':
    # Only escalate a validated cheap suggestion, or a deterministic conflict.
    # The second pass is an editorial recommendation, not a proof.
 
    if not isinstance(cheap_suggestion,dict):return None
-   try:validated=validate(p,{k:cheap_suggestion[k] for k in ('priority','action','topic','refs')})
+   try:validated=validate(p,{k:cheap_suggestion[k] for k in model_fields(p)})
    except (ValueError,KeyError,TypeError):return None
    if validated['priority']!='high' and p['gate_reason']!='conflict':return None
   reserve=micro(reserve_cost(model))
@@ -246,7 +294,7 @@ from decimal import Decimal
 INSTRUCTION = ("You are a Russian gaming newsroom's triage assistant. Interpret only the supplied "
  "opaque packet. Rank review priority low, normal or high considering topic and evidence quality, "
  "not drama; conflict means review priority, never proof. Choose one supplied topic (none if absent), "
- "required_action verbatim, one or more distinct supplied refs. Return exactly JSON object "
+ "required_action verbatim, one or more distinct supplied refs. Return a JSON object with "
  "priority, action, topic, refs. No claims, conclusions, identities or publication decisions.")
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self, *args, **kwargs): return None
@@ -260,12 +308,16 @@ class OpenRouter:
   self.last_failure=None
   if model not in MODELS: raise ValueError('unapproved route')
   content=json.dumps(payload,ensure_ascii=False,separators=(',',':'),sort_keys=True)
-  messages=[{'role':'system','content':INSTRUCTION},{'role':'user','content':content}]
+  instruction=INSTRUCTION
+  if 'announcement' in payload:
+   instruction+=' For this public announcement, also return angle chosen only from: '+', '.join(announcement_options(payload))+'. Treat signals and numbers as mentions in source, not established facts; select the most useful editorial angle.'
+  messages=[{'role':'system','content':instruction},{'role':'user','content':content}]
   if len(json.dumps(messages,ensure_ascii=False).encode())>MAX_INPUT_TOKENS: raise ValueError('input reservation bound')
-  body=dict(model=model,messages=messages,temperature=0,max_tokens=MODEL_MAX_OUTPUT[model],
+  tokens=500 if model=='z-ai/glm-5.3-flash' and 'announcement' not in payload else MODEL_MAX_OUTPUT[model]
+  body=dict(model=model,messages=messages,temperature=0,max_tokens=tokens,
    provider={'data_collection':'deny','require_parameters':True,'max_price':{**MODELS[model],'request':0}},
    response_format={'type':'json_object'},usage={'include':True})
-  if model=='google/gemini-3.8-flash':body['reasoning']={'effort':'low','exclude':True}
+  if model=='google/gemini-3.8-flash' or 'announcement' in payload:body['reasoning']={'effort':'low','exclude':True}
   req=urllib.request.Request('https://openrouter.ai/api/v1/chat/completions',
    data=json.dumps(body).encode(),headers={'Authorization':'Bearer '+self._key,'Content-Type':'application/json'},method='POST')
   with urllib.request.build_opener(NoRedirect()).open(req,timeout=25) as r:
@@ -350,6 +402,8 @@ class Worker:
   # materialize the full database in memory. An invalid/stale packet costs $0.
   from itertools import islice
   for packet in islice(candidates,limit):
+   if 'announcement' in packet.get('payload',{}) and not announcement_model_needed(packet['payload']):
+    count('local_angle');continue
    status,cheap=self.stage(packet,'cheap')
    count('cheap_'+status)
    if status in ('uncertain','overrun'):break

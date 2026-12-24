@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.88'
+APP_VERSION='0.13.89'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -196,6 +196,9 @@ def editorial_init():
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_members(story_id TEXT NOT NULL,doc_id TEXT NOT NULL,token TEXT NOT NULL,PRIMARY KEY(story_id,doc_id))")
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_journal(id INTEGER PRIMARY KEY AUTOINCREMENT,story_id TEXT NOT NULL,action TEXT NOT NULL,fingerprint TEXT NOT NULL,observed INTEGER NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_history(story_id TEXT NOT NULL,fingerprint TEXT NOT NULL,doc_id TEXT NOT NULL,token TEXT NOT NULL,source_state TEXT NOT NULL,PRIMARY KEY(story_id,fingerprint,doc_id))")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_review(story_id TEXT NOT NULL,review_token TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(story_id,review_token))")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_member_review(story_id TEXT NOT NULL,doc_id TEXT NOT NULL,token TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(story_id,doc_id,token))")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_review_log(id INTEGER PRIMARY KEY AUTOINCREMENT,story_id TEXT NOT NULL,review_token TEXT NOT NULL,action TEXT NOT NULL,doc_id TEXT NOT NULL,observed INTEGER NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_forum_observations(id INTEGER PRIMARY KEY AUTOINCREMENT,provider TEXT NOT NULL,thread_id TEXT NOT NULL,post_id TEXT NOT NULL,source_revision INTEGER NOT NULL,role TEXT NOT NULL,token TEXT NOT NULL UNIQUE,shape TEXT NOT NULL,text_hash TEXT NOT NULL,visible_hash TEXT NOT NULL,source_date TEXT NOT NULL,observed INTEGER NOT NULL)")
   c.execute("CREATE INDEX IF NOT EXISTS knowledge_forum_thread ON knowledge_forum_observations(thread_id,source_revision)")
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_forum_facts(token TEXT NOT NULL,kind TEXT NOT NULL,value TEXT NOT NULL,text_start INTEGER NOT NULL,text_end INTEGER NOT NULL,text_sha256 TEXT NOT NULL,visible_start INTEGER NOT NULL,visible_end INTEGER NOT NULL,visible_sha256 TEXT NOT NULL,PRIMARY KEY(token,kind,value))")
@@ -1146,6 +1149,8 @@ def knowledge_story_sync(c,now):
  cutoff=now-30*86400
  c.execute("DELETE FROM knowledge_story_members WHERE story_id IN (SELECT story_id FROM knowledge_story_candidates WHERE last_publication<?)",(cutoff,))
  c.execute("DELETE FROM knowledge_story_history WHERE story_id IN (SELECT story_id FROM knowledge_story_candidates WHERE last_publication<?)",(cutoff,))
+ for table in ('knowledge_story_review','knowledge_story_member_review','knowledge_story_review_log'):
+  c.execute("DELETE FROM "+table+" WHERE story_id IN (SELECT story_id FROM knowledge_story_candidates WHERE last_publication<?)",(cutoff,))
  c.execute("DELETE FROM knowledge_story_journal WHERE observed<?",(cutoff,))
  c.execute("DELETE FROM knowledge_story_candidates WHERE last_publication<?",(cutoff,))
  return len(live)
@@ -1162,12 +1167,55 @@ def knowledge_video_pointer_state(c,url,now):
  if not row[2] or row[1]=='discarded':return 'not_eligible'
  return 'indexed_metadata_only'
 
+def knowledge_story_source_token(c,peer,doc):
+ m=re.fullmatch(r'official_tg:([1-9][0-9]{12,19}):([1-9][0-9]{0,9})',doc)
+ if not m or int(m[1])!=-peer:return None
+ row=c.execute("SELECT m.text,l.revision,coalesce(l.deleted,0) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=?",(peer,int(m[2]))).fetchone()
+ if not row or row[2] or not isinstance(row[0],str):return None
+ return hashlib.sha256(f'{row[1] or 0}:{hashlib.sha256(row[0].encode()).hexdigest()}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()
+
+def knowledge_story_review_context(c,sid,now):
+ if not isinstance(sid,str) or not re.fullmatch(r'[0-9a-f]{32}',sid):return None
+ peer=_model_official_peer(c)
+ if peer is None:return None
+ row=c.execute("SELECT fingerprint FROM knowledge_story_candidates WHERE story_id=? AND peer=? AND state='proposed'",(sid,peer)).fetchone()
+ if not row:return None
+ members=c.execute("SELECT sm.doc_id,sm.token,d.token,d.state FROM knowledge_story_members sm LEFT JOIN knowledge_documents d ON d.doc_id=sm.doc_id WHERE sm.story_id=? ORDER BY sm.doc_id",(sid,)).fetchall()
+ if not members or any(token!=current or state not in ('observed_current','legacy_snapshot') or knowledge_story_source_token(c,peer,doc)!=token for doc,token,current,state in members):return None
+ excluded=[]
+ for doc,token,_,_ in members:
+  e=c.execute("SELECT 1 FROM knowledge_story_member_review WHERE story_id=? AND doc_id=? AND token=? AND state='excluded'",(sid,doc,token)).fetchone()
+  if e:excluded.append(doc)
+ effective=hashlib.sha256(json.dumps([row[0],excluded],separators=(',',':')).encode()).hexdigest()
+ r=c.execute("SELECT state FROM knowledge_story_review WHERE story_id=? AND review_token=?",(sid,effective)).fetchone()
+ return dict(proposal=row[0],review_token=effective,members={doc:token for doc,token,_,_ in members},excluded=excluded,state=r[0] if r else 'new')
+
+def knowledge_story_review_change(sid,review_token,action,doc=None):
+ if not isinstance(review_token,str) or not re.fullmatch(r'[0-9a-f]{64}',review_token) or action not in ('interesting','dismissed','new','exclude','restore'):raise ValueError('bad story review')
+ now=int(time.time())
+ with db() as c:
+  c.execute('BEGIN IMMEDIATE');context=knowledge_story_review_context(c,sid,now)
+  if context is None or context['review_token']!=review_token:raise ValueError('story changed')
+  if action in ('exclude','restore'):
+   if doc not in context['members']:raise ValueError('member changed')
+   state='excluded' if action=='exclude' else 'included'
+   already=doc in context['excluded']
+   if already==(state=='excluded'):return
+   if action=='exclude' and len(context['members'])-len(context['excluded'])<=1:raise ValueError('keep at least one member')
+   c.execute("""INSERT INTO knowledge_story_member_review VALUES(?,?,?,?,?) ON CONFLICT(story_id,doc_id,token) DO UPDATE SET state=excluded.state,updated=excluded.updated""",(sid,doc,context['members'][doc],state,now))
+   c.execute("INSERT INTO knowledge_story_review_log(story_id,review_token,action,doc_id,observed) VALUES(?,?,?,?,?)",(sid,review_token,action,doc,now))
+   return
+  if doc is not None:raise ValueError('unexpected member')
+  if action==context['state']:return
+  c.execute("""INSERT INTO knowledge_story_review VALUES(?,?,?,?) ON CONFLICT(story_id,review_token) DO UPDATE SET state=excluded.state,updated=excluded.updated""",(sid,review_token,action,now))
+  c.execute("INSERT INTO knowledge_story_review_log(story_id,review_token,action,doc_id,observed) VALUES(?,?,?,'',?)",(sid,review_token,action,now))
+
 def knowledge_story_desk(c,now):
  peer=_model_official_peer(c)
  if peer is None:return []
  stories=[]
  for sid,name,last in c.execute("SELECT story_id,name,last_publication FROM knowledge_story_candidates WHERE peer=? AND state='proposed' ORDER BY last_publication DESC LIMIT 30",(peer,)):
-  members=[];types=set();current=0;legacy=0;distinct=set()
+  members=[];excluded_members=[];types=set();current=0;legacy=0;distinct=set();review=knowledge_story_review_context(c,sid,now)
   rows=c.execute("""SELECT d.doc_id,d.token,d.url,d.published,d.state,r.body_sha256
    FROM knowledge_story_members sm JOIN knowledge_documents d ON d.doc_id=sm.doc_id AND d.token=sm.token
    JOIN knowledge_revisions r ON r.doc_id=d.doc_id AND r.token=d.token
@@ -1179,6 +1227,8 @@ def knowledge_story_desk(c,now):
    r=c.execute("SELECT m.text,l.revision,coalesce(l.deleted,0) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=?",(peer,mid)).fetchone()
    if not r or r[2] or not isinstance(r[0],str):continue
    if hashlib.sha256(f'{r[1] or 0}:{hashlib.sha256(r[0].encode()).hexdigest()}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()!=token:continue
+   if review and doc in review['excluded']:
+    excluded_members.append(dict(doc_id=doc,url=url,published_at=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat()));continue
    if digest in distinct:continue
    distinct.add(digest)
    current+=state=='observed_current';legacy+=state=='legacy_snapshot'
@@ -1186,13 +1236,13 @@ def knowledge_story_desk(c,now):
    for f in facts:
     if f['kind']=='video_pointer':f['index_state']=knowledge_video_pointer_state(c,f['value'],now)
    types.update(f['kind'] for f in facts)
-   members.append(dict(url=url,published_at=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),status=state,facts=facts))
+   members.append(dict(doc_id=doc,url=url,published_at=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),status=state,facts=facts))
   if not members:continue
   # Rank useful context separately from source certainty. No claim = name-only.
   score=min(100,15*len(types)+10*min(3,len(members)))
   stories.append(dict(title=name,story_id=sid,interest=score,current_sources=current,historical_sources=legacy,independent_origins=1,
-   verification='official_statements_only' if current else 'historical_only',relation='same_named_event_proposed',publication_ready=False,members=members))
- return sorted(stories,key=lambda x:(-x['current_sources'],-x['interest'],x['title'].casefold()))[:10]
+   verification='official_statements_only' if current else 'historical_only',relation='same_named_event_proposed',publication_ready=False,members=members,excluded_members=excluded_members,review_token=review['review_token'] if review else None,review_state=review['state'] if review else 'stale'))
+ return sorted(stories,key=lambda x:(x['review_state']=='dismissed',x['review_state']!='interesting',-x['current_sources'],-x['interest'],x['title'].casefold()))[:10]
 
 def knowledge_official_summary(c):
  return dict(documents=dict(c.execute('SELECT state,count(*) FROM knowledge_documents GROUP BY state')),
@@ -4951,6 +5001,9 @@ class Panel(BaseHTTPRequestHandler):
    elif self.path=='/forum-enable':external_forum_enable(f['enabled'][0]=='1')
    elif self.path=='/youtube-enable':external_yt_enable(f['enabled'][0]=='1')
    elif self.path=='/vk-enable':external_vk_enable(f['enabled'][0]=='1')
+   elif self.path=='/knowledge-story-review':
+    if set(f)-{'csrf','story_id','review_token','action','doc_id'} or any(len(v)!=1 for v in f.values()):raise ValueError('review fields')
+    knowledge_story_review_change(f['story_id'][0],f['review_token'][0],f['action'][0],f.get('doc_id',[None])[0])
    elif self.path=='/editorial-review':
     editorial_change(f['id'][0],int(f['revision'][0]),f['state'][0],f.get('note',[''])[0])
    elif self.path=='/editorial-check':
@@ -5006,6 +5059,8 @@ class Panel(BaseHTTPRequestHandler):
    else:raise ValueError()
   except (ValueError,KeyError,TypeError,OverflowError,IndexError):
    self.send_error(400,'Public post, current revisions and manual confirmation required' if self.path=='/editorial-tg' else 'Bad Request');return
+  if self.path=='/knowledge-story-review':
+   self.send_response(303);self.send_header('Location','/editorial-official-tg#story-proposals');self.end_headers();return
   if self.path in ('/editorial-check','/editorial-relation','/editorial-tg','/editorial-manual-auction','/editorial-manual-complaint'):
    self.send_response(303);self.send_header('Location','/editorial-brief?'+urllib.parse.urlencode(dict(id=f['id'][0],revision=int(f['revision'][0])))+('#telegram-pointers' if self.path=='/editorial-tg' else '#manual-auction' if self.path=='/editorial-manual-auction' else '#manual-complaint' if self.path=='/editorial-manual-complaint' else ''));self.end_headers();return
   external_location='/?page=external'
@@ -5134,7 +5189,7 @@ class Panel(BaseHTTPRequestHandler):
     if peer is not None:
      for item in result.get('items',[]):
       _model_official_display(peer,item,int(time.time()))
-    payload=editorial_official_tg_html(result).encode();mime='text/html; charset=utf-8'
+    payload=editorial_official_tg_html(result,csrf=CSRF).encode();mime='text/html; charset=utf-8'
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-youtube-citations':
    try:

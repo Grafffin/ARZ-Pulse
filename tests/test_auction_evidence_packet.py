@@ -36,6 +36,20 @@ with tempfile.TemporaryDirectory() as tmp:
   feed=m.editorial_newsdesk_read(c,now)
   assert any(x['reason']=='auction_direct_fields_observed' for x in feed['research']),feed
   rev=c.execute("SELECT revision FROM editorial_events WHERE event_id='forum:101'").fetchone()[0]
+ ykey=m.DATA/'youtube-api.key';ykey.write_text('a'*32);ykey.chmod(0o600);m.external_yt_enable(True)
+ channel=next(iter(m.EXT_YT_CHANNELS));yid='Abcdef12345'
+ assert m.external_yt_save('youtube.'+channel,[(yid,'Видео Arizona RP','https://www.youtube.com/watch?v='+yid,datetime.datetime.fromtimestamp(now-5,datetime.timezone.utc).isoformat(),'Аризона')],[yid],now,citations={yid:[('101','11')]})
+ from cases.brief.observed import read_event_card,validate_selection
+ with m.db() as c:
+  m.external_yt_attach(c);c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+  card=read_event_card(m,c,'forum:101',rev,now)
+  assert card and card['kind']=='auction' and card['state']=='research_only',card
+  assert any('29 000 000 000' in x['attributed_text'] and 'тип валюты не указан' in x['attributed_text'] for x in card['facts']),card
+  assert not card['server_verified'] and not card['publication_ready']
+  assert len(card['video_pointers'])==1 and card['video_pointers'][0]['relationship']=='same_known_post' and not card['video_pointers'][0]['content_verified'] and not card['video_pointers'][0]['merge_allowed'],card
+  assert validate_selection(card,dict(refs=[x['ref'] for x in card['facts']],missing=card['missing']))
+  assert not validate_selection(card,dict(refs=[x['ref'] for x in card['facts']],missing=[]))
+  assert read_event_card(m,c,'forum:101',rev+1,now) is None
  brief=m.editorial_brief('forum:101',rev)
  outline=brief['local_editorial_outline'];assert outline['state']=='research_only' and not outline['publication_ready'],outline
  assert 'тип валюты не указан' in outline['facts'][0]['attributed_text']
@@ -55,6 +69,8 @@ with tempfile.TemporaryDirectory() as tmp:
  with m.db() as c:
   c.execute("UPDATE external_entries SET revision=2 WHERE provider='forum_result' AND remote_id='11'")
   assert m.auction_editorial_packet(c,'forum:101',now) is None
+ with m.db() as c:
+  c.execute('PRAGMA query_only=ON');c.execute('BEGIN');assert read_event_card(m,c,'forum:101',rev,now) is None
  # Opening terms from exact first post of a configured auction topic, not last activity.
  auction_sid=next(k for k,v in m.EXT_FORUM_CONFIG.items() if v['kind']=='auction')
  topic='202';first='21';date=datetime.datetime.fromtimestamp(now-200,datetime.timezone.utc).isoformat()

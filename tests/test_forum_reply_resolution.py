@@ -91,6 +91,19 @@ with tempfile.TemporaryDirectory() as tmp:
   assert ('outcome_phrase_mentioned','accepted_mentioned') not in m.forum_statement_literals('Если жалоба принята.')
   assert ('outcome_phrase_mentioned','accepted_mentioned') not in m.forum_statement_literals('Жалоба принята. Жалоба отклонена.')
   assert ('outcome_phrase_mentioned','accepted_mentioned') in m.forum_statement_literals('Ваша жалоба удовлетворена.')
+ m.editorial_reconcile(now)
+ from cases.brief.observed import read_event_card,validate_selection
+ with m.db() as c:
+  row=c.execute("SELECT revision FROM editorial_events WHERE event_id='forum:101'").fetchone()
+  assert row
+  rev=row[0]
+  c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+  card=read_event_card(m,c,'forum:101',rev,now)
+  assert card and card['kind']=='complaint',card
+  assert not card['authority_verified'] and 'original_specific_context_missing' in card['missing']
+  assert all('PRIVATE_NAME_FIXTURE' not in x['attributed_text'] for x in card['facts'])
+  assert validate_selection(card,dict(refs=[x['ref'] for x in card['facts']],missing=card['missing']))
+ with m.db() as c:
   c.execute("UPDATE external_entries SET revision=2 WHERE remote_id='101' AND provider='forum_thread'")
   assert m.forum_case_timeline(c,'forum:101',now) is None
   assert m.forum_case_reply_summary(c)['observed_current_replies']==0

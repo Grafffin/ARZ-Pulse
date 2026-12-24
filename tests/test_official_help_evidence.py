@@ -30,6 +30,15 @@ with tempfile.TemporaryDirectory() as tmp:
   assert not any('234567' in x['href'] for x in feed['primary'])
   initial=c.execute("SELECT revision FROM external_entries WHERE provider='official_help' AND remote_id='123456'").fetchone()[0]
   rev=c.execute("SELECT revision FROM editorial_events WHERE event_id='official:123456'").fetchone()[0]
+ from cases.brief.observed import read_event_card,validate_selection
+ with m.db() as c:
+  c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+  card=read_event_card(m,c,'official:123456',rev,now)
+  assert card and card['kind']=='official_update' and all(x['date_kind']=='explicit_effective_date' for x in card['facts']),card
+  assert any('до 10 000 000 000 VC$' in x['attributed_text'] for x in card['facts'])
+  assert 'publication_date_unknown' in card['missing'] and not card['publication_ready']
+  assert validate_selection(card,dict(refs=[x['ref'] for x in card['facts']],missing=card['missing']))
+  assert not validate_selection(card,dict(refs=[card['facts'][0]['ref']],missing=card['missing']))
  brief=m.editorial_brief('official:123456',rev)
  outline=brief['local_editorial_outline'];assert outline['state']=='draft_for_review' and not outline['publication_ready'],outline
  assert any('до 10 000 000 000 VC$' in f['attributed_text'] for f in outline['facts'])

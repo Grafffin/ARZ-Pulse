@@ -31,6 +31,14 @@ with tempfile.TemporaryDirectory() as tmp:
   context=m.knowledge_story_review_context(c,sid,now)
  with m.db() as c:
   pass
+ from cases.brief.observed import read_story_card,validate_selection
+ with m.db() as c:
+  
+  if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:m.external_yt_attach(c)
+  c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+  card=read_story_card(m,c,sid,context['review_token'],now)
+  assert card and card['state']=='conflict_review' and card['conflicts'],card
+  assert not validate_selection(card,dict(refs=[x['ref'] for x in card['facts']],missing=card['missing']))
  m.knowledge_story_review_change(sid,context['review_token'],'exclude',doc)
  with m.db() as c:
   packet=get(c);assert packet['conflicts']
@@ -49,6 +57,16 @@ with tempfile.TemporaryDirectory() as tmp:
   assert not m.editorial_packet_plan_validate(packet,dict(plan,refs=plan['refs']*2))
   assert not m.editorial_packet_plan_validate(dict(packet,conflicts=[{'kind':'unresolved'}]),plan)
   assert any(x['kind']=='announced_start_date' and x['value']=='2026-12-24' and x['current'] for x in packet['claims'])
+  from cases.brief.observed import read_story_card,validate_selection
+  
+  if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:m.external_yt_attach(c)
+  c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+  card=read_story_card(m,c,sid,packet['review_token'],now)
+  assert card and card['kind']=='official_story' and all('×9' not in x['attributed_text'] for x in card['facts']),card
+  assert any('2026-12-24' in x['attributed_text'] for x in card['facts'])
+  assert validate_selection(card,dict(refs=[x['ref'] for x in card['facts']],missing=card['missing']))
+  assert not validate_selection(card,dict(refs=['unknown'],missing=card['missing']))
+  assert read_story_card(m,c,sid,'0'*64,now) is None
   from panel_ui import editorial_story_packet_html
   assert 'Хронология источников' in editorial_story_packet_html(packet)
   assert '/editorial-story?id='+sid in [x['href'] for x in m.editorial_newsdesk_read(c,now)['primary']]
@@ -60,6 +78,8 @@ with tempfile.TemporaryDirectory() as tmp:
   with urllib.request.urlopen(urllib.request.Request(base+'&format=json',headers={'Authorization':auth})) as res:assert json.load(res)['local_plan']
   with m.db() as c:
    c.execute("UPDATE messages SET text='Другая тема' WHERE chat=? AND id=12",(peer,));assert get(c) is None
+  with m.db() as c:
+   m.external_yt_attach(c);c.execute('PRAGMA query_only=ON');c.execute('BEGIN');assert read_story_card(m,c,sid,packet['review_token'],now) is None
   try:urllib.request.urlopen(urllib.request.Request(base,headers={'Authorization':auth}));assert False
   except urllib.error.HTTPError as ex:assert ex.code==409
  finally:server.shutdown();server.server_close();t.join()

@@ -43,6 +43,14 @@ with tempfile.TemporaryDirectory() as tmp:
   assert story['story_id']==sid and packet['review_token']!=token and packet['promo']['stage']=='reported_issued' and packet['promo']['validity']=='unknown' and not packet['model_eligible'] and not packet['publication_ready']
   assert [x.get('native_reply_to') for x in packet['timeline']]==[None,'https://t.me/arizona_rpcom/1603','https://t.me/arizona_rpcom/1603']
   assert len(packet['promo']['release_refs'])==1 and [x['value'] for x in packet['claims'] if x['kind']=='promo_code_issued']==['BOOSTARZ']
+  from cases.brief.observed import read_story_card,validate_selection
+  if 'yt' not in {r[1] for r in c.execute('PRAGMA database_list')}:m.external_yt_attach(c)
+  c.execute('PRAGMA query_only=ON')
+  card=read_story_card(m,c,sid,packet['review_token'],now)
+  assert card and 'promo_validity_not_established' in card['missing'],card
+  assert any('BOOSTARZ' in x['attributed_text'] and 'не подтверждена' in x['attributed_text'] for x in card['facts']),card
+  assert validate_selection(card,dict(refs=[x['ref'] for x in card['facts']],missing=card['missing']))
+  c.execute('PRAGMA query_only=OFF')
   from panel_ui import editorial_story_packet_html
   html=editorial_story_packet_html(packet);assert 'История промокода' in html and 'BOOSTARZ' in html and 'может уже не работать' in html
   groups={x['title']:ids(x) for x in m.knowledge_story_desk(c,now)};assert groups['Новогодний розыгрыш']==[1616] and groups['Зимняя лихорадка']==[1622],groups

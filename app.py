@@ -2339,6 +2339,9 @@ def editorial_draft_fact_text(kind,value):
  if kind in ('game_amount_mentioned','auction_start_bid_mentioned','auction_step_mentioned'):
   amount,sep,unit=value.partition(':');render=editorial_draft_amount(amount,unit)
   if render:return {'game_amount_mentioned':'упомянута игровая сумма: ','auction_start_bid_mentioned':'указана начальная ставка: ','auction_step_mentioned':'указан шаг ставки: '}[kind]+render
+ if kind in ('auction_start_time_mentioned','auction_end_time_mentioned','auction_lot_object_mentioned','auction_round_mentioned') and os.environ.get('ARZPULSE_AUCTION_SCHEDULE_PREVIEW')=='local-db-fixture-v1':
+  from cases.brief.auction_schedule import display
+  return display(kind,value)
  if kind=='rule_reference_mentioned' and re.fullmatch(r'[1-9][0-9]{0,2}(?:\.[0-9]{1,3}){1,3}',value):return 'упомянут пункт правил '+value
  if kind=='penalty_duration_mentioned':
   match=re.fullmatch(r'(ban|mute|jail|warn):([1-9][0-9]{0,5}):(days|hours|minutes)',value)
@@ -2357,7 +2360,7 @@ def editorial_source_draft(brief,now):
   if not isinstance(url,str) or not re.fullmatch(r'https://(?:forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-[1-9][0-9]{0,19}|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+)',url):return
   ident=hashlib.sha256(json.dumps([token,key,url,section],ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()[:24]
   if any(x['ref']==ident or x['section']==section and x['attributed_text']==text for x in facts):return
-  if len(facts)>=12 or sum(x['section']==section for x in facts)>=5:return
+  if len(facts)>=12 or sum(x['section']==section for x in facts)>=(8 if kind=='auction' and section=='opening' else 5):return
   facts.append(dict(ref=ident,section=section,attributed_text=text,source_url=url,source_token=token,source_date=date,date_kind='explicit_effective_date' if kind=='official_update' else 'source_post_date'))
  if kind=='complaint':
   packet=brief.get('forum_editorial_packet')
@@ -5510,6 +5513,16 @@ def forum_pair_duration_conflict(a,b):
  left,right=durations(a),durations(b)
  return any(left[k]!=right[k] for k in left.keys()&right.keys())
 
+def auction_schedule_preview_enabled(c,provider,tid,pid,rev,role):
+ # New ingestion is explicitly local-only and default off. No source request.
+ if os.environ.get('ARZPULSE_AUCTION_SCHEDULE_PREVIEW')!='local-db-fixture-v1' or role!='original_statement':return False
+ rows=c.execute("""SELECT d.source_id FROM forum_details d
+ JOIN external_sources s ON s.id=d.source_id AND s.enabled=1 AND s.provider=d.provider
+ JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+ WHERE d.provider=? AND d.thread_id=? AND d.original_id=? AND d.revision=?
+ AND EXISTS(SELECT 1 FROM external_refs r WHERE r.source_id=d.source_id AND r.provider=d.provider AND r.remote_id=d.thread_id) LIMIT 51""",(provider,tid,pid,rev)).fetchall()
+ return bool(rows and len(rows)<=50 and all(EXT_FORUM_CONFIG.get(r[0],{}).get('kind') in ('auction','start') for r in rows))
+
 def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
  if role not in ('original_statement','reply_statement','auction_result_statement') or provider not in ('forum_thread','forum_candidate','forum_result'):raise ValueError('forum observation role')
  if not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (tid,pid)) or type(rev) is not int or rev<=0:return
@@ -5519,13 +5532,14 @@ def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
  shape='both' if text_ok and html_ok else 'text_only' if text_ok else 'html_only' if html_ok else 'missing'
  hashes=[hashlib.sha256(x.encode()).hexdigest() if ok else '' for x,ok in ((raw,text_ok),(visible,html_ok))]
  date=forum_listing_stamp(data.get('create_date'),None)
+ schedule_preview=auction_schedule_preview_enabled(c,provider,tid,pid,rev,role)
  # Keep distinct transitions (A -> B -> A) without duplicating a retry of
  # the current state. Scope the predecessor to this post, role and revision.
  history=c.execute("""SELECT token FROM knowledge_forum_observations
  WHERE provider=? AND thread_id=? AND post_id=? AND source_revision=? AND role=?
  ORDER BY id DESC LIMIT 2""",(provider,tid,pid,rev,role)).fetchall()
  def observation_token(previous):
-  identity=[provider,tid,pid,rev,role,hashes,date,FORUM_FACT_EXTRACTOR,previous]
+  identity=[provider,tid,pid,rev,role,hashes,date,FORUM_FACT_EXTRACTOR+('+auction-schedule-fixture-v1' if schedule_preview else ''),previous]
   return hashlib.sha256(json.dumps(identity,separators=(',',':')).encode()).hexdigest()
  token=observation_token(history[1][0] if len(history)>1 else None)
  if history and token!=history[0][0]:token=observation_token(history[0][0])
@@ -5538,6 +5552,9 @@ def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
  a,b=({},{})
  if text_ok and html_ok:
   a,b=forum_statement_literals(raw),forum_statement_literals(visible)
+  if schedule_preview:
+   from cases.brief.auction_schedule import paired
+   sa,sb=paired(raw,visible);a.update(sa);b.update(sb)
   if forum_pair_duration_conflict(a,b):
    added=c.execute("INSERT OR IGNORE INTO knowledge_forum_pair_conflicts VALUES(?,'duration_conflict_v1')",(token,)).rowcount
    if added:editorial_mark_post(c,provider,tid,now)
@@ -5831,22 +5848,32 @@ def forum_case_editorial_packet(case,now):
 def auction_opening_statement(c,eid,now):
  if not isinstance(eid,str) or not re.fullmatch(r'forum:[1-9][0-9]{0,19}',eid):return None
  tid=eid.split(':',1)[1]
- row=c.execute("""SELECT d.provider,d.revision,d.status,d.original_id,o.source_date,o.token,d.source_id
+ rows=c.execute("""SELECT DISTINCT d.provider,d.revision,d.status,d.original_id,o.source_date,o.token,d.source_id
  FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
- JOIN external_sources s ON s.id=d.source_id AND s.enabled=1
+ JOIN external_sources s ON s.id=d.source_id AND s.enabled=1 AND s.provider=d.provider
  JOIN knowledge_forum_observations o ON o.provider=d.provider AND o.thread_id=d.thread_id AND o.source_revision=d.revision AND o.post_id=d.original_id AND o.role='original_statement'
  WHERE d.thread_id=? AND o.shape='both'
+ AND o.id=(SELECT max(i.id) FROM knowledge_forum_observations i WHERE i.provider=o.provider AND i.thread_id=o.thread_id AND i.post_id=o.post_id AND i.source_revision=o.source_revision AND i.role=o.role)
  AND EXISTS(SELECT 1 FROM external_refs r WHERE r.source_id=d.source_id AND r.provider=d.provider AND r.remote_id=d.thread_id)
- ORDER BY o.id DESC LIMIT 1""",(tid,)).fetchone()
- if not row:return None
- provider,rev,status,pid,date,token,sid=row
- if EXT_FORUM_CONFIG.get(sid,{}).get('kind') not in ('auction','start') or not re.fullmatch('[1-9][0-9]{0,19}',pid or ''):return None
+ ORDER BY o.id DESC LIMIT 51""",(tid,)).fetchall()
+ if not rows or len(rows)>50 or any(EXT_FORUM_CONFIG.get(r[6],{}).get('kind') not in ('auction','start') for r in rows):return None
+ # Multiple source listings are allowed only if they point to the exact
+ # same current observation and status. Never resurrect an older paired body.
+ current={tuple(r[:6]) for r in rows}
+ if len(current)!=1:return None
+ provider,rev,status,pid,date,token=next(iter(current))
+ if not isinstance(status,str) or not re.fullmatch('[1-9][0-9]{0,19}',pid or ''):return None
  if not now-7*86400<=editorial_basis_stamp(date,'auction',now)<=now or forum_detail_exact_band(date,now)=='not_exact':return None
- facts=[dict(kind=k,value=v) for k,v in c.execute("SELECT kind,value FROM knowledge_forum_facts WHERE token=? AND kind IN ('auction_start_bid_mentioned','auction_step_mentioned')",(token,))]
+ kinds=['auction_start_bid_mentioned','auction_step_mentioned']
+ if os.environ.get('ARZPULSE_AUCTION_SCHEDULE_PREVIEW')=='local-db-fixture-v1':
+  kinds.extend(['auction_start_time_mentioned','auction_end_time_mentioned','auction_lot_object_mentioned','auction_round_mentioned'])
+ facts=[dict(kind=k,value=v) for k,v in c.execute("SELECT kind,value FROM knowledge_forum_facts WHERE token=? AND kind IN ("+','.join('?' for _ in kinds)+") ORDER BY kind,value",[token,*kinds])]
+ if len(kinds)>2:
+  from cases.brief.auction_schedule import coherent_terms
+  facts=coherent_terms(facts)
  state='open' if status=='Открыта' or status.startswith('Открыта · ') else 'closed' if status=='Закрыта' or status.startswith('Закрыта · ') else 'unknown'
  if state=='unknown':return None
  return dict(source_url=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}',source_date=date,source_revision=rev,source_token=token,thread_state=state,terms=facts,authority_verified=False,publication_ready=False)
-
 def auction_editorial_packet(c,eid,now):
  if not isinstance(eid,str) or not re.fullmatch(r'forum:[1-9][0-9]{0,19}',eid):return None
  tid=eid.split(':',1)[1]

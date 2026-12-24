@@ -27,10 +27,26 @@ def read_auction_readiness(app,c,event_id,revision,now):
  common=["lot_object_id_unverified","round_unverified","authority_unverified"]
  missing_open=common+["in_game_address_unverified","schedule_timezone_unverified","eligibility_unverified","rarity_unverified"]
  missing_result=common+["winner_game_id_unverified","ownership_not_inferred"]
+ # Current exact statement only. A scheduled closing time in the first
+ # post is not the final deadline until later changes are checked.
+ terms=(packet.get("opening") or {}).get("terms",[])
+ def term_refs(kind):
+  texts={"В первом посте "+str(app.editorial_draft_fact_text(x["kind"],x["value"])) for x in terms if x["kind"]==kind}
+  return [f["ref"] for f in card["facts"] if f["section"]=="opening" and f["attributed_text"] in texts]
+ end_refs=term_refs("auction_end_time_mentioned")
+ start_refs=term_refs("auction_start_time_mentioned")
+ object_refs=term_refs("auction_lot_object_mentioned")
+ round_refs=term_refs("auction_round_mentioned")
+ if end_refs and start_refs:missing_open.remove("schedule_timezone_unverified")
+ # IDs/rounds are still attributed, not independently verified; explain
+ # that a value is present instead of asserting its absence.
+ if object_refs:missing_open.append("stated_object_not_independently_verified")
+ if round_refs:missing_open.append("stated_round_not_independently_verified")
+
  if not packet.get("opening"):missing_open.append("opening_statement_missing")
  if not packet.get("complete_fields"):missing_result.append("explicit_result_incomplete")
  if any(x.get("currency_symbol_unspecified") for x in packet.get("evidence",[])):missing_result.append("currency_type_unspecified")
- rules=[_rule("C01",opening,missing_open),_rule("C02",opening,common+["deadline_unverified","last_extension_unverified"]),
+ rules=[_rule("C01",opening,missing_open),_rule("C02",end_refs,common+(["stated_deadline_not_final"] if end_refs else ["deadline_unverified"])+["last_extension_unverified"]),
         _rule("C03",opening,common+["sequential_valid_bid_timestamps_missing"]),
         _rule("C04",result,missing_result),_rule("C05",(),common+["explicit_prior_round_or_cancellation_missing"]),
         _rule("C06",(),["verified_comparable_final_results_missing","bounded_period_unknown"]),

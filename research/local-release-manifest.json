@@ -4,13 +4,18 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 720857,
-      "sha256": "75f29bf1431df59215fcc77a9d15356762ecae03493c09906ad27f4a9484db42"
+      "bytes": 723288,
+      "sha256": "58179a4bb4d43d901ceaf26a9778b5c1fa7bd144e834dbbbc5ddf9d11ed7895f"
     },
     {
       "path": "cases/brief/__init__.py",
       "bytes": 17367,
       "sha256": "05b8f465c4bcee18e6de656dae5c5761df4b87be5965359f27f367e519828dc5"
+    },
+    {
+      "path": "cases/brief/auction_schedule.py",
+      "bytes": 5258,
+      "sha256": "82b40189e5f2eb5b2577828ac814828bb1a4c25c840624eaa686bbe9085d6f15"
     },
     {
       "path": "cases/brief/complaint_render.py",
@@ -189,8 +194,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 33779,
-      "sha256": "2f47438454220ca0ab990285ce8f0682f0bedbb37f89f0c943728dee3e9ea499"
+      "bytes": 34220,
+      "sha256": "27f7985ced6d55bce46958940b4ea91f409424fccb181b27f674c25fd5642e6f"
     },
     {
       "path": "events/__init__.py",
@@ -429,8 +434,8 @@
     },
     {
       "path": "radar_v1/rules/observed_readiness.py",
-      "bytes": 11511,
-      "sha256": "ffda11bd8f30dfc5007bec10382b046a6936f99fad731a5fbd11b3ae8b437819"
+      "bytes": 12591,
+      "sha256": "0102e0b98a3e01701a608f30402ac7ea71ba92b5a748dddf47192f01ae9aa917"
     },
     {
       "path": "radar_v1/rules/official.py",
@@ -512,7 +517,8 @@
     "ARZPULSE_EDITORIAL_WORKSPACE": false,
     "ARZPULSE_COMPLAINT_V1_PREVIEW": false,
     "ARZPULSE_CASEV1_PREVIEW": false,
-    "ARZPULSE_RADAR_V1_PREVIEW": false
+    "ARZPULSE_RADAR_V1_PREVIEW": false,
+    "ARZPULSE_AUCTION_SCHEDULE_PREVIEW": false
   },
   "requires_separately_reviewed_runtime_config": true,
   "production_deploy_authorized": false,

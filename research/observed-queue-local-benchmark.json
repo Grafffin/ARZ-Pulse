@@ -1,0 +1,24 @@
+{
+  "mode": "synthetic_ingest_actual_local_sqlite",
+  "case_count": 100,
+  "queued_jobs": 100,
+  "blocked_jobs": 300,
+  "completed_unique": 100,
+  "duplicate_results": 0,
+  "workers": 2,
+  "worker_completed_counts": [
+    51,
+    49
+  ],
+  "submit_total_ms": 409.915,
+  "drain_total_ms": 995.208,
+  "p50_local_job_ms": 18.69,
+  "p95_local_job_ms": 26.295,
+  "source_invalidated_cases": 100,
+  "superseded_jobs": 400,
+  "retained_stale_results": 0,
+  "refresh_total_ms": 91.465,
+  "external_calls": 0,
+  "production_data": false,
+  "publication_ready": false
+}

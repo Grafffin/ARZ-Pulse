@@ -91,11 +91,24 @@ with tempfile.TemporaryDirectory() as tmp:
    opened=json.loads(get('?'+urlencode(dict(filtered,entry='radar'))))
    assert opened['card']['kind']=='official_story' and opened['dependencies']['projection_token']==review_token
    assert json.loads(get('?'+urlencode(dict(filtered,revision='0'*64,entry='radar'))))['card'] is None
+   from cases.research.observed_basis import read_current_basis
+   from cases.research.observed_queue import ObservedQueue,work_one,refresh_cases
+   qwork=ObservedQueue(m.DATA/'workspace-observed-queue-fixture.db')
+   def read_job(key,stamp):
+    with m.db() as c:
+     m.external_yt_attach(c);c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+     return read_current_basis(m,c,key,stamp)
+   sb=read_job(review_key,now);assert sb and sb['revision']==review_revision
+   assert qwork.sync(sb,now,0)['state']=='queued'
+   assert work_one(qwork,read_job,lambda:now)['state']=='done'
+   assert work_one(qwork,read_job,lambda:now)['state']=='idle'
    # Direct review-link access must never reopen a dismissed current story.
    with m.db() as c:
     c.execute("INSERT INTO knowledge_story_review(story_id,review_token,state,updated) VALUES(?,?,'dismissed',?)",(sid,review_revision,now))
    try:
     assert json.loads(get('?'+urlencode(dict(filtered,entry='radar'))))['card'] is None
+    assert refresh_cases(qwork,read_job,lambda:now)['counts']=={'source_unavailable':1}
+    assert all(r['state']=='superseded' for r in qwork.rows(review_key))
    finally:
     with m.db() as c:c.execute("DELETE FROM knowledge_story_review WHERE story_id=? AND review_token=?",(sid,review_revision))
    stale=json.loads(get('?'+urlencode(dict(id='story:'+sid,revision='0'*64,kind='official_story',format='json'))))

@@ -1,0 +1,240 @@
+"""P27/P29 durable fixture work queue for actual current case plans.
+
+Local projection verification and local mechanic context are the ONLY
+executors. Unknown/external/manual work is blocked without a due date.
+No production queue, collection, network, model, identity search, publishing.
+A separate DB stores only bounded references/statuses, never raw bodies.
+"""
+from __future__ import annotations
+from contextlib import contextmanager,closing
+from pathlib import Path
+import sqlite3,secrets,json
+from cases.brief.dependencies import digest,TOKEN
+from .observed_basis import verify_basis,valid_key,valid_revision,read_current_basis
+OPERATIONS=frozenset(("review_conflict","obtain_original","obtain_reply","resolve_reply_id","review_current_reply",
+    "verify_authority","check_rule_version","review_local_mechanic_context","check_local_mechanic_context",
+    "verify_case_local_game_scope","verify_auction_result","verify_transfer","verify_auction_stage",
+    "verify_latest_deadline","verify_lot_and_round","verify_patch_implementation","verify_original_article",
+    "verify_effective_execution","verify_conditions","review_video_pointer"))
+REVALIDATE="revalidate_case_projection"
+EXECUTABLE=frozenset((REVALIDATE,"review_local_mechanic_context"))
+STATES=("queued","running","retry","done","blocked","superseded")
+MAX_CASES=200
+MAX_JOBS=10000
+MAX_LOG=50000
+RETRY=(60,300,1800)
+class QueueLimit(ValueError):pass
+
+def _now(now):
+    if type(now) is not int or not 1<=now<=4102444800:raise ValueError("queue_time")
+def _generation(n):
+    if type(n) is not int or not 0<=n<=2**31-1:raise ValueError("queue_generation")
+def expected_jobs(basis):
+    b=verify_basis(basis);tasks=b["plan"]["tasks"]
+    if not isinstance(tasks,list) or len(tasks)>10:raise ValueError("task_bounds")
+    result=[dict(operation=REVALIDATE,priority=110,state="queued",reason="local_projection_recheck")]
+    seen=set()
+    for task in tasks:
+        op=task.get("operation");priority=task.get("priority")
+        if op not in OPERATIONS or op in seen or type(priority) is not int or not 1<=priority<=100 or task.get("external_execution_allowed") is not False:raise ValueError("unknown_or_invalid_operation")
+        seen.add(op)
+        state="queued" if op=="review_local_mechanic_context" and task["state"]=="local_ready" else "blocked"
+        reason=task["reason"] if state=="blocked" else "local_context_recheck"
+        result.append(dict(operation=op,priority=priority,state=state,reason=reason))
+    return result
+
+class ObservedQueue:
+    def __init__(self,path,*,initialize=True):
+        self.path=Path(path)
+        # Explicit fixture DB path; no accidental replacement of collector DB.
+        if self.path.name!="workspace-observed-queue-fixture.db" or self.path.is_symlink():raise ValueError("fixture_queue_required")
+        if initialize:
+            with closing(sqlite3.connect(self.path,timeout=10)) as c,c:
+                c.executescript("""
+                  CREATE TABLE IF NOT EXISTS observed_cases(case_key TEXT PRIMARY KEY,revision TEXT NOT NULL,projection TEXT NOT NULL,plan_digest TEXT NOT NULL,fingerprint TEXT NOT NULL,generation INTEGER NOT NULL,observed_at INTEGER NOT NULL,state TEXT NOT NULL,check_seq INTEGER NOT NULL);
+                  CREATE TABLE IF NOT EXISTS observed_jobs(id TEXT PRIMARY KEY,case_key TEXT NOT NULL,generation INTEGER NOT NULL,revision TEXT NOT NULL,fingerprint TEXT NOT NULL,operation TEXT NOT NULL,priority INTEGER NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,due INTEGER,attempts INTEGER NOT NULL DEFAULT 0,lease TEXT,lease_until INTEGER,result TEXT,updated INTEGER NOT NULL);
+                  CREATE INDEX IF NOT EXISTS observed_jobs_ready ON observed_jobs(state,due,priority,id);
+                  CREATE INDEX IF NOT EXISTS observed_jobs_case ON observed_jobs(case_key,generation);
+                  CREATE TABLE IF NOT EXISTS observed_queue_log(seq INTEGER PRIMARY KEY AUTOINCREMENT,job_id TEXT NOT NULL,state TEXT NOT NULL,reason TEXT NOT NULL,ts INTEGER NOT NULL);
+                """)
+    @contextmanager
+    def _tx(self):
+        with closing(sqlite3.connect(self.path,timeout=10,isolation_level=None)) as c:
+            c.row_factory=sqlite3.Row;c.execute("BEGIN IMMEDIATE")
+            try:yield c;c.commit()
+            except BaseException:c.rollback();raise
+    @contextmanager
+    def _read(self):
+        with closing(sqlite3.connect(self.path.resolve().as_uri()+"?mode=ro",uri=True)) as c:
+            c.row_factory=sqlite3.Row;c.execute("PRAGMA query_only=ON");c.execute("BEGIN")
+            yield c
+    def _log(self,c,id,state,reason,now):
+        if c.execute("SELECT count(*) FROM observed_queue_log").fetchone()[0]>=MAX_LOG:raise QueueLimit("fixture_log_limit")
+        c.execute("INSERT INTO observed_queue_log(job_id,state,reason,ts) VALUES(?,?,?,?)",(id,state,reason,now))
+    def current(self,key):
+        if not valid_key(key):raise ValueError("case_key")
+        with self._read() as c:
+            row=c.execute("SELECT * FROM observed_cases WHERE case_key=?",(key,)).fetchone()
+            return dict(row) if row else None
+    def _next_check(self,c):
+        return c.execute("SELECT coalesce(max(check_seq),0)+1 FROM observed_cases").fetchone()[0]
+    def _supersede(self,c,key,now,reason):
+        rows=c.execute("SELECT id FROM observed_jobs WHERE case_key=? AND state<>'superseded'",(key,)).fetchall()
+        c.execute("UPDATE observed_jobs SET state='superseded',reason=?,due=NULL,lease=NULL,lease_until=NULL,result=NULL,updated=? WHERE case_key=? AND state<>'superseded'",(reason,now,key))
+        for row in rows:self._log(c,row[0],"superseded",reason,now)
+    def sync(self,basis,now,expected_generation):
+        _now(now);_generation(expected_generation);b=verify_basis(basis);jobs=expected_jobs(b);key=b["case_key"]
+        with self._tx() as c:
+            old=c.execute("SELECT * FROM observed_cases WHERE case_key=?",(key,)).fetchone()
+            gen=old["generation"] if old else 0
+            if gen!=expected_generation:return dict(state="generation_conflict",generation=gen)
+            if old and (now<old["observed_at"] or not key.startswith("story:") and int(b["revision"])<int(old["revision"])):
+                return dict(state="stale_input",generation=gen)
+            if old and old["state"]=="active" and old["fingerprint"]==b["fingerprint"]:
+                c.execute("UPDATE observed_cases SET observed_at=?,check_seq=? WHERE case_key=?",(now,self._next_check(c),key))
+                return dict(state="duplicate",generation=gen)
+            if not old and c.execute("SELECT count(*) FROM observed_cases").fetchone()[0]>=MAX_CASES:raise QueueLimit("fixture_case_limit")
+            if c.execute("SELECT count(*) FROM observed_jobs").fetchone()[0]+len(jobs)>MAX_JOBS:raise QueueLimit("fixture_job_limit")
+            if old:self._supersede(c,key,now,"current_case_basis_changed")
+            gen+=1
+            c.execute("INSERT OR REPLACE INTO observed_cases VALUES(?,?,?,?,?,?,?,?,?)",(key,b["revision"],b["projection"],b["plan_digest"],b["fingerprint"],gen,now,"active",self._next_check(c)))
+            for job in jobs:
+                jid=digest([key,gen,b["fingerprint"],job["operation"]])
+                c.execute("INSERT INTO observed_jobs(id,case_key,generation,revision,fingerprint,operation,priority,state,reason,due,updated) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                          (jid,key,gen,b["revision"],b["fingerprint"],job["operation"],job["priority"],job["state"],job["reason"],now if job["state"]=="queued" else None,now))
+                self._log(c,jid,job["state"],job["reason"],now)
+            return dict(state="queued",generation=gen)
+    def unavailable(self,key,now,expected_generation):
+        _now(now);_generation(expected_generation)
+        if not valid_key(key):raise ValueError("case_key")
+        with self._tx() as c:
+            old=c.execute("SELECT * FROM observed_cases WHERE case_key=?",(key,)).fetchone()
+            if not old or old["generation"]!=expected_generation or now<old["observed_at"]:return False
+            if old["state"]=="unavailable":
+                c.execute("UPDATE observed_cases SET observed_at=?,check_seq=? WHERE case_key=?",(now,self._next_check(c),key))
+                return True
+            self._supersede(c,key,now,"current_basis_unavailable")
+            c.execute("UPDATE observed_cases SET state='unavailable',generation=generation+1,observed_at=?,check_seq=? WHERE case_key=?",(now,self._next_check(c),key))
+            return True
+    def lease(self,now,seconds=30):
+        _now(now)
+        if type(seconds) is not int or not 1<=seconds<=120:raise ValueError("lease_bounds")
+        with self._tx() as c:
+            expired=c.execute("SELECT id,operation,attempts FROM observed_jobs WHERE state='running' AND lease_until<=? LIMIT 100",(now,)).fetchall()
+            for row in expired:
+                state="queued" if row["operation"] in EXECUTABLE and row["attempts"]<=len(RETRY) else "blocked"
+                c.execute("UPDATE observed_jobs SET state=?,reason='lease_expired',due=?,lease=NULL,lease_until=NULL,updated=? WHERE id=?",(state,now if state=="queued" else None,now,row["id"]))
+                self._log(c,row["id"],state,"lease_expired",now)
+            row=c.execute("""SELECT j.* FROM observed_jobs j JOIN observed_cases k ON j.case_key=k.case_key
+                 AND j.generation=k.generation AND j.fingerprint=k.fingerprint AND k.state='active'
+                 WHERE j.state IN ('queued','retry') AND j.due<=? AND j.operation IN (?,?)
+                 ORDER BY j.priority DESC,j.due,j.id LIMIT 1""",(now,*sorted(EXECUTABLE))).fetchone()
+            if row is None:return None
+            token=secrets.token_hex(16)
+            c.execute("UPDATE observed_jobs SET state='running',reason='local_read_leased',lease=?,lease_until=?,attempts=attempts+1,updated=? WHERE id=?",(token,now+seconds,now,row["id"]))
+            self._log(c,row["id"],"running","local_read_leased",now)
+            return dict(c.execute("SELECT * FROM observed_jobs WHERE id=?",(row["id"],)).fetchone())
+    def finish(self,job,basis,now):
+        _now(now);b=verify_basis(basis)
+        if job["case_key"]!=b["case_key"] or job["fingerprint"]!=b["fingerprint"] or job["revision"]!=b["revision"]:return False
+        operation=job["operation"]
+        if operation not in EXECUTABLE:return False
+        if operation=="review_local_mechanic_context" and (not b["context"] or b["context"]["state"]!="context_found"):return False
+        result=dict(status="local_snapshot_rechecked" if operation==REVALIDATE else "local_context_rechecked",
+                    projection=b["projection"],plan_digest=b["plan_digest"],context_digest=b["context"]["digest"] if b["context"] else None,
+                    typed_fact_count=len(b["card"]["facts"]),context_count=len(b["context"]["mechanic_context"]) if b["context"] else 0,
+                    publication_ready=False,confirmed_event=False)
+        if not 0<=result["typed_fact_count"]<=100 or not 0<=result["context_count"]<=3:raise ValueError("local_result_bounds")
+        with self._tx() as c:
+            row=c.execute("""SELECT j.* FROM observed_jobs j JOIN observed_cases k ON j.case_key=k.case_key
+               AND j.generation=k.generation AND j.fingerprint=k.fingerprint AND k.state='active'
+               WHERE j.id=? AND j.state='running' AND j.lease=? AND j.lease_until>?""",(job["id"],job["lease"],now)).fetchone()
+            if not row or row["operation"]!=operation or row["fingerprint"]!=b["fingerprint"]:return False
+            c.execute("UPDATE observed_jobs SET state='done',reason=?,result=?,due=NULL,lease=NULL,lease_until=NULL,updated=? WHERE id=?",(result["status"],json.dumps(result,sort_keys=True),now,row["id"]))
+            self._log(c,row["id"],"done",result["status"],now);return True
+    def retry(self,job,now):
+        _now(now)
+        with self._tx() as c:
+            row=c.execute("""SELECT j.* FROM observed_jobs j JOIN observed_cases k ON j.case_key=k.case_key
+               AND j.generation=k.generation AND j.fingerprint=k.fingerprint AND k.state='active'
+               WHERE j.id=? AND j.state='running' AND j.lease=? AND j.lease_until>?""",(job["id"],job["lease"],now)).fetchone()
+            if not row or row["operation"] not in EXECUTABLE:return False
+            due=now+RETRY[row["attempts"]-1] if 1<=row["attempts"]<=len(RETRY) else None
+            state="retry" if due is not None else "blocked"
+            c.execute("UPDATE observed_jobs SET state=?,reason='local_snapshot_error',due=?,lease=NULL,lease_until=NULL,updated=? WHERE id=?",(state,due,now,row["id"]))
+            self._log(c,row["id"],state,"local_snapshot_error",now);return state
+    def defer_failed_check(self,key,generation,now):
+        _now(now);_generation(generation)
+        if not valid_key(key):raise ValueError("case_key")
+        with self._tx() as c:
+            return c.execute("UPDATE observed_cases SET check_seq=? WHERE case_key=? AND generation=?",(self._next_check(c),key,generation)).rowcount==1
+    def cases_for_refresh(self,limit=20):
+        if type(limit) is not int or not 1<=limit<=50:raise ValueError("case_limit")
+        with self._read() as c:
+            return [dict(x) for x in c.execute("SELECT * FROM observed_cases ORDER BY check_seq,case_key LIMIT ?",(limit,))]
+    def cases(self,limit=20):
+        if type(limit) is not int or not 1<=limit<=50:raise ValueError("case_limit")
+        with self._read() as c:
+            return [dict(x) for x in c.execute("SELECT * FROM observed_cases ORDER BY observed_at DESC,case_key LIMIT ?",(limit,))]
+    def rows(self,key,limit=100):
+        if not valid_key(key) or type(limit) is not int or not 1<=limit<=200:raise ValueError("job_limit")
+        with self._read() as c:
+            return [dict(r) for r in c.execute("SELECT * FROM observed_jobs WHERE case_key=? ORDER BY generation DESC,priority DESC,id LIMIT ?",(key,limit))]
+    def generation_rows(self,key,generation):
+        if not valid_key(key):raise ValueError("case_key")
+        _generation(generation)
+        with self._read() as c:
+            return [dict(r) for r in c.execute("SELECT * FROM observed_jobs WHERE case_key=? AND generation=? ORDER BY priority DESC,id LIMIT 11",(key,generation))]
+    def log(self,limit=50):
+        if type(limit) is not int or not 1<=limit<=200:raise ValueError("log_limit")
+        with self._read() as c:
+            return [dict(r) for r in c.execute("SELECT * FROM observed_queue_log ORDER BY seq DESC LIMIT ?",(limit,))]
+
+def work_one(queue,read_current,clock,lease_seconds=30):
+    """Run one safe local operation. Recheck before and after the read.
+    The queue DB and source DB are separate; late results are never used as
+    current without a fresh read-side fingerprint validation.
+    """
+    now=clock();job=queue.lease(now,lease_seconds)
+    if job is None:return dict(state="idle",external_calls=0)
+    key=job["case_key"];gen=job["generation"]
+    def reconcile(b):
+        if b is None:
+            ok=queue.unavailable(key,clock(),gen)
+            return dict(state="source_unavailable" if ok else "generation_conflict",external_calls=0)
+        if b["fingerprint"]!=job["fingerprint"]:
+            r=queue.sync(b,clock(),gen)
+            return dict(state=r["state"],basis_changed=True,external_calls=0)
+        return None
+    try:
+        before=read_current(key,clock())
+        if before is not None:verify_basis(before)
+        changed=reconcile(before)
+        if changed:return changed
+        # Both registered operations perform only a local typed projection read.
+        after=read_current(key,clock())
+        if after is not None:verify_basis(after)
+        changed=reconcile(after)
+        if changed:return changed
+        return dict(state="done" if queue.finish(job,after,clock()) else "lease_or_generation_lost",operation=job["operation"],external_calls=0)
+    except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        return dict(state=queue.retry(job,clock()) or "lease_or_generation_lost",external_calls=0)
+
+def refresh_cases(queue,read_current,clock,limit=20):
+    """Bounded fair refresh even when every executable job was completed.
+    Source unavailability supersedes all previous work; no renewal of an
+    unchanged plan, no source fetch. Failures are not claims of deletion.
+    """
+    from collections import Counter
+    counts=Counter()
+    for current in queue.cases_for_refresh(limit):
+        key=current["case_key"];gen=current["generation"];now=clock()
+        try:
+            basis=read_current(key,now)
+            if basis is None:
+                state="source_unavailable" if queue.unavailable(key,now,gen) else "generation_conflict"
+            else:state=queue.sync(basis,now,gen)["state"]
+        except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            queue.defer_failed_check(key,gen,now);state="local_check_unavailable"
+        counts[state]+=1
+    return dict(counts=dict(sorted(counts.items())),external_calls=0,publication_ready=False)

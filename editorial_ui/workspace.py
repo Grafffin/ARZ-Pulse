@@ -37,8 +37,8 @@ def visible_rows(desk,params):
 
 def _nav(section):
     lines=[("desk","Сегодня","/editorial-workspace-v1"),("radar","Радар","/editorial-workspace-v1?section=radar"),("checks","Проверки","/editorial-workspace-v1?section=checks"),
-           ("sources","Ещё","/editorial-workspace-v1?section=sources"),("all","Все истории","/?page=editorial"),("sourceadmin","Источники","/?page=sources"),("analytics","Аналитика","/editorial-workspace-v1?section=analytics"),("selection","Подборка","/editorial-workspace-v1?section=selection"),("system","Система","/editorial-model-state")]
-    return '<nav class="nav" aria-label="Основная навигация"><div class="brand">ARZ <b>Pulse</b><p class="muted">Редакция</p></div>'+''.join('<a '+('class="desktop-only" ' if i in ("all","sourceadmin","system","analytics","selection") else '')+('aria-current="page" ' if i==section else '')+'href="'+e(url)+'">'+e(label)+'</a>' for i,label,url in lines)+'</nav>'
+           ("sources","Ещё","/editorial-workspace-v1?section=sources"),("all","Все истории","/?page=editorial"),("sourceadmin","Источники","/?page=sources"),("analytics","Аналитика","/editorial-workspace-v1?section=analytics"),("selection","Подборка","/editorial-workspace-v1?section=selection"),("investigations","Расследования","/editorial-workspace-v1?section=investigations"),("system","Система","/editorial-model-state")]
+    return '<nav class="nav" aria-label="Основная навигация"><div class="brand">ARZ <b>Pulse</b><p class="muted">Редакция</p></div>'+''.join('<a '+('class="desktop-only" ' if i in ("all","sourceadmin","system","analytics","selection","investigations") else '')+('aria-current="page" ' if i==section else '')+'href="'+e(url)+'">'+e(label)+'</a>' for i,label,url in lines)+'</nav>'
 
 def _filter(p):
     def options(vals,key):
@@ -62,12 +62,12 @@ SECTION_LABELS={"original":"Исходное заявление","current_reply"
 def _fact(f):
     return '<div class="fact"><small>'+e(SECTION_LABELS.get(f["section"],"Наблюдение"))+'</small><p>'+e(f["attributed_text"])+'</p><a href="'+e(f["source_url"])+'" rel="noreferrer">Точный пост</a> <small>'+e(f["source_date"])+'</small></div>'
 
-def _detail(card,params,context=None,review=None,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None):
+def _detail(card,params,context=None,review=None,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,queue_action=None):
     if not card:
         if draft_error=="source_conflict":
             return '<a class="button secondary" href="'+e(href(params,id=None,revision=None,entry=None))+'">Вернуться к списку</a>'+draft_html(None,draft_error)
         return empty("Дело недоступно или изменилось","Вернитесь в список и откройте текущую версию.",href(params,id=None,revision=None,entry=None),"Вернуться")
-    if card.get("schema")=="observed_research_card.v1":return observed_detail(card,params,readiness,presentation,draft,draft_error,observed_context,research_plan,plan_error,review)
+    if card.get("schema")=="observed_research_card.v1":return observed_detail(card,params,readiness,presentation,draft,draft_error,observed_context,research_plan,plan_error,review,queue_action)
     back=href(params,id=None,revision=None,entry=None)
     critical=card["state"]=="conflict_review"
     text='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(card["headline"])+'</h2><p class="muted">Причина интереса: '+e("Ответ с контекстом" if card.get("why_interesting") else "Проверка текущих свидетельств")+'</p></div>'
@@ -82,6 +82,9 @@ def _detail(card,params,context=None,review=None,readiness=None,presentation=Non
     if card.get("change"):text+='<div class="notice">Ответ изменился. Предыдущая версия — только история.</div>'
     text+='</section>'
     text+=draft_html(draft,draft_error)+actual_context_html(observed_context)+plan_html(research_plan,plan_error)
+    if queue_action:
+        from .investigations import action_html
+        text+=action_html(queue_action)
     if readiness is not None:text+=readiness_html(readiness,card)
     if context is not None:text+=context_html(context)
     if review is not None:text+=review_html(card,review,params)
@@ -116,11 +119,14 @@ def sources_html(sources,diagnostics=None):
         out+='<div class="fact"><strong>'+e(r["id"])+'</strong><p>'+e(r["state"])+'</p><small>'+e(r.get("detail",""))+'</small></div>'
     return out+'</section><a class="button secondary" href="/?page=external">Управление источниками</a>'
 
-def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None,analytics=None,readiness=None,presentation=None,intake=None,forum_worklist=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,selection=None):
+def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None,analytics=None,readiness=None,presentation=None,intake=None,forum_worklist=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,selection=None,investigations=None,queue_action=None,queue_csrf=None):
     section=params.get("section","desk")
-    title={"desk":"Сегодня","checks":"Проверки","sources":"Покрытие и сбор","analytics":"Качество и аналитика","radar":"Радар · ранние сигналы","selection":"Подборка для проверки"}[section]
+    title={"desk":"Сегодня","checks":"Проверки","sources":"Покрытие и сбор","analytics":"Качество и аналитика","radar":"Радар · ранние сигналы","selection":"Подборка для проверки","investigations":"Расследования"}[section]
     body='<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARZ Pulse · '+e(title)+'</title><style>'+CSS+'</style></head><body><div class="shell">'+_nav(section)+'<main class="main"><header class="top"><div><p class="muted">Закрытый локальный стенд · публикация отключена</p><h1>'+e(title)+'</h1></div><div class="actions"><a class="button secondary" href="/editorial-workspace-v1?section=selection">Сравнить подборку</a><a class="button secondary" href="/editorial-desk">Прежний вид</a></div></header>'
-    if section=="selection":
+    if section=="investigations":
+        from .investigations import html as investigations_html
+        body+=investigations_html(investigations,queue_csrf)
+    elif section=="selection":
         from .selection_render import selection_html
         body+=selection_html(selection)
     elif section=="radar":
@@ -128,14 +134,14 @@ def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=N
         body+=radar_html(intake)
     elif section=="checks":
         from .forum_worklist_render import html as forum_worklist_html
-        body+=forum_worklist_html(forum_worklist)+checks_html(queue)
+        body+=forum_worklist_html(forum_worklist)+checks_html(queue)+'<a class="button secondary" href="/editorial-workspace-v1?section=investigations">Локальная очередь расследований</a>'
     elif section=="sources":body+=sources_html(sources,diagnostics)
     elif section=="analytics":
         from .analytics import analytics_html
         body+=analytics_html(analytics)+'<section class="card"><h2>Текущий локальный список</h2><p>Приоритет: '+str(len(desk.get("primary",[])))+' · Проверка: '+str(len(desk.get("research",[])))+'</p><p class="muted">Это показанные материалы, не знаменатель обнаружения.</p><a class="button secondary" href="/editorial-workspace-v1?section=sources">Покрытие и расходы</a></section>'
     else:
         selected=bool(params.get("id"))
-        body+=_filter(params)+'<div class="panels'+(' selected-detail' if selected else '')+'"><div class="pane listpane"><div class="sectionhead"><h2>В работе редакции</h2><small class="numbers">'+str(len(visible_rows(desk,params)))+' материалов</small></div>'+_rows(desk,params)+'</div><div class="pane">'+(_detail(card,params,context,review,readiness,presentation,draft,draft_error,observed_context,research_plan,plan_error) if selected else empty("Выберите историю","Откройте карточку, чтобы увидеть основания и следующий шаг."))+'</div></div>'
+        body+=_filter(params)+'<div class="panels'+(' selected-detail' if selected else '')+'"><div class="pane listpane"><div class="sectionhead"><h2>В работе редакции</h2><small class="numbers">'+str(len(visible_rows(desk,params)))+' материалов</small></div>'+_rows(desk,params)+'</div><div class="pane">'+(_detail(card,params,context,review,readiness,presentation,draft,draft_error,observed_context,research_plan,plan_error,queue_action) if selected else empty("Выберите историю","Откройте карточку, чтобы увидеть основания и следующий шаг."))+'</div></div>'
     return body+'</main></div></body></html>'
 
 
@@ -220,7 +226,7 @@ def readiness_html(view,card=None):
     return out+'</section>'
 
 
-def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None):
+def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None,queue_action=None):
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
     out='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(presentation.get("headline",LABEL.get(card["kind"],"История")))+'</h2><p class="muted">Только датированные, текущие наблюдения. Итог и фактическое исполнение отдельно.</p></div>'
@@ -234,6 +240,9 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
         out+='<details class="details"><summary>Видео — указатели для проверки</summary>'+''.join('<div class="fact"><a href="'+e(x["url"])+'" rel="noreferrer">Перейти к ролику</a><small> Содержание и независимость не проверены.</small></div>' for x in card["video_pointers"])+'</details>'
     out+='</section>'
     out+=draft_html(draft,draft_error)+actual_context_html(observed_context)+plan_html(research_plan,plan_error)
+    if queue_action:
+        from .investigations import action_html
+        out+=action_html(queue_action)
     if readiness:out+=readiness_html(readiness,card)
     if review is not None:out+=review_html(card,review,params)
     link=presentation.get("legacy_href")

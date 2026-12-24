@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 725125,
-      "sha256": "fbc76a767e60ac0d84926fe95e146df75a9dd444fa6c64e44b05063fe69a89ed"
+      "bytes": 729315,
+      "sha256": "ca1c105a1c8a285b70b831295679618d8eda018a43e2a73b2cfb0da800430917"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -148,9 +148,19 @@
       "sha256": "25dc477d371ccfb9c663450e11a75061f629e9412216a00adcb723e3ccf7e9bf"
     },
     {
+      "path": "cases/research/observed_basis.py",
+      "bytes": 3503,
+      "sha256": "b7a39d06fea8503033cb3d85e6932e2dac0fc7b123659e468e1b8b7fb78967d6"
+    },
+    {
       "path": "cases/research/observed_plan.py",
       "bytes": 8671,
       "sha256": "855c70ac4328237c5c141e5dd976785eb86bb4aa0cddd0b716a8565900487c51"
+    },
+    {
+      "path": "cases/research/observed_queue.py",
+      "bytes": 17125,
+      "sha256": "6132db98e99e52b2ae4a188a674adeb0edfc2b817c1a272f6055930b9a974743"
     },
     {
       "path": "cases/research/plan.py",
@@ -208,6 +218,11 @@
       "sha256": "ceeb45b53cf73cb89d17f555ab2bd3f50cec029d453419692a5aa73c611d1c4b"
     },
     {
+      "path": "editorial_ui/investigations.py",
+      "bytes": 9119,
+      "sha256": "55606ab4ad090ce9fd10670e86fcc4d38ffe1a224482bcfff2f55d77505c0071"
+    },
+    {
       "path": "editorial_ui/observed_research_render.py",
       "bytes": 8438,
       "sha256": "f3151f758cb2aa26a5859cd9ae18cc0d9b193359446e8f4e917e856cf2386e18"
@@ -234,8 +249,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 9521,
-      "sha256": "f2b0ca76f371d7cbcdda313e1c75950ffe28cb76eea264e09e0fc6ebf5a65958"
+      "bytes": 9830,
+      "sha256": "d52aa18a1948d9a4eb53f0d24cf78f18928dc974f90a0403a2e61d1e342e04ef"
     },
     {
       "path": "editorial_ui/review.py",
@@ -259,8 +274,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 37059,
-      "sha256": "a0a40ed6d67d5394ee9b93c4ce198d629a3d98eec73c379ab63b3ec2ee77c2b5"
+      "bytes": 37862,
+      "sha256": "dcde666e8ab743001850bb37a51d05e251d43944cbc1a377c7de6e090c5eb84b"
     },
     {
       "path": "events/__init__.py",
@@ -593,7 +608,8 @@
     "ARZPULSE_COMPLAINT_V1_PREVIEW": false,
     "ARZPULSE_CASEV1_PREVIEW": false,
     "ARZPULSE_RADAR_V1_PREVIEW": false,
-    "ARZPULSE_AUCTION_SCHEDULE_PREVIEW": false
+    "ARZPULSE_AUCTION_SCHEDULE_PREVIEW": false,
+    "ARZPULSE_OBSERVED_QUEUE_PREVIEW": false
   },
   "requires_separately_reviewed_runtime_config": true,
   "production_deploy_authorized": false,

@@ -108,6 +108,16 @@ with tempfile.TemporaryDirectory() as tmp:
    review_post('undo','fixture undo',rows[-1]['seq'],action_seq=rows[0]['seq'])
    assert journal.actions(review_key)[-1]['action']=='undo'
 
+   from cases.research.observed_basis import read_current_basis
+   from cases.research.observed_queue import ObservedQueue,work_one,refresh_cases
+   qwork=ObservedQueue(m.DATA/'workspace-observed-queue-fixture.db')
+   def read_job(key,stamp):
+    with m.db() as c:
+     if (m.DATA/'youtube-cache.db').is_file():m.external_yt_attach(c)
+     c.execute('PRAGMA query_only=ON');c.execute('BEGIN');return read_current_basis(m,c,key,stamp)
+   ab=read_job(review_key,now);assert ab and ab['revision']==str(rev)
+   assert qwork.sync(ab,now,0)['state']=='queued' and work_one(qwork,read_job,lambda:now)['state']=='done'
+   assert work_one(qwork,read_job,lambda:now)['state']=='idle'
    # Current conflicting result keeps the old draft unavailable, even at
    # the same editorial revision; direct case selection remains a warning.
    with m.db() as c:
@@ -124,6 +134,8 @@ with tempfile.TemporaryDirectory() as tmp:
     seq=journal.actions(review_key)[-1]['seq']
     review_post('defer','must not defer conflict',seq,status=409)
     assert journal.actions(review_key)[-1]['seq']==seq
+    assert refresh_cases(qwork,read_job,lambda:now)['counts']=={'source_unavailable':1}
+    assert all(r['state']=='superseded' and not r['result'] for r in qwork.rows(review_key))
 
    finally:
     with m.db() as c:c.execute("UPDATE auction_checks SET state=? WHERE post_id='11'",(prior,))

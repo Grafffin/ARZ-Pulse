@@ -4,7 +4,7 @@ import hashlib,json,argparse
 ROOT_FILES=("app.py","panel_ui.py","radar.py","semantic.py","ocr.py")
 PACKAGES=("cases","events","signals","radar_v1","quality","storage","editorial_ui")
 SCHEMAS=("case_v1.schema.json","event_v1.schema.json","signal_v1.schema.json","signal_engagement_v1.schema.json")
-FLAGS={"ARZPULSE_EDITORIAL_WORKSPACE":False,"ARZPULSE_COMPLAINT_V1_PREVIEW":False,"ARZPULSE_CASEV1_PREVIEW":False,"ARZPULSE_RADAR_V1_PREVIEW":False,"ARZPULSE_AUCTION_SCHEDULE_PREVIEW":False}
+FLAGS={"ARZPULSE_EDITORIAL_WORKSPACE":False,"ARZPULSE_COMPLAINT_V1_PREVIEW":False,"ARZPULSE_CASEV1_PREVIEW":False,"ARZPULSE_RADAR_V1_PREVIEW":False,"ARZPULSE_AUCTION_SCHEDULE_PREVIEW":False,"ARZPULSE_OBSERVED_QUEUE_PREVIEW":False}
 
 def manifest(root):
     root=Path(root).resolve();files=[]

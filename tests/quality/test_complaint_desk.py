@@ -124,3 +124,11 @@ class Desk(unittest.TestCase):
         for module,check in [(sample_plan,'extract'),(sample_plan_v2,'authority')]:
             data = module.export(db,now=page()['as_of'])
             self.assertEqual(desk([data])['checks'],{check:1})
+        from quality.original_gap import audit
+        a=sample_plan.export(db,now=page()['as_of'])
+        b=sample_plan_v2.export(db,now=page()['as_of'])
+        result=audit([a,b])
+        self.assertEqual(result['unique_identifiable_cases'],1)
+        self.assertEqual(result['usable_original_cases'],1)
+        self.assertEqual(result['primary_reasons'],{})
+        self.assertEqual(result,audit([b,a]))

@@ -1,0 +1,75 @@
+{
+  "schema": "arz_master_roadmap_fixture_v1",
+  "synthetic": true,
+  "epoch_utc": "2026-12-24T05:00:00Z",
+  "scenarios": [
+    {
+      "id": "complaint_reversal",
+      "roadmap_example": 1,
+      "steps": [
+        {"at": 0, "observations": [{"ref":"E1","source":"forum","kind":"thread_listing","server":"fixture_X","thread":"C1","title":"Бан за мелочь"}], "expected":{"decision":"watch","original_missing":true,"sanction_verified":false}},
+        {"at": 120, "observations": [{"ref":"E2","source":"forum","kind":"original","server":"fixture_X","thread":"C1","post":"P1","text":"Бан на 30 дней. Пункт 2.3."}], "expected":{"decision":"research","duration_mentioned_days":30,"sanction_verified":false}},
+        {"at": 300, "observations": [{"ref":"E3","source":"rules","kind":"rule_version","server":"fixture_X","rule":"2.3","min_days":3,"max_days":7,"exception":"repeat_offense","effective_at":-86400}], "expected":{"rule_comparison":"beyond_ordinary_range","exception_applies":null,"violation_verified":false}},
+        {"at": 480, "observations": [{"ref":"E4","source":"auction","kind":"winning_bid","server":"fixture_X","object":"house_1","amount":260000000,"currency":"SA$","subject_ref":"S1"},{"ref":"E4b","source":"registry","kind":"ownership","server":"fixture_Y","object":"house_2","subject_ref":"other_same_alias"}], "expected":{"cross_server_link":false,"asset_value":null,"winning_bid_is_ownership":false}},
+        {"at": 1200, "observations": [{"ref":"E5","source":"forum","kind":"reply","server":"fixture_X","thread":"C1","post":"P2","revision":1,"text":"Срок наказания сокращён до 7 дней.","authority":null,"relates_to":"E2"}], "expected":{"decision":"research","duration_mentioned_days":7,"authority_verified":false,"next_check":"authority"}},
+        {"at": 1500, "observations": [{"ref":"E6","source":"registry","kind":"authority_record","server":"fixture_X","relates_to":"E5","role":"fixture_administrator","effective_at":-86400,"authorized_scope":"C1"}], "expected":{"decision_reported":"reduced","duration_days":7,"execution_verified":false}},
+        {"at": 4200, "observations": [{"ref":"E7","source":"forum","kind":"appeal_open","server":"fixture_X","thread":"C2","relates_to":"E5"}], "expected":{"same_story":true,"appeal_pending":true,"final_outcome_hidden":true}},
+        {"at": 12600, "observations": [{"ref":"E8","source":"forum","kind":"decision_reversal","server":"fixture_X","thread":"C2","relates_to":"E5","authority_ref":"E6","text":"Блокировку отменили."}], "expected":{"decision_reported":"revoked","execution_verified":false,"asset_value":null}}
+      ]
+    },
+    {
+      "id":"video_copies_cross_server",
+      "roadmap_example":2,
+      "steps":[
+        {"at":0,"observations":[{"ref":"V1","source":"video","kind":"video_pointer","server":"fixture_X","origin":"O1","target":"fixture_Y/C1","content_verified":false},{"ref":"V2","source":"social","kind":"copies","origin":"O1","count":8},{"ref":"V3","source":"video","kind":"reuploads","origin":"O1","count":3}],"expected":{"publications":12,"independent_origins":1,"merge":false,"content_verified":false}},
+        {"at":60,"observations":[{"ref":"V4","source":"video","kind":"corrected_pointer","server":"fixture_X","origin":"O1","target":"fixture_X/C1","corrects":"V1","content_verified":false}],"expected":{"relationship":"cites","independent_confirmation":false}}
+      ]
+    },
+    {
+      "id":"market_median_vs_outlier",
+      "roadmap_example":3,
+      "steps":[
+        {"at":0,"observations":[{"ref":"M1","source":"market","kind":"offer_snapshot","server":"fixture_X","item":"reward_A","currency":"SA$","complete":true,"values":[9000000,10000000,10000000,10000000,11000000]}],"expected":{"median_offers":10000000}},
+        {"at":3600,"observations":[{"ref":"M2","source":"market","kind":"offer_snapshot","server":"fixture_X","item":"reward_A","currency":"SA$","complete":true,"values":[7000000,7500000,7500000,7500000,8000000]},{"ref":"M3","source":"official","kind":"reward_reissue_announcement","server":"fixture_X","item":"reward_A"}],"expected":{"median_offers":7500000,"change_percent":-25,"causality_verified":false,"price_kind":"offer"}},
+        {"at":3660,"observations":[{"ref":"M4","source":"market","kind":"snapshot_correction","corrects":"M2","server":"fixture_X","item":"reward_A","currency":"SA$","complete":false,"values":[7500000]}],"expected":{"decision":"watch","change_percent":null,"prior_comparison_withdrawn":true}}
+      ]
+    },
+    {
+      "id":"auction_rejected_bid_and_round",
+      "roadmap_example":4,
+      "steps":[
+        {"at":0,"observations":[{"ref":"A1","source":"forum","kind":"auction_opening","server":"fixture_X","lot":"L1","round":1,"start":20000000,"currency":"VC$"}],"expected":{"auction_state":"open","ownership_verified":false}},
+        {"at":1800,"observations":[{"ref":"A2","source":"forum","kind":"bid","server":"fixture_X","lot":"L1","round":1,"amount":88000000,"currency":"VC$"},{"ref":"A3","source":"forum","kind":"official_result","server":"fixture_X","lot":"L1","round":1,"amount":80000000,"currency":"VC$"}],"expected":{"decision":"research","result_conflict":true}},
+        {"at":1860,"observations":[{"ref":"A4","source":"forum","kind":"bid_rejected","relates_to":"A2","server":"fixture_X","lot":"L1","round":1}],"expected":{"result":80000000,"rejected_bid":88000000,"multiplier":4,"growth_percent":300,"ownership_verified":false}},
+        {"at":3600,"observations":[{"ref":"A5","source":"forum","kind":"auction_opening","server":"fixture_X","lot":"L1","round":2,"start":25000000,"currency":"VC$","relates_to":"A1"}],"expected":{"new_round":true,"previous_round_preserved":true}}
+      ]
+    },
+    {
+      "id":"official_reward_condition_change",
+      "roadmap_example":5,
+      "steps":[
+        {"at":0,"observations":[{"ref":"F1","source":"official","kind":"teaser","campaign":"C","date":null}],"expected":{"stories":1,"starts_at":null}},
+        {"at":60,"observations":[{"ref":"F2","source":"official","kind":"announcement","campaign":"C","starts_at":3600,"level_comparator":">=","level":3}],"expected":{"stories":1,"level_3_eligible":true}},
+        {"at":3600,"observations":[{"ref":"F3","source":"official","kind":"start","campaign":"C"}],"expected":{"stories":1,"stage":"started"}},
+        {"at":3660,"observations":[{"ref":"F4","source":"official","kind":"correction","campaign":"C","corrects":"F2","level_comparator":">","level":3}],"expected":{"stories":1,"level_3_eligible":false,"old_condition_withdrawn":true,"prior_reward_affected":null}}
+      ]
+    },
+    {
+      "id":"collection_outage_is_not_game_outage",
+      "roadmap_example":6,
+      "steps":[
+        {"at":0,"observations":[{"ref":"H1","source":"social","kind":"repost_signal","origin":"one_post","copies":5,"claim":"unavailable"},{"ref":"H2","source":"collector","kind":"all_providers_stale"}],"expected":{"game_outage_verified":false,"collector_warning":true,"independent_origins":1}},
+        {"at":600,"observations":[{"ref":"H3","source":"official","kind":"maintenance","server":"fixture_X","origin":"official"}],"expected":{"affected_servers":["fixture_X"],"project_wide_outage":false}}
+      ]
+    },
+    {
+      "id":"local_blacklist_scope_and_expiry",
+      "roadmap_example":7,
+      "steps":[
+        {"at":0,"observations":[{"ref":"B1","source":"forum","kind":"local_list_mention","server":"fixture_X","scope":"fixture_faction","type":"ЧС","duration_days":14},{"ref":"B2","source":"social","kind":"secondary_list_mention","server":"fixture_X","type":"ЧСП","relates_to":"B1"}],"expected":{"global_list_verified":false,"conflict":true}},
+        {"at":300,"observations":[{"ref":"B3","source":"forum","kind":"list_record","server":"fixture_X","scope":"fixture_faction","type":"ЧС","expires_at":1209600,"relates_to":"B1"}],"expected":{"active_list_type":"ЧС","scope":"fixture_faction","global_list_verified":false}},
+        {"at":1209601,"observations":[],"expected":{"active_list_type":null,"expired":true,"entry_deleted":null}}
+      ]
+    }
+  ]
+}

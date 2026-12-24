@@ -211,6 +211,7 @@ def editorial_init():
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_member_review(story_id TEXT NOT NULL,doc_id TEXT NOT NULL,token TEXT NOT NULL,state TEXT NOT NULL,updated INTEGER NOT NULL,PRIMARY KEY(story_id,doc_id,token))")
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_story_review_log(id INTEGER PRIMARY KEY AUTOINCREMENT,story_id TEXT NOT NULL,review_token TEXT NOT NULL,action TEXT NOT NULL,doc_id TEXT NOT NULL,observed INTEGER NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_forum_observations(id INTEGER PRIMARY KEY AUTOINCREMENT,provider TEXT NOT NULL,thread_id TEXT NOT NULL,post_id TEXT NOT NULL,source_revision INTEGER NOT NULL,role TEXT NOT NULL,token TEXT NOT NULL UNIQUE,shape TEXT NOT NULL,text_hash TEXT NOT NULL,visible_hash TEXT NOT NULL,source_date TEXT NOT NULL,observed INTEGER NOT NULL)")
+  c.execute("CREATE TABLE IF NOT EXISTS knowledge_forum_pair_conflicts(token TEXT PRIMARY KEY,kind TEXT NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_case_reply_observation(token TEXT PRIMARY KEY,authority_shape TEXT NOT NULL,body_family TEXT NOT NULL,crosscheck TEXT NOT NULL,comparison TEXT NOT NULL,observed INTEGER NOT NULL)")
   c.execute("CREATE INDEX IF NOT EXISTS knowledge_forum_thread ON knowledge_forum_observations(thread_id,source_revision)")
   c.execute("CREATE TABLE IF NOT EXISTS knowledge_forum_facts(token TEXT NOT NULL,kind TEXT NOT NULL,value TEXT NOT NULL,text_start INTEGER NOT NULL,text_end INTEGER NOT NULL,text_sha256 TEXT NOT NULL,visible_start INTEGER NOT NULL,visible_end INTEGER NOT NULL,visible_sha256 TEXT NOT NULL,PRIMARY KEY(token,kind,value))")
@@ -368,6 +369,7 @@ def editorial_reconcile(now):
   c.execute('DELETE FROM official_help_evidence WHERE observed<?',(now-90*86400,))
   c.execute('DELETE FROM auction_result_evidence WHERE observed<?',(now-30*86400,))
   c.execute('DELETE FROM forum_case_reply_observation WHERE observed<?',(now-30*86400,))
+  c.execute('DELETE FROM knowledge_forum_pair_conflicts WHERE token IN (SELECT token FROM knowledge_forum_observations WHERE observed<?)',(now-30*86400,))
   c.execute('DELETE FROM knowledge_forum_facts WHERE token IN (SELECT token FROM knowledge_forum_observations WHERE observed<?)',(now-30*86400,))
   c.execute('DELETE FROM knowledge_forum_observations WHERE observed<?',(now-30*86400,))
   c.execute("DELETE FROM editorial_checklist WHERE updated<? AND NOT EXISTS(SELECT 1 FROM editorial_events e WHERE e.event_id=editorial_checklist.event_id AND e.revision=editorial_checklist.revision)",(now-30*86400,))
@@ -5468,6 +5470,20 @@ def forum_shadow_v8_summary(c,now):
    totals['paired_both']+=bool(old and n)
  return dict(enabled=forum_shadow_v8_enabled(),available=True,version='forum_candidate_v8',current_observations=min(1000,len(rows)),pilot_limit=FORUM_SHADOW_V8_MAX_ROWS,retained_shadow_rows=c.execute('SELECT count(*) FROM knowledge_forum_shadow_v8').fetchone()[0],truncated=len(rows)>1000,roles=dict(roles),dates=dict(dates),totals=dict(totals),authority_verified=False,publication_ready=False)
 
+def forum_pair_duration_conflict(a,b):
+ # Distinct explicit durations for the same kind in two representations of
+ # one post are a review signal only. Convert units before comparison.
+ def durations(facts):
+  out={}
+  for kind,value in facts:
+   if kind!='penalty_duration_mentioned':continue
+   parts=value.split(':')
+   if len(parts)!=3 or parts[2] not in ('minutes','hours','days') or not parts[1].isdigit():continue
+   out.setdefault(parts[0],set()).add(int(parts[1])*{'minutes':60,'hours':3600,'days':86400}[parts[2]])
+  return out
+ left,right=durations(a),durations(b)
+ return any(left[k]!=right[k] for k in left.keys()&right.keys())
+
 def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
  if role not in ('original_statement','reply_statement','auction_result_statement') or provider not in ('forum_thread','forum_candidate','forum_result'):raise ValueError('forum observation role')
  if not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (tid,pid)) or type(rev) is not int or rev<=0:return
@@ -5491,13 +5507,20 @@ def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
  # never that a forum author had administrative authority.
  new=c.execute("""INSERT OR IGNORE INTO knowledge_forum_observations(provider,thread_id,post_id,source_revision,role,token,shape,text_hash,visible_hash,source_date,observed)
  VALUES(?,?,?,?,?,?,?,?,?,?,?)""",(provider,tid,pid,rev,role,token,shape,*hashes,date,now)).rowcount
+ # Keep the existing immutable token/shape; a separate derived marker can
+ # also be computed when an old observation is re-read. No raw text stored.
+ a,b=({},{})
+ if text_ok and html_ok:
+  a,b=forum_statement_literals(raw),forum_statement_literals(visible)
+  if forum_pair_duration_conflict(a,b):
+   added=c.execute("INSERT OR IGNORE INTO knowledge_forum_pair_conflicts VALUES(?,'duration_conflict_v1')",(token,)).rowcount
+   if added:editorial_mark_post(c,provider,tid,now)
  if not new:
   if text_ok and html_ok:
    forum_shadow_v7_ingest(c,token,role,raw,visible,now)
    forum_shadow_v8_ingest(c,token,role,raw,visible,now)
   return token
  if text_ok and html_ok:
-  a,b=forum_statement_literals(raw),forum_statement_literals(visible)
   # Same post, two representations: agreement is not independent confirmation.
   for kind,val in sorted(a.keys()&b.keys()):
    c.execute("INSERT INTO knowledge_forum_facts VALUES(?,?,?,?,?,?,?,?,?)",(token,kind,val,*a[(kind,val)],*b[(kind,val)]))
@@ -5649,9 +5672,10 @@ def forum_reply_tensions(posts,prefix):
  # and a moderator correcting the prefix are all possible explanations.
  signals={}
  for post in posts:
-  if post['role']!='reply_statement':continue
   def mark(key):
    signals.setdefault(key,[]).append(post['source_token'])
+  if post.get('duration_pair_conflict'):mark('duration_pair')
+  if post['role']!='reply_statement':continue
   if post['comparison']=='conflicting_labels':mark('representations')
   if post['status_crosscheck']=='changed':mark('status')
   if post['status_crosscheck']!='same' or post['shape']!='both':continue
@@ -5668,6 +5692,7 @@ def forum_reply_tensions(posts,prefix):
    tokens={t for k in keys for t in signals[k]}
    checks.append(dict(reason=reason,source_tokens=[p['source_token'] for p in posts if p['source_token'] in tokens]))
  flag('representation_mismatch','representations')
+ flag('duration_representation_mismatch','duration_pair')
  flag('thread_status_changed','status')
  flag('opposing_replies','accept','reject')
  flag('penalty_assessment','penalty_correct','penalty_error')
@@ -5686,12 +5711,13 @@ def forum_case_timeline(c,eid,now):
  WHERE d.thread_id=? AND EXISTS(SELECT 1 FROM external_refs r WHERE r.source_id=d.source_id AND r.provider=d.provider AND r.remote_id=d.thread_id)""",(tid,)).fetchone()
  if not d:return None
  provider,rev,status,orig,selected,phase=d
- rows=c.execute("""SELECT o.post_id,o.role,o.source_date,o.token,o.shape,f.crosscheck,f.comparison,f.body_family
+ rows=c.execute("""SELECT o.post_id,o.role,o.source_date,o.token,o.shape,f.crosscheck,f.comparison,f.body_family,
+ EXISTS(SELECT 1 FROM knowledge_forum_pair_conflicts pc WHERE pc.token=o.token AND pc.kind='duration_conflict_v1')
  FROM knowledge_forum_observations o LEFT JOIN forum_case_reply_observation f ON f.token=o.token
  WHERE o.provider=? AND o.thread_id=? AND o.source_revision=? AND o.role IN ('original_statement','reply_statement')
  AND o.id=(SELECT max(i.id) FROM knowledge_forum_observations i WHERE i.provider=o.provider AND i.thread_id=o.thread_id AND i.post_id=o.post_id AND i.source_revision=o.source_revision AND i.role=o.role) LIMIT 50""",(provider,tid,rev)).fetchall()
  timeline=[]
- for pid,role,date,token,shape,cross,comp,family in rows:
+ for pid,role,date,token,shape,cross,comp,family,pair_conflict in rows:
   if not re.fullmatch(r'[1-9][0-9]{0,19}',pid) or role=='original_statement' and pid!=orig:continue
   # Only directly observed replies with exact, plausible chronological date.
   ts=editorial_source_stamp(date,now)
@@ -5700,7 +5726,7 @@ def forum_case_timeline(c,eid,now):
   if role=='reply_statement' and (cross!='same' or comp!='same_label'):
    # Keep independently paired literal facts, not contested verdict claims.
    facts=[f for f in facts if f['kind']!='outcome_phrase_mentioned']
-  timeline.append(dict(role=role,shape=shape,source_time=ts,source_date=date,url=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}',source_token=token,observed_current_revision=True,selected_reply=role=='reply_statement' and pid==selected and phase=='done',status_crosscheck=cross or 'unknown',comparison=comp or 'unknown',body_family=family or 'unknown',facts=facts,authority_verified=False))
+  timeline.append(dict(role=role,shape=shape,source_time=ts,source_date=date,url=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}',source_token=token,observed_current_revision=True,selected_reply=role=='reply_statement' and pid==selected and phase=='done',status_crosscheck=cross or 'unknown',comparison=comp or 'unknown',body_family=family or 'unknown',facts=facts,duration_pair_conflict=bool(pair_conflict),authority_verified=False))
  timeline.sort(key=lambda x:(x['source_time'],x['role']!='original_statement',x['url']))
  if not timeline:return None
  closed=status=='Закрыта' or status.startswith('Закрыта · ')
@@ -6127,7 +6153,7 @@ def forum_missing_original(c,now,only_tid=None):
  ORDER BY d.reply_date DESC,d.thread_id LIMIT 100""",(earliest,)+sources+((only_tid,) if only_tid else ())).fetchall()
  for row in rows:
   if not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (row[0],row[6],row[7])):continue
-  if now-7*86400<=editorial_source_stamp(row[10],now)<=now:return row
+  if forum_detail_exact_band(row[10],now)!='not_exact' and now-7*86400<=editorial_source_stamp(row[10],now)<=now:return row
 
 def forum_cached_review(c,now):
  return forum_requeue_closed_unrecognized(c,now) or forum_missing_original(c,now)
@@ -6142,7 +6168,7 @@ def forum_original_metrics(c):
 def forum_restore_original(row,data,now):
  tid,sid,provider,rev,_,_,orig,pid,_,status,reply_date=row
  stamp=editorial_source_stamp(forum_listing_stamp(data.get('create_date'),None),now)
- if not now-604800<=stamp<=editorial_source_stamp(reply_date,now):raise ValueError('post_date')
+ if forum_detail_exact_band(reply_date,now)=='not_exact' or not now-604800<=stamp<=editorial_source_stamp(reply_date,now):raise ValueError('post_date')
  if data['thread'].get('is_closed') is not True:raise ValueError('thread_shape')
  raw=data.get('text_content')
  visible,_=forum_visible_body(data.get('html_content'),max_visible=64000)

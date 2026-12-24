@@ -741,10 +741,11 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
     'possible_reversal':'Есть упоминания об обоснованности и снятии наказания. Проверьте, был ли пересмотр и о том ли наказании идёт речь.',
     'partial_and_rejected':'Есть упоминания о частичном удовлетворении и отказе.',
     'representation_mismatch':'В тексте ответа или его HTML-версии обнаружены несовместимые формулировки.',
+    'duration_representation_mismatch':'В двух представлениях одного сообщения указаны разные сроки наказания. Проверьте первоисточник.',
     'thread_status_changed':'Статус темы изменился между проверками.'}
    for check in case.get('review_checks',[]):
     if check['reason'] not in labels:continue
-    links=[safe_link(p['url'],'Ответ от '+p['source_date']) for p in case['posts'] if p['role']=='reply_statement' and p['source_token'] in check['source_tokens']]
+    links=[safe_link(p['url'],('Исходное заявление от ' if p['role']=='original_statement' else 'Ответ от ')+p['source_date']) for p in case['posts'] if p['source_token'] in check['source_tokens']]
     page+='<p>'+E(labels[check['reason']])+' '+' · '.join(links)+'</p>'
   page+='<section><details><summary>Хронология наблюдавшихся сообщений темы</summary><p class=meta>Это отдельные утверждения источников, а не установленное нарушение или окончательный вердикт. Полномочия автора не подтверждены.</p>'
   page+='<p class=badge>'+('Тема закрыта' if case['thread_closed'] else 'Тема не подтверждена закрытой')+'</p>'

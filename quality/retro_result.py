@@ -71,19 +71,41 @@ def summarize(doc):
         requests=requests,paired=n,replay_coverage=coverage,selected_pair_fraction=round(n/selected,4) if selected else None,cohort_yield={"v7":yield_v7,"v8":yield_v8},
         paired_outcomes={"both":both,"v7_only":t["v7_only"],"v8_only":t["v8_only"],"neither":neither},
         excluded={k:t[k] for k in sorted((outcomes|skips|STOP)-{"paired"}) if t[k]},
+        pre_request_skips=t["stale_before_request"], post_request_exclusions=requests-n,
+        unprocessed_selected=selected-processed,
         checks={k:t[k] for k in sorted(METRICS&{"v7_conflict","v8_conflict","v8_correction","v7_disagreement","v8_disagreement"})},
         next_step=next_step,independent_labels=0,accuracy_measured=False,authority_verified=False,publication_ready=False)
 
 def parse_log(content):
     if not isinstance(content,str) or len(content)>128*1024:raise ValueError("invalid_log")
     result=[]
+    header=None
     for line in content.splitlines():
         if not line.lstrip().startswith("{"):continue
         try:obj=json.loads(line)
-        except ValueError:continue
-        if isinstance(obj,dict) and isinstance(obj.get("method"),str) and obj["method"] in METHODS and "requests" in obj:
+        except ValueError:
+            # Do not mistake a previous complete result for a partially
+            # written second run of a recognized retrospective.
+            if any(method in line for method in METHODS):
+                raise ValueError("malformed_retro_record")
+            continue
+        if not isinstance(obj,dict) or not isinstance(obj.get("method"),str) or obj["method"] not in METHODS:
+            continue
+        if "requests" in obj:
             result.append(obj)
+        else:
+            if header is not None or result:
+                raise ValueError("multiple_or_unmatched_runs")
+            header=obj
     if len(result)!=1:raise ValueError("final_result_missing_or_ambiguous")
+    if header is not None:
+        final=result[0]
+        if header["method"]!=final["method"] or any(
+                k in header and (type(header[k]) is not int or header[k]!=final.get(k))
+                for k in ("eligible_in_bounded_pool","pool_limit","selected")):
+            raise ValueError("header_result_mismatch")
+        if "window_hours" in header and (type(header["window_hours"]) is not int or header["window_hours"]!=48):
+            raise ValueError("header_window_mismatch")
     return summarize(result[0])
 
 if __name__=="__main__":

@@ -100,5 +100,29 @@ output=io.StringIO()
 with contextlib.redirect_stdout(output):m.run(c,'fixture',now,now+600)
 report=parse_log(output.getvalue())
 assert report['requests']==0 and report['excluded']=={'provider_cooldown':1} and len(calls)==2
+# Actual after-HTTP race: supersede the requested token while response is
+# in flight. SQL reserve remains charged; parsed data never enters pairing.
+c.execute('DELETE FROM forum_listing_versions')
+c.execute('UPDATE forum_budget SET cooldown=0')
+c.commit()
+clock[0]=now+1000
+selection,_=m.selected(c,now)
+sent=[]
+def after_http(pid,key):
+    item=next(r for r in selection if r[2]==pid)
+    sent.append(pid)
+    if len(sent)==1:
+        c.execute("INSERT INTO knowledge_forum_observations SELECT 120,provider,thread_id,post_id,source_revision,source_date,?,role,shape,text_hash,visible_hash FROM knowledge_forum_observations WHERE post_id=? ORDER BY id DESC LIMIT 1",('b'*64,pid))
+        c.commit()
+    return 'ok',payload(id=int(pid),thread=dict(id=int(item[1]),is_closed=True),
+                        url='https://forum.arizona-rp.com/posts/'+pid)
+m.get=after_http
+output=io.StringIO()
+with contextlib.redirect_stdout(output):m.run(c,'fixture',now,now+1800)
+report=parse_log(output.getvalue())
+assert report['requests']==len(selection)==len(sent)
+assert report['paired']==len(selection)-1 and report['excluded']=={'stale_revision':1},report
+assert report['pre_request_skips']==0 and report['post_request_exclusions']==1
+assert report['unprocessed_selected']==0
 c.close()
-print('RETRO V2 PASS: both content hashes, pending changes, disabled source, superseded observation')
+print('RETRO V2 PASS: both content hashes, pending changes, disabled source, superseded observation, after-HTTP race')

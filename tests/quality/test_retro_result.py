@@ -101,3 +101,28 @@ class RetroResultTests(unittest.TestCase):
         for field in ("v7_disagreement","v8_disagreement"):
             result=summarize(doc(paired=40,**{field:1}))
             self.assertEqual(result["next_step"],"review_discordant_and_correction_cases")
+
+
+    def test_header_matches_final_and_blocks_partial_new_run(self):
+        final=dict(doc(provider_cooldown=1),requests=0,eligible_in_bounded_pool=77)
+        header=dict(method="forum_retro_v1",eligible_in_bounded_pool=77,pool_limit=512,selected=40,window_hours=48)
+        summary=parse_log(json.dumps(header)+"\n"+json.dumps(final))
+        self.assertEqual(summary["unprocessed_selected"],40)
+        self.assertIsNone(summary["replay_coverage"])
+        for bad in (dict(header,method="forum_retro_v2"),dict(header,selected=39),
+                    dict(header,window_hours=24),dict(header,pool_limit=True)):
+            with self.assertRaises(ValueError):
+                parse_log(json.dumps(bad)+"\n"+json.dumps(final))
+        for tail in (json.dumps(header),'{"method":"forum_retro_v2","requests":'):
+            with self.assertRaises(ValueError):
+                parse_log(json.dumps(final)+"\n"+tail)
+
+    def test_count_stale_before_vs_after_http(self):
+        d=dict(doc(paired=20,stale_before_request=14,stale_revision=6),
+               method="forum_retro_v2",requests=26)
+        s=summarize(d)
+        self.assertEqual(s["pre_request_skips"],14)
+        self.assertEqual(s["post_request_exclusions"],6)
+        self.assertEqual(s["unprocessed_selected"],0)
+        self.assertEqual(s["replay_coverage"],round(20/26,4))
+        self.assertEqual(s["selected_pair_fraction"],.5)

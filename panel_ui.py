@@ -95,7 +95,7 @@ def video_table(rows,total,page,query,hidden,links=None,suggestions=None,source_
  extra=dict(source=source,game=game,fresh=fresh)
  out='<h1>Видеоразведка</h1><p class="muted">Новые ролики и архив источников. Само видео не скачивается; добавляйте результаты локальной обработки только при наличии права на материал.</p>'
  if citation_stats is not None:
-  out+=f'<section class=panel><b>YouTube · ссылки на форум из публичных описаний</b><p>Проверено {citation_stats["checked"]} / {citation_stats["videos"]} видеометаданных · отсутствует описание у {citation_stats["description_absent"]} · ссылки найдены у {citation_stats["with_links"]} роликов</p><small>Проверяется во время штатного опроса. Описание целиком не сохраняется; наличие ссылки не подтверждает содержание видео.</small></section>'
+  out+=f'<section class=panel><b>YouTube · ссылки на форум из публичных описаний</b><p>Проверено {citation_stats["checked"]} / {citation_stats["videos"]} видеометаданных · отсутствует описание у {citation_stats["description_absent"]} · ссылки найдены у {citation_stats["with_links"]} роликов</p><small>Проверяется во время штатного опроса. Описание целиком не сохраняется; наличие ссылки не подтверждает содержание видео.</small><p><a class=action href="/editorial-youtube-citations">Очередь ссылок и причины несопоставленности</a></p></section>'
  out+=f'<div class="panel"><form method=get class=toolbar><input type=hidden name=page value=video><input name=q placeholder="Найти ролик" value="{E(q)}"><select name=state>'
  for key,label in [('all','Все статусы')]+list(labels.items()):
   out+=f'<option value="{key}" {"selected" if key==state else ""}>{E(label)}</option>'
@@ -254,7 +254,7 @@ def editorial_table(rows,total,page,filters,hidden,video_links=None,servers=(),d
   return 'Ссылка не проверена'
  out='<h1>Редакция · карта событий</h1><p class=muted>Один инфоповод объединяет ссылки на одну тему. Это кандидаты на новости, не готовая публикация. Две ручки одного поста не считаются независимыми источниками. Приоритет зависит от последней даты темы или связанного ответа, типа и проверки, а не времени первой загрузки; это не вероятность достоверности.</p>'
  if desk is not None:
-  out+='<div class=panel><h2 style="margin:0 0 6px">Рабочий стол редакции</h2><p class=muted>Глобальные показатели · помогают выбрать материал, не подтверждают факты. Ссылки из видео ведут к той же теме или известному сообщению, но не подтверждают рассказ.</p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">'
+  out+='<div class=panel><h2 style="margin:0 0 6px">Рабочий стол редакции</h2><p class=muted>Глобальные показатели · помогают выбрать материал, не подтверждают факты. Ссылки из видео ведут к той же теме или известному сообщению, но не подтверждают рассказ.</p><p><a class=action href="/editorial-youtube-citations">Разобрать ссылки из YouTube</a></p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">'
   cards=[('Все события','total','all','all'),('Свежие основания','signals_today','signals','day'),('Есть точная ссылка из YouTube','yt_refs','yt_refs','all'),('На первичную проверку','unchecked','unchecked','all'),('Конфликты','conflicts','conflicts','all'),('Связанные истории','related','related','all'),('Пересборка данных','dirty','dirty','all')]
   for label,key,focus,fresh in cards:
    href=E('/?'+urllib.parse.urlencode(dict(page='editorial',focus=focus,fresh=fresh)))
@@ -465,6 +465,33 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
   page+=''.join(f'<option value="{k}">{E(v)}</option>' for k,v in relations.items())+'</select></label><label><input type=checkbox name=confirmed value=1 required> Сверил обе карточки и оригиналы</label><button name=action value=add>Связать</button></form></details>'
  page+='</section><footer>Бриф сформирован локально, без моделей и отправки данных сторонним службам. Отметки подтверждения источников относятся к этой ревизии.</footer></main></body></html>'
  return page
+
+
+def editorial_youtube_citation_html(result):
+ labels={'matched':'Есть текущая карточка','thread_not_in_ledger':'Тема пока вне базы событий','post_not_in_ledger':'Неизвестный пост — нужна проверка темы','event_blocked':'Карточка требует перепроверки','video_stale':'Видеозапись устарела','description_changed':'Описание требует повторной проверки','video_out_of_scope':'Неподходящий или некорректный видеоматериал','citation_invalid':'Некорректная ссылка','video_discarded':'Видео отложено','source_disabled':'Источник отключён'}
+ selectable=('all','thread_not_in_ledger','post_not_in_ledger','event_blocked','matched')
+ def link(key,p=1):return E('/editorial-youtube-citations?'+urllib.parse.urlencode(dict(reason=key,p=p)))
+ page="""<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Ссылки из видео</title><style>
+ *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.55}main{max-width:980px;padding:24px;margin:auto}a{color:#a7c5ff}a.button{display:inline-block;text-decoration:none;background:#27344e;border:1px solid #465b7b;border-radius:8px;padding:9px 14px}nav{display:flex;flex-wrap:wrap;gap:8px}h1{font-size:clamp(23px,4vw,36px)}h2{font-size:20px}section{border:1px solid #30394c;background:#1a202c;border-radius:13px;padding:18px;margin:14px 0;overflow-wrap:anywhere}.meta{color:#a1aec4;font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}.stat{padding:10px;border:1px solid #30394c;border-radius:8px}.stat b{font-size:22px;display:block}.active{border-color:#7ea9fa}article{padding:14px 0;border-bottom:1px solid #30394c}article:last-child{border:0}.tag{color:#f1c47b;font-size:12px} @media(max-width:600px){main{padding:14px}section{padding:14px}}</style><body><main>"""
+ page+='<nav><a class=button href="/?page=editorial">← Редакция</a><a class=button href="/?page=video">Видеоразведка</a></nav><h1>Ссылки из описаний YouTube</h1><p class=meta>Очередь проверки, не доказательства. Считаются указатели из публичных описаний, а не разные новости. Для неизвестного поста тема не угадывается. Открывайте оригинал только при необходимости; автоматически ничего не запрашивается.</p><section><h2>Причины</h2><div class=grid>'
+ for key,label in labels.items():
+  active=' active' if key==result['filter'] else ''
+  body=f'<small>{E(label)}</small><b>{int(result["counts"].get(key,0))}</b>'
+  page+=f'<a class="stat{active}" href="{link(key)}">{body}</a>' if key in selectable else f'<div class=stat>{body}</div>'
+ page+='</div></section><nav>'
+ for key in selectable:
+  page+=f'<a class=button href="{link(key)}">{E("Все доступные" if key=="all" else labels[key])}</a>'
+ page+='</nav><section><h2>Оригиналы для проверки</h2>'
+ if not result['items']:page+='<p class=meta>Нет актуальных ссылок для этого фильтра. Проверка описаний продолжается штатно.</p>'
+ for item in result['items']:
+  video=item['video_url'];forum=item['forum_url']
+  if not re.fullmatch(r'https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}',video) or not re.fullmatch(r'https://forum\.arizona-rp\.com/(?:threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|posts/[1-9][0-9]{0,19}/)',forum):continue
+  page+=f'<article><div class=tag>{E(labels.get(item["status"],"Нужна проверка"))}</div><b>{E(item["title_as_source_label"])}</b><p class=meta>Дата видео: {E(item["video_date"] or "неизвестна")} · ссылка на {"тему" if item["thread_id"] else "пост"}</p><nav><a target="_blank" rel="noopener noreferrer" href="{E(video)}">Открыть видео</a><a target="_blank" rel="noopener noreferrer" href="{E(forum)}">Открыть форум</a></nav></article>'
+ total=result['total'];current=result['page'];last=max(1,(total+29)//30)
+ page+=f'</section><nav><span class=meta>Ссылок: {total} · страница {current} из {last}</span>'
+ if current>1:page+=f'<a class=button href="{link(result["filter"],current-1)}">← Назад</a>'
+ if current<last:page+=f'<a class=button href="{link(result["filter"],current+1)}">Далее →</a>'
+ return page+'</nav></main></body></html>'
 
 def editorial_video_context_html(item):
  href=E('/editorial-brief?'+urllib.parse.urlencode(dict(id=item['event_id'],revision=item['revision'])))

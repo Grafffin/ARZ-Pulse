@@ -89,7 +89,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.61'
+APP_VERSION='0.13.62'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -313,32 +313,37 @@ EDITORIAL_REVIEW_STATE="CASE WHEN e.revision=r.revision THEN r.state ELSE 'new' 
 
 # Exact citation triage, never an assertion of truth. Start from the small
 # citation index; do not scan descriptions, fetch videos, or match by names.
-EDITORIAL_YT_MATCH_CTE="""WITH eligible_refs AS (
- SELECT DISTINCT f.thread_id,f.post_id
+EDITORIAL_YT_MATCH_CTE="""WITH observations AS (
+ SELECT f.video_id,f.thread_id,f.post_id,v.title,v.url,v.published_label,f.checked, CASE
+ WHEN v.last_seen<editorial_now()-"""+str(EXT_YT_TTL)+""" THEN 'video_stale'
+ WHEN d.state IS NULL OR d.state<>'ok' THEN 'description_changed'
+ WHEN editorial_video_pointer(v.remote_id,v.url,v.title)<>1 THEN 'video_out_of_scope'
+ WHEN editorial_citation_pointer(f.thread_id,f.post_id)<>1 THEN 'citation_invalid'
+ WHEN coalesce(r.state,'new')='discarded' THEN 'video_discarded'
+ WHEN NOT EXISTS(SELECT 1 FROM yt.external_refs x JOIN main.external_sources a ON a.id=x.source_id
+   WHERE x.provider='youtube' AND x.remote_id=f.video_id AND a.enabled=1) THEN 'source_disabled'
+ ELSE 'eligible' END AS gate
  FROM yt.youtube_forum_citations f
  JOIN yt.external_entries v ON v.provider='youtube' AND v.remote_id=f.video_id AND v.revision=f.revision
- JOIN yt.youtube_description_check d ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
+ LEFT JOIN yt.youtube_description_check d ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
  LEFT JOIN yt.video_review r ON r.provider='youtube' AND r.remote_id=f.video_id AND r.revision=f.revision
  WHERE f.checked BETWEEN editorial_now()-"""+str(EXT_YT_TTL)+""" AND editorial_now()
- AND v.last_seen>=editorial_now()-"""+str(EXT_YT_TTL)+"""
- AND editorial_video_pointer(v.remote_id,v.url,v.title)=1
- AND coalesce(r.state,'new')<>'discarded'
- AND EXISTS(SELECT 1 FROM yt.external_refs x JOIN main.external_sources a ON a.id=x.source_id
-   WHERE x.provider='youtube' AND x.remote_id=f.video_id AND a.enabled=1)
+ ), eligible_refs AS (
+ SELECT DISTINCT thread_id,post_id FROM observations WHERE gate='eligible'
  ), targets AS (
- SELECT 'forum:'||f.thread_id AS event_id,'' AS post_id FROM eligible_refs f WHERE f.thread_id<>''
+ SELECT f.thread_id AS ref_thread,f.post_id AS ref_post,'forum:'||f.thread_id AS event_id,'' AS post_id FROM eligible_refs f WHERE f.thread_id<>''
  UNION
- SELECT m.event_id,f.post_id FROM eligible_refs f JOIN editorial_members m
+ SELECT f.thread_id,f.post_id,m.event_id,f.post_id FROM eligible_refs f JOIN editorial_members m
  ON m.provider='forum_result' AND m.remote_id=f.post_id
  WHERE f.thread_id='' AND f.post_id<>''
  UNION
- SELECT m.event_id,f.post_id FROM eligible_refs f JOIN forum_details d ON d.post_id=f.post_id
+ SELECT f.thread_id,f.post_id,m.event_id,f.post_id FROM eligible_refs f JOIN forum_details d ON d.post_id=f.post_id
  JOIN editorial_members m ON m.provider=d.provider AND m.remote_id=d.thread_id
  JOIN external_entries x ON x.provider=m.provider AND x.remote_id=m.remote_id AND x.revision=d.revision
  WHERE f.thread_id='' AND f.post_id<>'' AND d.phase='done'
  AND d.reply_url='https://forum.arizona-rp.com/threads/'||d.thread_id||'/post-'||d.post_id
- ), matches AS (
- SELECT DISTINCT t.event_id FROM targets t JOIN editorial_events e ON e.event_id=t.event_id
+ ), match_references AS (
+ SELECT DISTINCT t.ref_thread,t.ref_post,t.event_id FROM targets t JOIN editorial_events e ON e.event_id=t.event_id
  WHERE e.verification NOT IN ('conflict','unavailable')
  AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
  AND NOT EXISTS(
@@ -355,16 +360,56 @@ EDITORIAL_YT_MATCH_CTE="""WITH eligible_refs AS (
  AND (t.post_id='' OR x.url='https://forum.arizona-rp.com/threads/'||substr(e.event_id,7)||'/post-'||t.post_id
  OR json_extract(j.value,'$.reply_url')='https://forum.arizona-rp.com/threads/'||substr(e.event_id,7)||'/post-'||t.post_id)
  )
+ ), matches AS (
+ SELECT DISTINCT event_id FROM match_references
 )"""
 def editorial_youtube_match_register(c,now):
  c.create_function('editorial_now',0,lambda:now,deterministic=True)
  c.create_function('editorial_event_identity',3,lambda p,r,u:editorial_identity(p,r,u) if all(isinstance(v,str) for v in (p,r,u)) else None,deterministic=True)
- c.create_function('editorial_video_pointer',3,lambda vid,url,title:int(isinstance(vid,str) and bool(re.fullmatch(r'[A-Za-z0-9_-]{11}',vid)) and url=='https://www.youtube.com/watch?v='+vid and video_game_scope(title)!='other'),deterministic=True)
+ c.create_function('editorial_video_pointer',3,lambda vid,url,title:int(isinstance(vid,str) and bool(re.fullmatch(r'[A-Za-z0-9_-]{11}',vid)) and url=='https://www.youtube.com/watch?v='+vid and isinstance(title,str) and video_game_scope(title)!='other'),deterministic=True)
+ c.create_function('editorial_citation_pointer',2,lambda tid,pid:int(all(isinstance(x,str) and (not x or bool(re.fullmatch(r'[1-9][0-9]{0,19}',x))) for x in (tid,pid)) and bool(tid or pid)),deterministic=True)
 
 def editorial_youtube_match_count(c,now):
  # Caller has yt attached. Count events, not citations/independent confirmations.
  editorial_youtube_match_register(c,now)
  return int(c.execute(EDITORIAL_YT_MATCH_CTE+" SELECT count(*) FROM matches m JOIN editorial_events e ON e.event_id=m.event_id LEFT JOIN editorial_review r ON r.event_id=e.event_id WHERE "+EDITORIAL_REVIEW_STATE+"<>'dismissed'").fetchone()[0])
+
+
+EDITORIAL_YT_DIAGNOSTIC_CTE=EDITORIAL_YT_MATCH_CTE+""", diagnosed AS (
+ SELECT o.*,CASE WHEN o.gate<>'eligible' THEN o.gate
+ WHEN EXISTS(SELECT 1 FROM match_references mr JOIN editorial_events e ON e.event_id=mr.event_id
+ LEFT JOIN editorial_review r ON r.event_id=e.event_id
+ WHERE mr.ref_thread=o.thread_id AND mr.ref_post=o.post_id AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed') THEN 'matched'
+ WHEN EXISTS(SELECT 1 FROM targets t JOIN editorial_events e ON e.event_id=t.event_id
+ WHERE t.ref_thread=o.thread_id AND t.ref_post=o.post_id) THEN 'event_blocked'
+ WHEN o.thread_id<>'' THEN 'thread_not_in_ledger'
+ ELSE 'post_not_in_ledger' END AS reason FROM observations o
+)"""
+EDITORIAL_YT_DIAGNOSTIC_REASONS=('matched','thread_not_in_ledger','post_not_in_ledger','event_blocked','video_stale','description_changed','video_out_of_scope','citation_invalid','video_discarded','source_disabled')
+EDITORIAL_YT_MANUAL_REASONS=('thread_not_in_ledger','post_not_in_ledger','event_blocked','matched')
+def editorial_youtube_diagnostic_counts(c,now):
+ # Caller has yt attached. Metadata-only, no per-video API or per-event request.
+ editorial_youtube_match_register(c,now)
+ return dict(c.execute(EDITORIAL_YT_DIAGNOSTIC_CTE+' SELECT reason,count(*) FROM diagnosed GROUP BY reason'))
+def editorial_youtube_citation_desk(reason='all',page=1,now=None):
+ if reason not in ('all',*EDITORIAL_YT_MANUAL_REASONS) or type(page) is not int or not 1<=page<=100000:raise ValueError('bad citation desk filter')
+ now=int(time.time()) if now is None else now
+ with db() as c:
+  external_yt_attach(c);c.execute('BEGIN')
+  counts=editorial_youtube_diagnostic_counts(c,now)
+  selected=EDITORIAL_YT_MANUAL_REASONS if reason=='all' else (reason,)
+  total=sum(counts.get(k,0) for k in selected);page=min(page,max(1,(total+29)//30))
+  where='reason IN ('+','.join('?'*len(selected))+')'
+  rows=c.execute(EDITORIAL_YT_DIAGNOSTIC_CTE+' SELECT video_id,thread_id,post_id,title,url,published_label,checked,reason FROM diagnosed WHERE '+where+' ORDER BY (reason=\'matched\'),checked DESC,video_id,thread_id,post_id LIMIT 30 OFFSET ?',(*selected,(page-1)*30)).fetchall()
+  items=[]
+  for vid,tid,pid,title,url,date,checked,status in rows:
+   # Only canonical known host paths. Do not fetch or guess post -> thread.
+   if not isinstance(vid,str) or not re.fullmatch(r'[A-Za-z0-9_-]{11}',vid) or url!='https://www.youtube.com/watch?v='+vid:continue
+   if tid and not re.fullmatch(r'[1-9][0-9]{0,19}',tid) or pid and not re.fullmatch(r'[1-9][0-9]{0,19}',pid) or not (tid or pid):continue
+   root='https://forum.arizona-rp.com/'
+   forum=root+'threads/'+tid+'/'+('post-'+pid if pid else '') if tid else root+'posts/'+pid+'/'
+   items.append(dict(video_url=url,forum_url=forum,title_as_source_label=title[:250],video_date=date or None,checked=checked,status=status,thread_id=tid or None,post_id=pid or None))
+ return dict(counts=counts,total=total,page=page,filter=reason,items=items,publication_ready=False,independent_confirmation=False,human_review_required=True)
 
 EDITORIAL_FOCUS={
  'signals':"e.verification IN ('reply_available','same_post_agreement','official_reference') AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)",
@@ -3046,15 +3091,29 @@ class Panel(BaseHTTPRequestHandler):
     unique_external=dict(c.execute("SELECT provider,count(*) FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) WHERE provider<>'youtube' OR last_seen>=? GROUP BY provider",(int(time.time())-EXT_YT_TTL,)))
     yt_description=dict(c.execute("SELECT d.state,count(*) FROM yt.youtube_description_check d JOIN yt.external_entries e ON e.provider='youtube' AND e.remote_id=d.video_id AND e.revision=d.revision WHERE d.checked BETWEEN ? AND ? GROUP BY d.state",(int(time.time())-EXT_YT_TTL,int(time.time()))))
     yt_editorial_count=editorial_youtube_match_count(c,int(time.time()))
+    yt_citation_diagnosis=editorial_youtube_diagnostic_counts(c,int(time.time()))
     yt_forum_refs=c.execute("SELECT count(*) FROM yt.youtube_forum_citations f JOIN yt.external_entries e ON e.provider='youtube' AND e.remote_id=f.video_id AND e.revision=f.revision WHERE f.checked BETWEEN ? AND ?",(int(time.time())-EXT_YT_TTL,int(time.time()))).fetchone()[0]
     video=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN r.revision=e.revision AND r.state='reviewed' THEN 1 ELSE 0 END),0),
      coalesce(sum(CASE WHEN r.revision=e.revision AND r.manifest<>'' THEN 1 ELSE 0 END),0)
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-youtube-citations':
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=3)
+    if set(q)-{'reason','p','format'} or any(len(v)!=1 for v in q.values()):raise ValueError()
+    raw=q.get('p',['1'])[0]
+    if not re.fullmatch(r'[1-9][0-9]{0,5}',raw):raise ValueError()
+    result=editorial_youtube_citation_desk(q.get('reason',['all'])[0],int(raw))
+   except ValueError:self.send_error(400);return
+   if q.get('format',['html'])[0]=='json':payload=json.dumps(result,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
+   else:
+    from panel_ui import editorial_youtube_citation_html
+    payload=editorial_youtube_citation_html(result).encode();mime='text/html; charset=utf-8'
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-video-context':
    try:
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=4)

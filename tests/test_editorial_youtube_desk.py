@@ -32,8 +32,24 @@ with tempfile.TemporaryDirectory() as d:
  expected={'forum:111','forum:222','forum:333'}
  assert found()==expected,found()
  assert m.editorial_desk_counts(now)['yt_refs']==3
+ diagnose=m.editorial_youtube_citation_desk(now=now)
+ assert diagnose['counts']==dict(matched=4,post_not_in_ledger=1,event_blocked=4,video_out_of_scope=1),diagnose
+ assert diagnose['total']==9 and len(diagnose['items'])==9
+ unknown=m.editorial_youtube_citation_desk('post_not_in_ledger',now=now)
+ assert len(unknown['items'])==1 and unknown['items'][0]['thread_id'] is None
+ assert unknown['items'][0]['forum_url']==root+'posts/999/'
+ # Direct exact thread outside the complaint/auction ledger is never invented as a new event.
+ extra='Video000010'
+ extraentry=(extra,'Arizona RP <script>','https://www.youtube.com/watch?v='+extra,date,'fixture')
+ m.external_yt_save(sid,[*entries,extraentry],[*ids,extra],now,{**links,extra:{('123456',None)}})
+ unseen=m.editorial_youtube_citation_desk('thread_not_in_ledger',now=now)
+ assert unseen['total']==1 and unseen['items'][0]['forum_url']==root+'threads/123456/'
+ assert found()==expected
  assert found(q='222')=={'forum:222'} and not found(q='999')
  assert found(fresh='day')==expected
+ with m.external_yt_db() as c:c.execute("INSERT INTO youtube_forum_citations VALUES(?,?,?,?,?)",(extra,'bad/../../url','',1,now))
+ invalid=m.editorial_youtube_citation_desk(now=now)
+ assert invalid['counts']['citation_invalid']==1 and all('bad/' not in row['forum_url'] for row in invalid['items'])
  # All selected records really appear through the canonical current brief.
  for eid in expected:
   with m.db() as c:rev=c.execute('SELECT revision FROM editorial_events WHERE event_id=?',(eid,)).fetchone()[0]
@@ -47,6 +63,7 @@ with tempfile.TemporaryDirectory() as d:
  assert found()=={'forum:333'}
  with m.db() as c:c.execute("UPDATE external_sources SET enabled=0 WHERE id=?",(sid,))
  assert not found() and m.editorial_desk_counts(now)['yt_refs']==0
+ assert m.editorial_youtube_citation_desk(now=now)['counts']['source_disabled']>=1 and not m.editorial_youtube_citation_desk(now=now)['items']
  with m.db() as c:c.execute("UPDATE external_sources SET enabled=1 WHERE id=?",(sid,))
  assert found()=={'forum:333'}
  # Read-only real HTTP entry point, including anonymous aggregate health.
@@ -58,5 +75,16 @@ with tempfile.TemporaryDirectory() as d:
   assert 'Есть точная ссылка из YouTube' in body and 'Фиктивная тема 333' in body and 'Фиктивная тема 111' not in body
   assert 'не подтверждают рассказ' in body
   assert json.loads(get('/healthz',{'Host':'127.0.0.1:8788'}))['youtube_editorial_linked_events']==1
+  health=json.loads(get('/healthz',{'Host':'127.0.0.1:8788'}))
+  assert health['youtube_citation_diagnosis']['matched']==1 and health['youtube_citation_diagnosis']['thread_not_in_ledger']==1
+  assert 'Video000010' not in json.dumps(health) and '123456/' not in json.dumps(health)
+  body=get('/editorial-youtube-citations?reason=thread_not_in_ledger')
+  assert 'Arizona RP &lt;script&gt;' in body and '<script>' not in body and root+'threads/123456/' in body
+  js=json.loads(get('/editorial-youtube-citations?reason=post_not_in_ledger&format=json'))
+  assert js['items'][0]['thread_id'] is None and js['publication_ready'] is False
+  import urllib.error
+  for path,headers,code in (('/editorial-youtube-citations',{},401),('/editorial-youtube-citations?reason=bad',auth,400),('/editorial-youtube-citations?p=0',auth,400),('/editorial-youtube-citations?reason=matched&reason=all',auth,400)):
+   try:get(path,headers);assert False,path
+   except urllib.error.HTTPError as ex:assert ex.code==code,(path,ex.code)
  finally:s.shutdown();s.server_close();th.join()
  print('PASS exact citation desk: direct thread, known result/reply, duplicate collapse, no guessed post, wrong game, stale/dirty/dismissed/conflict/unavailable/disabled exclusions, HTTP + anonymous aggregate')

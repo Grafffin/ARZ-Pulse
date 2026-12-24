@@ -86,7 +86,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.58'
+APP_VERSION='0.13.59'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -538,19 +538,29 @@ def editorial_tg_choose(url,query):
     candidates.append(dict(event_id=row[0],revision=row[1],kind=row[2],title_as_source_label=row[3],scope=row[4],verification=row[5]))
     if len(candidates)>=10:break
   return dict(url='https://t.me/'+handle+'/'+str(mid),publication_date=current[1],message_revision=current[0],query=query,candidates=candidates)
-EDITORIAL_FORUM_LINK_URL = re.compile(r'(?<![A-Za-z0-9_@/.=?&%+-])https://forum\.arizona-rp\.com/threads/[^\s<>"\'\[\](){},;]{1,512}', re.I)
+EDITORIAL_FORUM_LINK_URL = re.compile(r'(?<![A-Za-z0-9_@/.=?&%+-])https://forum\.arizona-rp\.com/(?:threads|posts)/[^\s<>"\'\[\](){},;]{1,512}', re.I)
 EDITORIAL_FORUM_LINK_THREAD = re.compile(r'/threads/(?:[A-Za-z0-9_%.-]{1,240}\.)?([1-9][0-9]{0,19})(?:/(?:post-([1-9][0-9]{0,19})/?|page-[1-9][0-9]{0,5}/?)?)?')
 EDITORIAL_FORUM_LINK_FRAGMENT = re.compile(r'post-([1-9][0-9]{0,19})')
+EDITORIAL_FORUM_LINK_POST = re.compile(r'/posts/([1-9][0-9]{0,19})/?')
 def editorial_forum_references(text):
     if not isinstance(text,str):return set()
     out=set()
     for match in EDITORIAL_FORUM_LINK_URL.finditer(text[:16000]):
+        if len(text)>16000 and match.end()==16000:continue
         # A clipped / truncated token is not proven. Reject noncanonical host,
         # queries, redirector URLs, invalid percent encodings, mismatching post anchors.
         if len(match.group())>=len('https://forum.arizona-rp.com/threads/')+512:continue
         parsed=urllib.parse.urlsplit(match.group())
         if parsed.scheme!='https' or parsed.netloc.lower()!='forum.arizona-rp.com' or parsed.query:continue
         if re.search(r'%(?![0-9a-fA-F]{2})',parsed.path) or re.search(r'%2[fF]|%5[cC]|%00|%3[fF]|%23',parsed.path):continue
+        direct=EDITORIAL_FORUM_LINK_POST.fullmatch(parsed.path.rstrip('.!?'))
+        if direct:
+            # The direct post URL alone carries no thread identity. Resolve it
+            # only against a post ID already in the current event evidence.
+            if parsed.fragment and parsed.fragment.rstrip('.!?')!='post-'+direct[1]:continue
+            out.add((None,direct[1]))
+            if len(out)>=20:break
+            continue
         path=EDITORIAL_FORUM_LINK_THREAD.fullmatch(parsed.path.rstrip('.!?'))
         if not path:continue
         post_id=path[2]
@@ -568,7 +578,10 @@ def editorial_forum_match_known(text,event_id,known_post_ids):
     thread=event_id.split(':',1)[1]
     matches=editorial_forum_references(text)
     result=[]
-    for tid,pid in sorted(matches,key=lambda item:(item[0],item[1] or '')):
+    for tid,pid in sorted(matches,key=lambda item:(item[0] or '',item[1] or '')):
+        if tid is None:
+            if pid not in known_post_ids:continue
+            tid=thread
         if tid!=thread:continue
         result.append({'thread_id':tid,'post_id':pid if pid in known_post_ids else None,'kind':'same_known_post' if pid in known_post_ids else 'same_thread_reference','independent_confirmation':False})
     # canonical dedup, retains a thread-only citation alongside known explicit post
@@ -610,7 +623,7 @@ def editorial_tg_references_impl(event_id,revision,now=None):
   per,extra=divmod(result['scan_limit'],len(peers));out=[]
   linked={x['url'] for x in brief.get('telegram_pointers',[]) if x['current']}
   for i,(handle,peer) in enumerate(peers):
-   batch=c.execute("""SELECT m.id,m.ts,substr(m.text,1,16000),coalesce(l.revision,1)
+   batch=c.execute("""SELECT m.id,m.ts,substr(m.text,1,16001),coalesce(l.revision,1)
     FROM (SELECT id,chat,ts,text FROM messages WHERE chat=? ORDER BY id DESC LIMIT ?) m
     LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
     WHERE coalesce(l.deleted,0)=0 AND m.ts BETWEEN ? AND ?""",(peer,per+int(i<extra),max(1,now-30*86400),now+3600)).fetchall()
@@ -939,6 +952,7 @@ def external_yt_init():
   c.execute("CREATE TABLE IF NOT EXISTS youtube_description_check(video_id TEXT PRIMARY KEY,revision INTEGER NOT NULL,checked INTEGER NOT NULL,state TEXT NOT NULL)")
   c.execute("CREATE TABLE IF NOT EXISTS youtube_forum_citations(video_id TEXT NOT NULL,thread_id TEXT NOT NULL,post_id TEXT NOT NULL,revision INTEGER NOT NULL,checked INTEGER NOT NULL,PRIMARY KEY(video_id,thread_id,post_id))")
   c.execute("CREATE INDEX IF NOT EXISTS youtube_forum_citations_thread ON youtube_forum_citations(thread_id,checked)")
+  c.execute("CREATE INDEX IF NOT EXISTS youtube_forum_citations_post ON youtube_forum_citations(post_id,checked)")
   c.executemany('INSERT OR IGNORE INTO channel_discovery(candidate) VALUES(?)',[(x,) for x in (*EXT_YT_DISCOVERY,*EXT_YT_BATCH_CANDIDATES)])
 external_yt_init()
 def external_yt_purge(now):
@@ -1112,15 +1126,23 @@ def editorial_video_exact_references(c,brief,now):
   for url in (record.get('url'),record.get('reply_url')):
    m=re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+tid+r'/post-([1-9][0-9]{0,19})',url) if isinstance(url,str) else None
    if m:known.add(m[1])
+ # Post-only canonical links may be used only for IDs already proven to
+ # belong to this current event by its source records; never resolve live.
+ known=sorted(known)
+ predicate='f.thread_id=?'
+ params=[tid]
+ if known:
+  predicate+=" OR (f.thread_id='' AND f.post_id IN ("+','.join('?' for _ in known)+'))'
+  params.extend(known)
  # Indexed exact thread-ID lookup. Only fresh observations associated with the
  # current public video revision. No live API and no description export.
  rows=c.execute('''SELECT f.video_id,f.post_id,e.title,e.url,e.revision,e.published_label,f.checked
   FROM yt.youtube_forum_citations f JOIN yt.external_entries e ON e.provider='youtube' AND e.remote_id=f.video_id AND e.revision=f.revision
   JOIN yt.youtube_description_check d ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
   LEFT JOIN yt.video_review r ON r.provider='youtube' AND r.remote_id=f.video_id AND r.revision=f.revision
-  WHERE f.thread_id=? AND f.checked BETWEEN ? AND ? AND e.last_seen>=? AND coalesce(r.state,'new')<>'discarded'
+  WHERE ('''+predicate+''') AND f.checked BETWEEN ? AND ? AND e.last_seen>=? AND coalesce(r.state,'new')<>'discarded'
   AND EXISTS(SELECT 1 FROM yt.external_refs x JOIN main.external_sources s ON s.id=x.source_id WHERE x.provider='youtube' AND x.remote_id=f.video_id AND s.enabled=1)
-  ORDER BY f.checked DESC,f.video_id,f.post_id LIMIT 401''',(tid,now-EXT_YT_TTL,now,now-EXT_YT_TTL)).fetchall()
+  ORDER BY f.checked DESC,f.video_id,f.post_id LIMIT 401''',(*params,now-EXT_YT_TTL,now,now-EXT_YT_TTL)).fetchall()
  found={}
  for vid,pid,title,url,rev,date,checked in rows[:400]:
   if not re.fullmatch(r'[A-Za-z0-9_-]{11}',vid) or url!='https://www.youtube.com/watch?v='+vid or video_game_scope(title)=='other':continue
@@ -2415,9 +2437,12 @@ def external_yt_save(sid,entries,ids,now,citations=None):
      refs=citations.get(ident)
      c.execute('DELETE FROM youtube_forum_citations WHERE video_id=?',(ident,))
      c.execute("INSERT INTO youtube_description_check VALUES(?,?,?,?) ON CONFLICT(video_id) DO UPDATE SET revision=excluded.revision,checked=excluded.checked,state=excluded.state",(ident,rev,now,'ok' if refs is not None else 'absent'))
-     for tid,pid in sorted(refs or (),key=lambda r:(r[0],r[1] or ''))[:20]:
-      if not isinstance(tid,str) or not re.fullmatch('[1-9][0-9]{0,19}',tid) or pid is not None and (not isinstance(pid,str) or not re.fullmatch('[1-9][0-9]{0,19}',pid)):continue
-      c.execute('INSERT INTO youtube_forum_citations VALUES(?,?,?,?,?)',(ident,tid,pid or '',rev,now))
+     for tid,pid in sorted(refs or (),key=lambda r:(r[0] or '',r[1] or ''))[:20]:
+      if tid is None:
+       if not isinstance(pid,str) or not re.fullmatch('[1-9][0-9]{0,19}',pid):continue
+      elif not isinstance(tid,str) or not re.fullmatch('[1-9][0-9]{0,19}',tid):continue
+      if pid is not None and (not isinstance(pid,str) or not re.fullmatch('[1-9][0-9]{0,19}',pid)):continue
+      c.execute('INSERT INTO youtube_forum_citations VALUES(?,?,?,?,?)',(ident,tid or '',pid or '',rev,now))
   main.execute("UPDATE external_sources SET baseline=1,status='OK',last_attempt=?,last_success=?,next_due=?,failures=0 WHERE id=?",(now,now,now+row[2],sid))
  return True
 def external_yt_tick(sid,now):

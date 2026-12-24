@@ -124,3 +124,7 @@ A2: 10 новых тестов, 31/31 signals, 7/7 C1 replay; сравнение
 
 ### 24.12.2026 13:37–13:43 UTC+4: V7 shadow и Q2 V2
 K1 adapter встроен в app.py воспроизводимым plain-source builder, default-off; отдельные shadow rows, 512 current fresh token cap и ресурсный guard; legacy routing/факты не меняются. 35/35 решений, 1 ingest integration, 33/33 legacy, 34/34 quality; V2 отдельные пулы типов и безопасные body_family/crosscheck diagnostics. $0. [Отчёт](OPUS-FORUM-V7-SHADOW-RU.md). Реальный пилот требует согласования, no live changes.
+
+
+### 24.12.2026 13:45–13:52 UTC+4: согласованный live V7 shadow
+Владелец разрешил ограниченный пилот и диагностику. Только app.py от точной deployed .112, SHA 4a1b5bfa4b252745e9f5cc085479995e23c92a2ef16a3b2f30318bc60caf1056; backup release-25uwkep2, active/401, остальные 4 SHA прежние. Expiry 25.12 01:44:59 UTC+4 или 512 токенов. $0, нет новых API/моделей/публикаций, routing legacy unchanged. Диагностический fixed-command upgrade готов 39/39 quality tests, владелец получил команду, результат ещё не подтверждён. [Запись выкладки](FORUM-V7-PILOT-DEPLOY-2026-12-24-RU.md). Следом live diagnostics и реальный delta, не выдавать статус health за результат извлечения.

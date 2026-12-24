@@ -1,0 +1,246 @@
+"""P50/P51 parallel, bounded editorial selection over current typed cards.
+
+The original desk remains untouched. We award only the supported lower-bound
+rubric contributions; missing components are unknown, not zero-interest/
+falsehood. A citation or a paired representation does not prove execution,
+authority, identity, independent corroboration, rarity, or normalized hype.
+No data collection, persistence, models, production flags or publication.
+"""
+from __future__ import annotations
+from collections import Counter
+from datetime import datetime
+import re
+from urllib.parse import urlsplit, parse_qs
+from cases.brief.dependencies import dependency_map, digest, TOKEN
+from cases.brief.observed import read_complaint_dto, read_event_card, read_story_card, _require_snapshot
+from cases.brief.observed_drafts import observed_dependency_map, build_observed_draft
+from cases.research.observed_plan import safe_url
+from .ranking import N_LEVELS, C_WEIGHTS, H_WEIGHTS
+
+VERSION="observed_editorial_selection.v1"
+GENRES=("complaint","auction","official_update","official_story")
+CASE=re.compile(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})")
+STORY=re.compile(r"[a-f0-9]{32}")
+UTILITY={"reported_start_price","reported_bid_step","reported_opening_schedule_not_final",
+         "reported_patch_statement_not_implementation","announced_conditions_not_entitlement"}
+PRIORITIES={"correction_review":0,"deadline_review":1,"conflict_review":2,
+            "sanction_review":3,"reply_review":4,"ordinary_review":5}
+PER_KIND=24
+CORRECTION_POOL=20
+STORY_POOL=20
+MAX_POOL=150
+MAX_SHOWN=10
+
+def _epoch(value,kind,now):
+    if kind!="source_post_date" or not isinstance(value,str):return None
+    try:
+        dt=datetime.fromisoformat(value.replace("Z","+00:00"))
+        if dt.tzinfo is None:return None
+        ts=int(dt.timestamp())
+        return ts if now-7*86400<=ts<=now else None
+    except (ValueError,TypeError,OverflowError,OSError):return None
+
+def score_observed(card,now):
+    """Only accepted typed statements contribute; the outcome remains unknown."""
+    if type(now) is not int or card.get("as_of")!=now:raise ValueError("ranking_snapshot_mismatch")
+    complaint=card.get("schema")=="complaint_research_dto.v1"
+    deps=dependency_map(card) if complaint else observed_dependency_map(card)
+    draft=build_observed_draft(card,deps)
+    kind="complaint" if complaint else card["kind"]
+    if kind not in GENRES:raise ValueError("unsupported_rank_genre")
+    key=card["event_id"] if complaint else "story:"+card["key"] if kind=="official_story" else card["key"]
+    if not (CASE.fullmatch(key) or key.startswith("story:") and STORY.fullmatch(key[6:])):raise ValueError("invalid_rank_key")
+    by_ref={f["ref"]:f for f in card["facts"]}
+    conflict=card["state"]=="conflict_review" or bool(card.get("review_checks") if complaint else card.get("conflicts"))
+    statements=draft["sentences"] if not conflict else []
+    # Only the strict draft's exact accepted claims enter the score.
+    refs=sorted({ref for statement in statements for ref in statement["refs"]})
+    if not set(refs)<=set(by_ref):raise ValueError("rank_unbound_fact")
+    def refs_of(modalities,*groups):
+        return sorted({ref for sentence in statements
+                       if sentence["modality"] in modalities and (not groups or sentence["group"] in groups)
+                       for ref in sentence["refs"]})
+    n={k:dict(points=None,reason=reason,evidence_refs=[],source_urls=[]) for k,reason in (
+        ("impact","actual_consequences_not_verified"),("novelty","no_compared_prior_version"),
+        ("utility","no_observed_explanatory_conditions"),("rarity","no_comparable_population"),
+        ("context","additional_case_context_not_assessed"))}
+    def set_n(name,points,reason,proof=(),urls=()):
+        proof=sorted(set(proof))
+        if points not in N_LEVELS[name] or not set(proof)<=set(by_ref) or points and not (proof or urls):raise ValueError("rank_feature")
+        n[name]=dict(points=points,reason=reason,evidence_refs=proof,
+                     source_urls=sorted({by_ref[r]["source_url"] for r in proof}|{u for u in urls if safe_url(u)}))
+    change=card.get("change") if complaint else None
+    changed=None
+    if isinstance(change,dict) and change.get("kind") in ("observed_source_edit","source_date_changed") and change.get("history_only") is True and change.get("authority_verified") is False:
+        old,current=change.get("previous_token"),change.get("current_token")
+        source=next((s for s in card["sources"] if s["source_token"]==current and s["role"]=="current_reply" and s["url"]==change.get("source_url")),None)
+        if source and isinstance(old,str) and TOKEN.fullmatch(old) and old!=current and safe_url(source["url"]):
+            changed=dict(kind=change["kind"],source_url=source["url"],current_token=current,previous_token=old)
+            # A change in the observed source itself, NOT a ruling reversal.
+            set_n("novelty",10,"current_source_version_changed",[r for r in refs if by_ref[r]["source_token"]==current],[source["url"]])
+    utility=refs_of(UTILITY)
+    if utility:set_n("utility",10,"stated_conditions_or_mechanic_not_execution",utility)
+    n_lower=sum(x["points"] or 0 for x in n.values())
+    # Evidence coverage of the available attributed statements only.
+    # We cannot assign missing factual authority/scope/time/rule/independence.
+    c_claims=[]
+    for ref in refs:
+        f=by_ref[ref]
+        c_claims.append(dict(ref=ref,source_url=f["source_url"],source_token=f["source_token"],
+                             points_lower_bound=C_WEIGHTS["exact_current_fragment"],
+                             features={k:C_WEIGHTS[k] if k=="exact_current_fragment" else None for k in C_WEIGHTS},
+                             incomplete=True,claim_scope="source_statement_only"))
+    c_lower=min((x["points_lower_bound"] for x in c_claims),default=None)
+    # A precise first-post closing time can justify a check, never a claim
+    # that the auction is still open or that this schedule is final.
+    deadlines=[]
+    if kind=="auction" and not conflict and card.get("auction_thread_state_observed")=="open":
+        for sentence in statements:
+            if sentence["modality"]!="reported_opening_schedule_not_final":continue
+            m=re.fullmatch(r"В первом посте окончание: (20[0-9]{2}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}[+-][0-9]{2}:[0-9]{2}) \(время указано источником\)",sentence["text"])
+            if m:
+                ts=int(datetime.fromisoformat(m[1]).timestamp())
+                if now<ts<=now+48*3600:deadlines.append((ts,sentence["refs"][0]))
+    deadline=None
+    if len({x[0] for x in deadlines})==1:
+        ts=deadlines[0][0];deadline=dict(stamp=ts,refs=sorted({x[1] for x in deadlines}),verified_current_deadline=False)
+    sanctions=refs_of({"reported_duration_not_execution"},"original","current_reply")
+    replies=refs_of({"current_reply_statement_not_verified_decision"})
+    if changed:priority="correction_review"
+    elif deadline:priority="deadline_review"
+    elif conflict:priority="conflict_review"
+    elif sanctions:priority="sanction_review"
+    elif replies:priority="reply_review"
+    else:priority="ordinary_review"
+    # No empty/title-only cards outside a specific correction/conflict.
+    if not refs and not changed and not conflict:return None
+    source_rows=card["sources"] if complaint else card["timeline"]
+    stamps=[_epoch(x["source_date"],"source_post_date" if complaint else x["date_kind"],now) for x in source_rows]
+    evidence_time=max((ts for ts in stamps if ts is not None),default=None)
+    urls=sorted({by_ref[r]["source_url"] for r in refs}|({changed["source_url"]} if changed else set()))
+    if conflict:
+        if complaint:urls=sorted(set(urls)|{u for q in card["review_checks"] for u in q["source_urls"] if safe_url(u)})
+        else:urls=sorted(set(urls)|{by_ref[r]["source_url"] for q in card["conflicts"] for r in q.get("refs",[]) if r in by_ref})
+    result=dict(schema=VERSION,event_id=key,revision=str(card["revision"]),kind=kind,
+                projection_token=deps["projection_token"],priority=priority,
+                lane="research" if priority!="ordinary_review" or n_lower>=40 else "watch",
+                N_lower_bound=n_lower,N_features=n,N_incomplete=any(x["points"] is None for x in n.values()),
+                C_lower_bound=c_lower,C_claims=c_claims,C_incomplete=True,
+                H=None,H_features={k:None for k in H_WEIGHTS},H_coverage=0,
+                evidence_time=evidence_time,source_urls=urls[:6],source_count_in_projection=len(set(deps["source_tokens"])),
+                typed_statement_count=len(refs),missing=sorted(set(draft["missing"])),
+                current_source_change=changed,reported_deadline=deadline,conflict=conflict,
+                publication_ready=False,confirmed_event=False,model_used=False,independent_confirmation=False)
+    result["digest"]=digest(result)
+    return result
+
+def rank_observed(rows,limit=MAX_SHOWN):
+    """Exact key only. Ambiguous duplicate revisions are quarantined.
+    Corrections and time-sensitive checks are not suppressed by genre quota.
+    """
+    if not isinstance(rows,list) or len(rows)>MAX_POOL or type(limit) is not int or not 1<=limit<=MAX_SHOWN:raise ValueError("rank_bounds")
+    grouped={}
+    for row in rows:
+        if not isinstance(row,dict) or row.get("schema")!=VERSION or row.get("publication_ready") is not False or row.get("digest")!=digest({k:v for k,v in row.items() if k!="digest"}):raise ValueError("rank_row_invalid")
+        grouped.setdefault(row["event_id"],[]).append(row)
+    unique=[v[0] for v in grouped.values() if all(x==v[0] for x in v)]
+    ordered=sorted(unique,key=lambda x:(PRIORITIES[x["priority"]],-x["N_lower_bound"],-(x["evidence_time"] or 0),x["event_id"],x["revision"]))
+    chosen=[];deferred=[];counts=Counter()
+    for row in ordered:
+        if row["priority"] in ("correction_review","deadline_review") or counts[row["kind"]]<3:
+            chosen.append(row);counts[row["kind"]]+=1
+        else:deferred.append(row)
+    return (chosen+deferred)[:limit]
+
+def _legacy_keys(desk):
+    rows=[];seen=set()
+    for lane in ("primary","research"):
+        for i,row in enumerate(desk.get(lane,[])[:10],1):
+            u=urlsplit(row.get("href",""));q=parse_qs(u.query);key=q.get("id",[""])[0];rev=q.get("revision",[None])[0]
+            if u.path=="/editorial-story" and STORY.fullmatch(key):key="story:"+key
+            elif u.path!="/editorial-brief" or not CASE.fullmatch(key) or not re.fullmatch(r"[1-9][0-9]{0,9}",rev or ""):continue
+            if key not in seen:
+                seen.add(key);rows.append(dict(event_id=key,revision=rev,kind=row.get("kind"),lane=lane,position=i))
+    return rows
+
+def read_observed_ranking(app,c,now):
+    _require_snapshot(c,now)
+    # The comparator is the unchanged old desk on exactly this database snapshot.
+    old_desk=app.editorial_newsdesk_read(c,now)
+    legacy=_legacy_keys(old_desk)
+    old_visible_total=sum(len(old_desk.get(lane,[])[:10]) for lane in ("primary","research"))
+    cache_attached="yt" in {r[1] for r in c.execute("PRAGMA database_list")}
+    packets={}
+    def story_packet(key):
+        if key not in packets:packets[key]=app.editorial_story_packet(c,key[6:],now) if cache_attached else None
+        return packets[key]
+    # The legacy story href has no token; obtain its exact current token on
+    # the same snapshot. Historical-only/unavailable rows remain incomparable.
+    for row in legacy:
+        if row["event_id"].startswith("story:"):
+            p=story_packet(row["event_id"])
+            row["revision"]=p["review_token"] if p else None
+    pool={};limits={}
+    for kind in GENRES[:3]:
+        rows=c.execute("""SELECT e.event_id,e.revision,e.kind FROM editorial_events e
+          WHERE e.kind=? AND e.updated BETWEEN ? AND ? AND e.verification<>'unavailable'
+            AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)
+            AND NOT EXISTS(SELECT 1 FROM editorial_review r WHERE r.event_id=e.event_id AND r.state='dismissed')
+          ORDER BY e.updated DESC,e.event_id LIMIT ?""",(kind,now-7*86400,now,PER_KIND+1)).fetchall()
+        limits[kind]=len(rows)>PER_KIND
+        for key,rev,k in rows[:PER_KIND]:pool[key]=(rev,k)
+    # Reserve a separate bounded set of possible edits on exact selected post.
+    # Actual source change is still validated from the current card.
+    edit_rows=c.execute("""SELECT e.event_id,e.revision,e.kind FROM forum_details f
+        JOIN editorial_events e ON e.event_id='forum:'||f.thread_id AND e.kind='complaint'
+        WHERE f.phase='done' AND f.post_id<>'' AND f.updated BETWEEN ? AND ?
+          AND e.verification<>'unavailable'
+          AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)
+          AND NOT EXISTS(SELECT 1 FROM editorial_review r WHERE r.event_id=e.event_id AND r.state='dismissed')
+          AND EXISTS(SELECT 1 FROM knowledge_forum_observations o WHERE o.thread_id=f.thread_id AND o.provider=f.provider
+              AND o.source_revision=f.revision AND o.post_id=f.post_id AND o.role='reply_statement'
+              GROUP BY o.thread_id HAVING count(*)>=2)
+        ORDER BY f.updated DESC,e.event_id LIMIT ?""",(now-7*86400,now,CORRECTION_POOL+1)).fetchall()
+    limits["possible_source_edits"]=len(edit_rows)>CORRECTION_POOL
+    for key,rev,k in edit_rows[:CORRECTION_POOL]:pool[key]=(rev,k)
+    stories=c.execute("""SELECT story_id FROM knowledge_story_candidates
+        WHERE state='proposed' AND last_publication BETWEEN ? AND ? ORDER BY last_publication DESC,story_id LIMIT ?""",
+        (now-7*86400,now,STORY_POOL+1)).fetchall() if cache_attached else []
+    limits["official_story"]=len(stories)>STORY_POOL
+    for key, in stories[:STORY_POOL]:
+        if STORY.fullmatch(key):pool["story:"+key]=(None,"official_story")
+    # Include previously visible exact rows for an explicit common-pool comparison.
+    for row in legacy:
+        key=row["event_id"]
+        if key in pool:continue
+        if key.startswith("story:"):
+            if cache_attached:pool[key]=(None,"official_story")
+        elif row["kind"] in GENRES[:3]:
+            pool[key]=(int(row["revision"]),row["kind"])
+    if len(pool)>MAX_POOL:raise ValueError("candidate_pool_bounds")
+    scored=[];drops=Counter()
+    for key,(rev,kind) in sorted(pool.items()):
+        try:
+            if kind=="complaint":card=read_complaint_dto(app,c,key,rev,now)
+            elif kind=="official_story":
+                packet=story_packet(key)
+                card=read_story_card(app,c,key[6:],packet["review_token"],now) if packet else None
+            else:card=read_event_card(app,c,key,rev,now)
+            if not card:drops["not_current_or_supported"]+=1;continue
+            score=score_observed(card,now)
+            if score is None:drops["no_supported_statement"]+=1;continue
+            scored.append(score)
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):drops["projection_invalid"]+=1
+    chosen=rank_observed(scored)
+    legacy_by={(r["event_id"],r["revision"]):r for r in legacy}
+    common=[r for r in scored if (r["event_id"],r["revision"]) in legacy_by]
+    common_order=rank_observed(common)
+    # Comparison does not call an absent candidate 'wrong' or accuracy.
+    return dict(schema="observed_selection_snapshot.v1",as_of=now,candidate_pool=len(pool),qualified=len(scored),
+                drops=dict(sorted(drops.items())),pool_limited=limits,story_cache_available=cache_attached,
+                legacy_visible=legacy,legacy_visible_all=old_visible_total,legacy_unsupported_or_duplicate=old_visible_total-len(legacy),legacy_common_count=len(common),
+                common_new_order=[r["event_id"] for r in common_order],new_only_top=[r["event_id"] for r in chosen if (r["event_id"],r["revision"]) not in legacy_by],
+                top=chosen,correction_count=sum(r["priority"]=="correction_review" for r in scored),
+                selected_corrections=sum(r["priority"]=="correction_review" for r in chosen),
+                qualification_counts=dict(sorted(Counter(r["kind"] for r in scored).items())),
+                sample_complete=False,production_selection_changed=False,publication_ready=False,main_stream_writes=0,model_used=False)

@@ -7619,7 +7619,8 @@ class Panel(BaseHTTPRequestHandler):
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=8,keep_blank_values=True,strict_parsing=True)
     if set(q)-{'section','q','kind','lane','id','revision','format','entry'} or any(len(v)!=1 for v in q.values()):raise ValueError('workspace fields')
     p={k:v[0] for k,v in q.items()};fmt=p.pop('format','html')
-    if fmt not in ('html','json') or p.get('section','desk') not in ('desk','checks','sources','analytics','radar') or len(p.get('q',''))>100 or p.get('kind','all') not in ('all','complaint','auction','official_story','official_update','secondary_change') or p.get('lane','all') not in ('all','primary','research') or ('id' in p)!=('revision' in p) or p.get('entry','') not in ('','radar') or (p.get('entry')=='radar' and ('id' not in p or p.get('section','desk')!='desk')):raise ValueError('workspace options')
+    if fmt not in ('html','json') or p.get('section','desk') not in ('desk','checks','sources','analytics','radar','selection') or len(p.get('q',''))>100 or p.get('kind','all') not in ('all','complaint','auction','official_story','official_update','secondary_change') or p.get('lane','all') not in ('all','primary','research') or ('id' in p)!=('revision' in p) or p.get('entry','') not in ('','radar') or (p.get('entry')=='radar' and ('id' not in p or p.get('section','desk')!='desk')):raise ValueError('workspace options')
+    if p.get('section')=='selection' and set(p)-{'section'}:raise ValueError('selection options')
     if 'id' in p and not ((re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})',p['id']) and re.fullmatch(r'[1-9][0-9]{0,9}',p['revision'])) or (re.fullmatch(r'story:[a-f0-9]{32}',p['id']) and re.fullmatch(r'[a-f0-9]{64}',p['revision']))):raise ValueError('workspace selection')
     from contextlib import closing
     from types import SimpleNamespace
@@ -7645,7 +7646,7 @@ class Panel(BaseHTTPRequestHandler):
       from editorial_ui.review_targets import visible_link_states
       review=dict(rows=review_rows,projection=projection,csrf=CSRF,link_states=visible_link_states(adapter,c,review_rows,projection,now))
      c.rollback()
-    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],research_plan=view['research_plan'],plan_error=view['plan_error'],primary_count=None if p.get('section') in ('radar','checks') else len(view['desk']['primary']),research_count=None if p.get('section') in ('radar','checks') else len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],selection=view.get('selection'),draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],research_plan=view['research_plan'],plan_error=view['plan_error'],primary_count=None if p.get('section') in ('radar','checks','selection') else len(view['desk']['primary']),research_count=None if p.get('section') in ('radar','checks','selection') else len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
     else:
      queue=None
      qp=DATA/'workspace-queue-fixture.db'
@@ -7660,7 +7661,7 @@ class Panel(BaseHTTPRequestHandler):
      if p.get('section')=='analytics' and ap.is_file() and ap.stat().st_size<=65536:
       from quality.analytics import report
       batch=json.loads(ap.read_text(encoding='utf-8'));analytics=report(batch['rows'],mode=batch['mode'],cohort=batch['cohort'])
-     payload=render(view['desk'],p,card=view['card'],sources=view['sources'],queue=queue,review=review,diagnostics=diagnostics,analytics=analytics,readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],research_plan=view['research_plan'],plan_error=view['plan_error']).encode();mime='text/html; charset=utf-8'
+     payload=render(view['desk'],p,card=view['card'],sources=view['sources'],queue=queue,review=review,diagnostics=diagnostics,analytics=analytics,readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],selection=view.get('selection'),draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],research_plan=view['research_plan'],plan_error=view['plan_error']).encode();mime='text/html; charset=utf-8'
    except (ValueError,TypeError):self.send_error(400);return
    except Exception:self.send_error(503,'Local workspace unavailable');return
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return

@@ -134,7 +134,15 @@ def read_event_card(app,c,event_id,revision,now):
         records=[dict(url=x["source_url"]) for x in facts] if event_id.startswith("forum:") else [dict(url=brief["official_help_packet"]["url"],provider="official_help",revision=brief["official_help_packet"]["source_revision"])]
         pointers=_pointers(app.editorial_video_exact_references(c,dict(event_id=event_id,source_records=records),now),[x["source_url"] for x in facts])
     else:missing.append("video_cache_not_attached")
-    return _card(event_id,revision,kind,facts,missing,[],now,scopes,pointers)
+    card=_card(event_id,revision,kind,facts,missing,[],now,scopes,pointers)
+    if card and kind=="auction":
+        opening=(brief.get("auction_editorial_packet") or {}).get("opening") or {}
+        state=opening.get("thread_state")
+        # A current observed thread state is distinct from verified auction
+        # status; carry it for time-sensitive review selection only.
+        card["auction_thread_state_observed"]=state if state in ("open","closed") else None
+        card["digest"]=_digest({k:v for k,v in card.items() if k!="digest"})
+    return card
 
 def _story_text(f):
     k=f["kind"];v=f["value"]

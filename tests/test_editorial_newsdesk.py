@@ -62,6 +62,11 @@ with tempfile.TemporaryDirectory() as tmp:
    from cases.brief.dependencies import digest
    assert result['card']['digest']==digest({k:v for k,v in result['card'].items() if k!='digest'})
    h=get(q);assert 'Главное из источников' in h and 'Проверки по делу' in h and 'Фактический запуск не подтверждён' in h and 'actual_event_execution_unverified' not in h
+   rank=json.loads(get('?section=selection&format=json'))['selection']
+   selected=next(r for r in rank['top'] if r['event_id']=='story:'+sid)
+   assert selected['revision']==packet['review_token'] and selected['C_lower_bound']==25 and selected['H'] is None
+   assert not selected['confirmed_event'] and not selected['publication_ready'],selected
+   assert any(r['event_id']=='story:'+sid and r['revision']==packet['review_token'] for r in rank['legacy_visible'])
    from editorial_ui.review import ReviewJournal
    review_key='story:'+sid;review_revision=packet['review_token'];review_token=result['dependencies']['projection_token']
    assert 'Сохранить заметку' in h

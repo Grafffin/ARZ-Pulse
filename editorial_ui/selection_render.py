@@ -1,0 +1,40 @@
+"""Private, read-only view of the bounded P50/P51 parallel selection."""
+from urllib.parse import urlencode
+from .tokens import e,badge,empty
+LABEL={"complaint":"Жалоба","auction":"Аукцион","official_update":"Обновление","official_story":"Событие"}
+WHY={"correction_review":"Текст или дата выбранного ответа изменились — перепроверить вывод",
+     "deadline_review":"В первом посте указан близкий срок — проверить актуальность",
+     "conflict_review":"Источники расходятся — требуется сверка",
+     "sanction_review":"В источнике упомянута санкция — установить обстоятельства",
+     "reply_review":"Есть содержательные слова в ответе — проверить полномочия",
+     "ordinary_review":"Есть проверяемый фрагмент — требуется дальнейшее исследование"}
+FEATURES={"impact":"Последствия","novelty":"Новизна","utility":"Практическая польза","rarity":"Редкость","context":"Контекст"}
+REASONS={"actual_consequences_not_verified":"Последствия не установлены","no_compared_prior_version":"Нет сопоставимой прошлой версии",
+         "no_observed_explanatory_conditions":"Нет выделенных условий","no_comparable_population":"Нет сопоставимой выборки",
+         "additional_case_context_not_assessed":"Дополнительный контекст не оценён",
+         "current_source_version_changed":"Зафиксировано изменение источника, не решения",
+         "stated_conditions_or_mechanic_not_execution":"Есть изложенные условия или изменение механики, не подтверждение реализации"}
+
+def _current_link(row):
+    return "/editorial-workspace-v1?"+urlencode(dict(id=row["event_id"],revision=row["revision"],entry="radar"))
+
+def selection_html(view):
+    if not view or view.get("schema")!="observed_selection_snapshot.v1":
+        return empty("Подборка недоступна","Нет текущего локального снимка.")
+    out='<section class="card"><div class="row"><h2>Параллельная подборка · до 10 дел</h2>'+badge("research_only")+'</div><p class="muted">Сравнение с прежней лентой на одном локальном снимке. Основная выдача не изменена. Баллы — нижние границы поддержанных признаков, не вероятность истинности и не прогноз просмотров.</p><div class="row"><div><small>Проверено кандидатов</small><h2>'+e(view["candidate_pool"])+'</h2></div><div><small>Есть основание для проверки</small><h2>'+e(view["qualified"])+'</h2></div><div><small>Общие с прежней лентой</small><h2>'+e(view["legacy_common_count"])+'</h2></div><div><small>Изменения источника</small><h2>'+e(view["selected_corrections"])+'/'+e(view["correction_count"])+'</h2></div></div>'
+    if any(view["pool_limited"].values()):out+='<p class="warning">Достигнут предел проверки части кандидатов. Полнота базы и всех исправлений не установлена.</p>'
+    if not view["story_cache_available"]:out+='<p class="muted">Локальный кэш сюжетов недоступен для этого чтения.</p>'
+    out+='<p class="muted">Резонанс неизвестен: недостаточно нормированных независимых наблюдений; количество ссылок не считается доказательством.</p></section>'
+    old={(x["event_id"],x["revision"]):x for x in view["legacy_visible"]}
+    if not view["top"]:out+=empty("Нет текущих проверяемых кандидатов","Это не означает, что в игре нет событий.")
+    for i,row in enumerate(view["top"],1):
+        previous=old.get((row["event_id"],row["revision"]))
+        out+='<section class="card"><div class="row"><h3>'+e(str(i)+". "+LABEL[row["kind"]])+'</h3>'+badge("conflict_review" if row["conflict"] else "research_only")+'</div><p><strong>'+e(WHY[row["priority"]])+'</strong></p>'
+        out+='<p class="muted">'+('Прежняя выдача: '+e("приоритет" if previous["lane"]=="primary" else "проверка")+' №'+e(previous["position"]) if previous else "Не показано в прежнем ограниченном списке")+'</p><div class="row"><div><small>Ценность N, нижняя граница</small><h2>'+e(row["N_lower_bound"])+'</h2></div><div><small>Доказательства C, неполно</small><h2>'+e(row["C_lower_bound"] if row["C_lower_bound"] is not None else "—")+'</h2></div><div><small>Резонанс H</small><h2>Неизвестен</h2></div></div>'
+        out+='<details class="details"><summary>Почему такие баллы</summary><ul class="mutedlist">'
+        for key,data in row["N_features"].items():
+            out+='<li>'+e(FEATURES[key])+' · '+e(data["points"] if data["points"] is not None else "не оценено")+' — '+e(REASONS[data["reason"]])+'</li>'
+        out+='</ul><p class="muted">Тезисы с текущими ссылками: '+e(row["typed_statement_count"])+'. Полномочия, субъект, применимость во времени и независимость не доказаны.</p></details>'
+        out+='<div class="row"><a class="button secondary" href="'+e(_current_link(row))+'">Открыть дело и план проверки</a><small>Не для публикации</small></div></section>'
+    out+='<section class="card"><h2>Сопоставление списков</h2><p>Прежняя лента: '+e(view["legacy_visible_all"])+' · Новая подборка: '+e(len(view["top"]))+' · В новой, но не в прежнем ограниченном списке: '+e(len(view["new_only_top"]))+'</p><p class="muted">Разница состава не является оценкой точности. Прежний порядок сохранён доступным.</p><a class="button secondary" href="/editorial-workspace-v1">Обычная лента</a></section>'
+    return out

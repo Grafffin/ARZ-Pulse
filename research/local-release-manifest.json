@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 724927,
-      "sha256": "af9834bb7ea66e7f9aacb11cb520adb75b49a9ca14dd3cf39b643001d3592f39"
+      "bytes": 725125,
+      "sha256": "fbc76a767e60ac0d84926fe95e146df75a9dd444fa6c64e44b05063fe69a89ed"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -49,8 +49,8 @@
     },
     {
       "path": "cases/brief/observed.py",
-      "bytes": 20804,
-      "sha256": "347fe891c0aa7e0f0af8f804b5c93a7f51951ed18b7b8e69db5b477e8e14c500"
+      "bytes": 21290,
+      "sha256": "465ee48b9598d95c48cca5374f88a4038bdff7dd016b02c432c0e1edb45d00ab"
     },
     {
       "path": "cases/brief/observed_context.py",
@@ -234,8 +234,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 9107,
-      "sha256": "3d3d0113a3d96b050f551f5606a5cc2169d2967a6615c12ea6ad81da187d4040"
+      "bytes": 9521,
+      "sha256": "f2b0ca76f371d7cbcdda313e1c75950ffe28cb76eea264e09e0fc6ebf5a65958"
     },
     {
       "path": "editorial_ui/review.py",
@@ -248,14 +248,19 @@
       "sha256": "6cd7b02df94078efaee51e07b8910bffefc671e9271a6568c3210e78dd275920"
     },
     {
+      "path": "editorial_ui/selection_render.py",
+      "bytes": 6739,
+      "sha256": "292a80316bc01912ba8f9c1450eac188490ab6c1e5011367b5b57be83d10f57c"
+    },
+    {
       "path": "editorial_ui/tokens.py",
       "bytes": 6723,
       "sha256": "7f68084d6298c514e81609409a0dfe8d00e20bfbe80a9c11bb7ca1959fec7e5e"
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 36662,
-      "sha256": "8dc7f41cb9496303dbc0df8734ac85dbd1593b8631f5738030e189e910892be3"
+      "bytes": 37059,
+      "sha256": "a0a40ed6d67d5394ee9b93c4ce198d629a3d98eec73c379ab63b3ec2ee77c2b5"
     },
     {
       "path": "events/__init__.py",
@@ -341,6 +346,11 @@
       "path": "quality/lead_view.py",
       "bytes": 3773,
       "sha256": "9fc73612ef1554e5d3b5cf11e761d7b76628dbdddb34bd8427ece7bf9a4d0a4a"
+    },
+    {
+      "path": "quality/observed_ranking.py",
+      "bytes": 16381,
+      "sha256": "961c5aaec995f921023ae13f5e80f0f471c66cccc9b573b4b327ccbd4032adaa"
     },
     {
       "path": "quality/original_gap.py",

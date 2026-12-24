@@ -1,0 +1,87 @@
+{
+  "mode": "synthetic_ingest_actual_local_sqlite",
+  "mixed_28": {
+    "old_visible_rows": 17,
+    "new_pool": 28,
+    "new_qualified": 28,
+    "new_top": 10,
+    "common_current_versions": 17,
+    "new_only_top": 0,
+    "new_corrections": 1,
+    "old_correction_position": [
+      {
+        "lane": "research",
+        "position": 6
+      }
+    ],
+    "new_correction_position": [
+      1
+    ],
+    "new_kinds": [
+      "complaint",
+      "complaint",
+      "complaint",
+      "auction",
+      "official_update",
+      "complaint",
+      "complaint",
+      "complaint",
+      "complaint",
+      "complaint"
+    ],
+    "pool_limited": {
+      "complaint": true,
+      "auction": false,
+      "official_update": false,
+      "possible_source_edits": false,
+      "official_story": false
+    },
+    "old_median_ms": 7.339,
+    "new_median_ms": 22.587,
+    "runs_each": 8,
+    "same_db_snapshot": true,
+    "new_includes_old_desk": true,
+    "accuracy_claim": false,
+    "production_selection_changed": false
+  },
+  "homogeneous_220": {
+    "old_visible_rows": 20,
+    "new_pool": 30,
+    "new_qualified": 30,
+    "new_top": 10,
+    "common_current_versions": 20,
+    "new_only_top": 0,
+    "new_corrections": 0,
+    "old_correction_position": [],
+    "new_correction_position": [],
+    "new_kinds": [
+      "complaint",
+      "complaint",
+      "complaint",
+      "complaint",
+      "complaint",
+      "complaint",
+      "complaint",
+      "complaint",
+      "complaint",
+      "complaint"
+    ],
+    "pool_limited": {
+      "complaint": true,
+      "auction": false,
+      "official_update": false,
+      "possible_source_edits": false,
+      "official_story": false
+    },
+    "old_median_ms": 12.717,
+    "new_median_ms": 29.593,
+    "runs_each": 8,
+    "same_db_snapshot": true,
+    "new_includes_old_desk": true,
+    "accuracy_claim": false,
+    "production_selection_changed": false
+  },
+  "publication_ready": false,
+  "model_used": false,
+  "real_vps_measurement": false
+}

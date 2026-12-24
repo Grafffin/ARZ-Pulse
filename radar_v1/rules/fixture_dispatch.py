@@ -35,7 +35,7 @@ def evaluate_batch(rows,*,now,current_refs,mode):
    decision=dict(state="conflict",reason="same_revision_disagreement",rule=None)
   else:
    try:decision=ROUTES[rule](latest[0],now=now,current_refs=current_refs)
-   except (ValueError,TypeError,KeyError,OverflowError):decision=dict(state="blocked",reason="malformed_fixture",rule=None)
+   except (ValueError,TypeError,KeyError,AttributeError,IndexError,OverflowError):decision=dict(state="blocked",reason="malformed_fixture",rule=None)
   decision=dict(decision,publication_ready=False,fixture_only=True)
   results.append(dict(scope=scope,object_ref=obj,requested_rule=rule,revision=rev,decision=decision))
  return dict(mode="synthetic",results=results,invalid_rows=invalid,unsupported_rows=unsupported,stale_rows=stale,main_stream_writes=0,publication_ready=False)

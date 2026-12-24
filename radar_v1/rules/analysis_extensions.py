@@ -98,7 +98,7 @@ def evaluate(row,*,now,current_refs):
   due=p["last_observed_at"]+p["minimum_wait_seconds"]
   if now<due:return out
   return c.result(queue="follow_up_only",due_at=due,stage=p["last_stage"],queue_key=f"{c.scope}:{c.obj}:{c.rev}",news_created=False,absence_proves_failure=False)
- if k=="K11" and exact(p,("official_ref","conditions_ref","discussion_snapshot_ref","discussion_count","groups","disjoint_group_proof_ref")) and c.authority() and c.bound_distinct([p["official_ref"],p["conditions_ref"],p["discussion_snapshot_ref"]]) and integer(p["discussion_count"],0,10**9) and p["discussion_count"]<=10 and isinstance(p["groups"],list) and 1<=len(p["groups"])<=100:
+ if k=="K11" and exact(p,("official_ref","conditions_ref","discussion_snapshot_ref","discussion_count","groups","disjoint_group_proof_ref")) and c.authority() and c.bound_distinct([p["official_ref"],p["conditions_ref"],p["discussion_snapshot_ref"]]) and integer(p["discussion_count"],0,10**9) and p["discussion_count"]<=10 and isinstance(p["groups"],list) and 1<=len(p["groups"])<=100 and (p["disjoint_group_proof_ref"] is None or c.bound(p["disjoint_group_proof_ref"])):
   a=p["groups"]
   if not all(exact(x,("group_key","scope","eligibility_ref","count","count_ref")) and fixture(x["group_key"]) and scope(x["scope"]) and c.bound(x["eligibility_ref"]) and (x["count"] is None and x["count_ref"] is None or integer(x["count"],0,10**9) and c.bound(x["count_ref"])) for x in a) or len({(x["scope"],x["group_key"]) for x in a})!=len(a):return out
   counts=[x["count"] for x in a]

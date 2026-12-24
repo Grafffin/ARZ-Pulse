@@ -344,8 +344,8 @@
     },
     {
       "path": "radar_v1/rules/analysis_extensions.py",
-      "bytes": 17843,
-      "sha256": "2df4db2ee9ca0107019a6679dfed831334a5f81f77143b226784ddb9432fd297"
+      "bytes": 17929,
+      "sha256": "3eba75aeb468469273490ebfb673f8e40f3fedb9adb2d803af234ae36e6af9ba"
     },
     {
       "path": "radar_v1/rules/auction.py",
@@ -394,13 +394,18 @@
     },
     {
       "path": "radar_v1/rules/fixture_dispatch.py",
-      "bytes": 3126,
-      "sha256": "10c0fa7e136dd3c7aa52fc69e2ea9f209ed48de5b2fcc240a8106e7e2d7e71c4"
+      "bytes": 3152,
+      "sha256": "e4726ef525fec02cb5b88b4959afc7df41f4e377afcde3adb34cdfd6515b9d17"
+    },
+    {
+      "path": "radar_v1/rules/fixture_suite.py",
+      "bytes": 9172,
+      "sha256": "eecf7cba85873057a890fb3879556a5b83be45aba13d9eaf487824798b5171df"
     },
     {
       "path": "radar_v1/rules/gameplay_extensions.py",
-      "bytes": 9402,
-      "sha256": "843e3923ea1493edc68dff82f76e7384c34da0b97679d98b56800706c4e60667"
+      "bytes": 9477,
+      "sha256": "59167016fe4d355b2ae7557c090604f88e83d8e0f03727da7de6310ed83e3fe5"
     },
     {
       "path": "radar_v1/rules/incident_evidence.py",
@@ -409,8 +414,8 @@
     },
     {
       "path": "radar_v1/rules/incident_extensions.py",
-      "bytes": 6723,
-      "sha256": "0c65e18a046bc2900fe974d22bbf6e000f5cdef2d1ea2d5a2bf56424b9e2b471"
+      "bytes": 7025,
+      "sha256": "47168c35dafc7ad092f93a9f3b5db78b6d154d6ad9b6064ab117fe262c651323"
     },
     {
       "path": "radar_v1/rules/incidents.py",
@@ -449,8 +454,8 @@
     },
     {
       "path": "radar_v1/rules/official_extensions.py",
-      "bytes": 9633,
-      "sha256": "6b8d9e392ceee0391baa073b19dcde7b792250ffc1d1c97aaf594058a1c17365"
+      "bytes": 10158,
+      "sha256": "e525966abf5e09eadd1a9f14dd3137729b556f933293d1ef06b7178f40d2b5d9"
     },
     {
       "path": "radar_v1/rules/rule_documents.py",

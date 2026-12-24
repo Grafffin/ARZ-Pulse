@@ -41,6 +41,7 @@ def evaluate(row,*,now,current_refs):
   if not old or not new or old==new:return out
   return result(leader_changed=old!=new,shared_first=len(new)>1,stage=b["state"],prize_verified=False)
  if k=="G07" and exact(p,("ranking","target_member","criteria_ref","applicability","applicability_ref","decision","decision_ref")) and authority() and ranked(p["ranking"]) and p["target_member"]==row["object_ref"] and any(r["case_member"]==p["target_member"] for r in p["ranking"]["rows"]) and bound(p["criteria_ref"]) and p["applicability"] in ("eligible","ineligible","unknown") and (p["applicability"]=="unknown" or bound(p["applicability_ref"])) and p["decision"] in ("pending","awarded","denied"):
+  if p["decision"]=="pending" and p["decision_ref"] is not None:return out
   if p["decision"]!="pending" and (p["ranking"]["state"]!="final" or not bound(p["decision_ref"]) or p["decision_ref"] in {p["criteria_ref"],p["applicability_ref"]}):return out
   if p["decision"]=="denied" and p["applicability"]!="ineligible":return dict(out,state="conflict")
   return result(eligibility=p["applicability"],attributed_decision=p["decision"],prize_denial_observed=p["decision"]=="denied")

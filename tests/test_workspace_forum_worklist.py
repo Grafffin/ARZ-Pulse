@@ -38,7 +38,7 @@ class ForumWorklist(unittest.TestCase):
    with patch.dict(os.environ,{"ARZPULSE_EDITORIAL_WORKSPACE":"local-db-fixture-v1"}):
     def get(q):
      with urllib.request.urlopen(urllib.request.Request(base+q,headers={"Authorization":auth}),timeout=10) as r:return r.read().decode()
-    before=self.read();q=json.loads(get("&format=json"))["forum_worklist"];self.assertEqual(q,before)
+    before=self.read();data=json.loads(get("&format=json"));q=data["forum_worklist"];self.assertEqual(q,before);self.assertIsNone(data["primary_count"]);self.assertIsNone(data["research_count"])
     h=get("");self.assertIn("Очередь проверки жалоб",h);self.assertIn("Проверить точный оригинал",h);self.assertIn("Распознать решение в ответе",h);self.assertNotIn("PRIVATE_REPLY",h)
     self.assertEqual(self.read(),before)
   finally:server.shutdown();server.server_close();t.join()

@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 723939,
-      "sha256": "589a8e93fab6c3cec0b9f17e8eacbba9c502bad05f7f5dc98167ffb7bcc606c8"
+      "bytes": 723965,
+      "sha256": "dec248f1b9e1a7f6e2c9e7524fffa7ebbc919d2537974761032e310a18e32814"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -204,8 +204,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 5940,
-      "sha256": "f368e86720eba9571321180ff40f9a9ea7f29d336f1562a170c5f377e8768813"
+      "bytes": 6226,
+      "sha256": "84f6b9e26af6b358b149f757413cd2829ad2b723c06f6755c1276f5326bef7db"
     },
     {
       "path": "editorial_ui/review.py",

@@ -7633,7 +7633,7 @@ class Panel(BaseHTTPRequestHandler):
      if cache.is_file():external_yt_attach(c)
      c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
      view=read_workspace(adapter,c,p,int(time.time()));c.rollback()
-    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],primary_count=None if p.get('section')=='radar' else len(view['desk']['primary']),research_count=None if p.get('section')=='radar' else len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],primary_count=None if p.get('section') in ('radar','checks') else len(view['desk']['primary']),research_count=None if p.get('section') in ('radar','checks') else len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
     else:
      review=None;queue=None
      if view['card'] and view['card'].get('schema')=='complaint_research_dto.v1':

@@ -21,8 +21,9 @@
       "access_category": "A",
       "editorial_value": 8,
       "editorial_value_basis": "Recent long-form game analysis, not a daily source; independent claims require corroboration",
-      "state": "public_metadata_confirmed_api_pending",
-      "activation": false
+      "state": "identity_live_confirmed_not_activated",
+      "activation": false,
+      "live_checked_at": "2026-12-24T01:28:59Z"
     },
     {
       "platform": "youtube",
@@ -41,14 +42,15 @@
       "access_category": "A",
       "editorial_value": 9,
       "editorial_value_basis": "Project-related announcements and commentary; official attribution must be checked per video.",
-      "state": "identity_confirmed_recent_primary_pending",
-      "activation": false
+      "state": "identity_live_confirmed_not_activated",
+      "activation": false,
+      "live_checked_at": "2026-12-24T01:28:59Z"
     },
     {
       "platform": "youtube",
       "name": "QUINCY NEY",
       "handle": "@QuincyNey",
-      "channel_id": null,
+      "channel_id": "UCIdyTW0OF0WSOWBsDZfheGQ",
       "url": "https://www.youtube.com/@QuincyNey",
       "video_id": "oPGUA5D1YxY",
       "video_url": "https://www.youtube.com/watch?v=oPGUA5D1YxY",
@@ -61,8 +63,9 @@
       "access_category": "A",
       "editorial_value": 6,
       "editorial_value_basis": "Mixed GTA gaming feed, Arizona topic per individual video",
-      "state": "handle_confirmed_channel_id_pending",
-      "activation": false
+      "state": "identity_live_confirmed_not_activated",
+      "activation": false,
+      "live_checked_at": "2026-12-24T01:28:59Z"
     },
     {
       "platform": "tg",
@@ -89,8 +92,9 @@
       "subscribers_basis": "public channel snapshot",
       "access_category": "A",
       "editorial_value": 7,
-      "state": "public_metadata_confirmed_api_pending",
-      "activation": false
+      "state": "identity_live_confirmed_not_activated",
+      "activation": false,
+      "live_checked_at": "2026-12-24T01:28:59Z"
     },
     {
       "platform": "youtube",
@@ -105,9 +109,10 @@
       "subscribers_basis": "public video search snapshot",
       "access_category": "A",
       "editorial_value": 7,
-      "state": "public_video_confirmed_channel_id_pending",
+      "state": "topic_unverified_by_strict_title_gate",
       "activation": false,
-      "note": "Public game video on Bumble Bee; current Arizona activity unknown. Do not retain in-game player-specific data or allegations."
+      "note": "Public game video on Bumble Bee; current Arizona activity unknown. Do not retain in-game player-specific data or allegations. Первичная API вернула topic_unverified: заголовок первого видео без Arizona; следующий исторический ролик имеет явный игровой заголовок. Не активировать.",
+      "next_public_video_url": "https://www.youtube.com/watch?v=BqzMIkbzUOM"
     }
   ],
   "excluded": [
@@ -115,5 +120,8 @@
       "url": "https://rutube.ru/video/f578119115a18e3026123331ecc9641e/",
       "reason": "Different uploader for same titled commentary; no evidence of authorized official mirror; not added."
     }
-  ]
+  ],
+  "master_count_after": 471,
+  "live_checked_at": "2026-12-24T01:28:59Z",
+  "resolved_count": 4
 }

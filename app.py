@@ -690,7 +690,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),closed_reply_content=forum_closed_reply_content_summary(c,now),forum_primary_quality=forum_primary_quality(c),visible_packet_summary=editorial_visible_packet_summary(c,now),official_help_poll=official_help_poll_summary(c,now),official_help_listing=dict(c.execute('SELECT source_id,body_count FROM official_help_ingest_state')),official_help_shapes=dict(c.execute('SELECT h.shape,count(*) FROM official_help_evidence h JOIN external_entries e ON e.provider=\'official_help\' AND e.remote_id=h.article_id AND e.revision=h.revision GROUP BY h.shape')),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),closed_reply_content=forum_closed_reply_content_summary(c,now),forum_primary_quality=forum_primary_quality(c),visible_packet_summary=editorial_visible_packet_summary(c,now),official_help_poll=official_help_poll_summary(c,now),official_help_listing=dict(c.execute('SELECT source_id,body_count FROM official_help_ingest_state')),official_help_shapes=dict(c.execute('SELECT h.shape,count(*) FROM official_help_evidence h JOIN external_entries e ON e.provider=\'official_help\' AND e.remote_id=h.article_id AND e.revision=h.revision GROUP BY h.shape')),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),forum_shadow_v7=forum_shadow_v7_summary(c,now),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -4830,6 +4830,408 @@ def forum_statement_literals(text):
   if m:add('game_mechanic_mentioned',key,m)
  return found
 
+# BEGIN GENERATED FORUM V7 SHADOW (build_embed.py)
+# Canonical selected-source SHA256: dc53182b30a621c63e1604a6ea9293aa657f4bb4f4aa0ed72768ee94087a6d7b
+def _forum_v7_embedded():
+ if hasattr(_forum_v7_embedded,'_cache'):return _forum_v7_embedded._cache
+ import copy, hashlib, re
+ from bisect import bisect_left
+
+ UNKNOWN_TIME = {"utc": None, "precision": "unknown", "basis": "unknown"}
+
+ MAX_BODY = 64000
+
+ PII = re.compile(r"(?:\b(?:https?://|www\.)[^\s]+|\b\S+@\S+|@\w+|\b(?:телефон|паспорт|адрес проживания|реальное имя|настоящее имя)\b)", re.I)
+
+ UNSAFE = re.compile(
+     r"\b(?:если|возможно|вероятно|предположительно|предполагаю|думаю|считаю|кажется|"
+     r"якобы|будет|будут|могут|может|мог|могла|должен|должна|должны|"
+     r"хочу|прошу|почему|цитата|написал[аи]?|сказал[аи]?|сообщил[аи]?|"
+     r"говорил[аи]?|ранее|прежде|первоначально|впоследствии|раньше)\b"
+ )
+
+ REPORTED_HEADING = re.compile(r"(?i)\b(?:сказал[аи]?|написал[аи]?|цитат[ауы]|сообщил[аи]?|ответил[аи]?|вопрос|пример|шаблон)\b[^:\n]{0,80}:")
+
+ REQUEST_APPEAL = re.compile(r"прошу\s+(?:пересмотреть\s+(?:блокировку|бан|наказание)|снять\s+(?:блокировку|бан|наказание)|разбанить(?:\s+меня)?)\Z")
+
+ RULE = r"(?:пункт(?:а|у|ом|е)?|п\.)\s*(?:правил\s+)?([1-9]\d{0,2}(?:\.\d{1,3}){1,3})(?![\w.])"
+
+ RULE_RX = re.compile(r"(?<!\w)" + RULE)
+
+ KIND_NOUN = r"(?:бан(?:а)?|блокировк[ауеи]|мут(?:а)?|деморган(?:а)?|предупреждени[ея]|варн(?:а)?)"
+
+ VERB = r"(?:забанили|заблокировали|замутили|посадили\s+в\s+деморган|выдали\s+предупреждение|выдали\s+варн)"
+
+ PAST = r"(?:забанен[ао]?|заблокирован[ао]?|замутен[ао]?|предупрежден[ао]?)"
+
+ DURATION = re.compile(r"^(?:на\s+)?(?P<n>[1-9]\d{0,5})\s*(?P<u>минут(?:а|ы|у)?|мин\.?|час(?:а|ов)?|день|дня|дней|сутки|суток|сут\.?)(?=\s|$)")
+
+ PERMANENT = re.compile(r"^(?:на\s+)?(?:навсегда|пожизненно|бессрочно|бессрочная|бессрочный)(?=\s|$)")
+
+ REASONS = (
+     (r"использование\s+читов|читы|чит(?:ов)?", "использование читов"),
+     (r"оскорбление\s+игрока|оскорбления\s+игроков|оскорбление", "оскорбление"),
+     (r"нарушение\s+правил\s+игры|нарушение\s+правил", "нарушение правил игры"),
+     (r"флуд", "флуд"),
+     (r"дм|deathmatch", "DM"),
+     (r"рк|revenge\s+kill", "RK"),
+     (r"мг|metagaming", "MG"),
+     (r"пг|powergaming", "PG"),
+     (r"нрп|non\s*rp|nonrp", "NonRP"),
+     (r"помеха\s+игровому\s+процессу", "помеха игровому процессу"),
+     (r"использование\s+багов|багоюз", "использование багов"),
+ )
+
+ DECISIONS = (
+     (r"(?:ваша |данная )?жалоб[ау]\s+(?:принята|одобрена|удовлетворена|удовлетворяю)\s+частично", "partial", "complaint"),
+     (r"(?:ваша |данная )?жалоба\s+(?:не принята к рассмотрению(?: из-за оформления)?|возвращена на (?:дооформление|доработку))", "procedural", "complaint"),
+     (r"(?:ваша |данная )?жалоба\s+(?:принята|одобрена|удовлетворена)|по (?:вашей )?(?:жалобе|обращению) принято положительное решение", "accepted", "complaint"),
+     (r"(?:ваша |данная )?жалоба\s+(?:отклонена|оставлена без удовлетворения)|по (?:вашей )?(?:жалобе|обращению) принято отрицательное решение", "rejected", "complaint"),
+     (r"в\s+(?:жалобе|разбане|апелляции|пересмотре|удовлетворении (?:жалобы|обращения))\s+отказано", "rejected", "complaint"),
+     (r"(?:наказание|блокировка|бан)\s+(?:выдан[ао]? (?:верно|корректно|правомерно|по правилам|согласно правилам)|(?:остается|оставлен[ао]?) в силе)", "upheld", "sanction"),
+     (r"(?:наказание|блокировка(?: аккаунта)?|бан)\s+(?:снят[ао]?|отменен[ао]?|аннулирован[ао]?)|(?:игрок|аккаунт) разблокирован", "revoked", "sanction"),
+     (r"(?:наказание|блокировка|бан)\s+(?:изменен[ао]?|пересмотрен[ао]?)|срок наказания изменен", "changed", "sanction"),
+     (r"тема рассмотрена без вынесения решения", "no_decision", "complaint"),
+ )
+
+ APPEALS = (
+     (r"(?:я\s+)?подал[аи]?\s+(?:апелляцию|жалобу на (?:бан|блокировку|наказание))|апелляция подана", "filed"),
+     (r"апелляция\s+(?:получена|зарегистрирована|принята к рассмотрению)|ваша апелляция получена", "acknowledged"),
+     (r"апелляция\s+(?:рассматривается|на рассмотрении|находится на рассмотрении)", "reviewing"),
+     (r"апелляция рассмотрена|по апелляции принято решение", "resolved"),
+     (r"(?:я\s+)?отозвал[аи]?\s+апелляцию|апелляция отозвана", "withdrawn"),
+ )
+
+ def _n(text):
+     return " ".join(text.casefold().replace("ё", "е").split()).strip()
+
+ def _quote_intervals(text):
+     """Mask explicit quotation and hidden markup; malformed markers fail closed."""
+     intervals = []
+     # We accept two plain/visible representations only. Treat any markup as
+     # an unsupported representation rather than accidentally matching hidden text.
+     if re.search(r"<\s*/?\s*[a-z][^>]*>|\[(?:/?quote|/?spoiler|/?code|/?hide)\b", text, re.I):
+         return None
+     opening = {"«": "»", "“": "”", "„": "“", '"': '"'}
+     stack = []
+     for i, ch in enumerate(text):
+         if stack and ch == stack[-1][1]:
+             start, _ = stack.pop()
+             if not stack:
+                 intervals.append((start, i + 1))
+         elif ch in opening:
+             stack.append((i, opening[ch]))
+         elif ch in ("»", "”"):
+             return None
+     return None if stack else intervals
+
+ def _sentences(text):
+     intervals = _quote_intervals(text)
+     if intervals is None:
+         return []
+     # Quoted content can contain punctuation and newlines. Keep the boundaries
+     # of every original clause and only emit direct, unquoted spans.
+     spans = []
+     start = 0
+     for i, ch in enumerate(text):
+         if ch not in ".!?;\r\n":
+             continue
+         if ch == ".":
+             if i > 0 and i + 1 < len(text) and text[i - 1].isdigit() and text[i + 1].isdigit():
+                 continue
+             if re.search(r"(?i)(?<!\w)п$", text[max(0, i - 2):i]) and re.match(r"\s*\d", text[i + 1:]):
+                 continue
+         spans.append((start, i + 1))
+         start = i + 1
+     spans.append((start, len(text)))
+     out = []
+     starts = [a for a, _ in intervals]
+     heading = REPORTED_HEADING.search(text)
+     for a, b in spans:
+         raw = text[a:b]
+         a += len(raw) - len(raw.lstrip())
+         b -= len(raw) - len(raw.rstrip())
+         if b <= a:
+             continue
+         raw = text[a:b]
+         quote_i = bisect_left(starts, b) - 1
+         if len(raw) > 320 or raw.endswith("?") or (quote_i >= 0 and a < intervals[quote_i][1]):
+             continue
+         key = _n(raw.rstrip(".!;"))
+         if not key or (UNSAFE.search(key) and not REQUEST_APPEAL.fullmatch(key)) or PII.search(raw):
+             continue
+         # A reported-speech heading (even in a prior line) invalidates the
+         # extraction rather than guessing where someone else's quotation ends.
+         if heading and heading.start() < b:
+             continue
+         out.append((key, a, b))
+     return out
+
+ def _kind(word):
+     if word.startswith(("бан", "блокиров", "забан", "заблокир")):
+         return "ban"
+     if word.startswith(("мут", "замут")):
+         return "mute"
+     if "деморган" in word:
+         return "jail"
+     if "предупрежд" in word or "варн" in word:
+         return "warn"
+     return None
+
+ def _sanction(key):
+     # Anchors are deliberately case-local: a third person's explicit sanction
+     # can only be attached when the caller scoped the statement to this subject.
+     # A bare noun without duration or imposition verb is not a sanction claim.
+     patterns = (
+         (rf"^(?:меня\s+)?(?P<word>{VERB})(?:\s+(?P<tail>.+))?$", True, False),
+         (rf"^(?P<target>(?:игрок|аккаунт|персонаж)\s+)?(?P<word>{PAST})(?:\s+(?P<tail>.+))?$", True, True),
+         (rf"^(?:я\s+)?получил[аи]?\s+(?P<word>{KIND_NOUN})(?:\s+(?P<tail>.+))?$", True, False),
+         (rf"^(?:выдан[ао]?\s+)(?P<word>{KIND_NOUN})(?:\s+(?P<tail>.+))?$", True, True),
+         (rf"^(?P<word>{KIND_NOUN})\s+(?:выдан[ао]?|назначен[ао]?)(?:\s+(?P<tail>.+))?$", True, True),
+         (rf"^(?P<word>{KIND_NOUN})\s+(?P<tail>.+)$", False, False),
+     )
+     for prefix in ("суть жалобы: ", "заявление: в игре ", "заявление: ", "в игре "):
+         if key.startswith(prefix):
+             key = key[len(prefix):]
+             break
+     if re.search(r"\b(?:не|без|но|однако|вместо|либо|или|снят[ао]?|отменен[ао]?|аннулирован[ао]?)\b", key):
+         return None
+     for pattern, explicit, authorizable in patterns:
+         m = re.fullmatch(pattern, key)
+         if not m:
+             continue
+         kind = _kind(m.group("word"))
+         if not kind:
+             continue
+         tail = m.group("tail") or ""
+         duration = unit = None
+         dm = DURATION.match(tail)
+         pm = PERMANENT.match(tail)
+         if dm:
+             duration = int(dm["n"])
+             if not 1 <= duration <= 999999:
+                 continue
+             u = dm["u"]
+             unit = "minutes" if u.startswith("мин") else "hours" if u.startswith("час") else "days"
+             tail = tail[dm.end():].strip()
+         elif pm:
+             unit = "permanent"
+             tail = tail[pm.end():].strip()
+         elif not explicit:
+             continue
+         reason = None
+         rule_ids = []
+         # Accept a short explicit reason and/or numbered rule citation. A tail
+         # describing uncertainty or another event is not a direct sanction.
+         tail = tail.lstrip(" ,:—-")
+         if tail:
+             # optional "по пункту 2.3" or "по п. 2.3" anywhere in the suffix
+             rm = re.search(r"\b(?:по\s+)?" + RULE, tail)
+             if rm:
+                 rule_ids.append(rm[1])
+                 tail = (tail[:rm.start()] + " " + tail[rm.end():]).strip(" ,:—-")
+             if tail.startswith("за "):
+                 phrase = tail[3:].strip()
+                 if not phrase or len(phrase) > 100 or any(ch in phrase for ch in ",:;"):
+                     continue
+                 # Unknown reasons remain unknown. Never save the arbitrary
+                 # suffix or a real person's information.
+                 for pat, label in REASONS:
+                     if re.fullmatch(pat, phrase):
+                         reason = label
+                         break
+             elif tail:
+                 continue
+         return (dict(kind=kind, duration_value=duration, duration_unit=unit,
+                      reason_game=reason), authorizable and ("target" not in m.groupdict() or bool(m.group("target"))), rule_ids)
+     return None
+
+ def _parse(key, source_role):
+     """Yield (predicate, value, explicit_direct, modality hint)."""
+     if REQUEST_APPEAL.fullmatch(key):
+         # A request signals an appeal candidate, not proof it was filed.
+         return [("appeal", {"state": "unknown", "case_link": None}, False, "statement")]
+     correction_marker = False
+     for prefix in ("после пересмотра ", "после рассмотрения апелляции "):
+         if key.startswith(prefix):
+             key = key[len(prefix):]
+             correction_marker = True
+             break
+     for pattern, outcome, scope in DECISIONS:
+         if re.fullmatch(pattern, key):
+             return [("decision", {"outcome": outcome, "scope": scope}, True,
+                      "correction" if correction_marker or outcome in ("revoked", "changed") else "statement")]
+     if correction_marker:
+         return []
+     for pattern, state in APPEALS:
+         if re.fullmatch(pattern, key):
+             return [("appeal", {"state": state, "case_link": None}, key.startswith(("апелляция ", "ваша апелляция ", "по апелляции ")), "statement")]
+     # Some dispositions are too ambiguous to promote. "Бан ошибочный" is
+     # not an annulment; "закрыто" is not a decision. Bare "отказано" is ambiguous.
+     if key in ("закрыто", "рассмотрено", "одобрено", "отказано", "жалоба рассмотрена",
+                "тема рассмотрена"):
+         return []
+     sanction = _sanction(key)
+     out = []
+     if sanction:
+         value, explicit, rule_ids = sanction
+         out.append(("sanction", value, explicit, "statement"))
+         # Rule citation remains a reference, even in a verified statement.
+         for rule_id in rule_ids:
+             out.append(("rule", _rule_value(rule_id), False, "reference"))
+         return out
+     # Standalone rule citations must be explicit and not a hypothetical
+     # reference (the general guard already rejects questions/future/quotes).
+     m = re.fullmatch(r"(?:(?:пункт нарушения|правило|нарушение)\s*:\s*|по\s+|согласно\s+|нарушение\s+)?" + RULE, key)
+     if m and "не" not in key.split():
+         return [("rule", _rule_value(m[1]), False, "reference")]
+     return []
+
+ def _rule_value(rule_id):
+     return dict(rule_id=rule_id, version=None, effective_from=copy.deepcopy(UNKNOWN_TIME),
+                 effective_to=copy.deepcopy(UNKNOWN_TIME), comparison="not_checked")
+
+ VERSION="forum_k1_shadow_v7"
+
+ REASON_LABELS={label for _,label in REASONS}
+
+ ROLES={"original_statement","reply_statement"}
+
+ SANCTIONS={"ban","mute","jail","warn"}
+
+ OUTCOMES={"partial","procedural","accepted","rejected","upheld","revoked","changed","no_decision"}
+
+ APPEAL={"unknown","filed","acknowledged","reviewing","resolved","withdrawn"}
+
+ MAX_FACTS=48
+
+ def extract_mentions(text,role):
+     if role not in ROLES or not isinstance(text,str) or not 0<len(text)<=MAX_BODY:return {}
+     out={}
+     def emit(kind,value,a,b):
+         if len(out)>=MAX_FACTS:return
+         key=(kind,value)
+         if key not in out:out[key]=(a,b,hashlib.sha256(text[a:b].encode()).hexdigest())
+     for key,a,b in _sentences(text):
+         for predicate,v,explicit,hint in _parse(key,role):
+             if predicate=="sanction":
+                 k=v.get("kind")
+                 if k not in SANCTIONS:continue
+                 emit("sanction_kind_mentioned",k,a,b)
+                 duration=v.get("duration_value");unit=v.get("duration_unit")
+                 if type(duration) is int and 1<=duration<=999999 and unit in ("minutes","hours","days"):
+                     emit("penalty_duration_mentioned",f"{k}:{duration}:{unit}",a,b)
+                 elif duration is None and unit=="permanent":
+                     emit("penalty_permanent_mentioned",k,a,b)
+                 reason=v.get("reason_game")
+                 if reason in REASON_LABELS:emit("penalty_game_reason_mentioned",reason,a,b)
+             elif predicate=="rule":
+                 rule=v.get("rule_id")
+                 if isinstance(rule,str) and re.fullmatch(r"[1-9][0-9]{0,2}(?:\.[0-9]{1,3}){1,3}",rule):emit("rule_reference_mentioned",rule,a,b)
+             elif predicate=="appeal":
+                 state=v.get("state")
+                 if state in APPEAL:emit("appeal_state_mentioned","requested_or_unknown" if state=="unknown" else state,a,b)
+             elif predicate=="decision":
+                 outcome=v.get("outcome");scope=v.get("scope")
+                 if outcome in OUTCOMES and scope in ("complaint","sanction"):
+                     # A claimant can report a decision; reply phrasing is still
+                     # only an observed statement, not verified authority.
+                     emit("reply_decision_mentioned" if role=="reply_statement" else "original_decision_mentioned",scope+":"+outcome,a,b)
+                     if hint=="correction":emit("correction_wording_mentioned",scope+":"+outcome,a,b)
+     return out
+
+ def compare(raw,visible,role,legacy_a=None,legacy_b=None):
+     old=set(legacy_a or ())&set(legacy_b or ())
+     a=extract_mentions(raw,role);b=extract_mentions(visible,role);agreed=set(a)&set(b)
+     # Preserve all contradictory mentions, no automatic latest/strongest decision.
+     outcomes={v for k,v in agreed if k=="reply_decision_mentioned"}
+     conflict=any(len({v.split(":")[1] for v in outcomes if v.startswith(s+":")})>1 for s in ("complaint","sanction"))
+     facts=[dict(kind=k,value=v,text_span=list(a[(k,v)][:2]),text_sha256=a[(k,v)][2],
+                 visible_span=list(b[(k,v)][:2]),visible_sha256=b[(k,v)][2]) for k,v in sorted(agreed)]
+     return dict(version=VERSION,role=role,legacy_agreed=len(old),shadow_agreed=len(agreed),shadow_new=len(agreed-old),
+                 raw_only=len(set(a)-set(b)),visible_only=len(set(b)-set(a)),conflicting_reply_mentions=conflict,
+                 facts=facts,authority_verified=False,publication_ready=False)
+ _forum_v7_embedded._cache=(compare,VERSION)
+ return _forum_v7_embedded._cache
+# END GENERATED FORUM V7 SHADOW
+
+def forum_shadow_v7_enabled():
+ return os.environ.get('ARZPULSE_FORUM_SHADOW_V7')=='local-shadow-v7'
+
+FORUM_SHADOW_V7_MAX_ROWS=512
+def forum_shadow_v7_capacity():
+ # Pilot only. Additional storage is capped, no deletion. This is a
+ # conservative admission check, not a replacement for C2 shared reservations.
+ try:
+  if not heavy_ok() or shutil.disk_usage(DATA).free<=8*1024**3+128*1024**2:return False
+  size=data_capacity_bytes()
+  return size is not None and size<=5*1024**3-128*1024**2
+ except OSError:return False
+
+
+def forum_shadow_v7_ingest(c,token,role,raw,visible,now):
+ # Experimental local extraction only, no change to existing decisions or
+ # routing, no new network/model call, and no source body retained. Separate
+ # versioned rows: legacy source revision and token are unchanged.
+ if not forum_shadow_v7_enabled() or role not in ('original_statement','reply_statement') or not forum_shadow_v7_capacity():return
+ current=c.execute("""SELECT o.source_date FROM knowledge_forum_observations o
+  JOIN external_entries e ON e.provider=o.provider AND e.remote_id=o.thread_id AND e.revision=o.source_revision
+  WHERE o.token=? AND EXISTS(SELECT 1 FROM external_refs r JOIN external_sources s ON s.id=r.source_id AND s.enabled=1
+    WHERE r.provider=e.provider AND r.remote_id=e.remote_id)""",(token,)).fetchone()
+ if not current:return
+ ts=editorial_source_stamp(current[0],now)
+ if not ts or forum_detail_exact_band(current[0],now)=='not_exact' or not now-7*86400<=ts<=now:return
+ c.execute('SAVEPOINT forum_shadow_v7')
+ try:
+  compare,VERSION=_forum_v7_embedded()
+  c.execute("""CREATE TABLE IF NOT EXISTS knowledge_forum_shadow_v7(
+   token TEXT NOT NULL,version TEXT NOT NULL,legacy_agreed INTEGER NOT NULL,shadow_agreed INTEGER NOT NULL,
+   shadow_new INTEGER NOT NULL,raw_only INTEGER NOT NULL,visible_only INTEGER NOT NULL,
+   conflict INTEGER NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(token,version))""")
+  c.execute("""CREATE TABLE IF NOT EXISTS knowledge_forum_shadow_v7_facts(
+   token TEXT NOT NULL,version TEXT NOT NULL,kind TEXT NOT NULL,value TEXT NOT NULL,
+   text_start INTEGER NOT NULL,text_end INTEGER NOT NULL,text_sha256 TEXT NOT NULL,
+   visible_start INTEGER NOT NULL,visible_end INTEGER NOT NULL,visible_sha256 TEXT NOT NULL,
+   PRIMARY KEY(token,version,kind,value))""")
+  if not c.execute('SELECT 1 FROM knowledge_forum_shadow_v7 WHERE token=? AND version=?',(token,VERSION)).fetchone():
+   if c.execute('SELECT count(*) FROM knowledge_forum_shadow_v7').fetchone()[0]>=FORUM_SHADOW_V7_MAX_ROWS:
+    c.execute('RELEASE forum_shadow_v7');return
+   legacy=set(c.execute('SELECT kind,value FROM knowledge_forum_facts WHERE token=?',(token,)))
+   result=compare(raw,visible,role,legacy,legacy)
+   c.execute('INSERT INTO knowledge_forum_shadow_v7 VALUES(?,?,?,?,?,?,?,?,?)',(token,VERSION,result['legacy_agreed'],result['shadow_agreed'],result['shadow_new'],result['raw_only'],result['visible_only'],int(result['conflicting_reply_mentions']),now))
+   for f in result['facts']:
+    c.execute('INSERT INTO knowledge_forum_shadow_v7_facts VALUES(?,?,?,?,?,?,?,?,?,?)',(token,VERSION,f['kind'],f['value'],*f['text_span'],f['text_sha256'],*f['visible_span'],f['visible_sha256']))
+  c.execute('RELEASE forum_shadow_v7')
+ except Exception:
+  c.execute('ROLLBACK TO forum_shadow_v7');c.execute('RELEASE forum_shadow_v7')
+  try:c.execute("INSERT INTO counters VALUES('forum_shadow_v7_error',1) ON CONFLICT(name) DO UPDATE SET value=value+1")
+  except sqlite3.Error:pass
+
+def forum_shadow_v7_summary(c,now):
+ # Aggregate current enabled source observations only. No names/URLs/body
+ # in diagnostics. Date and completion coverage distinguish old from new.
+ if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='knowledge_forum_shadow_v7'").fetchone():
+  return dict(enabled=forum_shadow_v7_enabled(),available=False,pilot_limit=FORUM_SHADOW_V7_MAX_ROWS,publication_ready=False)
+ rows=c.execute("""SELECT o.role,o.source_date,v.legacy_agreed,v.shadow_agreed,v.shadow_new,v.raw_only,v.visible_only,v.conflict
+    FROM knowledge_forum_shadow_v7 v JOIN knowledge_forum_observations o ON o.token=v.token
+    JOIN external_entries e ON e.provider=o.provider AND e.remote_id=o.thread_id AND e.revision=o.source_revision
+    WHERE v.version='forum_k1_shadow_v7' AND o.role IN ('original_statement','reply_statement')
+    AND EXISTS(SELECT 1 FROM external_refs r JOIN external_sources s ON s.id=r.source_id AND s.enabled=1 WHERE r.provider=e.provider AND r.remote_id=e.remote_id)
+    AND o.id=(SELECT max(i.id) FROM knowledge_forum_observations i WHERE i.provider=o.provider AND i.thread_id=o.thread_id AND i.post_id=o.post_id AND i.source_revision=o.source_revision AND i.role=o.role)
+    ORDER BY o.observed DESC LIMIT 1001""").fetchall()
+ from collections import Counter
+ totals=Counter();roles=Counter();dates=Counter()
+ for role,date,old,new,extra,raw,visible,conflict in rows[:1000]:
+  roles[role]+=1;ts=editorial_source_stamp(date,now)
+  exact=forum_detail_exact_band(date,now)!='not_exact' and bool(ts)
+  band='recent' if exact and now-7*86400<=ts<=now else 'historical' if exact and ts<now-7*86400 else 'unknown_or_future'
+  dates[band]+=1
+  totals['legacy_fact_count']+=old;totals['shadow_fact_count']+=new;totals['additional_fact_count']+=extra
+  totals['raw_only']+=raw;totals['visible_only']+=visible;totals['conflict_observations']+=conflict
+  totals['with_additional']+=bool(extra)
+  totals['recent_with_additional']+=bool(extra and band=='recent')
+ return dict(enabled=forum_shadow_v7_enabled(),available=True,version='forum_k1_shadow_v7',current_observations=min(1000,len(rows)),pilot_limit=FORUM_SHADOW_V7_MAX_ROWS,retained_shadow_rows=c.execute('SELECT count(*) FROM knowledge_forum_shadow_v7').fetchone()[0],truncated=len(rows)>1000,roles=dict(roles),dates=dict(dates),totals=dict(totals),authority_verified=False,publication_ready=False)
+
 def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
  if role not in ('original_statement','reply_statement','auction_result_statement') or provider not in ('forum_thread','forum_candidate','forum_result'):raise ValueError('forum observation role')
  if not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (tid,pid)) or type(rev) is not int or rev<=0:return
@@ -4844,12 +5246,15 @@ def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
  # never that a forum author had administrative authority.
  new=c.execute("""INSERT OR IGNORE INTO knowledge_forum_observations(provider,thread_id,post_id,source_revision,role,token,shape,text_hash,visible_hash,source_date,observed)
  VALUES(?,?,?,?,?,?,?,?,?,?,?)""",(provider,tid,pid,rev,role,token,shape,*hashes,date,now)).rowcount
- if not new:return token
+ if not new:
+  if text_ok and html_ok:forum_shadow_v7_ingest(c,token,role,raw,visible,now)
+  return token
  if text_ok and html_ok:
   a,b=forum_statement_literals(raw),forum_statement_literals(visible)
   # Same post, two representations: agreement is not independent confirmation.
   for kind,val in sorted(a.keys()&b.keys()):
    c.execute("INSERT INTO knowledge_forum_facts VALUES(?,?,?,?,?,?,?,?,?)",(token,kind,val,*a[(kind,val)],*b[(kind,val)]))
+  forum_shadow_v7_ingest(c,token,role,raw,visible,now)
  return token
 
 def knowledge_forum_current(c,eid):

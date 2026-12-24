@@ -11,7 +11,7 @@ from pathlib import Path
 from .sample_plan import FORUM,HELP,_date
 
 def prepare(sample):
-    if not isinstance(sample,dict) or sample.get("method")!="q2_bounded_read_only_sample_v1" or not isinstance(sample.get("items"),list) or len(sample["items"])>60:
+    if not isinstance(sample,dict) or sample.get("method") not in ("q2_bounded_read_only_sample_v1","q2_bounded_read_only_sample_v2") or not isinstance(sample.get("items"),list) or len(sample["items"])>60:
         raise ValueError("invalid_sample")
     review=[];labels=[];ids=set()
     for x in sample["items"]:

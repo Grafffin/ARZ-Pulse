@@ -36,6 +36,11 @@ with tempfile.TemporaryDirectory() as tmp:
   card=read_event_card(m,c,'official:123456',rev,now)
   from quality.sample_plan import export
   sample=export(c,now=now,limit=60)
+  from quality.sample_plan_v2 import export as export_v2
+  v2=export_v2(c,now=now,limit=60)
+  assert v2['pool_by_kind']['official_update']['pool_examined']>=1
+  assert any(x['kind']=='official_update' and x['observations'] for x in v2['items'])
+
   assert sample['selected']<=60
   item=next(x for x in sample['items'] if x['kind']=='official_update' and any('123456' in r['url'] for r in x['links']))
   assert any(z['kind']=='official_change_statement' for o in item['observations'] for z in o['facts']),item

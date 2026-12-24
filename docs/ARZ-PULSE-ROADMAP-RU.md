@@ -120,3 +120,7 @@ A2: 10 новых тестов, 31/31 signals, 7/7 C1 replay; сравнение
 
 ### 24.12.2026 13:30–13:37 UTC+4: реальные данные Q2
 Доступ подтверждён. 5 разрешённых страниц, 300 строк, 299 уникальных. 217 жалоб/82 аукциона, 66 с наблюдениями, 4 с typed facts, только 1 свежий mention срока и без решения. 0 достаточно подтверждённых сюжетов. Независимая сверка форума требует входа, labels=0, Q2 accuracy не рассчитана. Pool 5000 truncated, official help отсутствует. 32/32 quality. $0; сырые материалы не коммитились. [Отчёт](Q2-LIVE-COVERAGE-2026-12-24-RU.md). Приоритет: полнота наблюдений и локальный shadow extraction K1, раздельный sampling pool и даты, потом реальные метрики качества.
+
+
+### 24.12.2026 13:37–13:43 UTC+4: V7 shadow и Q2 V2
+K1 adapter встроен в app.py воспроизводимым plain-source builder, default-off; отдельные shadow rows, 512 current fresh token cap и ресурсный guard; legacy routing/факты не меняются. 35/35 решений, 1 ingest integration, 33/33 legacy, 34/34 quality; V2 отдельные пулы типов и безопасные body_family/crosscheck diagnostics. $0. [Отчёт](OPUS-FORUM-V7-SHADOW-RU.md). Реальный пилот требует согласования, no live changes.

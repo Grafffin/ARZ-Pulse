@@ -20,9 +20,9 @@ def audit(pages):
     if not isinstance(pages,list) or not 1<=len(pages)<=5:raise ValueError("page_count")
     items={};dupes=0;changed=0;per_page=[]
     for p in sorted(pages,key=lambda x:x.get("as_of",0)):
-        if not isinstance(p,dict) or p.get("method")!="q2_bounded_read_only_sample_v1" or type(p.get("as_of")) is not int or p.get("publication_ready") is not False or not isinstance(p.get("items"),list) or len(p["items"])>60:
+        if not isinstance(p,dict) or p.get("method") not in ("q2_bounded_read_only_sample_v1","q2_bounded_read_only_sample_v2") or type(p.get("as_of")) is not int or p.get("publication_ready") is not False or not isinstance(p.get("items"),list) or len(p["items"])>60:
             raise ValueError("sample_shape")
-        per_page.append(dict(offset=p.get("offset",0),count=len(p["items"]),pool_examined=p.get("pool_examined"),pool_truncated=p.get("pool_truncated")))
+        per_page.append(dict(offset=p.get("offset",0),count=len(p["items"]),pool_examined=p.get("pool_examined"),pool_truncated=p.get("pool_truncated"),pool_by_kind=p.get("pool_by_kind")))
         for x in p["items"]:
             if not isinstance(x,dict) or not isinstance(x.get("item_id"),str) or x.get("kind") not in ("complaint","auction","official_update") or not isinstance(x.get("observations"),list) or len(x["observations"])>8:
                 raise ValueError("item_shape")

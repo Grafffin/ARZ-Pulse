@@ -117,9 +117,9 @@ def _official(c,remote):
         if subjects:facts.append(dict(kind="official_change_statement",action=x["action"],subjects=subjects,numerics=nums))
     return [dict(url=url,role="official_category_card",date=_date(date),date_kind="explicit_effective_date_not_publication",source_token=token,source_revision=rev,observed_at=obs,facts=facts,authority_verified=False)]
 
-def export(c,*,now,limit=60,seed="q2-20261224"):
+def export(c,*,now,limit=60,seed="q2-20261224",offset=0):
     if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0]!=1:raise ValueError("read_only_transaction_required")
-    if type(now) is not int or not 0<now<4102444800 or type(limit) is not int or not 1<=limit<=60 or not re.fullmatch(r"[a-zA-Z0-9_-]{3,64}",seed):raise ValueError("invalid_sampling_options")
+    if type(now) is not int or not 0<now<4102444800 or type(limit) is not int or not 1<=limit<=60 or not re.fullmatch(r"[a-zA-Z0-9_-]{3,64}",seed) or type(offset) is not int or offset not in (0,60,120,180,240):raise ValueError("invalid_sampling_options")
     rows=c.execute("""SELECT e.event_id,e.kind,e.revision,e.verification,d.status,
           EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
       FROM editorial_events e LEFT JOIN forum_details d ON e.event_id=('forum:'||d.thread_id)
@@ -136,11 +136,11 @@ def export(c,*,now,limit=60,seed="q2-20261224"):
         strata[(kind,_closed(status), "dirty" if dirty else label)].append((eid,rev))
     pools={k:deque(sorted(v,key=lambda x:hashlib.sha256((seed+":"+x[0]).encode()).digest())) for k,v in strata.items()}
     selected=[]
-    while len(selected)<limit and any(pools.values()):
+    while len(selected)<offset+limit and any(pools.values()):
         for k in sorted(pools):
-            if pools[k] and len(selected)<limit:selected.append((k,*pools[k].popleft()))
+            if pools[k] and len(selected)<offset+limit:selected.append((k,*pools[k].popleft()))
     out=[]
-    for (kind,status,state),eid,rev in selected:
+    for (kind,status,state),eid,rev in selected[offset:]:
         refs=[]
         for provider,remote,url,date,srev in c.execute("""SELECT x.provider,x.remote_id,x.url,x.published_label,x.revision
           FROM editorial_members m JOIN external_entries x ON x.provider=m.provider AND x.remote_id=m.remote_id
@@ -162,18 +162,18 @@ def export(c,*,now,limit=60,seed="q2-20261224"):
                         authority_verified=False,publication_ready=False))
     return dict(method="q2_bounded_read_only_sample_v1",as_of=now,window="source_index_seen_last_7_days_not_event_date",
                 pool_examined=min(MAX_POOL,len(rows)),pool_truncated=len(rows)>MAX_POOL,
-                selected=len(out),requested=limit,seed=seed,strata=[dict(kind=k[0],thread_state=k[1],source_gate=k[2],count=len(v)) for k,v in sorted(strata.items())],
+                selected=len(out),requested=limit,seed=seed,offset=offset,strata=[dict(kind=k[0],thread_state=k[1],source_gate=k[2],count=len(v)) for k,v in sorted(strata.items())],
                 coverage="forum_and_official_help_only; Telegram/hype/YouTube not in this sample",items=out,publication_ready=False)
 
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--db",required=True,type=Path);p.add_argument("--limit",type=int,default=60)
-    p.add_argument("--seed",default="q2-20261224")
+    p.add_argument("--seed",default="q2-20261224");p.add_argument("--offset",type=int,default=0)
     args=p.parse_args()
     path=args.db.resolve(strict=True)
     with sqlite3.connect(path.as_uri()+"?mode=ro",uri=True,timeout=3) as c:
         c.execute("PRAGMA query_only=ON");c.execute("BEGIN")
-        result=export(c,now=int(time.time()),limit=args.limit,seed=args.seed)
+        result=export(c,now=int(time.time()),limit=args.limit,seed=args.seed,offset=args.offset)
     print(json.dumps(result,ensure_ascii=False,separators=(",",":")))
 
 if __name__=="__main__":main()

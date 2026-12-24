@@ -614,13 +614,14 @@ STORY_SHADOW_INPUT_BOUND=3000
 def story_shadow_features(line):
  if not isinstance(line,str) or not 10<=len(line)<=240:return None
  clean=line.casefold().replace('ё','е')
+ if clean.rstrip().endswith('?') or re.search(r'\b(?:возможно|вероятно|предположительно|планируем|но|однако|кроме|исключая|сказал[аи]?|спросил[аи]?|цитат[аеуы]|для\s+всех|не\s+для)\b',clean):return None
  if re.search(r'https?://|www\.|@|\b(?:телефон|почта|паспорт|адрес|ник|логин|пароль|профиль|имя|фамилия)\b|\d{6,}',clean):return None
  pattern=r'(?<!\w)[xх×]\s*([2-9]|[1-9][0-9])\b|\b(двойн[а-я]*|тройн[а-я]*|четырехкратн[а-я]*|пятикратн[а-я]*|в\s+два\s+раза|в\s+три\s+раза|в\s+четыре\s+раза)\b'
  mult=list(re.finditer(pattern,clean))
  if len(mult)!=1:return None # known ambiguity veto; never ask model to choose association
  if re.search(r'\b(?:или|либо)\b|\b(?:шести|семи|восьми|девяти|десяти)кратн|\bне\s+(?:действует|будет|получ[а-я]*|предостав[а-я]*|дает)',clean):return None
  hit=mult[0]
- if re.search(r'\bне\s+$',clean[:hit.start()]):return None
+ if re.search(r'\b(?:не|до)\s+$',clean[:hit.start()]):return None
  value=int(hit[1]) if hit[1] else 2 if hit[2].startswith(('двойн','в два')) else 3 if hit[2].startswith(('тройн','в три')) else 4 if hit[2].startswith(('четырех','в четыре')) else 5
  if not re.search(r'\b(?:аккаунт[а-я]*|персонаж[а-я]*|игрок[а-я]*|уровн[а-я]*)\b',clean):return None
  # Semantic allowlist, with order retained. Unknown lexical content is dropped

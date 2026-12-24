@@ -778,7 +778,7 @@ def knowledge_fact_html(fact):
    if not conditions or any(k not in labels or type(n) is not int or not 1<=n<=99999 for k,n in conditions.items()):return ''
    return '<p><b>×'+str(x)+'</b> · '+E('; '.join(labels[k]+': '+str(n) for k,n in conditions.items()))+' <small>(условия в одном фрагменте)</small></p>'
   except (ValueError,TypeError,KeyError):return ''
- labels={'game_event_name':'Название','reward_vehicle_mentioned':'Заявленная награда','multiplier':'Множитель','duration_mentioned':'Длительность','date_mentioned':'Дата','announced_start_date':'Анонсирована дата старта','stage_signal':'Сигнал стадии','level_threshold_mentioned':'Уровень от','account_age_days_mentioned':'Аккаунт старше, дн.'}
+ labels={'game_event_name':'Название','reward_vehicle_mentioned':'Заявленная награда','multiplier':'Множитель','duration_mentioned':'Длительность','date_mentioned':'Дата','announced_start_date':'Анонсирована дата старта','announced_end_date':'Анонсирована дата окончания','stage_signal':'Сигнал стадии','level_threshold_mentioned':'Уровень от','account_age_days_mentioned':'Аккаунт старше, дн.'}
  if fk not in labels:return ''
  stage={'start_mentioned':'начало','announcement_mentioned':'анонс','reminder_mentioned':'напоминание','extension_mentioned':'продление','end_mentioned':'завершение'}
  display=stage.get(v,v).replace(':days',' дн.').replace(':hours',' ч.').replace(':weeks',' нед.')
@@ -1155,7 +1155,7 @@ def editorial_newsdesk_html(result):
 def editorial_story_packet_html(packet):
  import datetime
  reasons={'no_current_evidence':'Нет актуального свидетельства','no_explicit_event_rule_or_date':'Не найдено явно сформулированное правило, дата начала или награда','resolve_conflicting_statements':'Требуется разрешить расхождения','independent_confirmation_not_established':'Независимого подтверждения нет'}
- labels={'same_condition_different_multiplier':'При одинаковых условиях указаны разные множители','multiple_explicit_start_dates':'Указаны разные даты начала с явным годом'}
+ labels={'same_condition_different_multiplier':'При одинаковых условиях указаны разные множители','multiple_explicit_start_dates':'Указаны разные даты начала с явным годом','multiple_explicit_end_dates':'Указаны разные даты окончания','end_precedes_start':'Дата окончания раньше даты начала'}
  refs={f['ref']:f for f in packet['claims']}
  page="""<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Материалы события</title><style>
  *{box-sizing:border-box}body{background:#10131a;color:#e8edf7;margin:0;font:15px system-ui;line-height:1.55}main{max-width:1000px;margin:auto;padding:28px}a{color:#a7c5ff}h1{font-size:clamp(25px,4vw,36px)}article,section{border:1px solid #30394c;border-radius:12px;background:#1a202c;padding:16px;margin:12px 0;overflow-wrap:anywhere}.meta{color:#a1aec4;font-size:13px}.legacy{color:#ffdaa0}.current{color:#9ae0c5}.warn{border-color:#785c36} code{font-size:12px;color:#b7c4db}@media(max-width:600px){main{padding:14px}}</style><body><main>"""
@@ -1166,7 +1166,7 @@ def editorial_story_packet_html(packet):
  page+='</section>'
  plan=packet.get('local_plan')
  if plan:
-  angles={'event_launch':'Начало события','event_rules':'Правила события','announced_reward':'Объявленная награда'}
+  angles={'event_launch':'Начало события','event_end':'Окончание события','event_rules':'Правила события','announced_reward':'Объявленная награда'}
   page+='<section><h2>Черновая редакционная структура</h2><p>'+E(angles.get(plan['angle'],plan['angle']))+' · локальный отбор, не готовый сценарий</p><ol>'+''.join('<li><a href="#f-'+E(r)+'">'+E(r[:8])+'</a> '+knowledge_fact_html(refs[r])+'</li>' for r in plan['refs'])+'</ol></section>'
  page+='<h2>Хронология источников</h2>'
  for src in packet['timeline']:

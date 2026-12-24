@@ -27,6 +27,6 @@ with tempfile.TemporaryDirectory() as tmp:
  shutil.copy2('app.py',d/'app.py');(d/'telegram-sources.json').write_text('{"sources":[]}');(d/'panel.password').write_text('fixture-password')
  sys.modules['telethon']=types.SimpleNamespace(TelegramClient=None,events=None,errors=None);sys.modules['radar']=types.SimpleNamespace();sys.modules['ocr']=types.SimpleNamespace(init=lambda db:None,status='fixture')
  spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
- baseline=m.story_benchmark_local_baseline();assert baseline['total']==22 and baseline['correct']<22 and 'paraphrase.rules' in baseline['failed'],baseline
+ baseline=m.story_benchmark_local_baseline();assert baseline['total']==22 and baseline['correct']==20 and baseline['critical_errors']==0 and set(baseline['failed'])=={'correction.amount','correction.status'},baseline
  print('Local baseline:',json.dumps(baseline))
  print('T15 PASS: 22 semantic checks, critical errors, worst-case reservations, exact attempts, cost, no raw output, timeout/overrun sticky stop; zero external API fixture')

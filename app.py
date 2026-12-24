@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.107'
+APP_VERSION='0.13.108'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1041,7 +1041,7 @@ def official_model_observe_unversioned(c,peer,mid,ts,text,media,ref):
 
 # First-party source statements, not confirmation of a real-world event.
 # The hot Telegram cache is the only body input. No extra network or model.
-KNOWLEDGE_EXTRACTOR='official_statement_v2'
+KNOWLEDGE_EXTRACTOR='official_statement_v3'
 def knowledge_official_extract(text):
  if not isinstance(text,str) or not 1<=len(text)<=16000:return []
  claims=[]
@@ -1058,12 +1058,28 @@ def knowledge_official_extract(text):
   name=' '.join(m[1].split())
   if 1<=len(name.split())<=5:add('game_event_name',name,'named_game_event_mentioned',m,1)
  # Explicit launch date phrasing, distinct from announcement publication.
+ # Only direct dated assertions; a date in a question or alternative is
+ # still a literal date mention, not an announced event start/end.
+ def dated_assertion(m):
+  left=max((text.rfind(mark,0,m.start()) for mark in ('.','!','?',';','\r','\n')),default=-1)+1
+  tail=re.search(r'[.!?;\r\n]',text[m.end():])
+  right=m.end()+tail.end() if tail else len(text)
+  clause=text[left:right]
+  return not clause.rstrip().endswith('?') and not re.search(r'(?i)\b(?:если|возможно|вероятно|предположительно|или|либо|спросил[аи]?|сказал[аи]?|слух[аи]?|не\s+стартует|не\s+закончится|не\s+завершится)\b',clause)
  for m in re.finditer(r'(?i)\b(?:стартует|начн[её]тся|откроется)\s+(?:на\s+Аризоне\s+)?([1-9]|[12][0-9]|3[01])\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+(20[1-9][0-9]))?\b',text):
   months=('января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря')
   month=months.index(m[2].casefold())+1;day=int(m[1]);year=int(m[3]) if m[3] else None
   try:datetime.date(year or 2000,month,day)
   except ValueError:continue
+  if not dated_assertion(m):continue
   add('announced_start_date',f'{year:04d}-{month:02d}-{day:02d}' if year else f'--{month:02d}-{day:02d}','explicit_year' if year else 'year_unspecified',m)
+ for m in re.finditer(r'(?i)\b(?:ивент|событие|акция|розыгрыш|фестиваль|лихорадка|боевой пропуск)\s+(?:завершится|закончится)\s+([1-9]|[12][0-9]|3[01])\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)(?:\s+(20[1-9][0-9]))?\b',text):
+  months=('января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря')
+  month=months.index(m[2].casefold())+1;day=int(m[1]);year=int(m[3]) if m[3] else None
+  try:datetime.date(year or 2000,month,day)
+  except ValueError:continue
+  if not dated_assertion(m):continue
+  add('announced_end_date',f'{year:04d}-{month:02d}-{day:02d}' if year else f'--{month:02d}-{day:02d}','explicit_year' if year else 'year_unspecified',m)
  for m in re.finditer(r'(?i)\b(?:дарим|дарить|подарим|награда|приз)\b[^.!?;\n]{0,38}?\b(?:новенький|автомобиль|машину)\s+([A-Z][A-Za-z0-9 -]{2,35})(?=,|[.!?;\n]|$)',text):
   name=' '.join(m[1].split())
   if re.fullmatch(r'[A-Za-z0-9]+(?:[ -][A-Za-z0-9]+){1,4}',name):add('reward_vehicle_mentioned',name,'announced_reward_not_received',m,1)
@@ -1087,18 +1103,38 @@ def knowledge_official_extract(text):
  for pattern,stage in ((r'\b(?:стартует|начинается|запускаем|стартовал[аио]?|начал[аоси]|уже доступ[её]н[аоы]?)\b','start_mentioned'),(r'\b(?:скоро|анонсируем|гряд[её]т)\b','announcement_mentioned'),(r'\b(?:напоминаем|не забудьте|уже\s+завтра)\b','reminder_mentioned'),(r'\b(?:продлен[ао]?|продлеваем)\b','extension_mentioned'),(r'\b(?:завершится|закончится|заверш[её]н[ао]?|закончился)\b','end_mentioned')):
   m=re.search(pattern,text,re.I)
   if m:add('stage_signal',stage,'linguistic_signal_not_event_state',m)
- for m in re.finditer(r'[^\r\n!?;]{1,240}',text):
+ # Same full sentence/bullet only. Never turn ranges, alternatives,
+ # speculative wording or a cross-sentence condition into an exact rule.
+ mult_words={'двойн':2,'двукратн':2,'тройн':3,'трехкратн':3,'четырехкратн':4,'пятикратн':5,'шестикратн':6,'семикратн':7,'восьмикратн':8,'девятикратн':9,'десятикратн':10}
+ ordinal={'второго':2,'третьего':3,'четвертого':4,'пятого':5,'шестого':6,'седьмого':7,'восьмого':8,'девятого':9,'десятого':10}
+ multi=re.compile(r'(?i)(?<!\w)(?:(до)\s+)?(?:[xх×]\s*([2-9]|[1-9][0-9])\b|((?:двойн|двукратн|тройн|тр[её]хкратн|четыр[её]хкратн|пятикратн|шестикратн|семикратн|восьмикратн|девятикратн|десятикратн)[а-яё]{1,4})\b)')
+ age_rx=re.compile(r'(?i)\bаккаунт[а-я]*\s*,?\s*(?:старше\s+(недели|[1-9][0-9]{0,2}\s+(?:дней|дня|день))|зарегистрированн[а-я]*\s+(?:более|больше)\s+(недели|[1-9][0-9]{0,2}\s+(?:дней|дня|день))\s+назад)')
+ level_rx=re.compile(r'(?i)\b(?:уровень|уровня|lvl)\s*(?:от\s+)?([1-9][0-9]{0,4})\s*\+|\b([1-9][0-9]{0,4})\s*\+\s*уровн[яе]|\bне\s+ниже\s+(?:([1-9][0-9]{0,4})(?:-го)?|('+'|'.join(ordinal)+r'))\s+уровня')
+ inactivity_rx=re.compile(r'(?i)\b(?:не\s+заходил[аи]?\s+(?:в\s+игру\s+)?(?:последние\s+)?|не\s+входивш[а-я]*\s+минимум\s+)([1-9][0-9]{0,2})\s+(?:дня|дней|день)\b')
+ for m in re.finditer(r'[^.!?;\r\n]+(?:[.!?;]|$)',text):
   line=m[0]
-  nums=list(re.finditer(r'(?i)(?<!\w)[xх×]\s*([2-9]|[1-9][0-9])\b',line))
-  if len(nums)!=1 or not re.search(r'(?i)\b(?:для|если)\b',line) or re.search(r'(?i)\bне\s+(?:[xх]|получ|буд[еу]т|да[её]т)',line):continue
-  age=re.search(r'(?i)\bаккаунт[а-я]*\s+старше\s+(недели|[1-9][0-9]{0,2}\s+(?:дней|дня|день))\b',line)
-  level=re.search(r'(?i)\b(?:уровень|уровня|lvl)\s*(?:от\s+)?([1-9][0-9]{0,4})\s*\+|\b([1-9][0-9]{0,4})\s*\+\s*уровн[яе]',line)
-  inactivity=re.search(r'(?i)\bне\s+заходил[аи]?\s+(?:в\s+игру\s+)?(?:последние\s+)?([1-9][0-9]{0,2})\s+(?:дня|дней|день)\b',line)
+  if len(line)>240 or line.endswith('?'):continue
+  if re.search(r'(?i)\b(?:или|либо|возможно|вероятно|предположительно|планируем|но|однако|кроме|исключая|спросил[аи]?|сказал[аи]?|цитат[аеуы])\b',line):continue
+  nums=list(multi.finditer(line))
+  if len(nums)!=1 or nums[0][1] or not re.search(r'(?i)\b(?:для|если|получают|получит)\b',line) or re.search(r'(?i)\bне\s+(?:[xх]|двойн|тройн|получ|буд[еу]т|да[её]т|для\b|если\b|действу|доступ|начисл|выда[её])',line):continue
+  n=nums[0]
+  amount=int(n[2]) if n[2] else next((v for k,v in mult_words.items() if n[3].casefold().replace('ё','е').startswith(k)),0)
+  if not amount:continue
+  ages=list(age_rx.finditer(line));levels=list(level_rx.finditer(line));inactive=list(inactivity_rx.finditer(line))
+  if any(len(x)>1 for x in (ages,levels,inactive)):continue
   conditions={}
-  if age:conditions['account_older_than_days']=7 if age[1].casefold()=='недели' else int(age[1].split()[0])
-  if level:conditions['level_at_least']=int(level[1] or level[2])
-  if inactivity:conditions['inactive_days_mentioned']=int(inactivity[1])
-  if conditions:add('bonus_rule',json.dumps(dict(multiplier=int(nums[0][1]),conditions=conditions),sort_keys=True,separators=(',',':')),'same_bullet_source_statement',m)
+  if ages:
+   v=ages[0][1] or ages[0][2];conditions['account_older_than_days']=7 if v.casefold()=='недели' else int(v.split()[0])
+  if levels:
+   x=levels[0];conditions['level_at_least']=int(x[1] or x[2] or x[3]) if x[1] or x[2] or x[3] else ordinal[x[4].casefold()]
+  if inactive:conditions['inactive_days_mentioned']=int(inactive[0][1])
+  if conditions:
+   if re.search(r'(?i)\bдля\s+всех\b',line):continue
+   start=min(x.start() for group in (ages,levels,inactive) for x in group)
+   end=max(x.end() for group in (ages,levels,inactive) for x in group)
+   bridge=line[min(n.start(),start):max(n.end(),end)]
+   if re.search(r'(?i)\b(?:скидк[а-я]*|подар[а-я]*|приз[а-я]*|награда|кейс[а-я]*)\b',bridge):continue
+   add('bonus_rule',json.dumps(dict(multiplier=amount,conditions=conditions),sort_keys=True,separators=(',',':')),'same_bullet_source_statement',m)
  # Exact direct citation only; do not interpret what the video says.
  for m in re.finditer(r'(?<![\w/=?&:])https://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])(?=$|[\s&?#.,!;)\]»])',text):
   add('video_pointer','https://www.youtube.com/watch?v='+m[1],'direct_link_only',m)
@@ -1334,7 +1370,7 @@ def editorial_story_packet(c,sid,now):
  FROM knowledge_story_members sm JOIN knowledge_documents d ON d.doc_id=sm.doc_id AND d.token=sm.token
  JOIN knowledge_revisions r ON r.doc_id=d.doc_id AND r.token=d.token WHERE sm.story_id=? ORDER BY d.published,d.doc_id""",(sid,)).fetchall()
  if len(rows)>50:return None # fail closed, do not truncate a contradictory packet
- timeline=[];claims=[];used=set();current=[];rule_sets={};dates={}
+ timeline=[];claims=[];used=set();current=[];rule_sets={};dates={};end_dates={}
  for doc,token,url,ts,state,digest in rows:
   if doc in review['excluded'] or digest in used:continue
   if not re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',url):continue
@@ -1355,13 +1391,16 @@ def editorial_story_packet(c,sid,now):
     except (ValueError,TypeError,KeyError):pass
    if kind=='announced_start_date' and qualifier=='explicit_year':
     dates.setdefault(value,[]).append(ref)
+   if kind=='announced_end_date' and qualifier=='explicit_year':end_dates.setdefault(value,[]).append(ref)
   timeline.append(dict(source_url=url,source_token=token,source_date=ts,status=state,refs=ids))
  if not timeline:return None
  conflicts=[]
  for group in rule_sets.values():
   if len(group)>1:conflicts.append(dict(kind='same_condition_different_multiplier',refs=[r for refs in group.values() for r in refs]))
  if len(dates)>1:conflicts.append(dict(kind='multiple_explicit_start_dates',refs=[r for refs in dates.values() for r in refs]))
- substantive=[f['ref'] for f in claims if f['current'] and f['kind'] in ('bonus_rule','announced_start_date','reward_vehicle_mentioned')]
+ if len(end_dates)>1:conflicts.append(dict(kind='multiple_explicit_end_dates',refs=[r for refs in end_dates.values() for r in refs]))
+ if len(dates)==len(end_dates)==1 and next(iter(dates))>next(iter(end_dates)):conflicts.append(dict(kind='end_precedes_start',refs=[r for mapping in (dates,end_dates) for refs in mapping.values() for r in refs]))
+ substantive=[f['ref'] for f in claims if f['current'] and f['kind'] in ('bonus_rule','announced_start_date','announced_end_date','reward_vehicle_mentioned')]
  missing=[]
  if not current:missing.append('no_current_evidence')
  if not substantive:missing.append('no_explicit_event_rule_or_date')
@@ -1376,7 +1415,7 @@ def editorial_packet_plan_validate(packet,plan):
  # create factual prose, remove unresolved conflict, or claim publication.
  if not isinstance(packet,dict) or not packet.get('model_eligible') or packet.get('conflicts'):return False
  if not isinstance(plan,dict) or set(plan)!={'angle','refs','missing'}:return False
- if plan['angle'] not in ('event_launch','event_rules','announced_reward'):return False
+ if plan['angle'] not in ('event_launch','event_end','event_rules','announced_reward'):return False
  refs=plan['refs'];missing=plan['missing']
  if not isinstance(refs,list) or not 1<=len(refs)<=12 or not all(isinstance(r,str) for r in refs) or len(set(refs))!=len(refs):return False
  if not isinstance(missing,list) or not all(isinstance(x,str) for x in missing) or len(set(missing))!=len(missing) or set(missing)!=set(packet['missing']):return False
@@ -1384,16 +1423,16 @@ def editorial_packet_plan_validate(packet,plan):
  if any(r not in current for r in refs):return False
  chosen=[current[r] for r in refs]
  # Explicit date, rule or reward is required for the corresponding angle.
- kind={'event_launch':'announced_start_date','event_rules':'bonus_rule','announced_reward':'reward_vehicle_mentioned'}[plan['angle']]
+ kind={'event_launch':'announced_start_date','event_end':'announced_end_date','event_rules':'bonus_rule','announced_reward':'reward_vehicle_mentioned'}[plan['angle']]
  if not any(f['kind']==kind for f in chosen):return False
  # Every evidence claim stays in publication chronology. No unscoped number
  # mentions presented as verified bonus or event date.
- if any(f['kind'] not in ('announced_start_date','bonus_rule','reward_vehicle_mentioned','video_pointer') for f in chosen):return False
+ if any(f['kind'] not in ('announced_start_date','announced_end_date','bonus_rule','reward_vehicle_mentioned','video_pointer') for f in chosen):return False
  return all(a['source_date']<=b['source_date'] for a,b in zip(chosen,chosen[1:]))
 
 def editorial_packet_local_plan(packet):
  if not packet.get('model_eligible'):return None
- kinds={'announced_start_date':'event_launch','bonus_rule':'event_rules','reward_vehicle_mentioned':'announced_reward'}
+ kinds={'announced_start_date':'event_launch','announced_end_date':'event_end','bonus_rule':'event_rules','reward_vehicle_mentioned':'announced_reward'}
  chosen=[f for f in packet['claims'] if f['current'] and f['kind'] in kinds][:12]
  if not chosen:return None
  plan=dict(angle=kinds[chosen[0]['kind']],refs=[f['ref'] for f in chosen],missing=packet['missing'])
@@ -2678,9 +2717,9 @@ def story_shadow_current(doc,now=None):
  # Names, links, raw phrases never enter payload. Only lexical/typed allowlist.
  # Don't pay to extract already resolved simple bullet conditions.
  lines=[];locators=[]
- for segment in re.finditer(r'[^.!?;\n\r]+',body):
+ for segment in re.finditer(r'[^.!?;\n\r]+(?:[.!?;]|$)',body):
   line=segment[0]
-  if not 10<=len(line)<=240:continue
+  if not 10<=len(line)<=240 or line.rstrip().endswith('?'):continue
   if any(x[0]=='bonus_rule' for x in knowledge_official_extract(line)):continue
   features=semantic.story_shadow_features(line)
   if features is None:continue

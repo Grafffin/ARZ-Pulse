@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.110'
+APP_VERSION='0.13.111'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -689,7 +689,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),visible_packet_summary=editorial_visible_packet_summary(c,now),official_help_poll=official_help_poll_summary(c,now),official_help_listing=dict(c.execute('SELECT source_id,body_count FROM official_help_ingest_state')),official_help_shapes=dict(c.execute('SELECT h.shape,count(*) FROM official_help_evidence h JOIN external_entries e ON e.provider=\'official_help\' AND e.remote_id=h.article_id AND e.revision=h.revision GROUP BY h.shape')),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),closed_reply_content=forum_closed_reply_content_summary(c,now),forum_primary_quality=forum_primary_quality(c),visible_packet_summary=editorial_visible_packet_summary(c,now),official_help_poll=official_help_poll_summary(c,now),official_help_listing=dict(c.execute('SELECT source_id,body_count FROM official_help_ingest_state')),official_help_shapes=dict(c.execute('SELECT h.shape,count(*) FROM official_help_evidence h JOIN external_entries e ON e.provider=\'official_help\' AND e.remote_id=h.article_id AND e.revision=h.revision GROUP BY h.shape')),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -1657,14 +1657,17 @@ def editorial_newsdesk_read(c,now,query=''):
   eid='forum:'+tid
   if eid in picked or not editorial_event_id_valid(eid) or not now-7*86400<=editorial_basis_stamp(date,'complaint',now)<=now:continue
   picked.add(eid)
-  packet=forum_case_editorial_packet(forum_case_timeline(c,eid,now),now)
-  row=dict(kind='complaint',title=title,scope=scope or None,verification='source_words_only' if packet else 'closed_verdict_unknown',interest=packet['interest'] if packet else 24,source_count=1,
+  case=forum_case_timeline(c,eid,now);packet=forum_case_editorial_packet(case,now)
+  chosen=next((x for x in case['posts'] if x['selected_reply']),None) if case else None
+  band=forum_closed_content_band(chosen['shape'],chosen['status_crosscheck'],chosen['comparison'],[(f['kind'],f['value']) for f in chosen['facts']]) if chosen else 'legacy_not_reobserved'
+  filler_interest={'legacy_not_reobserved':30,'uncertain_representation':22,'no_known_statement':16,'literal_context_only':24,'formal_closure_only':4}.get(band,18)
+  row=dict(kind='complaint',title=title,scope=scope or None,verification='source_words_only' if packet else 'closed_verdict_unknown',interest=packet['interest'] if packet else filler_interest,source_count=1,
    source_date=date,href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='closed_case_with_substantive_statement' if packet else 'closed_reply_needs_automatic_verdict',publication_ready=False)
   if packet:
    row['facts']=[dict(kind=f['kind'],value=f['value']) for f in packet['claims'] if f['role']=='reply_statement'][:5]
    research.append(row)
   else:closed_only.append(row)
- research.extend(closed_only[:3])
+ research.extend(sorted(closed_only,key=lambda x:-x['interest'])[:3])
  # Typed statements from current thread/post observations only. Never treat
  # unrecognized generic metadata or a title alone as a news candidate.
  tids=c.execute("""SELECT DISTINCT o.thread_id FROM knowledge_forum_observations o
@@ -4783,18 +4786,22 @@ def knowledge_forum_current(c,eid):
 # No author name/ID, value of role, custom title, or arbitrary keys persisted.
 FORUM_ROLE_KEYS=('role','user_role','user_group','user_group_id','user_group_ids','group','groups','group_id','group_ids','is_admin','is_moderator','is_staff','staff','permissions','user_title','rank','server','server_id')
 FORUM_ROLE_CONTAINERS=('author','user','member')
+# Published SDK describes flat author_id/author_name, member id/title/is_staff.
+# Record *presence/type only*, never locator values, roster or profiles.
+FORUM_AUTHOR_LOCATOR_KEYS=('author_id','author_name','user_id','username','user_name')
+FORUM_NESTED_LOCATOR_KEYS=('id','username','name','user_id','author_id')
 def forum_authority_shape(data):
  def typ(v):
   return 'null' if v is None else 'bool' if type(v) is bool else 'int' if type(v) is int else 'str' if isinstance(v,str) else 'dict' if isinstance(v,dict) else 'list' if isinstance(v,list) else 'other'
  out={}
  if not isinstance(data,dict):return out
- for key in FORUM_ROLE_KEYS:
+ for key in FORUM_ROLE_KEYS+FORUM_AUTHOR_LOCATOR_KEYS:
   if key in data:out['post.'+key]=typ(data[key])
  for container in FORUM_ROLE_CONTAINERS:
   if container not in data:continue
   value=data[container];out[container]=typ(value)
   if isinstance(value,dict):
-   for key in FORUM_ROLE_KEYS:
+   for key in FORUM_ROLE_KEYS+FORUM_NESTED_LOCATOR_KEYS:
     if key in value:out[container+'.'+key]=typ(value[key])
  return out
 
@@ -4817,7 +4824,7 @@ def forum_case_reply_store(c,token,data,crosscheck,comparison,now):
 def forum_case_reply_summary(c):
  from collections import Counter
  shape=Counter();families=Counter();comparisons=Counter();seen=0
- allowed={k for k in FORUM_ROLE_CONTAINERS}|{'post.'+k for k in FORUM_ROLE_KEYS}|{a+'.'+k for a in FORUM_ROLE_CONTAINERS for k in FORUM_ROLE_KEYS}
+ allowed={k for k in FORUM_ROLE_CONTAINERS}|{'post.'+k for k in FORUM_ROLE_KEYS+FORUM_AUTHOR_LOCATOR_KEYS}|{a+'.'+k for a in FORUM_ROLE_CONTAINERS for k in FORUM_ROLE_KEYS+FORUM_NESTED_LOCATOR_KEYS}
  # Restrict to latest observed token per post, current enabled source revision.
  rows=c.execute("""SELECT f.authority_shape,f.body_family,f.comparison FROM forum_case_reply_observation f
  JOIN knowledge_forum_observations o ON o.token=f.token JOIN forum_details d ON d.thread_id=o.thread_id AND d.provider=o.provider AND d.revision=o.source_revision
@@ -4832,6 +4839,67 @@ def forum_case_reply_summary(c):
    for k,v in obj.items():
     if k in allowed and v in ('null','bool','int','str','dict','list','other'):shape[k+':'+v]+=1
  return dict(method='field_presence_only_v1',observed_current_replies=seen,field_shapes=dict(shape),families=dict(families),comparisons=dict(comparisons),authority_verified=0)
+
+def forum_closed_content_band(shape,cross,comparison,facts):
+ # Exact local literal signals are not proof of authority or guilt.
+ if shape is None:return 'legacy_not_reobserved'
+ if shape!='both' or cross!='same' or comparison in ('conflicting_labels','quoted_or_hidden','text_only_signal','html_only_signal','html_unavailable'):return 'uncertain_representation'
+ pairs=set(facts)
+ if comparison=='same_label' and any(k=='outcome_phrase_mentioned' for k,v in pairs):return 'explicit_disposition_statement'
+ if any(k=='administrative_statement_mentioned' and v in FORUM_SUBSTANTIVE_ADMIN for k,v in pairs):return 'substantive_administrative_statement'
+ if any(k in ('game_amount_mentioned','penalty_duration_mentioned','rule_reference_mentioned','game_mechanic_mentioned') for k,v in pairs):return 'literal_context_only'
+ if any(k=='administrative_statement_mentioned' and v in ('review_closed','procedural_review') for k,v in pairs):return 'formal_closure_only'
+ return 'no_known_statement'
+
+def forum_best_observed_reply(c,tid,provider,rev,orig,now):
+ # Same current revision, at most the already retrieved current/alternate
+ # replies. When no exact disposition exists, prefer actual substance over
+ # boilerplate; never create a new request or call an older post a verdict.
+ rows=c.execute("""SELECT o.post_id,o.source_date,o.shape,o.token,f.crosscheck,f.comparison
+ FROM knowledge_forum_observations o JOIN forum_case_reply_observation f ON f.token=o.token
+ WHERE o.provider=? AND o.thread_id=? AND o.source_revision=? AND o.role='reply_statement'
+ AND o.id=(SELECT max(i.id) FROM knowledge_forum_observations i WHERE i.provider=o.provider AND i.thread_id=o.thread_id AND i.post_id=o.post_id AND i.source_revision=o.source_revision AND i.role=o.role)
+ ORDER BY o.observed DESC LIMIT 7""",(provider,tid,rev)).fetchall()
+ if len(rows)>6 or any(cross in ('changed','invalid') or comp=='conflicting_labels' for _,_,_,_,cross,comp in rows):return None
+ choices=[]
+ for pid,date,shape,token,cross,comp in rows:
+  ts=editorial_basis_stamp(date,'complaint',now)
+  if not isinstance(pid,str) or not re.fullmatch(r'[1-9][0-9]{0,19}',pid) or pid==orig or not now-7*86400<=ts<=now or forum_detail_exact_band(date,now)=='not_exact':continue
+  if cross!='same' or shape!='both':continue
+  facts=c.execute("SELECT kind,value FROM knowledge_forum_facts WHERE token=?",(token,)).fetchall()
+  band=forum_closed_content_band(shape,cross,comp,facts)
+  if band=='explicit_disposition_statement':return None # exact label logic is separate
+  strength={'substantive_administrative_statement':3,'literal_context_only':2,'formal_closure_only':1,'no_known_statement':0}.get(band,-1)
+  if strength>=0:choices.append((strength,ts,int(pid),pid,date,cross,comp,band))
+ return max(choices,key=lambda x:x[:3])[3:] if choices else None
+
+def forum_closed_reply_content_summary(c,now):
+ # Only selected replies, enabled exact current thread revision and exact date
+ # in last seven days. No actor values, raw text, extra calls, or profiles.
+ from collections import Counter
+ bands=Counter();with_locator=0;with_role=0
+ rows=c.execute("""SELECT d.thread_id,d.original_id,d.post_id,d.reply_url,d.reply_date,d.source_id,o.token,o.shape,
+ f.crosscheck,f.comparison,f.authority_shape
+ FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+ JOIN external_sources s ON s.id=d.source_id AND s.enabled=1
+ LEFT JOIN knowledge_forum_observations o ON o.provider=d.provider AND o.thread_id=d.thread_id AND o.post_id=d.post_id AND o.source_revision=d.revision AND o.role='reply_statement'
+ AND o.id=(SELECT max(j.id) FROM knowledge_forum_observations j WHERE j.provider=d.provider AND j.thread_id=d.thread_id AND j.post_id=d.post_id AND j.source_revision=d.revision AND j.role='reply_statement')
+ LEFT JOIN forum_case_reply_observation f ON f.token=o.token
+ WHERE d.provider='forum_thread' AND d.phase='done' AND (d.status='Закрыта' OR d.status LIKE 'Закрыта · %')
+ AND EXISTS(SELECT 1 FROM external_refs r WHERE r.provider=d.provider AND r.remote_id=d.thread_id AND r.source_id=d.source_id)
+ ORDER BY d.reply_date DESC LIMIT 1001""").fetchall()
+ for tid,orig,pid,url,date,sid,token,shape,cross,comparison,raw in rows[:1000]:
+  if EXT_FORUM_CONFIG.get(sid,{}).get('kind')!='complaint' or not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (tid,orig,pid)) or orig==pid or url!=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}':continue
+  if not now-7*86400<=editorial_basis_stamp(date,'complaint',now)<=now or forum_detail_exact_band(date,now)=='not_exact':continue
+  facts=c.execute("SELECT kind,value FROM knowledge_forum_facts WHERE token=?",(token,)).fetchall() if token else []
+  bands[forum_closed_content_band(shape,cross,comparison,facts)]+=1
+  try:keys=json.loads(raw) if raw else {}
+  except (TypeError,ValueError):keys={}
+  if not isinstance(keys,dict):keys={}
+  if any(k.split('.')[-1] in FORUM_AUTHOR_LOCATOR_KEYS+FORUM_NESTED_LOCATOR_KEYS and v in ('int','str') for k,v in keys.items()):with_locator+=1
+  if any(k.split('.')[-1] in FORUM_ROLE_KEYS and v not in ('null','other') for k,v in keys.items()):with_role+=1
+ return dict(method='selected_closed_reply_coverage_v1',scanned=min(len(rows),1000),truncated=len(rows)>1000,current_recent=sum(bands.values()),bands=dict(bands),
+  author_locator_shape_observed=with_locator,role_shape_observed=with_role,authority_verified=0,extra_requests=0,ranked_reply_selections=c.execute("SELECT coalesce((SELECT value FROM counters WHERE name='forum_reply_ranked_selection'),0)").fetchone()[0])
 
 def forum_case_timeline(c,eid,now):
  if not isinstance(eid,str) or not re.fullmatch(r'forum:[1-9][0-9]{0,19}',eid):return None
@@ -4856,7 +4924,7 @@ def forum_case_timeline(c,eid,now):
   if role=='reply_statement' and (cross!='same' or comp!='same_label'):
    # Keep independently paired literal facts, not contested verdict claims.
    facts=[f for f in facts if f['kind']!='outcome_phrase_mentioned']
-  timeline.append(dict(role=role,source_time=ts,source_date=date,url=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}',source_token=token,observed_current_revision=True,selected_reply=role=='reply_statement' and pid==selected and phase=='done',status_crosscheck=cross or 'unknown',comparison=comp or 'unknown',body_family=family or 'unknown',facts=facts,authority_verified=False))
+  timeline.append(dict(role=role,shape=shape,source_time=ts,source_date=date,url=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}',source_token=token,observed_current_revision=True,selected_reply=role=='reply_statement' and pid==selected and phase=='done',status_crosscheck=cross or 'unknown',comparison=comp or 'unknown',body_family=family or 'unknown',facts=facts,authority_verified=False))
  timeline.sort(key=lambda x:(x['source_time'],x['role']!='original_statement',x['url']))
  if not timeline:return None
  closed=status=='Закрыта' or status.startswith('Закрыта · ')
@@ -4866,6 +4934,7 @@ def forum_case_timeline(c,eid,now):
  groups={('accept' if v in ('accepted_mentioned','approved_mentioned') else 'reject' if v in ('rejected_mentioned','denied_mentioned') else v) for v in outcomes}
  return dict(method='forum_case_timeline_v1',thread_closed=closed,listing_prefix_signal=prefix_signal,phase=phase,source_revision=rev,posts=timeline,outcome_conflict=len(groups)>1,authority_verified=False,publication_ready=False)
 
+FORUM_SUBSTANTIVE_ADMIN=frozenset(('penalty_correct','penalty_removed','staff_action','partial','penalty_error','review_no_violation'))
 def forum_case_editorial_packet(case,now):
  # Local plan for an observed public game complaint, no model or publication.
  # Raw text, actor identity and alleged guilt never leave the source.
@@ -4885,7 +4954,7 @@ def forum_case_editorial_packet(case,now):
    claims.append(dict(ref=f['ref'],kind=f['kind'],value=f['value'],source_url=post['url'],source_date=post['source_date'],source_token=post['source_token'],role=role,offset=f['offset']))
    (context if role=='original_statement' else reply).append(f['ref'])
  if len(claims)>40:return None
- decisions=[f for f in claims if f['role']=='reply_statement' and (f['kind']=='outcome_phrase_mentioned' or f['kind']=='administrative_statement_mentioned' and f['value'] in ('penalty_correct','penalty_removed','staff_action','partial','penalty_error','review_no_violation'))]
+ decisions=[f for f in claims if f['role']=='reply_statement' and (f['kind']=='outcome_phrase_mentioned' or f['kind']=='administrative_statement_mentioned' and f['value'] in FORUM_SUBSTANTIVE_ADMIN)]
  if not decisions:return None # closed alone or a rule number is not a real candidate
  missing=['authority_unverified','independent_confirmation_missing']
  if not context:missing.append('original_specific_context_missing')
@@ -5385,6 +5454,15 @@ def external_forum_detail_tick(now,allow_backfill=False):
        page_order=CASE WHEN revision=excluded.revision AND provider=excluded.provider THEN page_order ELSE 'unknown' END,
        other_candidates=CASE WHEN revision=excluded.revision AND provider=excluded.provider THEN other_candidates ELSE 0 END,
        provider=excluded.provider,revision=excluded.revision,status_crosscheck=excluded.status_crosscheck,body_comparison=excluded.body_comparison,checked=excluded.checked""",(tid,provider,rev,status_crosscheck,body_comparison,now))
+      if phase=='post' and patch.get('phase')=='done' and label not in FORUM_REPLY_LABELS and status_crosscheck=='same' and body_comparison!='conflicting_labels' and (thread_status=='Закрыта' or thread_status.startswith('Закрыта · ')) and EXT_FORUM_CONFIG.get(sid,{}).get('kind')=='complaint':
+       chosen=forum_best_observed_reply(c,tid,provider,rev,orig,now)
+       if chosen and chosen[0]!=pid:
+        selected,selected_date,cross,comp,band=chosen
+        suffix=' · выбран содержательный наблюдавшийся ответ (не обязательно финальный)' if band in ('substantive_administrative_statement','literal_context_only') else ' · выбран наблюдавшийся ответ (не обязательно финальный)'
+        chosen_status=thread_status+suffix if len(thread_status)+len(suffix)<200 else 'Закрыта'+suffix
+        c.execute("UPDATE forum_details SET post_id=?,reply_date=?,reply_url=?,reply_label='Решение не распознано · читать оригинал',status=? WHERE thread_id=? AND provider=? AND revision=? AND phase='done'",(selected,selected_date,f'https://forum.arizona-rp.com/threads/{tid}/post-{selected}',chosen_status,tid,provider,rev))
+        c.execute("UPDATE forum_detail_observation SET status_crosscheck=?,body_comparison=?,checked=? WHERE thread_id=? AND provider=? AND revision=?",(cross,comp,now,tid,provider,rev))
+        c.execute("INSERT INTO counters VALUES('forum_reply_ranked_selection',1) ON CONFLICT(name) DO UPDATE SET value=value+1")
      if patch.get('phase')=='done':c.execute('UPDATE forum_listing_versions SET pending_since=0 WHERE provider=? AND thread_id=? AND source_token=?',(provider,tid,rev))
      for reason,count in issues.items():forum_record_error(c,'detail_post' if direct_recheck else 'detail_'+phase,reason,now,count)
      editorial_mark_post(c,provider,tid,now)

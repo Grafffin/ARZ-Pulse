@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory() as tmp:
   assert not m.forum_requeue_closed_unrecognized(c,now)
   summary=m.forum_case_reply_summary(c)
   assert summary['observed_current_replies']==2 and summary['authority_verified']==0
-  assert summary['field_shapes']=={'author:dict':2,'author.role:str':2,'author.server_id:int':2,'author.user_group_ids:list':2},summary
+  assert summary['field_shapes']=={'author:dict':2,'author.role:str':2,'author.server_id:int':2,'author.user_group_ids:list':2,'author.id:int':2,'author.name:str':2},summary
   assert all(x not in repr(list(c.execute('SELECT * FROM forum_case_reply_observation'))) for x in ['PRIVATE_NAME_FIXTURE','PRIVATE_ROLE_FIXTURE','PRIVATE_UNLISTED','99999'])
   case=m.forum_case_timeline(c,'forum:101',now)
   assert case['thread_closed'] and not case['publication_ready'] and not case['authority_verified']

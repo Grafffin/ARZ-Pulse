@@ -200,3 +200,88 @@ def verify_source_link(source,target,observation,*,now):
                    merge={"left":copy.deepcopy(o["source"]),"right":copy.deepcopy(o["target"]),
                           "relationship":"native_reply" if kind=="telegram_direct_reply" else "native_link",
                           "evidence_refs":[o["evidence_ref"]],"verified":True,"now":now})
+
+
+EPISODE_FIELDS={"episode_id","role","subject_ref","measure_ref","case_ref","evidence_ref","reported_outcome","outcome_evidence_ref"}
+APPEAL_OUTCOMES={"pending","upheld","changed","revoked","unknown"}
+
+
+def verify_appeal_link(source,target,observation,source_episode,target_episode,*,now):
+    """Exact public game-case appeal relation, deliberately NOT a merge.
+
+    Both episode bindings must come from the already observed, current source
+    records. The result is a directional candidate relation with separately
+    attributed outcome; never marks a prior sanction cancelled or proves
+    administrative authority. No lookup or nickname matching.
+    """
+    def result(status,reason,relation=None):
+        return dict(status=status,reason=reason,relation=relation,merge_args=None,
+                    sanction_cancelled=False,authority_verified=False,
+                    independent_confirmation=False,publication_ready=False)
+    if not _int(now,0,MAX_TIME) or not _record(source) or not _record(target):
+        return result("blocked","invalid_record")
+    if source["platform"]!="forum" or target["platform"]!="forum":
+        return result("blocked","invalid_platform_pair")
+    s,t=source["signal"],target["signal"]
+    if _ref(source)==_ref(target) or (s["source_id"],s["message_id"])==(t["source_id"],t["message_id"]):
+        return result("blocked","self_reference")
+    if not source["enabled"] or not target["enabled"] or not source["public"] or not target["public"]:
+        return result("blocked","source_not_available")
+    if not source["current"] or not target["current"] or s["status"]=="deleted" or t["status"]=="deleted":
+        return result("blocked","not_current")
+    if not isinstance(observation,dict) or set(observation)!=OBS_FIELDS or observation.get("kind") not in ("forum_appeal_reference","forum_correction_reference"):
+        return result("blocked","invalid_observation")
+    o=observation
+    if not _ref_valid(o["source"]) or not _ref_valid(o["target"]) or o["source"]!=_ref(source) or o["target"]!=_ref(target):
+        return result("blocked","revision_mismatch")
+    if o["source_scope"]!=source["source_scope"] or o["target_scope"]!=target["source_scope"]:
+        return result("blocked","source_scope_mismatch")
+    if not _int(o["checked_at"],0,now) or o["checked_at"]<max(s["observed_at"],t["observed_at"]) or now-o["checked_at"]>MAX_RELATION_AGE:
+        return result("blocked","invalid_or_stale_observation")
+    if s["server"] is None or t["server"] is None:
+        return result("candidate","unknown_server")
+    if s["server"]!=t["server"]:
+        return result("blocked","server_mismatch")
+    if s["published_at"] is None or t["published_at"] is None:
+        return result("candidate","unknown_publication_time")
+    if s["published_at"]<t["published_at"]:
+        return result("blocked","invalid_direction")
+    if o["source_url"]!=source["url"] or o["citation_url"]!=target["url"]:
+        return result("candidate","target_or_source_url_not_exact")
+    src_id,dst_id=_canonical("forum",source["url"]),_canonical("forum",target["url"])
+    if src_id[0]!="forum" or dst_id[0]!="forum" or src_id[2] is None or dst_id[2] is None:
+        return result("candidate","exact_thread_and_post_required")
+    if o["verifier_state"]!="verified_current" or not _id(o["evidence_ref"],EVIDENCE_ID) or o["evidence_ref"] not in s["evidence_refs"]:
+        return result("candidate","source_native_link_not_verified")
+    for episode,signal in ((source_episode,s),(target_episode,t)):
+        if not isinstance(episode,dict) or set(episode)!=EPISODE_FIELDS:
+            return result("blocked","invalid_episode")
+        if not all(_id(episode[k],SOURCE_ID) for k in ("episode_id","case_ref")):
+            return result("blocked","invalid_episode")
+        if not _id(episode["evidence_ref"],EVIDENCE_ID) or episode["evidence_ref"] not in signal["evidence_refs"]:
+            return result("candidate","episode_binding_unverified")
+        if episode["subject_ref"] is None or episode["measure_ref"] is None:
+            return result("candidate","unknown_subject_or_measure")
+        if not _id(episode["subject_ref"],SOURCE_ID) or not _id(episode["measure_ref"],SOURCE_ID):
+            return result("blocked","invalid_episode")
+        if not isinstance(episode["reported_outcome"],str) or episode["reported_outcome"] not in APPEAL_OUTCOMES:
+            return result("blocked","invalid_episode")
+        outcome_ref=episode["outcome_evidence_ref"]
+        if (episode["reported_outcome"]!="unknown" or outcome_ref is not None) and (not _id(outcome_ref,EVIDENCE_ID) or outcome_ref not in signal["evidence_refs"]):
+            return result("candidate","outcome_binding_unverified")
+    a,b=source_episode,target_episode
+    if a["episode_id"]==b["episode_id"] or b["role"]!="decision" or a["role"] not in ("appeal","correction"):
+        return result("blocked","wrong_episode_role")
+    if (o["kind"]=="forum_appeal_reference")!=(a["role"]=="appeal"):
+        return result("blocked","wrong_episode_role")
+    if a["subject_ref"]!=b["subject_ref"]:
+        return result("blocked","different_subject")
+    if a["measure_ref"]!=b["measure_ref"]:
+        return result("blocked","different_measure")
+    relation=dict(relationship="appeals" if a["role"]=="appeal" else "corrects",
+                  source_episode=a["episode_id"],target_episode=b["episode_id"],
+                  source_ref=copy.deepcopy(o["source"]),target_ref=copy.deepcopy(o["target"]),
+                  evidence_refs=sorted({o["evidence_ref"],a["evidence_ref"],b["evidence_ref"]}),
+                  reported_appeal_outcome=a["reported_outcome"],outcome_evidence_ref=a["outcome_evidence_ref"],
+                  target_reported_outcome=b["reported_outcome"])
+    return result("eligible","exact_case_measure_relation",relation)

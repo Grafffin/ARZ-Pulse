@@ -184,3 +184,7 @@ V7 live 11 current/retained, +3, legacy 3, V7 0; [срез](V7-LIVE-DIAGNOSTICS-
 
 ### 25.12.2026 01:13–01:21 UTC+04 · P10–P13
 [Отчёт](MASTER-ROADMAP-P10-P13-RU.md): регистрация не verdict, контроль двух представлений, точное извлечение нескольких мер и единиц (v6_2), приоритет selected reply при >50 и историческая поправка в HTML, local applicable rule version + verified-scope repeat evidence. 72 decisions, 92 quality, 11 brief, K4 13/13, 20 targeted scripts, frozen V7/V8 build check. $0, production не трогали; следующий P14.
+
+
+### 25.12.2026 01:21–01:24 UTC+04 · P14–P15
+[Отчёт](MASTER-ROADMAP-P14-P15-RU.md): case/post token + stable game-ID role applicability на дату, отдельно author/affected/participant, exact appeal/correction с тем же игровым subject/measure и разными эпизодами; без автоматической отмены. 51 context, 51 events, 11 brief PASS. $0, offline, далее P16.

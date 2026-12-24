@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.80'
+APP_VERSION='0.13.81'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1853,6 +1853,71 @@ def editorial_model_suggestions(event_id,revision):
    if v==result:out.append(dict(stage=stage,**result))
   return out
  except (sqlite3.Error,ValueError,KeyError,TypeError):return []
+
+
+def editorial_model_operational_summary():
+ # Operational counters only; exposed exclusively under the pre-existing
+ # localhost /healthz guard. No event IDs, text or model responses.
+ state=editorial_model_runtime_state()
+ state['stored_stages']={}
+ if _model_db_valid():
+  try:
+   uri=(DATA/MODEL_DB_NAME).as_uri()+'?mode=ro'
+   with sqlite3.connect(uri,uri=True,timeout=2) as c:
+    state['stored_stages']=dict(c.execute("SELECT stage,count(*) FROM suggestions WHERE stage IN ('cheap','verify') GROUP BY stage"))
+  except sqlite3.Error:state['ledger_unavailable']=True
+ return state
+
+def editorial_model_review_desk(now=None,limit=24):
+ # Read only. Do not trigger a model, merge evidence, or publish. Each
+ # recommendation must still match its exact current payload digest.
+ if type(limit) is not int or not 1<=limit<=24:raise ValueError('desk limit')
+ now=int(time.time()) if now is None else now
+ out=dict(model=editorial_model_operational_summary(),items=[],stale_or_invalid=0,scanned_events=0,publication_ready=False)
+ if not _model_db_valid():return out
+ try:
+  uri=(DATA/MODEL_DB_NAME).as_uri()+'?mode=ro'
+  with sqlite3.connect(uri,uri=True,timeout=2) as c:
+   records=c.execute("SELECT event_id,revision,payload_sha,stage,suggestion,created FROM suggestions WHERE stage IN ('cheap','verify') ORDER BY created DESC,event_id,stage LIMIT 96").fetchall()
+ except sqlite3.Error:return out
+ groups={}
+ for eid,rev,digest,stage,raw,created in records:
+  if not isinstance(eid,str) or type(rev) is not int or not isinstance(digest,str):continue
+  groups.setdefault((eid,rev,digest),[]).append((stage,raw,created))
+ for (eid,rev,digest),rows in list(groups.items())[:limit]:
+  out['scanned_events']+=1
+  packet=editorial_model_current(eid,now)
+  if not packet or packet['revision']!=rev or semantic.canonical(packet)!=digest:
+   out['stale_or_invalid']+=1;continue
+  payload=packet['payload'];valid={}
+  for stage,raw,created in rows:
+   try:
+    v=json.loads(raw);checked=semantic.validate(payload,{k:v[k] for k in semantic.model_fields(payload)})
+    if checked==v:valid[stage]=checked
+   except (ValueError,TypeError,KeyError):continue
+  if not valid:out['stale_or_invalid']+=1;continue
+  effective=valid.get('verify') or valid.get('cheap')
+  conflict=payload['gate_reason']=='conflict' or payload['verification']=='conflict'
+  # Disagreement is explicit; a verifier never makes the evidence true.
+  disagreement=bool('verify' in valid and 'cheap' in valid and any(valid['verify'].get(k)!=valid['cheap'].get(k) for k in ('priority','topic','angle')))
+  official=_model_official_id(eid)
+  if official:
+   title='Официальное объявление Arizona RP';href='https://t.me/'+EDITORIAL_OFFICIAL_TG_HANDLE+'/'+official[2]
+   with db() as c:
+    row=c.execute('SELECT text FROM messages WHERE chat=? AND id=?',(-int(official[1]),int(official[2]))).fetchone()
+   if row and isinstance(row[0],str):title=editorial_official_tg_teaser(row[0]) or title
+  else:
+   with db() as c:
+    row=c.execute('SELECT title FROM editorial_events WHERE event_id=? AND revision=?',(eid,rev)).fetchone()
+   if not row:out['stale_or_invalid']+=1;continue
+   title=row[0];href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev))
+  # Preserve the status of a review candidate. No 'news' for claims about
+  # players, missing proof, conflicts, or disagreement, even at high priority.
+  lane='material' if payload['kind']=='official_update' and payload['gate_reason']=='ready' and not conflict and not disagreement and effective['priority']!='low' else 'verify'
+  selected=set(effective['refs']);sources=[dict(type=x['type'],date_precision=x['date_precision'],same_origin_group=x['same_origin_group']) for x in payload['sources'] if x['ref'] in selected]
+  out['items'].append(dict(title_as_source_label=title,href=href,kind=payload['kind'],lane=lane,reason=payload['gate_reason'],verification=payload['verification'],priority=effective['priority'],topic=effective['topic'],action=effective['action'],angle=effective.get('angle'),model_stages=sorted(valid),disagreement=disagreement,selected_sources=sources,source_groups=len({x['same_origin_group'] for x in sources}),has_video_pointer=payload['has_video_pointer'],publication_ready=False))
+ out['items'].sort(key=lambda x:(x['lane']!='material',not x['disagreement'],{'high':0,'normal':1,'low':2}.get(x['priority'],3)))
+ return out
 
 
 def editorial_change(event_id,revision,state,note):
@@ -4370,6 +4435,21 @@ class Panel(BaseHTTPRequestHandler):
   data=json.dumps(dict(status=result)).encode()
   self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
  def do_GET(self):
+  if self.path=='/healthz/editorial-model':
+   # Same local-only operational boundary as /healthz. Aggregate current
+   # review quality, no titles, IDs, URLs, excerpts or per-event records.
+   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:8788' or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+    self.send_error(403);return
+   desk=editorial_model_review_desk()
+   summary={k:desk[k] for k in ('model','stale_or_invalid','scanned_events','publication_ready')}
+   for field in ('lane','kind','reason','priority','topic','action','angle'):
+    counts={}
+    for x in desk['items']:
+     value=x.get(field) or 'none';counts[value]=counts.get(value,0)+1
+    summary[field]=counts
+   summary.update(current_items=len(desk['items']),disagreements=sum(x['disagreement'] for x in desk['items']),exact_video_pointers=sum(x['has_video_pointer'] for x in desk['items']),multiple_origin_groups=sum(x['source_groups']>1 for x in desk['items']))
+   payload=json.dumps(summary,ensure_ascii=False).encode()
+   self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(payload);return
   if self.path=='/healthz':
    # Local operational counters ONLY. No credentials, names/IDs of Telegram chats, content or paths.
    if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:8788' or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
@@ -4421,7 +4501,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'external_timing':external_timing,'editorial_concrete_week':editorial_concrete,'editorial_concrete_reasons':editorial_concrete_reasons,'editorial_intake_since_01367':intake_counts,'editorial_official_tg':official_tg,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'external_timing':external_timing,'editorial_concrete_week':editorial_concrete,'editorial_concrete_reasons':editorial_concrete_reasons,'editorial_intake_since_01367':intake_counts,'editorial_official_tg':official_tg,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_model':editorial_model_operational_summary(),'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-official-tg':
@@ -4504,6 +4584,11 @@ class Panel(BaseHTTPRequestHandler):
     from panel_ui import editorial_packet_html
     payload=editorial_packet_html(packet,q['include']).encode();mime='text/html; charset=utf-8'
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-model-review':
+   if urllib.parse.urlsplit(self.path).query:self.send_error(400);return
+   from panel_ui import editorial_model_review_html
+   payload=editorial_model_review_html(editorial_model_review_desk()).encode()
+   self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-model-state':
    if urllib.parse.urlsplit(self.path).query:self.send_error(400);return
    payload=json.dumps(editorial_model_runtime_state(),ensure_ascii=False).encode()

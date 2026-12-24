@@ -102,5 +102,17 @@ with tempfile.TemporaryDirectory() as d:
   except urllib.error.HTTPError as ex:assert ex.code==401
   with urllib.request.urlopen(urllib.request.Request(base+'/editorial-model-state',headers=auth)) as response:
    state=json.load(response);assert state['configuration']=='disabled' and 'sk-or-v1' not in repr(state)
+  try:urllib.request.urlopen(base+'/editorial-model-review');raise AssertionError('unauthorized review')
+  except urllib.error.HTTPError as ex:assert ex.code==401
+  with urllib.request.urlopen(urllib.request.Request(base+'/editorial-model-review',headers=auth)) as response:
+   assert 'ИИ: отбор материалов' in response.read().decode()
+  state=m.editorial_model_operational_summary();assert state['stored_stages']=={'cheap':4,'verify':4} and 'sk-or-v1' not in repr(state)
+  for headers in ({},{'Host':'127.0.0.1:8788','X-Forwarded-For':'127.0.0.1'}):
+   try:urllib.request.urlopen(urllib.request.Request(base+'/healthz/editorial-model',headers=headers));raise AssertionError('not local')
+   except urllib.error.HTTPError as ex:assert ex.code==403
+  with urllib.request.urlopen(urllib.request.Request(base+'/healthz/editorial-model',headers={'Host':'127.0.0.1:8788'})) as response:
+   d=json.load(response);assert d['model']['stored_stages']=={'cheap':4,'verify':4} and 'items' not in d and 'sk-or-v1' not in repr(d) and 'forum:111' not in repr(d)
+
+
  finally:srv.shutdown();srv.server_close();th.join()
  print(f'PASS service candidate selection over 6k actual source-member rows in {elapsed:.3f}s (local fixture, no API), exact source eligibility, 8 fake model calls, zero on repeat, secure config, current-only suggestions, disabled/auth states, $0')

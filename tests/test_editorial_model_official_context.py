@@ -124,7 +124,22 @@ with tempfile.TemporaryDirectory() as d:
   m._model_official_display(peer,it,now)
  assert 'приоритет проверки' in editorial_official_tg_html(desk) and 'первой идентичной публикации' in editorial_official_tg_html(desk) and 'Идея материала' in editorial_official_tg_html(desk)
 
+ # Actual SQLite recommendations, not generated samples in the desk.
+ from panel_ui import editorial_model_review_html
+ r=m.editorial_model_review_desk(now)
+ assert any(x['lane']=='material' and x['href'].endswith('/11') for x in r['items']),r
+ assert all(x['lane']=='verify' for x in r['items'] if x['kind']=='complaint')
+ assert all(x['source_groups']==1 and not x['publication_ready'] for x in r['items'])
+ assert r['stale_or_invalid']>=1 and r['model']['stored_stages']['cheap']>=4
+ p=m.editorial_model_current(eid,now); prior=m.editorial_model_suggestions(eid,2)[0]
+ v={k:prior[k] for k in semantic.model_fields(p['payload'])};v['priority']='low'
+ semantic.ResultStore(m.DATA/m.MODEL_DB_NAME).save(p,'verify',semantic.validate(p['payload'],v),now)
+ desk=m.editorial_model_review_desk(now); item=next(x for x in desk['items'] if x['href'].endswith('/11'))
+ assert item['lane']=='verify' and item['disagreement'] and item['model_stages']==['cheap','verify']
+ assert 'Модели расходятся' in editorial_model_review_html(desk) and 'sk-or-v1' not in editorial_model_review_html(desk)
+ n=len(calls)
  with m.db() as c:
   c.execute("UPDATE message_lifecycle SET deleted=1 WHERE chat=? AND id=11",(peer,))
  assert m.editorial_model_suggestions(eid,2)==[]
+ assert not any(x['href'].endswith('/11') for x in m.editorial_model_review_desk(now)['items']) and len(calls)==n
  print('PASS verified official TG source, exact lifecycle and edit/delete, old/unknown/repost excluded, source expiry, official priority, fresh YouTube pointer with no raw/identity leakage, digest invalidation, bounded fake model integration')

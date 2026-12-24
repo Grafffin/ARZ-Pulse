@@ -11,7 +11,25 @@ def editorial_model_runtime_card(state):
  saved=sum(int(x) for k,x in (state.get('counts') or {}).items() if k.endswith('_saved'))
  last=state.get('last_cycle',0)
  dt=datetime.datetime.fromtimestamp(last,datetime.timezone.utc).strftime('%d.%m %H:%M UTC') if last else 'ещё не запускался'
- return '<div class=panel><b>ИИ-редактор · '+E(phases.get(phase,'Ожидание'))+'</b><p class=muted>Автоматический разбор только актуальных обезличенных кандидатов. Модели не подтверждают факты и ничего не публикуют. Лимит $0.05 в сутки, $'+f'{cap/1e6:.2f} всего.</p><p>Учтено с резервами: $'+f'{total/1e6:.5f} · За UTC-сутки: ${today/1e6:.5f} · Новых подсказок в последнем цикле: {saved} · '+E(dt)+'</p><a class=action href="/editorial-model-state">Диагностика (JSON)</a></div>'
+ return '<div class=panel><b>ИИ-редактор · '+E(phases.get(phase,'Ожидание'))+'</b><p class=muted>Автоматический разбор только актуальных обезличенных кандидатов. Модели не подтверждают факты и ничего не публикуют. Лимит $0.05 в сутки, $'+f'{cap/1e6:.2f} всего.</p><p>Учтено с резервами: $'+f'{total/1e6:.5f} · За UTC-сутки: ${today/1e6:.5f} · Новых подсказок в последнем цикле: {saved} · '+E(dt)+'</p><a class=action href="/editorial-model-review">Разобрать результаты ИИ</a> <a class=action href="/editorial-model-state">Диагностика (JSON)</a></div>'
+def editorial_model_review_html(desk):
+ labels={'cheap':'GLM','verify':'Gemini','high':'Высокий','normal':'Обычный','low':'Низкий','review_original':'Читать оригинал','review_authority':'Проверить полномочия источника','review_date':'Проверить дату','check_scope':'Проверить сервер','check_conflict':'Сверить расхождения','find_primary':'Найти первичный источник','review_video':'Просмотреть источник','read_announcement':'Суть объявления','explain_change':'Что изменилось','service_availability':'Доступность игры','participation':'Как участвовать','economy_impact':'Влияние на игровую экономику','verify_conflict':'Сначала устранить противоречие'}
+ p='<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Отбор ИИ</title><style>body{background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.5}main{max-width:960px;margin:auto;padding:24px}a{color:#9dbaff}.panel,article{padding:16px;margin:12px 0;background:#1a202c;border:1px solid #30394c;border-radius:12px;overflow-wrap:anywhere}.muted,small{color:#a1aec4}.warn{color:#f1c47b}.good{color:#7ed6aa}.action{margin-right:12px}@media(max-width:600px){main{padding:10px}}</style><main><a href="/?page=editorial">← Редакция</a><h1>ИИ: отбор материалов</h1><p class=muted>Результаты фонового анализа текущих ревизий. Не готовые новости; совпадение ссылок одного происхождения не является независимым подтверждением.</p>'
+ p+=editorial_model_runtime_card(desk.get('model'))
+ p+='<p>Рассмотрено пакетов: '+str(int(desk.get('scanned_events',0)))+' · Скрыто устаревших/некорректных: '+str(int(desk.get('stale_or_invalid',0)))+'</p>'
+ for lane,heading in [('material','Возможные информационные материалы'),('verify','Проверка источников и спорных сюжетов')]:
+  p+='<h2>'+heading+'</h2>'
+  items=[x for x in desk['items'] if x['lane']==lane]
+  if not items:p+='<p class=muted>Нет актуальных результатов в этом разделе.</p>'
+  for x in items:
+   href=x['href'];safe=href.startswith('/editorial-brief?') or bool(re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',href))
+   p+='<article><small>'+E(' + '.join(labels.get(k,k) for k in x['model_stages']))+' · Приоритет проверки: '+E(labels.get(x['priority'],x['priority']))+'</small><h3>'+E(x['title_as_source_label'])+'</h3>'
+   p+='<p><b>'+E(labels.get(x['angle'],x['topic']) if x['angle'] else x['topic'])+'</b> · '+E(labels.get(x['action'],x['action']))+'</p>'
+   if x['disagreement']:p+='<p class=warn>Модели расходятся по приоритету/теме/углу. Нужна ручная проверка.</p>'
+   p+='<p class=muted>Источников выбрано '+str(len(x['selected_sources']))+' · групп происхождения '+str(x['source_groups'])+' · '+('Есть точная ссылка из видео (не подтверждение)' if x['has_video_pointer'] else 'Нет точной связи с видео')+'</p>'
+   if safe:p+='<a href="'+E(href)+'" rel="noopener noreferrer">Открыть источник / фактчек</a>'
+   p+='</article>'
+ return p+'</main></html>'
 def header(page,n,a,disk,ram,cpu,ok,memory=None,version='—'):
  memory=memory or {}
  def mb(value):return '—' if value is None else f'{value/1024**2:.0f} МБ'

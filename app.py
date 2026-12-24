@@ -115,7 +115,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.81'
+APP_VERSION='0.13.82'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1082,6 +1082,81 @@ def editorial_tg_references_impl(event_id,revision,now=None):
   out.sort(key=lambda r:(bool(r['known_post_ids']),r['publication_date'],r['url']),reverse=True)
   result['candidates']=out[:20];result['matches_truncated']=len(out)>20
  return result
+EDITORIAL_TG_CROSSLINK_LOCK=threading.Lock()
+def editorial_tg_crosslink_desk(now=None):
+ if not EDITORIAL_TG_CROSSLINK_LOCK.acquire(blocking=False):return dict(channels=0,scanned=0,unversioned=0,unknown_threads=0,unresolved_direct_posts=0,duplicates=0,items=[],truncated=False,paused=True,publication_ready=False)
+ try:return editorial_tg_crosslink_desk_impl(now)
+ finally:EDITORIAL_TG_CROSSLINK_LOCK.release()
+
+def editorial_tg_crosslink_desk_impl(now=None):
+ # Global reverse lookup: exact forum URLs in current, permitted public
+ # broadcasts, not fuzzy person/topic matching, no API calls or writes.
+ now=int(time.time()) if now is None else now
+ out=dict(channels=0,scanned=0,unversioned=0,unknown_threads=0,unresolved_direct_posts=0,duplicates=0,items=[],truncated=False,paused=False,publication_ready=False)
+ if not heavy_ok():out['paused']=True;return out
+ with db() as c:
+  c.execute('BEGIN')
+  peers={}
+  for h in editorial_observed_tg_handles(c,513):
+   peer=editorial_tg_public_peer(c,h)
+   if peer is not None:peers.setdefault(peer,h)
+  out['channels']=len(peers)
+  if not peers:return out
+  # Read only messages with a literal official forum URL, at most 1000.
+  marks=','.join('?' for _ in peers)
+  rows=c.execute(f"""SELECT m.chat,m.id,m.ts,substr(m.text,1,16001),l.revision FROM messages m
+   LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+   WHERE m.chat IN ({marks}) AND m.ts BETWEEN ? AND ? AND coalesce(l.deleted,0)=0
+   AND instr(lower(m.text),'https://forum.arizona-rp.com/')>0
+   ORDER BY m.ts DESC,m.chat,m.id LIMIT 1001""",(*peers,now-3*86400,now)).fetchall()
+  out['truncated']=len(rows)>1000;cache={};seen={};unknown=set()
+  for peer,mid,ts,body,mrev in rows[:1000]:
+   out['scanned']+=1
+   matches=editorial_forum_references(body)
+   if not matches:continue
+   if type(mrev) is not int or not 1<=mrev<=2**31-1:out['unversioned']+=1;continue
+   url='https://t.me/'+peers[peer]+'/'+str(mid)
+   try:handle,checkmid=editorial_tg_url(url)
+   except ValueError:continue
+   if checkmid!=mid:continue
+   sig=hashlib.sha256(' '.join(body.casefold().split()).encode()).digest()
+   for tid,pid in sorted(matches,key=lambda x:(x[0] or '',x[1] or '')):
+    if tid is None:out['unresolved_direct_posts']+=1;continue
+    eid='forum:'+tid
+    if eid not in cache:
+     if len(cache)>=80:out['truncated']=True;continue
+     row=c.execute('SELECT revision,title,verification FROM editorial_events WHERE event_id=?',(eid,)).fetchone()
+     data=None
+     if row:
+      try:
+       _,_,_,_,evidence=editorial_current_for_relation(c,eid,row[0])
+       candidates=[];active=True
+       for src in json.loads(evidence):
+        x=c.execute("""SELECT 1 FROM external_entries x JOIN external_refs z ON z.provider=x.provider AND z.remote_id=x.remote_id JOIN external_sources s ON s.id=z.source_id AND s.provider=x.provider AND s.enabled=1
+          WHERE x.provider=? AND x.remote_id=? AND x.url=? AND x.revision=? LIMIT 1""",(src['provider'],src['id'],src['url'],src['revision'])).fetchone()
+        if not x:active=False;break
+        for u in (src.get('url'),src.get('reply_url')):
+         if isinstance(u,str):
+          post=re.fullmatch(r'https://forum\.arizona-rp\.com/threads/'+tid+r'/post-([1-9][0-9]{0,19})',u)
+          if post:candidates.append(post[1])
+       if active:data=(row[0],row[1],row[2],set(candidates))
+      except (ValueError,TypeError,KeyError,sqlite3.Error):pass
+     cache[eid]=data
+    data=cache[eid]
+    if not data:unknown.add(eid);continue
+    known=pid is not None and pid in data[3];tag=(eid,sig)
+    if tag in seen:
+     out['duplicates']+=1
+     if known:out['items'][seen[tag]]['kind']='same_known_post'
+     continue
+    if len(out['items'])>=60:out['truncated']=True;continue
+    linked=c.execute('SELECT 1 FROM editorial_tg_pointers WHERE event_id=? AND peer=? AND message_id=? AND event_revision=? AND message_revision=?',(eid,peer,mid,data[0],mrev)).fetchone()
+    seen[tag]=len(out['items'])
+    out['items'].append(dict(event_id=eid,event_revision=data[0],title_as_source_label=data[1],verification=data[2],telegram_url=url,message_revision=mrev,publication_date=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),kind='same_known_post' if known else 'same_thread_reference',already_linked=bool(linked),independent_confirmation=False))
+  out['unknown_threads']=len(unknown)
+ out['items'].sort(key=lambda x:(x['kind']=='same_known_post',x['publication_date']),reverse=True)
+ return out
+
 def editorial_tg_feed_links(c,rows):
  # Rows come from an already rendered authenticated feed/radar, never fetch text here.
  # Bound work to 300 displayed messages and cache the public source gate per handle.
@@ -1741,6 +1816,19 @@ def editorial_model_current(event_id,now=None):
    return result
  except (KeyError,ValueError,RuntimeError,sqlite3.Error):return None
 
+def editorial_model_paid_candidate(packet):
+ # Coarse metadata cannot resolve an unproven complaint or a source conflict.
+ # Keep that review local instead of spending on generic actions / topic=none.
+ if not isinstance(packet,dict) or not isinstance(packet.get('payload'),dict):return False
+ p=packet['payload'];topics=p.get('topics',[])
+ if not topics or p.get('gate_reason')!='ready' or p.get('verification') in ('conflict','unavailable'):return False
+ if 'announcement' in p:return semantic.announcement_model_needed(p)
+ if p.get('kind') not in ('auction','complaint','official_update'):return False
+ # A current, dated source and meaningful topic are the minimum for expensive
+ # triage; local checking still applies to apparent outcomes and allegations.
+ types={'auction':('forum_result',),'complaint':('forum_reply_reference',),'official_update':('official_help',)}[p['kind']]
+ return any(x.get('type') in types and x.get('date_precision') in ('exact','day') for x in p.get('sources',[]) if isinstance(x,dict))
+
 def editorial_model_candidates(now=None,limit=4,ledger=False,verify_now=True):
  # Single pre-ranking query, maximum 48 source-bound previews; single-event
  # CTE for each preview. Never load all event bodies or use collection time.
@@ -1767,6 +1855,7 @@ def editorial_model_candidates(now=None,limit=4,ledger=False,verify_now=True):
       ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
       WHERE f.thread_id=substr(e.event_id,7) AND f.checked>=?)"""
    prior=""" AND (NOT EXISTS(SELECT 1 FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='cheap') OR ("""+pending+") OR ("+video_new+"))"
+  ready_only=' AND ('+EDITORIAL_CONCRETE+')' if ledger else ''
   primary="""EXISTS(SELECT 1 FROM forum_primary_observation o WHERE e.event_id='forum:'||o.thread_id
    AND o.body_shape='both' AND json_valid(o.topics) AND o.topics<>'[]' AND editorial_basis_stamp(o.source_date,'complaint')>=?)"""
   sql=EDITORIAL_SOURCE_CTE+""" SELECT e.event_id,e.revision FROM editorial_events e
@@ -1775,7 +1864,7 @@ def editorial_model_candidates(now=None,limit=4,ledger=False,verify_now=True):
    AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
    AND NOT ("""+EDITORIAL_STALE+""")
    AND (coalesce(m.source_ts,0)>=? OR """+primary+""")
-   AND (e.verification IN ('reply_available','same_post_agreement','conflict','official_reference') OR """+primary+""")"""+prior+"""
+   AND (e.verification IN ('reply_available','same_post_agreement','conflict','official_reference') OR """+primary+""")"""+prior+ready_only+"""
    ORDER BY CASE WHEN ("""+pending+""") THEN 0 WHEN e.verification='conflict' THEN 1 WHEN ("""+EDITORIAL_CONCRETE+""") THEN 2 ELSE 3 END,
    coalesce(m.source_ts,0) DESC,e.updated DESC,e.event_id LIMIT 48"""
   c.execute('BEGIN')
@@ -1792,6 +1881,7 @@ def editorial_model_candidates(now=None,limit=4,ledger=False,verify_now=True):
     digest=semantic.canonical(packet)
     if digest!=view['payload_sha256']:continue
     if ledger:
+     if not editorial_model_paid_candidate(packet):continue
      args=(eid,rev,digest)
      prior_cheap=c.execute("SELECT count(*) FROM model_local.reservations WHERE event_id=? AND revision=? AND stage='cheap'",(eid,rev)).fetchone()[0]
      exact=c.execute("SELECT 1 FROM model_local.reservations WHERE event_id=? AND revision=? AND payload_sha=? AND stage='cheap'",args).fetchone()
@@ -1819,7 +1909,8 @@ def editorial_model_tick(stop=None,transport_factory=None):
    if stop and stop.is_set():return None
    state,new_key=editorial_model_config()
    if state!='configured' or not hmac.compare_digest(key,new_key) or not heavy_ok():return None
-   return editorial_model_current(eid)
+   p=editorial_model_current(eid)
+   return p if editorial_model_paid_candidate(p) else None
   transport=(transport_factory or semantic.OpenRouter)(key)
   worker=semantic.Worker(ledger,results,current,transport)
   _model_status('running',budget=ledger.totals())
@@ -1915,7 +2006,7 @@ def editorial_model_review_desk(now=None,limit=24):
   # players, missing proof, conflicts, or disagreement, even at high priority.
   lane='material' if payload['kind']=='official_update' and payload['gate_reason']=='ready' and not conflict and not disagreement and effective['priority']!='low' else 'verify'
   selected=set(effective['refs']);sources=[dict(type=x['type'],date_precision=x['date_precision'],same_origin_group=x['same_origin_group']) for x in payload['sources'] if x['ref'] in selected]
-  out['items'].append(dict(title_as_source_label=title,href=href,kind=payload['kind'],lane=lane,reason=payload['gate_reason'],verification=payload['verification'],priority=effective['priority'],topic=effective['topic'],action=effective['action'],angle=effective.get('angle'),model_stages=sorted(valid),disagreement=disagreement,selected_sources=sources,source_groups=len({x['same_origin_group'] for x in sources}),has_video_pointer=payload['has_video_pointer'],publication_ready=False))
+  out['items'].append(dict(title_as_source_label=title,href=href,kind=payload['kind'],lane=lane,reason=payload['gate_reason'],verification=payload['verification'],priority=effective['priority'],topic=effective['topic'],action=effective['action'],angle=effective.get('angle'),model_stages=sorted(valid),disagreement=disagreement,selected_sources=sources,source_groups=len({x['same_origin_group'] for x in sources}),paid_candidate_now=editorial_model_paid_candidate(packet),has_video_pointer=payload['has_video_pointer'],publication_ready=False))
  out['items'].sort(key=lambda x:(x['lane']!='material',not x['disagreement'],{'high':0,'normal':1,'low':2}.get(x['priority'],3)))
  return out
 
@@ -4435,6 +4526,12 @@ class Panel(BaseHTTPRequestHandler):
   data=json.dumps(dict(status=result)).encode()
   self.send_response(200);self.send_header('Content-Type','application/json');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
  def do_GET(self):
+  if self.path=='/healthz/editorial-crosslinks':
+   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:8788' or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+    self.send_error(403);return
+   desk=editorial_tg_crosslink_desk();items=desk.pop('items');desk.update(candidates=len(items),exact_known_posts=sum(x['kind']=='same_known_post' for x in items),already_linked=sum(x['already_linked'] for x in items))
+   payload=json.dumps(desk,ensure_ascii=False).encode()
+   self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(payload);return
   if self.path=='/healthz/editorial-model':
    # Same local-only operational boundary as /healthz. Aggregate current
    # review quality, no titles, IDs, URLs, excerpts or per-event records.
@@ -4447,7 +4544,7 @@ class Panel(BaseHTTPRequestHandler):
     for x in desk['items']:
      value=x.get(field) or 'none';counts[value]=counts.get(value,0)+1
     summary[field]=counts
-   summary.update(current_items=len(desk['items']),disagreements=sum(x['disagreement'] for x in desk['items']),exact_video_pointers=sum(x['has_video_pointer'] for x in desk['items']),multiple_origin_groups=sum(x['source_groups']>1 for x in desk['items']))
+   summary.update(current_items=len(desk['items']),weak_cached=sum(not x['paid_candidate_now'] for x in desk['items']),disagreements=sum(x['disagreement'] for x in desk['items']),exact_video_pointers=sum(x['has_video_pointer'] for x in desk['items']),multiple_origin_groups=sum(x['source_groups']>1 for x in desk['items']))
    payload=json.dumps(summary,ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.end_headers();self.wfile.write(payload);return
   if self.path=='/healthz':
@@ -4584,6 +4681,11 @@ class Panel(BaseHTTPRequestHandler):
     from panel_ui import editorial_packet_html
     payload=editorial_packet_html(packet,q['include']).encode();mime='text/html; charset=utf-8'
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-crosslinks':
+   if urllib.parse.urlsplit(self.path).query:self.send_error(400);return
+   from panel_ui import editorial_crosslink_html
+   payload=editorial_crosslink_html(editorial_tg_crosslink_desk()).encode()
+   self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-model-review':
    if urllib.parse.urlsplit(self.path).query:self.send_error(400);return
    from panel_ui import editorial_model_review_html

@@ -70,6 +70,19 @@ def editorial_model_current(event_id,now=None):
    return result
  except (KeyError,ValueError,RuntimeError,sqlite3.Error):return None
 
+def editorial_model_paid_candidate(packet):
+ # Coarse metadata cannot resolve an unproven complaint or a source conflict.
+ # Keep that review local instead of spending on generic actions / topic=none.
+ if not isinstance(packet,dict) or not isinstance(packet.get('payload'),dict):return False
+ p=packet['payload'];topics=p.get('topics',[])
+ if not topics or p.get('gate_reason')!='ready' or p.get('verification') in ('conflict','unavailable'):return False
+ if 'announcement' in p:return semantic.announcement_model_needed(p)
+ if p.get('kind') not in ('auction','complaint','official_update'):return False
+ # A current, dated source and meaningful topic are the minimum for expensive
+ # triage; local checking still applies to apparent outcomes and allegations.
+ types={'auction':('forum_result',),'complaint':('forum_reply_reference',),'official_update':('official_help',)}[p['kind']]
+ return any(x.get('type') in types and x.get('date_precision') in ('exact','day') for x in p.get('sources',[]) if isinstance(x,dict))
+
 def editorial_model_candidates(now=None,limit=4,ledger=False,verify_now=True):
  # Single pre-ranking query, maximum 48 source-bound previews; single-event
  # CTE for each preview. Never load all event bodies or use collection time.
@@ -96,6 +109,7 @@ def editorial_model_candidates(now=None,limit=4,ledger=False,verify_now=True):
       ON d.video_id=f.video_id AND d.revision=f.revision AND d.checked=f.checked AND d.state='ok'
       WHERE f.thread_id=substr(e.event_id,7) AND f.checked>=?)"""
    prior=""" AND (NOT EXISTS(SELECT 1 FROM model_local.reservations z WHERE z.event_id=e.event_id AND z.revision=e.revision AND z.stage='cheap') OR ("""+pending+") OR ("+video_new+"))"
+  ready_only=' AND ('+EDITORIAL_CONCRETE+')' if ledger else ''
   primary="""EXISTS(SELECT 1 FROM forum_primary_observation o WHERE e.event_id='forum:'||o.thread_id
    AND o.body_shape='both' AND json_valid(o.topics) AND o.topics<>'[]' AND editorial_basis_stamp(o.source_date,'complaint')>=?)"""
   sql=EDITORIAL_SOURCE_CTE+""" SELECT e.event_id,e.revision FROM editorial_events e
@@ -104,7 +118,7 @@ def editorial_model_candidates(now=None,limit=4,ledger=False,verify_now=True):
    AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
    AND NOT ("""+EDITORIAL_STALE+""")
    AND (coalesce(m.source_ts,0)>=? OR """+primary+""")
-   AND (e.verification IN ('reply_available','same_post_agreement','conflict','official_reference') OR """+primary+""")"""+prior+"""
+   AND (e.verification IN ('reply_available','same_post_agreement','conflict','official_reference') OR """+primary+""")"""+prior+ready_only+"""
    ORDER BY CASE WHEN ("""+pending+""") THEN 0 WHEN e.verification='conflict' THEN 1 WHEN ("""+EDITORIAL_CONCRETE+""") THEN 2 ELSE 3 END,
    coalesce(m.source_ts,0) DESC,e.updated DESC,e.event_id LIMIT 48"""
   c.execute('BEGIN')
@@ -121,6 +135,7 @@ def editorial_model_candidates(now=None,limit=4,ledger=False,verify_now=True):
     digest=semantic.canonical(packet)
     if digest!=view['payload_sha256']:continue
     if ledger:
+     if not editorial_model_paid_candidate(packet):continue
      args=(eid,rev,digest)
      prior_cheap=c.execute("SELECT count(*) FROM model_local.reservations WHERE event_id=? AND revision=? AND stage='cheap'",(eid,rev)).fetchone()[0]
      exact=c.execute("SELECT 1 FROM model_local.reservations WHERE event_id=? AND revision=? AND payload_sha=? AND stage='cheap'",args).fetchone()
@@ -148,7 +163,8 @@ def editorial_model_tick(stop=None,transport_factory=None):
    if stop and stop.is_set():return None
    state,new_key=editorial_model_config()
    if state!='configured' or not hmac.compare_digest(key,new_key) or not heavy_ok():return None
-   return editorial_model_current(eid)
+   p=editorial_model_current(eid)
+   return p if editorial_model_paid_candidate(p) else None
   transport=(transport_factory or semantic.OpenRouter)(key)
   worker=semantic.Worker(ledger,results,current,transport)
   _model_status('running',budget=ledger.totals())

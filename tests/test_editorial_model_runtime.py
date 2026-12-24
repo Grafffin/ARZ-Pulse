@@ -71,6 +71,9 @@ with tempfile.TemporaryDirectory() as d:
  elapsed=clock.perf_counter()-t
  assert {x['local_event_id'] for x in selected}=={'forum:111','forum:113','forum:114','forum:117'},selected
  assert all('FIXTURE_PRIVATE' not in repr(x['payload']) for x in selected)
+ assert {x['local_event_id'] for x in selected if m.editorial_model_paid_candidate(x)}=={'forum:111','forum:117'}
+ assert not m.editorial_model_paid_candidate(dict(local_event_id='forum:111',revision=1,payload=selected[0]['payload']|{'topics':[]}))
+ assert not m.editorial_model_paid_candidate(dict(local_event_id='forum:111',revision=1,payload=selected[0]['payload']|{'gate_reason':'conflict'}))
  calls=[]
  def transport_factory(key):
   assert key.startswith('sk-or-v1-')
@@ -80,9 +83,9 @@ with tempfile.TemporaryDirectory() as d:
    return dict(priority='high',action=p['required_action'],topic=p['topics'][0] if p['topics'] else 'none',refs=['S1']),.00003
   return fake
  stats=m.editorial_model_tick(transport_factory=transport_factory)
- assert stats=={'cheap_saved':4,'verify_saved':4},(stats,m.editorial_model_runtime_state())
- assert len(calls)==8
- assert m.editorial_model_tick(transport_factory=transport_factory)=={} and len(calls)==8
+ assert stats=={'cheap_saved':2,'verify_saved':2},(stats,m.editorial_model_runtime_state())
+ assert len(calls)==4
+ assert m.editorial_model_tick(transport_factory=transport_factory)=={} and len(calls)==4
  out=m.editorial_model_suggestions('forum:111',rev('forum:111'));assert len(out)==2 and not any(x['publication_ready'] for x in out)
  assert m.editorial_model_suggestions('forum:111',rev('forum:111')+1)==[]
  # Config, stale source and restart never cause respend, and no secret in UI.
@@ -93,7 +96,7 @@ with tempfile.TemporaryDirectory() as d:
  html=editorial_brief_html(brief);assert 'GLM · первый проход' in html and 'Gemini · второй проход' in html
  with m.db() as c:c.execute("UPDATE external_sources SET enabled=0 WHERE id='forum.3630'")
  assert m.editorial_model_suggestions('forum:111',rev('forum:111'))==[]
- marker.unlink();assert m.editorial_model_tick(transport_factory=transport_factory)=={} and len(calls)==8
+ marker.unlink();assert m.editorial_model_tick(transport_factory=transport_factory)=={} and len(calls)==4
  # status endpoint is auth-only and never invokes the provider.
  srv=m.ThreadingHTTPServer(('127.0.0.1',0),m.Panel);th=threading.Thread(target=srv.serve_forever,daemon=True);th.start()
  base='http://127.0.0.1:'+str(srv.server_port);auth={'Authorization':'Basic '+base64.b64encode(b'admin:fixture-password').decode()}
@@ -106,13 +109,13 @@ with tempfile.TemporaryDirectory() as d:
   except urllib.error.HTTPError as ex:assert ex.code==401
   with urllib.request.urlopen(urllib.request.Request(base+'/editorial-model-review',headers=auth)) as response:
    assert 'ИИ: отбор материалов' in response.read().decode()
-  state=m.editorial_model_operational_summary();assert state['stored_stages']=={'cheap':4,'verify':4} and 'sk-or-v1' not in repr(state)
+  state=m.editorial_model_operational_summary();assert state['stored_stages']=={'cheap':2,'verify':2} and 'sk-or-v1' not in repr(state)
   for headers in ({},{'Host':'127.0.0.1:8788','X-Forwarded-For':'127.0.0.1'}):
    try:urllib.request.urlopen(urllib.request.Request(base+'/healthz/editorial-model',headers=headers));raise AssertionError('not local')
    except urllib.error.HTTPError as ex:assert ex.code==403
   with urllib.request.urlopen(urllib.request.Request(base+'/healthz/editorial-model',headers={'Host':'127.0.0.1:8788'})) as response:
-   d=json.load(response);assert d['model']['stored_stages']=={'cheap':4,'verify':4} and 'items' not in d and 'sk-or-v1' not in repr(d) and 'forum:111' not in repr(d)
+   d=json.load(response);assert d['model']['stored_stages']=={'cheap':2,'verify':2} and 'items' not in d and 'sk-or-v1' not in repr(d) and 'forum:111' not in repr(d)
 
 
  finally:srv.shutdown();srv.server_close();th.join()
- print(f'PASS service candidate selection over 6k actual source-member rows in {elapsed:.3f}s (local fixture, no API), exact source eligibility, 8 fake model calls, zero on repeat, secure config, current-only suggestions, disabled/auth states, $0')
+ print(f'PASS service candidate selection over 6k actual source-member rows in {elapsed:.3f}s (local fixture, no API), exact source eligibility, 4 fake model calls; weak packets bypassed, zero on repeat, secure config, current-only suggestions, disabled/auth states, $0')

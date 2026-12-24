@@ -35,10 +35,31 @@ with tempfile.TemporaryDirectory() as d:
  assert secret not in repr(res) and str(p) not in repr(res) and 'private_channel' not in repr(res)
  assert not res['independent_confirmation']
  with m.db() as c:assert c.execute("SELECT COUNT(*) FROM editorial_tg_pointers").fetchone()[0]==0
+ # Global pass excludes an unversioned post, deleted and private/unknown/removed channels.
+ global_desk=m.editorial_tg_crosslink_desk(now)
+ assert global_desk['channels']==1 and global_desk['unversioned']==2 and len(global_desk['items'])==1,global_desk
+ assert global_desk['items'][0]['telegram_url']=='https://t.me/public_channel/12' and global_desk['items'][0]['kind']=='same_known_post' and not global_desk['items'][0]['independent_confirmation']
+ with m.db() as c:
+  c.execute("INSERT INTO messages VALUES(?,20,?,?,0)",(p,now-200,secret+' '+root+'111/post-700'))
+  c.execute("INSERT INTO message_lifecycle(chat,id,revision) VALUES(?,20,1)",(p,))
+  c.execute("INSERT INTO messages VALUES(?,21,?,?,0)",(p,now-100,root+'999999/'))
+  c.execute("INSERT INTO message_lifecycle(chat,id,revision) VALUES(?,21,1)",(p,))
+ global_desk=m.editorial_tg_crosslink_desk(now)
+ assert global_desk['duplicates']==1 and global_desk['unknown_threads']==1 and len(global_desk['items'])==1 and secret not in repr(global_desk),global_desk
+ from panel_ui import editorial_crosslink_html
+ assert 'Проверить и связать' in editorial_crosslink_html(global_desk) and secret not in editorial_crosslink_html(global_desk)
+ # Restore older fixture query expectations, and prove no auto writes.
+ with m.db() as c:
+  assert c.execute('SELECT count(*) FROM editorial_tg_pointers').fetchone()[0]==0
+  c.execute('DELETE FROM messages WHERE chat=? AND id IN (20,21)',(p,));c.execute('DELETE FROM message_lifecycle WHERE chat=? AND id IN (20,21)',(p,))
  m.editorial_tg_add('forum:111',1,'https://t.me/public_channel/12',True,3)
  assert m.editorial_tg_references('forum:111',1,now)['candidates'][0]['already_linked']
  with m.db() as c:c.execute("UPDATE messages SET text='edited unrelated' WHERE chat=? AND id=12",(p,));c.execute("UPDATE message_lifecycle SET revision=4 WHERE chat=? AND id=12",(p,))
  assert len(m.editorial_tg_references('forum:111',1,now)['candidates'])==1
+ assert m.editorial_tg_crosslink_desk(now)['items']==[]
+ m.EDITORIAL_TG_CROSSLINK_LOCK.acquire()
+ try:assert m.editorial_tg_crosslink_desk(now)['paused']
+ finally:m.EDITORIAL_TG_CROSSLINK_LOCK.release()
  m.heavy_ok=lambda:False;assert m.editorial_tg_references('forum:111',1,now)['reason']=='resource_guard';m.heavy_ok=lambda:True
  from panel_ui import editorial_tg_reference_html
  html=editorial_tg_reference_html(res);assert 'Ссылка на известный пост' in html and secret not in html and 'Проверить и связать вручную' in html
@@ -58,5 +79,7 @@ with tempfile.TemporaryDirectory() as d:
   try:request(path,auth,429)
   finally:m.EDITORIAL_TG_REFERENCE_LOCK.release()
   request('/editorial-tg-reference?id=official%3A111111&revision=1',auth,400)
+  request('/editorial-crosslinks',{},401);assert 'Новые связи' in request('/editorial-crosslinks',auth,200)
+  request('/healthz/editorial-crosslinks',{},403);assert secret not in request('/healthz/editorial-crosslinks',{'Host':'127.0.0.1:8788'},200)
  finally:server.shutdown();server.server_close();th.join()
  print('PASS exact direct links, post vs thread, public policy/removed/private/deleted/old/edited, no raw export, no automated link, auth and stale guards')

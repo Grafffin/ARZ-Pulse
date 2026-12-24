@@ -79,7 +79,10 @@ EXT_YT_WAVE5={'Arizona RP Christmas':('video','Fo5iUDkBe3o'),'Дядя Ярик'
 # Wave6: research-only. Official project-linked host channel and an explicit
 # Arizona gameplay sample from Фейкез. Never add either to active monitoring here.
 EXT_YT_WAVE6={'IRINA PLAY':('id','UCBhr4pvjzmiUv1JtKB2ixQg'),'Фейкез':('video','I37Ss5yVtws')}
-EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3,**EXT_YT_WAVE4,**EXT_YT_WAVE5,**EXT_YT_WAVE6}
+# Wave 7: six recent public game-video candidates; direct API validation pending.
+# Existing batch validation only; resolve identity before any activation.
+EXT_YT_WAVE7={'NEKO — Christmas':('video','QfR1rM-xL-E'),'Logan&Lans':('video','Xv1LvV59S3M'),'akioMORI':('video','-bL3m1S6kco'),'sletuchev':('video','pw1u1K6NjEs'),'Визз Кэмптон':('video','X7HhaB3zk9c'),'Maras Cuts':('video','WhNZDJQL7cs')}
+EXT_YT_BATCH_CANDIDATES={**EXT_YT_WAVE2,**EXT_YT_WAVE3,**EXT_YT_WAVE4,**EXT_YT_WAVE5,**EXT_YT_WAVE6,**EXT_YT_WAVE7}
 # Explicit alternate game names; preserve Arizona comparisons and unknown titles for human triage.
 VIDEO_OTHER_GAME=re.compile(r'(?<![A-Za-zА-Яа-яЁё0-9])(?:RMRP|Grand[ _-]*Mobile|Black[ _-]*Russia|Russia[ _-]*Online|Roblox|Rob[ _-]*Run|Majestic(?:[ _-]*RP)?|Radmir(?:[ _-]*RP)?|Rodina(?:[ _-]*RP)?|Amazing[ _-]*RP|Next[ _-]*RP|GTA[ _-]*[5V][ _-]*RP|ГТА[ _-]*5[ _-]*РП|РМРП|Гранд[ _-]*Мобайл|Блэк[ _-]*Раша|Россия[ _-]*Онлайн|Роблокс|Маджестик|Радмир|Родина[ _-]*РП)(?![A-Za-zА-Яа-яЁё0-9])',re.I)
 def video_game_scope(title):
@@ -89,7 +92,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.64'
+APP_VERSION='0.13.65'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -115,6 +118,11 @@ def external_init():
   c.execute("CREATE TABLE IF NOT EXISTS external_schedule_migrations(name TEXT PRIMARY KEY)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_error_counts(stage TEXT NOT NULL,reason TEXT NOT NULL,count INTEGER NOT NULL,last_seen INTEGER NOT NULL,PRIMARY KEY(stage,reason))")
   c.execute("CREATE TABLE IF NOT EXISTS forum_listing_sizes(source_id TEXT PRIMARY KEY,rows_bucket INTEGER NOT NULL,state TEXT NOT NULL,checked INTEGER NOT NULL,max_valid_rows INTEGER NOT NULL DEFAULT 0)")
+  c.execute("CREATE TABLE IF NOT EXISTS forum_request_metrics(seq INTEGER PRIMARY KEY,ts INTEGER NOT NULL,stage TEXT NOT NULL,outcome TEXT NOT NULL,duration_ms INTEGER NOT NULL)")
+  c.execute("CREATE INDEX IF NOT EXISTS forum_request_metrics_ts ON forum_request_metrics(ts)")
+  c.execute("CREATE TABLE IF NOT EXISTS external_worker_metrics(seq INTEGER PRIMARY KEY,ts INTEGER NOT NULL,action TEXT NOT NULL,duration_ms INTEGER NOT NULL,sleep_ms INTEGER NOT NULL,cadence_ms INTEGER NOT NULL)")
+  c.execute("CREATE INDEX IF NOT EXISTS external_worker_metrics_ts ON external_worker_metrics(ts)")
+
   c.execute("CREATE TABLE IF NOT EXISTS external_entries(provider TEXT,remote_id TEXT,title TEXT,url TEXT,first_seen INTEGER,last_seen INTEGER,revision INTEGER DEFAULT 1,baseline INTEGER DEFAULT 1,PRIMARY KEY(provider,remote_id))")
   for col in ('published_label','flags'):
    if col not in {r[1] for r in c.execute('PRAGMA table_info(external_entries)')}:c.execute(f"ALTER TABLE external_entries ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
@@ -302,6 +310,23 @@ def editorial_priority(kind,verification,source_ts,baseline,now):
  elif age>7*86400:score=min(score,20)
  if verification in ('conflict','unavailable'):score=min(score,20)
  return min(score,100)
+# Evidence date is not collection date or event occurrence. For a forum reply
+# or auction post require explicit timezone and a real timestamp.
+def editorial_basis_stamp(value,kind,now):
+ if kind not in ('official','complaint','auction'):return 0
+ if not isinstance(value,str):return 0
+ exact=bool(re.fullmatch(r'\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})',value))
+ if not exact and not (kind=='official' and re.fullmatch(r'\d{4}-\d{2}-\d{2}',value)):return 0
+ ts=editorial_source_stamp(value,now)
+ return ts if 0<ts<=now else 0
+def editorial_basis_register(c,now):
+ c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
+ c.create_function('editorial_basis_stamp',2,lambda v,k:editorial_basis_stamp(v,k,now),deterministic=True)
+ c.create_function('editorial_basis_cutoff',0,lambda:now-7*86400,deterministic=True)
+ known={x['server'] for x in EXT_FORUM_CONFIG.values()};c.create_function('editorial_known_scope',1,lambda v:int(v in known),deterministic=True)
+ c.create_function('editorial_basis_identity',3,lambda p,r,u:editorial_identity(p,r,u) if all(isinstance(v,str) for v in (p,r,u)) else None,deterministic=True)
+
+EDITORIAL_ACTIVE_SOURCE="EXISTS(SELECT 1 FROM external_refs z JOIN external_sources zs ON zs.id=z.source_id AND zs.enabled=1 WHERE z.provider=x.provider AND z.remote_id=x.remote_id)"
 EDITORIAL_SOURCE_CTE="""WITH sources AS (SELECT m.event_id, max(max(
  editorial_stamp(x.published_label),
  CASE WHEN d.phase='done' AND d.post_id<>'' AND d.post_id<>d.original_id
@@ -310,7 +335,21 @@ EDITORIAL_SOURCE_CTE="""WITH sources AS (SELECT m.event_id, max(max(
  CASE WHEN a.state IN ('agreement','partial') AND m.event_id='forum:'||a.thread_id
   AND x.url='https://forum.arizona-rp.com/threads/'||a.thread_id||'/post-'||a.post_id
   THEN editorial_stamp(a.post_date) ELSE 0 END
- )) AS source_ts,min(x.baseline) AS baseline
+ )) AS source_ts,min(x.baseline) AS baseline,
+ max(CASE WHEN x.provider='official_help' AND editorial_basis_identity(x.provider,x.remote_id,x.url)=m.event_id
+ AND """+EDITORIAL_ACTIVE_SOURCE+""" THEN editorial_basis_stamp(x.published_label,'official') ELSE 0 END) AS official_basis,
+ max(CASE WHEN d.phase='done' AND d.post_id<>'' AND d.post_id<>d.original_id
+ AND d.reply_url='https://forum.arizona-rp.com/threads/'||d.thread_id||'/post-'||d.post_id
+ AND (d.status='Закрыта' OR d.status LIKE 'Закрыта · %') AND d.reply_label IN (
+ 'В тексте: жалоба принята · требует проверки полномочий автора',
+ 'В тексте: жалоба отклонена · требует проверки полномочий автора',
+ 'В тексте: отказано · требует проверки полномочий автора',
+ 'В тексте: одобрено · требует проверки полномочий автора')
+ AND editorial_basis_identity(x.provider,x.remote_id,x.url)=m.event_id
+ AND """+EDITORIAL_ACTIVE_SOURCE+""" THEN editorial_basis_stamp(d.reply_date,'complaint') ELSE 0 END) AS complaint_basis,
+ max(CASE WHEN a.state='agreement' AND a.closed=1 AND a.winner<>'' AND a.amount<>'' AND a.currency<>''
+ AND m.event_id='forum:'||a.thread_id AND x.url='https://forum.arizona-rp.com/threads/'||a.thread_id||'/post-'||a.post_id
+ AND """+EDITORIAL_ACTIVE_SOURCE+""" THEN editorial_basis_stamp(a.post_date,'auction') ELSE 0 END) AS auction_basis
  FROM editorial_members m JOIN external_entries x ON x.provider=m.provider AND x.remote_id=m.remote_id
  LEFT JOIN forum_details d ON d.provider=x.provider AND d.thread_id=x.remote_id AND d.revision=x.revision
  LEFT JOIN auction_checks a ON x.provider='forum_result' AND a.post_id=x.remote_id AND a.revision=x.revision
@@ -444,7 +483,14 @@ def editorial_youtube_citation_desk(reason='all',page=1,now=None):
    items.append(dict(video_url=url,forum_url=forum,title_as_source_label=title[:250],video_date=date or None,checked=checked,status=status,thread_id=tid or None,post_id=pid or None,category_audit=dict(zip(('state','node_id','server','kind','checked'),audit)) if audit else None))
  return dict(counts=counts,audit=audit_counts,total=total,page=page,filter=reason,items=items,publication_ready=False,independent_confirmation=False,human_review_required=True)
 
+# Concrete evidence ready for human review, never a publish/verification flag.
+EDITORIAL_BASIS_TS="CASE WHEN e.kind='official_update' AND e.verification='official_reference' THEN coalesce(m.official_basis,0) WHEN e.kind='complaint' AND e.verification='reply_available' AND editorial_known_scope(e.scope)=1 THEN coalesce(m.complaint_basis,0) WHEN e.kind='auction' AND e.verification='same_post_agreement' AND editorial_known_scope(e.scope)=1 THEN coalesce(m.auction_basis,0) ELSE 0 END"
+EDITORIAL_CONCRETE="("+EDITORIAL_BASIS_TS+")>=max(1,editorial_basis_cutoff()) AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id) AND NOT EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(e.evidence) THEN e.evidence ELSE '[]' END) j LEFT JOIN external_entries z ON z.provider=json_extract(j.value,'$.provider') AND z.remote_id=json_extract(j.value,'$.id') WHERE editorial_basis_identity(json_extract(j.value,'$.provider'),json_extract(j.value,'$.id'),json_extract(j.value,'$.url'))=e.event_id AND (z.revision IS NULL OR z.revision<>json_extract(j.value,'$.revision')))"
+def editorial_concrete_counts(c,now):
+ editorial_basis_register(c,now)
+ return dict(c.execute(EDITORIAL_SOURCE_CTE+" SELECT e.kind,count(*) FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id WHERE "+EDITORIAL_CONCRETE+" GROUP BY e.kind"))
 EDITORIAL_FOCUS={
+ 'concrete':EDITORIAL_CONCRETE,
  'signals':"e.verification IN ('reply_available','same_post_agreement','official_reference') AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)",
  'unchecked':"e.verification='needs_review' AND "+EDITORIAL_REVIEW_STATE+"<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)",
  'conflicts':"e.verification='conflict'",
@@ -459,7 +505,7 @@ def editorial_desk_counts(now=None):
  counts=[("total","count(*)"),("signals_today","sum(CASE WHEN ("+EDITORIAL_FOCUS['signals']+") AND coalesce(m.source_ts,0)>=? THEN 1 ELSE 0 END)")]
  counts.extend((k,"sum(CASE WHEN ("+v+") THEN 1 ELSE 0 END)") for k,v in EDITORIAL_FOCUS.items() if k not in ('signals','yt_refs'))
  with db() as c:
-  c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
+  editorial_basis_register(c,now)
   row=c.execute(EDITORIAL_SOURCE_CTE+' SELECT '+','.join(v for _,v in counts)+src,(now-86400,)).fetchone()
   external_yt_attach(c); yt_count=editorial_youtube_match_count(c,now)
  return {**{k:int(n or 0) for (k,_),n in zip(counts,row)},'yt_refs':yt_count}
@@ -483,21 +529,22 @@ def editorial_rows(query):
  if focus!='all':where.append('('+EDITORIAL_FOCUS[focus]+')')
  if state!='all':where.append(review_state+'=?');args.append(state)
  if text:where.append('(instr(casefold(e.title),?)>0 OR instr(casefold(e.scope),?)>0 OR instr(casefold(e.event_id),?)>0)');args.extend([text.casefold()]*3)
- if fresh in ('day','week'):where.append('coalesce(m.source_ts,0)>=?');args.append(now-(86400 if fresh=='day' else 7*86400))
- elif fresh=='archive':where.append('coalesce(m.source_ts,0)>0 AND m.source_ts<?');args.append(now-7*86400)
- elif fresh=='unknown':where.append('coalesce(m.source_ts,0)=0')
+ date_expr='('+EDITORIAL_BASIS_TS+')' if focus=='concrete' else 'coalesce(m.source_ts,0)'
+ if fresh in ('day','week'):where.append(date_expr+'>=?');args.append(now-(86400 if fresh=='day' else 7*86400))
+ elif fresh=='archive':where.append(date_expr+'>0 AND '+date_expr+'<?');args.append(now-7*86400)
+ elif fresh=='unknown':where.append(date_expr+'=0')
  cte=EDITORIAL_SOURCE_CTE if focus!='yt_refs' else EDITORIAL_YT_MATCH_CTE+','+EDITORIAL_SOURCE_CTE.removeprefix('WITH ')
  src=' FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id LEFT JOIN sources m ON m.event_id=e.event_id WHERE '+' AND '.join(where)
- score='editorial_score(e.kind,e.verification,coalesce(m.source_ts,0),coalesce(m.baseline,1))'
- ordering='score DESC,coalesce(m.source_ts,0) DESC,e.updated DESC,e.event_id' if sort=='priority' else 'e.updated DESC,e.event_id'
+ score='editorial_score(e.kind,e.verification,'+date_expr+',coalesce(m.baseline,1))'
+ ordering='score DESC,'+date_expr+' DESC,e.updated DESC,e.event_id' if sort=='priority' else 'e.updated DESC,e.event_id'
  with db() as c:
   if focus=='yt_refs':
    external_yt_attach(c);editorial_youtube_match_register(c,now)
   c.create_function('casefold',1,lambda v:(v or '').casefold(),deterministic=True)
-  c.create_function('editorial_stamp',1,lambda v:editorial_source_stamp(v,now),deterministic=True)
+  editorial_basis_register(c,now)
   c.create_function('editorial_score',4,lambda kind,verification,ts,baseline:editorial_priority(kind,verification,ts,baseline,now),deterministic=True)
   total=c.execute(cte+' SELECT count(*)'+src,args).fetchone()[0];page=min(page,max(1,(total+29)//30))
-  data=c.execute(cte+" SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,"+review_state+",CASE WHEN e.revision=r.revision THEN r.note ELSE '' END,coalesce(m.source_ts,0),coalesce(m.baseline,1),"+score+' AS score'+src+' ORDER BY '+ordering+' LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
+  data=c.execute(cte+" SELECT e.event_id,e.kind,e.title,e.scope,e.verification,e.revision,e.updated,e.evidence,"+review_state+",CASE WHEN e.revision=r.revision THEN r.note ELSE '' END,coalesce(m.source_ts,0),coalesce(m.baseline,1),"+score+' AS score,'+EDITORIAL_BASIS_TS+' AS basis_ts'+src+' ORDER BY '+ordering+' LIMIT 30 OFFSET ?',args+[(page-1)*30]).fetchall()
   data=[(*row,c.execute('SELECT revision,verification,observed FROM editorial_history WHERE event_id=? ORDER BY revision DESC LIMIT 5',(row[0],)).fetchall()) for row in data]
  return data,total,page,dict(kind=kind,state=state,q=text,sort=sort,fresh=fresh,verification=verification,server=server,focus=focus)
 EDITORIAL_CHECKS={
@@ -1620,16 +1667,83 @@ def external_forum_key():
   key=path.read_text().strip()
   return key if re.fullmatch('[A-Za-z0-9_-]{20,128}',key) else ''
  except (OSError,ValueError):return ''
+
+# Bounded diagnostic observations only. Never store URL, response text, key,
+# account IDs or exception messages. Busy telemetry must not block collection.
+FORUM_REQUEST_STAGES={'listing','search_result','search_start','thread','posts','post','category'}
+FORUM_REQUEST_OUTCOMES={'http_200','http_429','http_auth','http_missing','http_5xx','http_other','response_limit','timeout','network','internal'}
+EXTERNAL_WORKER_ACTIONS={'auction_primary','auction_reserved','detail_primary','detail_reserved','scope','yt_discovery','external','citation_category','detail_idle','auction_idle','idle','error'}
+def external_metric_insert(table,values,now):
+ if table not in ('forum_request_metrics','external_worker_metrics'):return
+ conn=None
+ try:
+  conn=sqlite3.connect(DATA/'pulse.db',timeout=0.1)
+  with conn:
+   conn.execute('DELETE FROM '+table+' WHERE ts<=?',(now-86400,))
+   conn.execute('INSERT INTO '+table+' VALUES(NULL,'+','.join('?'*len(values))+')',values)
+ except sqlite3.Error:pass
+ finally:
+  if conn is not None:conn.close()
+
+def forum_request_stage(url):
+ u=urllib.parse.urlsplit(url)
+ if '/forum/category/' in u.path:return 'listing'
+ if u.path.endswith('/forum/search/threads'):
+  return 'search_result' if urllib.parse.parse_qs(u.query).get('search_type')==['post'] else 'search_start'
+ if u.path.endswith('/category'):return 'category'
+ if u.path.endswith('/posts'):return 'posts'
+ if '/forum/thread/' in u.path:return 'thread'
+ if '/forum/post/' in u.path:return 'post'
+ return None
+
+def forum_request_outcome(status):
+ return 'http_200' if status==200 else 'http_429' if status==429 else 'http_auth' if status in (401,403) else 'http_missing' if status in (404,410) else 'http_5xx' if type(status) is int and 500<=status<=599 else 'http_other'
+
+def forum_request_metric(stage,outcome,elapsed):
+ if stage not in FORUM_REQUEST_STAGES or outcome not in FORUM_REQUEST_OUTCOMES:return
+ now=int(time.time())
+ external_metric_insert('forum_request_metrics',(now,stage,outcome,min(120000,max(0,int(elapsed*1000)))),now)
+
+def worker_metric(action,elapsed,sleep,cadence,now):
+ if action not in EXTERNAL_WORKER_ACTIONS:return
+ external_metric_insert('external_worker_metrics',(now,action,min(600000,max(0,int(elapsed*1000))),min(60000,max(0,int(sleep*1000))),int(cadence*1000)),now)
+
+def metric_percentile(values,p):
+ if not values:return 0
+ return sorted(values)[max(0,math.ceil(p*len(values))-1)]
+
+def external_timing_summary(c,now):
+ # Visible only as aggregate over recent hour, clipped to upper bounds.
+ req=c.execute("SELECT stage,outcome,duration_ms FROM forum_request_metrics WHERE ts BETWEEN ? AND ? ORDER BY ts DESC,seq DESC LIMIT 513",(now-3600,now)).fetchall()
+ ticks=c.execute("SELECT action,duration_ms,sleep_ms,cadence_ms FROM external_worker_metrics WHERE ts BETWEEN ? AND ? ORDER BY ts DESC,seq DESC LIMIT 513",(now-3600,now)).fetchall()
+ stages={};outcomes={};actions={};durations=[]
+ for stage,outcome,ms in req[:512]:
+  items=stages.setdefault(stage,{'count':0,'http_200':0,'ms':[]});items['count']+=1;items['http_200']+=int(outcome=='http_200');items['ms'].append(ms)
+  outcomes[outcome]=outcomes.get(outcome,0)+1;durations.append(ms)
+ for item in stages.values():
+  ms=item.pop('ms');item['p50_ms']=metric_percentile(ms,.5);item['p95_ms']=metric_percentile(ms,.95)
+ for action,elapsed,sleep,cadence in ticks[:512]:
+  actions[action]=actions.get(action,0)+1
+ reserved=c.execute("SELECT count(*) FROM forum_calls WHERE ts BETWEEN ? AND ?",(now-3600,now)).fetchone()[0]
+ return dict(window_seconds=3600,forum_reserved=reserved,forum_http_observed=min(512,len(req)),forum_stages=stages,forum_outcomes=outcomes,forum_request_ms_total=sum(durations),slots=min(512,len(ticks)),slot_actions=actions,work_p50_ms=metric_percentile([x[1] for x in ticks[:512]],.5),work_p95_ms=metric_percentile([x[1] for x in ticks[:512]],.95),planned_cycle_p50_ms=metric_percentile([x[1]+x[2] for x in ticks[:512]],.5),planned_sleep_ms_total=sum(x[2] for x in ticks[:512]),truncated=len(req)>512 or len(ticks)>512)
+
 def external_forum_request(url,key):
  if url not in {v[2] for k,v in EXTERNAL_SPECS.items() if k.startswith('forum.')} and not re.fullmatch(re.escape(EXT_FORUM_BASE)+r'forum/(?:thread/[1-9][0-9]{0,19}(?:/category|/posts\?page=[1-9][0-9]{0,5})?|post/[1-9][0-9]{0,19})',url):raise ValueError('forum_endpoint')
  if not re.fullmatch('[A-Za-z0-9_-]{20,128}',key):raise ValueError('forum_key')
  opener=urllib.request.build_opener(ExternalNoRedirect())
+ start=time.monotonic();outcome='internal';stage=forum_request_stage(url)
  try:
   with opener.open(urllib.request.Request(url,headers={'Authorization':'Bearer '+key,'Accept':'application/json','User-Agent':EXT_UA}),timeout=25) as resp:
    raw=resp.read(EXT_LIMIT+1)
-   if len(raw)>EXT_LIMIT:raise ValueError('forum_response_too_large')
+   if len(raw)>EXT_LIMIT:
+    outcome='response_limit';raise ValueError('forum_response_too_large')
+   outcome=forum_request_outcome(resp.status)
    return resp.status,resp.headers,raw
- except urllib.error.HTTPError as e:return e.code,e.headers,b''
+ except urllib.error.HTTPError as e:
+  outcome=forum_request_outcome(e.code);return e.code,e.headers,b''
+ except (TimeoutError,urllib.error.URLError,OSError) as exc:
+  outcome=forum_error_reason(exc);raise
+ finally:forum_request_metric(stage,outcome,time.monotonic()-start)
 FORUM_ERROR_STAGES={'listing','search_result','search_start','detail_thread','detail_posts','detail_post','auction','scope'}
 FORUM_ERROR_REASONS={'forum_endpoint','forum_key','forum_response_too_large','forum_schema','forum_response_top','forum_response_status','forum_response_data','forum_response_count','forum_row','forum_metadata','forum_thread_id','forum_title','forum_prefix','forum_closed_flag','forum_date','forum_date_missing','forum_date_type','forum_date_range','forum_date_numeric_string','forum_result_schema','forum_search_row','forum_search_meta','thread_shape','thread_prefix','posts_shape','post_shape','post_identity','post_link','post_date','detail_http','detail_response','auction_http','auction_identity','auction_url','auction_metadata','category_response','category_shape','category_id','category_ambiguous','json_decode','network','timeout','schema_unknown','internal','http_401','http_403','http_404','http_429','http_other'}
 def forum_error_reason(exc):
@@ -2191,7 +2305,7 @@ def forum_queue_dashboard(c=None,now=None):
  completed_hour=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN d.reply_url<>'' THEN 1 ELSE 0 END),0)
   FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
   WHERE d.phase='done' AND d.updated BETWEEN ? AND ?""",(now-3600,now)).fetchone()
- return dict(recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
+ return dict(recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
 
 def external_forum_detail_primary_tick(now):return external_forum_detail_tick(now,allow_backfill=True)
 def external_forum_detail_tick(now,allow_backfill=False):
@@ -2769,11 +2883,12 @@ def external_save(sid,entries,headers,now,issues=None,listing_count=None):
 def external_tick(prefer_youtube=False):
  now=int(time.time())
  with db() as c:
-  select="SELECT id,url,etag,modified,baseline,interval FROM external_sources WHERE enabled=1 AND next_due<=? AND (id NOT LIKE 'forum.%' OR (SELECT cooldown FROM forum_budget WHERE id=1)<=?) AND (id NOT LIKE 'youtube.%' OR (SELECT cooldown FROM youtube_budget WHERE id=1)<=?) AND (id NOT LIKE 'vk.%' OR (SELECT cooldown FROM vk_budget WHERE id=1)<=?)"
+  select="SELECT id,url,etag,modified,baseline,interval FROM external_sources WHERE enabled=1 AND next_due<=? AND (id NOT LIKE 'forum.%' OR (SELECT max(cooldown,(SELECT coalesce(max(ts),0)+15 FROM forum_calls)) FROM forum_budget WHERE id=1)<=?) AND (id NOT LIKE 'youtube.%' OR (SELECT cooldown FROM youtube_budget WHERE id=1)<=?) AND (id NOT LIKE 'vk.%' OR (SELECT cooldown FROM vk_budget WHERE id=1)<=?)"
   row=None
   if prefer_youtube:
    row=c.execute(select+" AND id LIKE 'youtube.%' ORDER BY CASE WHEN last_success=0 THEN 0 ELSE 1 END,next_due,id LIMIT 1",(now,now,now,now)).fetchone()
   # Default keeps cross-provider fairness; a reserved YouTube turn avoids starvation during initial forum scan.
+  # Skip a provider whose existing pacing window is closed instead of consuming a slot on a known no-call defer; reserve still checks atomically.
   if not row:row=c.execute(select+' ORDER BY next_due,id LIMIT 1',(now,now,now,now)).fetchone()
  if not row or not capacity():return False
  sid,url,etag,modified,baseline,interval=row
@@ -2815,38 +2930,55 @@ def external_worker_delay(now):
    LIMIT 1""",(now,now,now)).fetchone()
  return 15 if due else 30
 
-def external_worker_slot(turn,now):
- # Exactly one external-work function may report work per iteration. Existing
- # reserved turns and provider-specific pacing/cooldowns remain unchanged.
- worked=False
+def external_worker_action(turn,now):
+ # Preserve exact scheduling priority and single-worker semantics. Return a
+ # coarse action label for diagnostics, not a count of API requests.
  if turn%4==0:
-  first,second=(external_auction_primary_tick,external_forum_detail_tick) if turn%8==4 else (external_forum_detail_primary_tick,external_auction_tick)
-  worked=first(now) or second(now)
- if not worked and turn%8==6:worked=external_forum_scope_tick(now)
- if not worked and turn%6==1:worked=external_yt_discovery_tick(now)
- if not worked:worked=external_tick(turn%3==0)
- if not worked and turn%8==6 and resource_snapshot()['state']=='normal':worked=forum_citation_category_tick(now)
- # Once initial source listings don't need the slot, use it for an already-known
- # due thread. Historical auction backfill remains in its reserved turns only.
- if not worked and resource_snapshot()['state']=='normal':
-  worked=external_forum_detail_primary_tick(now) or external_auction_tick(now)
- return worked
+  if turn%8==4:
+   if external_auction_primary_tick(now):return 'auction_primary'
+   if external_forum_detail_tick(now):return 'detail_reserved'
+  else:
+   if external_forum_detail_primary_tick(now):return 'detail_primary'
+   if external_auction_tick(now):return 'auction_reserved'
+ if turn%8==6 and external_forum_scope_tick(now):return 'scope'
+ if turn%6==1 and external_yt_discovery_tick(now):return 'yt_discovery'
+ if external_tick(turn%3==0):return 'external'
+ if turn%8==6 and resource_snapshot()['state']=='normal' and forum_citation_category_tick(now):return 'citation_category'
+ if resource_snapshot()['state']=='normal':
+  if external_forum_detail_primary_tick(now):return 'detail_idle'
+  if external_auction_tick(now):return 'auction_idle'
+ return 'idle'
+
+def external_worker_slot(turn,now):return external_worker_action(turn,now)!='idle'
+
+def external_worker_sleep_seconds(cadence,elapsed,normal):
+ # Maintain the existing 15/30s START-to-start target, not target + work.
+ # No parallel calls; reserve() still validates every provider's interval.
+ # Slow or pressured cycles preserve a post-work recovery period.
+ cadence=15 if cadence==15 else 30
+ if not normal or not isinstance(elapsed,(int,float)) or not math.isfinite(elapsed) or elapsed<0:return cadence
+ return max(5.0,cadence-elapsed)
 
 async def external_worker():
  last_purge=0;turn=0
  while True:
+  started=time.monotonic();action='error'
   try:
    now=int(time.time())
    await asyncio.to_thread(external_auto_activate,now)
    if now-last_purge>=3600:
     await asyncio.to_thread(external_yt_purge,now);await asyncio.to_thread(external_forum_seed,now);await asyncio.to_thread(external_auction_seed,now);last_purge=now
    turn+=1
-   await asyncio.to_thread(external_worker_slot,turn,now)
+   action=await asyncio.to_thread(external_worker_action,turn,now)
    if turn%2==0:await asyncio.to_thread(editorial_reconcile,int(time.time()))
   except Exception as e:print('External:',type(e).__name__,flush=True)
-  try:delay=await asyncio.to_thread(external_worker_delay,int(time.time()))
-  except Exception:delay=30
-  await asyncio.sleep(delay)
+  try:
+   delay=await asyncio.to_thread(external_worker_delay,int(time.time()))
+   normal=resource_snapshot()['state']=='normal'
+  except Exception:delay=30;normal=False
+  elapsed=time.monotonic()-started;sleep=external_worker_sleep_seconds(delay,elapsed,normal)
+  await asyncio.to_thread(worker_metric,action,elapsed,sleep,delay,int(time.time()))
+  await asyncio.sleep(external_worker_sleep_seconds(delay,time.monotonic()-started,normal))
 def external_forum_enable(enabled):
  if enabled and not external_forum_key():raise ValueError('forum key required')
  with db() as c:
@@ -3171,6 +3303,8 @@ class Panel(BaseHTTPRequestHandler):
     yt_projected=sum(2*((86400+max(1,v)-1)//max(1,v))+1 for v in yt_intervals)+len(EXT_YT_DISCOVERY)+2
     forum_coverage=forum_coverage_matrix(c)
     forum_listing_sizes=forum_listing_size_summary(c)
+    external_timing=forum_queue['timing']
+    editorial_concrete=editorial_concrete_counts(c,int(time.time()))
     scope_conflicts=c.execute("SELECT count(*) FROM editorial_events WHERE verification='conflict' AND instr(scope,', ')>0").fetchone()[0]
     scope_checks=dict(c.execute('SELECT state,count(*) FROM forum_scope_checks GROUP BY state'))
     manual_video_counts=dict(c.execute('SELECT state,count(*) FROM manual_video_links GROUP BY state'))
@@ -3200,7 +3334,7 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'external_timing':external_timing,'editorial_concrete_week':editorial_concrete,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
   if urllib.parse.urlsplit(self.path).path=='/editorial-youtube-citations':

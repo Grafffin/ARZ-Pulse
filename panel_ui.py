@@ -170,6 +170,16 @@ def forum_queue_card(queue):
  out+='</div>'
  out+=f'<p class=muted>Отложены: <b>{states.get("deferred",0)}</b> · На паузе: <b>{states.get("paused",0)}</b> · Ручная проверка: <b>{states.get("manual",0)}</b> · Устаревшие ревизии: <b>{states.get("stale",0)}</b> · Прочие / неопределённые: <b>{states.get("done_unknown",0)+states.get("other",0)}</b></p>'
  out+=f'<p><b>За час:</b> завершено {queue.get("completed_hour",0)} проверок, найдено {queue.get("replies_hour",0)} ссылок на ответы (актуальные ревизии).</p>'
+ timing=queue.get('timing',{})
+ if timing.get('slots',0) or timing.get('forum_http_observed',0):
+  out+='<details><summary>Пропускная способность · последний час</summary><p class=meta>Слоты и реальные HTTP-вызовы отличаются; HTTP 200 не гарантирует корректную схему или найденный ответ. Показатели появляются после работы обновлённого сборщика.</p>'
+  out+=f'<p>Слоты: <b>{int(timing.get("slots",0))}</b> · резервов форума: {int(timing.get("forum_reserved",0))} · наблюдаемых HTTP: {int(timing.get("forum_http_observed",0))} · работа слота p50/p95: {timing.get("work_p50_ms",0)/1000:.1f}/{timing.get("work_p95_ms",0)/1000:.1f} с</p>'
+  names={'listing':'Список тем','search_result':'Поиск итога','search_start':'Поиск начала','thread':'Метаданные темы','posts':'Список сообщений','post':'Прямой пост','category':'Категория'}
+  for stage,row in sorted(timing.get('forum_stages',{}).items()):
+   out+=f'<p class=meta>{E(names.get(stage,stage))}: {int(row.get("count",0))} вызовов · HTTP 200 {int(row.get("http_200",0))} · p95 {row.get("p95_ms",0)/1000:.1f} с</p>'
+  out+='</details>'
+ else:out+='<p class=meta>Пропускная способность: пока нет замеров нового сборщика.</p>'
+
  out+=f'<p class=muted>Ещё {queue.get("recent_detail_backfill_eligible",0)} точно датированных недавних тем (до 48 часов от последней активности) без актуальной детализации. Догружаются в свободных штатных слотах после уже ожидающих задач.</p>'
  out+='<details><summary>Свежесть источников и отдельная очередь аукционов</summary><p class=muted>Только дата источника, не время игрового события. Часовые интервалы учитываются лишь при явно указанном часовом поясе.</p>'
  bands=triage.get('source_date_bands',{});exact=triage.get('exact_date_bands',{});total=max(1,triage.get('due_thread_count',0))
@@ -255,19 +265,22 @@ def editorial_table(rows,total,page,filters,hidden,video_links=None,servers=(),d
  out='<h1>Редакция · карта событий</h1><p class=muted>Один инфоповод объединяет ссылки на одну тему. Это кандидаты на новости, не готовая публикация. Две ручки одного поста не считаются независимыми источниками. Приоритет зависит от последней даты темы или связанного ответа, типа и проверки, а не времени первой загрузки; это не вероятность достоверности.</p>'
  if desk is not None:
   out+='<div class=panel><h2 style="margin:0 0 6px">Рабочий стол редакции</h2><p class=muted>Глобальные показатели · помогают выбрать материал, не подтверждают факты. Ссылки из видео ведут к той же теме или известному сообщению, но не подтверждают рассказ.</p><p><a class=action href="/editorial-youtube-citations">Разобрать ссылки из YouTube</a></p><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px">'
-  cards=[('Все события','total','all','all'),('Свежие основания','signals_today','signals','day'),('Есть точная ссылка из YouTube','yt_refs','yt_refs','all'),('На первичную проверку','unchecked','unchecked','all'),('Конфликты','conflicts','conflicts','all'),('Связанные истории','related','related','all'),('Пересборка данных','dirty','dirty','all')]
+  cards=[('Все события','total','all','all'),('Свежие основания','signals_today','signals','day'),('Конкретные основания · 7 дней','concrete','concrete','all'),('Есть точная ссылка из YouTube','yt_refs','yt_refs','all'),('На первичную проверку','unchecked','unchecked','all'),('Конфликты','conflicts','conflicts','all'),('Связанные истории','related','related','all'),('Пересборка данных','dirty','dirty','all')]
   for label,key,focus,fresh in cards:
    href=E('/?'+urllib.parse.urlencode(dict(page='editorial',focus=focus,fresh=fresh)))
    border='#7ea9fa' if filters['focus']==focus and filters['fresh']==fresh else '#30394c'
    out+=f'<a href="{href}" style="display:block;text-decoration:none;padding:12px;border:1px solid {border};border-radius:8px;background:#1a202c;color:#e8edf7"><small>{E(label)}</small><div style="font-size:25px;font-weight:650">{int(desk.get(key,0))}</div></a>'
   out+='</div></div>'
  out+='<div class=panel><form method=get class=toolbar><input type=hidden name=page value=editorial>'
- out+=f'<input name=q value="{E(filters["q"])}" placeholder="Тема, сервер, ID события">'+choose('focus',[('all','Все карточки'),('signals','Есть основания для проверки'),('yt_refs','Точные ссылки из YouTube'),('unchecked','Первичная проверка'),('conflicts','Конфликты'),('related','Связанные истории'),('dirty','Пересборка данных')])+choose('kind',[('all','Все типы')]+list(kinds.items()))+choose('state',[('all','Все статусы')]+list(states.items()))+choose('verification',[('all','Любая проверка')]+list(verifications.items()))+choose('server',[('','Все серверы')]+[(v,v) for v in servers])+choose('sort',[('priority','По редакционному приоритету'),('updated','Недавно обнаруженные')])+choose('fresh',[('all','Любая дата'),('day','Последние сутки'),('week','Последняя неделя'),('archive','Старые источники'),('unknown','Дата неизвестна')])+'<button>Поиск</button><a class=action href="/?page=editorial">Сброс</a></form>'
+ out+=f'<input name=q value="{E(filters["q"])}" placeholder="Тема, сервер, ID события">'+choose('focus',[('all','Все карточки'),('signals','Есть основания для проверки'),('concrete','Конкретные основания · 7 дней'),('yt_refs','Точные ссылки из YouTube'),('unchecked','Первичная проверка'),('conflicts','Конфликты'),('related','Связанные истории'),('dirty','Пересборка данных')])+choose('kind',[('all','Все типы')]+list(kinds.items()))+choose('state',[('all','Все статусы')]+list(states.items()))+choose('verification',[('all','Любая проверка')]+list(verifications.items()))+choose('server',[('','Все серверы')]+[(v,v) for v in servers])+choose('sort',[('priority','По редакционному приоритету'),('updated','Недавно обнаруженные')])+choose('fresh',[('all','Любая дата'),('day','Последние сутки'),('week','Последняя неделя'),('archive','Старые источники'),('unknown','Дата неизвестна')])+'<button>Поиск</button><a class=action href="/?page=editorial">Сброс</a></form>'
+ if filters['focus']=='concrete':out+='<p class=muted>Официальная публикация с датой, свежий явный ответ по закрытой жалобе или согласованный итог аукциона с указанными полями. Это приоритет ручной проверки, не доказанный факт. Сервер — метка источника.</p>'
  out+=f'<small>Событий: {total} · Страница {page} из {max(1,(total+29)//30)}</small></div>'
- for eid,kind,title,scope,verification,rev,updated,evidence,state,note,source_ts,baseline,score,history in rows:
+ for eid,kind,title,scope,verification,rev,updated,evidence,state,note,source_ts,baseline,score,basis_ts,history in rows:
   claims=json.loads(evidence)
   source_time=datetime.datetime.fromtimestamp(source_ts,datetime.timezone.utc).strftime('%d.%m.%Y %H:%M UTC') if source_ts else 'Дата неизвестна'
+  basis_time=datetime.datetime.fromtimestamp(basis_ts,datetime.timezone.utc).strftime('%d.%m.%Y UTC') if basis_ts else ''
   out+=f'<article><small>{E(kinds.get(kind,kind))} · {E(scope or "Общее")} · Редакция {rev} · ID {E(eid)}</small><div style="font-size:16px;margin:6px 0">{E(title)}</div><b class=warn>{E(verifications.get(verification,verification))}</b> · <small>{len(claims)} ссылок-оснований</small><p class=muted style="margin:6px 0">Приоритет {score}/100 · Последняя дата источника: {E(source_time)} · {"Первичный снимок" if baseline else "Новая запись после первого опроса"}</p>'
+  if filters['focus']=='concrete' and basis_time:out+=f'<small class=good>Дата конкретного основания: {E(basis_time)} · не дата события</small>'
   # Explicit next action, not an automatic verdict.
   if verification=='conflict':next_step='Сверить оригиналы, сервер и тип события; конфликт блокирует публикацию.'
   elif verification=='same_post_agreement':next_step='Проверить полномочия автора, валюту и итог в оригинальном посте. Совпадение двух API не независимо.'

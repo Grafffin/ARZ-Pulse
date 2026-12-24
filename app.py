@@ -29,6 +29,7 @@ with db() as c:
  # Single configured official handle; proof is only stored after observed provider resolution.
  c.execute('CREATE TABLE IF NOT EXISTS official_tg_identity(handle TEXT PRIMARY KEY,peer INTEGER,proof TEXT NOT NULL,observed INTEGER NOT NULL)')
  c.execute('CREATE TABLE IF NOT EXISTS official_model_rechecks(peer INTEGER,mid INTEGER,checked INTEGER,state TEXT NOT NULL,PRIMARY KEY(peer,mid))')
+ c.execute('CREATE TABLE IF NOT EXISTS official_tg_reply_observations(peer INTEGER,mid INTEGER,revision INTEGER NOT NULL,body_sha256 TEXT NOT NULL,parent_mid INTEGER NOT NULL,PRIMARY KEY(peer,mid))')
  c.execute('CREATE TABLE IF NOT EXISTS official_recheck_error_bands(reason TEXT PRIMARY KEY,count INTEGER NOT NULL,checked INTEGER NOT NULL)')
  c.execute('CREATE TABLE IF NOT EXISTS official_model_recheck_budget(id INTEGER PRIMARY KEY CHECK(id=1),next_due INTEGER NOT NULL)')
  c.execute('INSERT OR IGNORE INTO official_model_recheck_budget VALUES(1,0)')
@@ -116,7 +117,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.111'
+APP_VERSION='0.13.112'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1005,8 +1006,10 @@ def official_model_recheck_reserve(peer,now):
   if due>now:return []
   rows=c.execute("""SELECT m.id FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
    LEFT JOIN official_model_rechecks r ON r.peer=m.chat AND r.mid=m.id
-   WHERE m.chat=? AND m.ts BETWEEN ? AND ? AND l.revision IS NULL AND length(m.text) BETWEEN 1 AND 16000
-   AND (r.mid IS NULL OR r.checked<=?) ORDER BY m.ts,m.id LIMIT 5""",(peer,now-3*86400,now,now-21600)).fetchall()
+   LEFT JOIN official_tg_reply_observations o ON o.peer=m.chat AND o.mid=m.id AND o.revision=l.revision
+   WHERE m.chat=? AND m.ts BETWEEN ? AND ? AND length(m.text) BETWEEN 1 AND 16000 AND coalesce(l.deleted,0)=0
+   AND (l.revision IS NULL OR (o.mid IS NULL AND (instr(lower(m.text),'пром')>0 OR instr(m.text,'Пром')>0 OR instr(m.text,'ПРОМ')>0)))
+   AND (r.mid IS NULL OR r.checked<=?) ORDER BY (l.revision IS NOT NULL),m.ts,m.id LIMIT 5""",(peer,now-3*86400,now,now-21600)).fetchall()
   ids=[x[0] for x in rows if type(x[0]) is int and 1<=x[0]<=2**31-1]
   if ids:
    c.execute('UPDATE official_model_recheck_budget SET next_due=? WHERE id=1',(now+21600,))
@@ -1120,7 +1123,40 @@ def official_model_observe_unversioned(c,peer,mid,ts,text,media,ref):
 
 # First-party source statements, not confirmation of a real-world event.
 # The hot Telegram cache is the only body input. No extra network or model.
-KNOWLEDGE_EXTRACTOR='official_statement_v4'
+KNOWLEDGE_EXTRACTOR='official_statement_v5'
+
+def official_reply_observe(c,peer,m):
+ # Only already-received direct channel replies. No source expansion, no
+ # link/quote traversal, no personal or cross-channel reply tracking.
+ if not c.execute('SELECT 1 FROM official_tg_identity WHERE handle=? AND peer=?',(EDITORIAL_OFFICIAL_TG_HANDLE,peer)).fetchone() or _model_official_peer(c)!=peer:return False
+ mid=getattr(m,'id',None);body=getattr(m,'raw_text',None);date=getattr(m,'date',None)
+ if type(mid) is not int or not isinstance(body,str) or not 1<=len(body)<=16000 or date is None:return False
+ row=c.execute("SELECT m.text,m.ts,l.revision,l.deleted,l.edit_ts FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=?",(peer,mid)).fetchone()
+ edit=getattr(m,'edit_date',None)
+ if not row or row[3] or row[0]!=body or row[1]!=int(date.timestamp()) or row[4]!=(int(edit.timestamp()) if edit else 0):return False
+ # A confirmed no-local-reply observation is represented by zero. Missing
+ # metadata is not interpreted as an inferred parent; a cross-peer header
+ # or a forum/thread reply cannot become a story relation.
+ if not hasattr(m,'reply_to'):return False
+ header=m.reply_to;parent=0
+ if header is not None and getattr(m,'fwd_from',None) is None and getattr(header,'reply_to_peer_id',None) is None and not getattr(header,'reply_to_top_id',None) and not getattr(header,'forum_topic',False) and getattr(header,'reply_from',None) is None:
+  target=getattr(header,'reply_to_msg_id',None)
+  if type(target) is int and 1<=target<mid:parent=target
+ digest=hashlib.sha256(body.encode()).hexdigest()
+ prev=c.execute('SELECT revision,body_sha256,parent_mid FROM official_tg_reply_observations WHERE peer=? AND mid=?',(peer,mid)).fetchone()
+ if prev and prev[:2]==(row[2],digest) and prev[2]!=parent:parent=-1 # inconsistent same-version metadata, abstain
+ c.execute('INSERT INTO official_tg_reply_observations VALUES(?,?,?,?,?) ON CONFLICT(peer,mid) DO UPDATE SET revision=excluded.revision,body_sha256=excluded.body_sha256,parent_mid=excluded.parent_mid',(peer,mid,row[2],digest,parent))
+ return parent>0
+
+def knowledge_reply_parent(c,peer,mid,revision,digest):
+ row=c.execute('SELECT parent_mid FROM official_tg_reply_observations WHERE peer=? AND mid=? AND revision=? AND body_sha256=?',(peer,mid,revision,digest)).fetchone()
+ return row[0] if row and 1<=row[0]<mid else 0
+
+def knowledge_source_token(c,peer,mid,revision,digest):
+ parent=knowledge_reply_parent(c,peer,mid,revision,digest)
+ extra=f':reply:{parent}' if parent else ''
+ return hashlib.sha256(f'{revision or 0}:{digest}:{KNOWLEDGE_EXTRACTOR}{extra}'.encode()).hexdigest()
+
 def knowledge_official_extract(text):
  if not isinstance(text,str) or not 1<=len(text)<=16000:return []
  claims=[]
@@ -1129,6 +1165,15 @@ def knowledge_official_extract(text):
   start,end=m.span(group)
   if start<0 or end<=start:return
   claims.append((kind,str(value),qualifier,start,end,hashlib.sha256(text[start:end].encode()).hexdigest()))
+ # The official channel sometimes promises a promo at a channel boost level.
+ # Preserve that specific condition, not a player's level or a live code.
+ for m in re.finditer(r'(?im)^\s*(?:[^\w\s]{1,4}\s*)?промо(?:код)?\s+за\s+([1-9][0-9]?)\s+уровень\s+канала\b',text):
+  add('channel_promo_teaser_level',int(m[1]),'announced_not_issued',m)
+ # Release must have both an affirmative channel-level achievement and a
+ # literal issuance marker in the same clause. Code validity is unknown.
+ for m in re.finditer(r'(?im)^\s*(?:[^\w\s]{1,4}\s*)?взяли\s+([1-9][0-9]?)\s+уровень\s*,?\s*спасибо\s+за\s+бусты[^.!?;\r\n]{0,48}?держите\s+пром(?:ик|окод)\s*:\s*`?([A-Z0-9][A-Z0-9_-]{3,31})`?(?![\w-])',text):
+  add('channel_promo_release_level',int(m[1]),'issuance_statement_not_availability',m)
+  add('promo_code_issued',m[2],'source_reports_issued_validity_unknown',m,2)
  # Literal named game events, conservative two-word title family. Generic
  # topic similarities, IDs next to each other and unrelated updates are not names.
  for m in re.finditer(r'(?i)\b((?:зимн[яея]я|летн[яея]я|весенн[яея]я|осенн[яея]я|новогодн[а-я]{2,4}|праздничн[а-я]{2,4}|хэллоуинск[а-я]{2,4})\s+(?:лихорадка|розыгрыш|фестиваль|битва|событие))\b',text):
@@ -1256,7 +1301,7 @@ def knowledge_official_sync(c,now):
   if revision is not None and (type(revision) is not int or not 1<=revision<=2**31-1):continue
   if not isinstance(body,str) or not body.strip():continue
   digest=hashlib.sha256(body.encode()).hexdigest()
-  token=hashlib.sha256(f'{revision or 0}:{digest}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()
+  token=knowledge_source_token(c,peer,mid,revision,digest)
   state='observed_current' if revision is not None else 'legacy_snapshot'
   url='https://t.me/'+EDITORIAL_OFFICIAL_TG_HANDLE+'/'+str(mid)
   # Immutable version and locator rows. State is mutable; the token is explicit.
@@ -1294,6 +1339,35 @@ def knowledge_story_sync(c,now):
    if len(r['names'])!=1:continue # no ambiguous multi-event bridge
    key,name=next(iter(r['names'].items()))
    groups.setdefault(key,[]).append((doc,r['token'],r['ts'],r['state'],name))
+  promo_rows=c.execute("""SELECT d.doc_id,d.token,d.published,d.state,d.message_id,k.kind,k.value
+   FROM knowledge_documents d JOIN knowledge_claims k ON k.doc_id=d.doc_id AND k.token=d.token
+   WHERE d.peer=? AND d.state IN ('observed_current','legacy_snapshot') AND d.published BETWEEN ? AND ?
+   AND k.kind IN ('channel_promo_teaser_level','channel_promo_release_level','promo_code_issued') ORDER BY d.published,d.doc_id""",(peer,now-7*86400,now)).fetchall()
+  promo={}
+  for doc,token,ts,state,mid,k,v in promo_rows:
+   promo.setdefault(mid,dict(doc=doc,token=token,ts=ts,state=state,claims={} ))['claims'].setdefault(k,set()).add(v)
+  teasers={mid:r for mid,r in promo.items() if len(r['claims'].get('channel_promo_teaser_level',()))==1 and 'channel_promo_release_level' not in r['claims'] and r['doc'] not in bydoc}
+  for anchor,r in teasers.items():
+   level=next(iter(r['claims']['channel_promo_teaser_level']));name='Промокод за уровень канала: '+level;key='channel_promo:'+str(anchor)
+   members=[(r['doc'],r['token'],r['ts'],r['state'],name)]
+   # A same-channel native reply, observed in the same revision, is necessary
+   # for unnamed follow-ups. A link CTA, even to the exact post, is not enough.
+   edges=c.execute("""SELECT d.doc_id,d.token,d.published,d.state,d.message_id,m.text,l.revision
+    FROM official_tg_reply_observations o JOIN knowledge_documents d ON d.peer=o.peer AND d.message_id=o.mid
+    JOIN messages m ON m.chat=o.peer AND m.id=o.mid JOIN message_lifecycle l ON l.chat=o.peer AND l.id=o.mid
+    WHERE o.peer=? AND o.parent_mid=? AND o.revision=l.revision AND l.deleted=0 AND d.state='observed_current'
+    AND d.published BETWEEN ? AND ? ORDER BY d.published,d.doc_id LIMIT 51""",(peer,anchor,r['ts'],min(now,r['ts']+7*86400))).fetchall()
+   if len(edges)>50:continue
+   for doc,token,ts,state,mid,body,rev in edges:
+    if doc in bydoc or not isinstance(body,str) or knowledge_reply_parent(c,peer,mid,rev,hashlib.sha256(body.encode()).hexdigest())!=anchor:continue
+    claims=promo.get(mid,{}).get('claims',{})
+    actual=claims.get('channel_promo_release_level',set())
+    # A competing release or another teaser is never a mere reminder.
+    if actual:
+     if actual!={level} or len(claims.get('promo_code_issued',()))!=1:continue
+    elif claims or not re.search(r'(?i)\bпром(?:ик|окод|о)\b',body) or not re.search(r'(?i)\b(?:хотите|жд[её]те|напоминаем|скоро)\b',body):continue
+    members.append((doc,token,ts,state,name))
+   groups[key]=members
  live=set()
  for name_key,items in groups.items():
   items.sort(key=lambda x:(x[2],x[0]))
@@ -1351,7 +1425,7 @@ def knowledge_story_source_token(c,peer,doc):
  if not m or int(m[1])!=-peer:return None
  row=c.execute("SELECT m.text,l.revision,coalesce(l.deleted,0) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=?",(peer,int(m[2]))).fetchone()
  if not row or row[2] or not isinstance(row[0],str):return None
- return hashlib.sha256(f'{row[1] or 0}:{hashlib.sha256(row[0].encode()).hexdigest()}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()
+ return knowledge_source_token(c,peer,int(m[2]),row[1],hashlib.sha256(row[0].encode()).hexdigest())
 
 def knowledge_story_review_context(c,sid,now):
  if not isinstance(sid,str) or not re.fullmatch(r'[0-9a-f]{32}',sid):return None
@@ -1405,7 +1479,7 @@ def knowledge_story_desk(c,now):
    mid=int(doc.rsplit(':',1)[-1])
    r=c.execute("SELECT m.text,l.revision,coalesce(l.deleted,0) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id WHERE m.chat=? AND m.id=?",(peer,mid)).fetchone()
    if not r or r[2] or not isinstance(r[0],str):continue
-   if hashlib.sha256(f'{r[1] or 0}:{hashlib.sha256(r[0].encode()).hexdigest()}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()!=token:continue
+   if knowledge_source_token(c,peer,mid,r[1],hashlib.sha256(r[0].encode()).hexdigest())!=token:continue
    if review and doc in review['excluded']:
     excluded_members.append(dict(doc_id=doc,url=url,published_at=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat()));continue
    if digest in distinct:continue
@@ -1420,7 +1494,7 @@ def knowledge_story_desk(c,now):
   # Rank useful context separately from source certainty. No claim = name-only.
   score=min(100,15*len(types)+10*min(3,len(members)))
   stories.append(dict(title=name,story_id=sid,interest=score,current_sources=current,historical_sources=legacy,independent_origins=1,
-   verification='official_statements_only' if current else 'historical_only',relation='same_named_event_proposed',publication_ready=False,members=members,excluded_members=excluded_members,review_token=review['review_token'] if review else None,review_state=review['state'] if review else 'stale'))
+   verification='official_statements_only' if current else 'historical_only',relation='native_promo_replies_proposed' if name.startswith('Промокод за уровень канала: ') else 'same_named_event_proposed',publication_ready=False,members=members,excluded_members=excluded_members,review_token=review['review_token'] if review else None,review_state=review['state'] if review else 'stale'))
  return sorted(stories,key=lambda x:(x['review_state']=='dismissed',x['review_state']!='interesting',-x['current_sources'],-x['interest'],x['title'].casefold()))[:10]
 
 def knowledge_history_desk(c,query,now):
@@ -1508,7 +1582,12 @@ def editorial_story_packet(c,sid,now):
    if kind=='announced_start_date' and qualifier=='explicit_year':
     dates.setdefault(value,[]).append(ref)
    if kind=='announced_end_date' and qualifier=='explicit_year':end_dates.setdefault(value,[]).append(ref)
-  timeline.append(dict(source_url=url,source_token=token,source_date=ts,status=state,refs=ids))
+  entry=dict(source_url=url,source_token=token,source_date=ts,status=state,refs=ids)
+  if story[0].startswith('Промокод за уровень канала: ') and state=='observed_current':
+   mid=int(doc.rsplit(':',1)[-1]);r=c.execute('SELECT revision FROM message_lifecycle WHERE chat=? AND id=? AND deleted=0',(peer,mid)).fetchone()
+   parent=knowledge_reply_parent(c,peer,mid,r[0],digest) if r else 0
+   if parent:entry['native_reply_to']='https://t.me/arizona_rpcom/'+str(parent)
+  timeline.append(entry)
  if not timeline:return None
  references=official_story_reference_context(c,claims,timeline,now)
  conflicts=[]
@@ -1518,14 +1597,25 @@ def editorial_story_packet(c,sid,now):
  if len(end_dates)>1:conflicts.append(dict(kind='multiple_explicit_end_dates',refs=[r for refs in end_dates.values() for r in refs]))
  if len(dates)==len(end_dates)==1 and next(iter(dates))>next(iter(end_dates)):conflicts.append(dict(kind='end_precedes_start',refs=[r for mapping in (dates,end_dates) for refs in mapping.values() for r in refs]))
  substantive=[f['ref'] for f in claims if f['current'] and f['kind'] in ('bonus_rule','announced_start_date','announced_end_date','reward_vehicle_mentioned')]
+ promo=None
+ if story[0].startswith('Промокод за уровень канала: '):
+  teasers=[f for f in claims if f['kind']=='channel_promo_teaser_level']
+  releases=[f for f in claims if f['kind']=='promo_code_issued']
+  codes={f['value'] for f in releases}
+  if len(codes)>1:conflicts.append(dict(kind='multiple_promo_codes',refs=[f['ref'] for f in releases]))
+  promo=dict(stage='conflict' if len(codes)>1 else 'reported_issued' if len(codes)==1 and teasers and releases else 'pending' if teasers else 'unresolved',
+   teaser_refs=[f['ref'] for f in teasers],release_refs=[f['ref'] for f in releases],validity='unknown')
  missing=[]
+ if promo:
+  missing.append('promo_validity_not_established')
+  if promo['stage'] in ('pending','unresolved'):missing.append('promo_release_not_established')
  if not current:missing.append('no_current_evidence')
- if not substantive:missing.append('no_explicit_event_rule_or_date')
+ if not substantive and not promo:missing.append('no_explicit_event_rule_or_date')
  if conflicts:missing.append('resolve_conflicting_statements')
  missing.append('independent_confirmation_not_established')
  return dict(method='event_evidence_packet_v1',story_id=sid,title=story[0],review_token=review['review_token'],timeline=timeline,claims=claims,
-  current_refs=current,substantive_refs=substantive,conflicts=conflicts,missing=missing,independent_origins=1,
-  video_pointers=youtube_official_pointer_rows(c,[x['source_url'] for x in timeline if x['status']=='observed_current'],now),official_reference_context=references,model_eligible=bool(substantive and not conflicts),publication_ready=False)
+  current_refs=current,substantive_refs=substantive,conflicts=conflicts,missing=missing,independent_origins=1,promo=promo,
+  video_pointers=youtube_official_pointer_rows(c,[x['source_url'] for x in timeline if x['status']=='observed_current'],now),official_reference_context=references,model_eligible=bool(substantive and not conflicts and not promo),publication_ready=False)
 
 def editorial_packet_plan_validate(packet,plan):
  # A model may choose an angle and order already-given evidence. It cannot
@@ -1581,7 +1671,7 @@ def editorial_newsdesk_read(c,now,query=''):
   current_facts=sum(sum(f['kind'] not in ('video_pointer','official_article_reference','official_post_reference','official_correction_reference') for f in x['facts']) for x in story['members'] if x['status']=='observed_current')
   packet=editorial_story_packet(c,story['story_id'],now) if current_facts else None
   eligible=bool(packet and packet['model_eligible'] and current_facts>=2)
-  reason='current_named_statement' if eligible else 'conflicting_official_statements' if packet and packet['conflicts'] else 'historical_or_insufficient_current'
+  reason='current_named_statement' if eligible else 'conflicting_official_statements' if packet and packet['conflicts'] else 'promo_source_history' if packet and packet.get('promo') else 'historical_or_insufficient_current'
   bucket=primary if eligible else research
   bucket.append(dict(kind='official_story',title=story['title'],interest=story['interest'],source_count=len(story['members']),
    current_facts=current_facts,legacy_sources=story['historical_sources'],verification=story['verification'],review_state=story['review_state'],
@@ -1726,7 +1816,7 @@ def editorial_official_tg_desk(c,now,days=3,topic='all',page=1,include_items=Tru
   if topic!='all' and topic not in tags:continue
   if include_items:
    digest=hashlib.sha256(text.encode()).hexdigest()
-   token=hashlib.sha256(f'{rev or 0}:{digest}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()
+   token=knowledge_source_token(c,peer,mid,rev,digest)
    doc=f'official_tg:{-peer}:{mid}'
    facts=c.execute("SELECT kind,value,qualifier,start_offset,end_offset FROM knowledge_claims WHERE doc_id=? AND token=? ORDER BY start_offset LIMIT 60",(doc,token)).fetchall()
    normalized=[dict(kind=k,value=v,qualifier=q,start=a,end=b) for k,v,q,a,b in facts]
@@ -2847,7 +2937,7 @@ def story_shadow_current(doc,now=None):
   locators.append(dict(ref=ref,start=segment.start(),end=segment.end(),sha256=hashlib.sha256(line.encode()).hexdigest()))
   if len(lines)>=4:break
  if not lines:return None
- token=hashlib.sha256(f'{rev}:{hashlib.sha256(body.encode()).hexdigest()}:{KNOWLEDGE_EXTRACTOR}'.encode()).hexdigest()
+ token=hashlib.sha256(f'{rev}:{hashlib.sha256(body.encode()).hexdigest()}:official_statement_v4'.encode()).hexdigest()
  return dict(doc=doc,token=token,payload=dict(lines=lines),locators=locators)
 
 def story_shadow_candidate(now=None):
@@ -6255,6 +6345,7 @@ def archive():
   with open(tmp,'rb') as f:os.fsync(f.fileno())
   tmp.rename(p)
   c.executemany('DELETE FROM messages WHERE chat=? AND id=?',[(r[0],r[1]) for r in rows])
+  c.execute('DELETE FROM official_tg_reply_observations WHERE NOT EXISTS(SELECT 1 FROM messages m WHERE m.chat=official_tg_reply_observations.peer AND m.id=official_tg_reply_observations.mid)')
   c.execute('DELETE FROM media_jobs WHERE NOT EXISTS(SELECT 1 FROM messages m WHERE m.chat=media_jobs.chat AND m.id=media_jobs.id)')
   c.execute('DELETE FROM message_lifecycle WHERE deleted=0 AND edit_ts=0 AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.chat=message_lifecycle.chat AND m.id=message_lifecycle.id)')
   c.execute("INSERT INTO counters VALUES('archived',?) ON CONFLICT(name) DO UPDATE SET value=value+excluded.value",(len(rows),))
@@ -6893,6 +6984,7 @@ async def main():
     if not edit_ts or (life and edit_ts<life[1]):return True
     media_changed=bool((not life and bool(old[1] or kind not in ('ignored','none'))) or (life and life[2]!=ref))
     if life and edit_ts==life[1]:
+     official_reply_observe(c,peer,m)
      return True # duplicate or ambiguous same-second version; never regress.
     changed=(old[0] or '')!=(m.raw_text or '') or media_changed or old[1]!=int(kind not in ('ignored','none'))
     if changed:
@@ -6908,6 +7000,7 @@ async def main():
     return True # A delayed original cannot change an edited media job.
    elif not life:
     official_model_observe_unversioned(c,peer,m.id,int(m.date.timestamp()),m.raw_text,int(kind not in ('ignored','none')),ref)
+   official_reply_observe(c,peer,m)
    if kind=='photo':
     c.execute("""INSERT OR IGNORE INTO media_jobs(chat,id)
       SELECT ?,? WHERE EXISTS(SELECT 1 FROM messages WHERE chat=? AND id=?)

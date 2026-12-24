@@ -40,7 +40,7 @@
       "category": "creator_project_host",
       "topics": "Публичные игровые обновления, влоги о презентациях; канал смешанный, не собирать личное",
       "server": "Все / Scottdale (исторический образец)",
-      "status": "identity_verified_current_gameplay_activity_unconfirmed",
+      "status": "identity_resolved_live_current_gameplay_activity_unconfirmed",
       "subscribers_approx": 40100,
       "metrics_source": "YouTube public channel page, indexed 3 weeks ago",
       "last_activity_date": null,
@@ -48,28 +48,31 @@
       "editorial_value": 6,
       "editorial_value_basis": "Официальный проект ссылался на канал; активность игровой тематики на текущий момент не подтверждена",
       "initial_enabled": false,
-      "proposed_interval_seconds": 21600
+      "proposed_interval_seconds": 21600,
+      "identity_evidence": "0.13.60 штатный YouTube discovery: resolved, ID и название совпали; открытый список роликов в индексе не подтвердил свежую игровую активность."
     },
     {
-      "source_id": "youtube:sample:I37Ss5yVtws",
+      "source_id": "youtube:UCBLY4TqBu4W9Bn3OXSvkN66A",
       "platform": "youtube",
       "name": "Фейкез",
-      "url": "https://www.youtube.com/watch?v=I37Ss5yVtws",
+      "url": "https://www.youtube.com/channel/UCBLY4TqBu4W9Bn3OXSvkN66A",
       "evidence": [
         "https://www.youtube.com/watch?v=I37Ss5yVtws",
-        "https://www.youtube.com/watch?v=0yxE0gmc7NQ"
+        "https://www.youtube.com/watch?v=0yxE0gmc7NQ",
+        "https://t.me/s/arizonarphot?before=14689"
       ],
       "category": "creator",
       "topics": "Игровые будни администрирования и RP; игровой контекст, не личные данные",
       "server": "Space (по примерам)",
-      "status": "public_game_video_verified_channel_id_pending",
+      "status": "identity_resolved_live_current_gameplay_activity_unconfirmed",
       "subscribers_approx": 9690,
       "metrics_source": "YouTube public video author metadata; dated sample 2025-09-07",
       "last_activity_date": null,
       "access_category": "A",
       "editorial_value": 7,
       "initial_enabled": false,
-      "proposed_interval_seconds": 7200
+      "proposed_interval_seconds": 21600,
+      "identity_evidence": "0.13.60 штатный YouTube discovery по исходному video ID I37Ss5yVtws подтвердил ID и имя. Публичный вторичный материал упоминает игровое видео, но точная дата и прямой свежий ролик не подтверждены."
     },
     {
       "source_id": "tg:ostapens",
@@ -120,5 +123,6 @@
       "url": "https://t.me/arizona_dm",
       "reason": "Канал тестового стороннего сервера на базе SWAG, не официальный сервер Arizona."
     }
-  ]
+  ],
+  "last_live_identity_check_utc": "2026-12-24T00:12:00Z"
 }

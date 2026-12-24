@@ -16,6 +16,8 @@ def _value(c):
     if p=='appeal':return D.get(v['state'],v['state'])
     if p=='role':return v['role_game']+(' · '+v['organization'] if v['organization'] else '')
     if p=='asset_relation':return str(v['asset_label'] or v['asset_type'])+' · '+D.get(v['relation'],v['relation'])
+    if p=='asset_valuation' and c['state'] in ('withdrawn','superseded'):
+        return 'оценка больше не используется'
     if p=='asset_valuation':return v['low']+'–'+v['high']+' '+v['currency']+' · '+v['basis']
     if p=='list_entry':return v['list_label']+' · '+v['scope']+' · '+v['state']
     if p=='rule':return v['rule_id']+' · редакция: '+str(v['version'] or 'неизвестна')

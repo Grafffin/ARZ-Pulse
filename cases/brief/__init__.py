@@ -76,6 +76,25 @@ def _attested(claim, evidence):
     return False
 
 
+def _owned_at(price, rows):
+    when = price['occurred_at']['utc']
+    if when is None:
+        return False
+    for row in rows:
+        if row['predicate'] != 'asset_relation' or row['state'] != 'verified':
+            continue
+        if row['subject'] != price['subject'] or row['server_key'] != price['server_key']:
+            continue
+        value = row['value']
+        if value['relation'] != 'owned' or any(
+                value[k] != price['value'][k] for k in ('asset_type', 'asset_game_id')):
+            continue
+        start, end = row['valid_from']['utc'], row['valid_to']['utc']
+        if start is not None and start <= when and (end is None or when <= end):
+            return True
+    return False
+
+
 def _schema_check(packet):
     # Staging dependency only. Missing jsonschema or schema fails closed; do
     # not import this module from production while feature is disabled.
@@ -168,7 +187,8 @@ def validate_packet(packet, current_tokens):
         if pred=='asset_valuation':
             if int(v['low'])>int(v['high']):raise ValueError('valuation_range_invalid')
             if v['basis']=='comparable_completed_sale' and v['sample_count'] is None:raise ValueError('valuation_comparables_missing')
-            if not any(x['predicate']=='asset_relation' and x['state']=='verified' and x['subject']==c['subject'] and x['server_key']==c['server_key'] and x['value']['asset_type']==v['asset_type'] and x['value']['asset_game_id']==v['asset_game_id'] and x['value']['relation']=='owned' and t is not None and x['valid_from']['utc'] is not None and x['valid_from']['utc']<=t and (x['valid_to']['utc'] is None or x['valid_to']['utc']>=t) for x in claims.values()):raise ValueError('valuation_without_ownership')
+            if c['state'] not in ('withdrawn','superseded') and not _owned_at(c,claims.values()):
+                raise ValueError('valuation_without_ownership')
         if pred=='list_entry' and v['state']=='included' and c['state']=='verified' and b is not None and b<packet['as_of']:raise ValueError('expired_list_current')
         if c['state']=='verified' and pred in ('sanction','decision'):
             for prior in c['supersedes']:
@@ -206,6 +226,11 @@ def assemble_case(*, metadata, parts, current_tokens, revision=1):
     p.update(schema_version='case.v1',case_id=case_id(p['trigger']['anchor']),revision=revision,publication_ready=False)
     evidence=_unique([*metadata.get('evidence',[]),*[e for r in parts for e in r.get('evidence',[])]],'id')
     claims=_unique([c for r in parts for c in r.get('claims',[])],'id')
+    # A formerly supported price may lose its ownership proof independently
+    # of the price source. Never silently accept a price supplied without proof.
+    supported = [c for c in claims.values() if c['predicate']=='asset_valuation'
+                 and c['state'] in ('verified','reported','disputed')
+                 and _owned_at(c, claims.values())]
     for e in evidence.values():
         if e['state']=='current' and current_tokens.get(e['doc_key'])!=e['revision_token']:e['state']='withdrawn'
     for e in evidence.values():
@@ -214,6 +239,9 @@ def assemble_case(*, metadata, parts, current_tokens, revision=1):
     for c in claims.values():
         if any(evidence.get(r,{}).get('state')!='current' for r in c['evidence_refs']):c['state']='withdrawn'
         elif c['state']=='verified' and c['predicate'] in ('sanction','decision','rule','role','achievement','asset_relation','list_entry','alias_change') and not _attested(c,evidence):c['state']='reported'
+    for price in supported:
+        if not _owned_at(price, claims.values()):
+            price['state'] = 'withdrawn'
     p['evidence']=list(sorted(evidence.values(),key=lambda x:x['id']));p['claims']=list(sorted(claims.values(),key=lambda x:x['id']))
     for section,predicates in SECTION_PREDICATES.items():p[section]=sorted(c['id'] for c in p['claims'] if c['predicate'] in predicates)
     phases={'sanction':'allegation','decision':'decision','appeal':'appeal','community_reaction':'reaction'}
@@ -225,6 +253,8 @@ def assemble_case(*, metadata, parts, current_tokens, revision=1):
         found={digest(row):copy.deepcopy(row) for r in parts for row in r.get(field,[])}
         return [found[k] for k in sorted(found)]
     p['missing']=union('missing');p['conflicts']=union('conflicts')
+    if any(price['state']=='withdrawn' for price in supported):
+        p['missing'].append(dict(field='assets.valuation', reason='stale', evidence_refs=[]))
     live=[c for c in p['claims'] if c['state'] in ('reported','verified','disputed')]
     actual=[c for c in live if c['predicate']=='decision' and c['state']=='verified' and c['value']['scope']=='sanction' and c['value']['outcome'] in ('imposed','upheld','changed','revoked')]
     unresolved=any(x['state']=='unresolved' for x in p['conflicts'])

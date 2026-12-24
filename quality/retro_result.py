@@ -8,6 +8,7 @@ from collections import Counter
 OUTCOMES = frozenset(("paired","schema","identity","state_changed_or_unknown",
     "date_changed_or_unknown","representation_missing","stale_revision",
     "oversize","rate_limit","auth","http_other","network_or_schema"))
+METHODS = {"forum_retro_v1": OUTCOMES, "forum_retro_v2": OUTCOMES | {"content_changed_or_unknown"}}
 STOP = frozenset(("time_limit","provider_cooldown"))
 TERMINAL_OUTCOMES = frozenset(("auth", "rate_limit", "network_or_schema"))
 METRICS = frozenset(("v7_any","v8_any","v8_only","v7_only","v7_count","v8_count",
@@ -20,24 +21,28 @@ def _counter(v):
     return v
 
 def summarize(doc):
-    if not isinstance(doc,dict) or set(doc)!=TOP or doc.get("method")!="forum_retro_v1":
+    if not isinstance(doc,dict) or set(doc)!=TOP or not isinstance(doc.get("method"),str) or doc["method"] not in METHODS:
         raise ValueError("invalid_result_contract")
     if doc["authority_verified"] is not False or doc["publication_ready"] is not False:
         raise ValueError("unsafe_result")
     pool,eligible,selected,requests=map(_counter,(doc["pool_limit"],doc["eligible_in_bounded_pool"],doc["selected"],doc["requests"]))
     if pool!=512 or not 0<=requests<=selected<=40 or selected!=min(40,eligible) or eligible>pool:
         raise ValueError("inconsistent_sample")
+    outcomes=METHODS[doc["method"]]
+    skips={"stale_before_request"} if doc["method"]=="forum_retro_v2" else set()
     totals=doc["totals"]
-    if not isinstance(totals,dict) or set(totals)-(OUTCOMES|STOP|METRICS):
+    if not isinstance(totals,dict) or set(totals)-(outcomes|skips|STOP|METRICS):
         raise ValueError("unknown_result_field")
     t=Counter({k:_counter(v) for k,v in totals.items()})
-    if sum(t[k] for k in OUTCOMES)!=requests:
+    if sum(t[k] for k in outcomes)!=requests:
         raise ValueError("inconsistent_requests")
+    processed=requests+t['stale_before_request']
+    if processed>selected:raise ValueError("inconsistent_skips")
     skipped_request_stops = sum(t[k] for k in STOP)
     terminal_requests = sum(t[k] for k in TERMINAL_OUTCOMES)
-    if skipped_request_stops + terminal_requests > 1 or (skipped_request_stops and requests == selected):
+    if skipped_request_stops + terminal_requests > 1 or (skipped_request_stops and processed == selected):
         raise ValueError("inconsistent_stop_reason")
-    if requests < selected and not (skipped_request_stops or terminal_requests):
+    if processed < selected and not (skipped_request_stops or terminal_requests):
         raise ValueError("missing_stop_reason")
     n=t["paired"]
     if any(t[k]>n for k in METRICS-{"v7_count","v8_count"}):
@@ -58,12 +63,14 @@ def summarize(doc):
     yield_v7=round(t["v7_any"]/n,4) if n else None
     yield_v8=round(t["v8_any"]/n,4) if n else None
     if n<20:next_step="insufficient_paired_cases"
-    elif t["v8_only"] or t["v7_only"] or t["v8_conflict"] or t["v8_correction"]:next_step="review_discordant_and_correction_cases"
+    elif any(t[key] for key in ("v8_only","v7_only","v7_conflict","v8_conflict",
+                                  "v8_correction","v7_disagreement","v8_disagreement")):
+        next_step="review_discordant_and_correction_cases"
     else:next_step="no_differential_candidate_signal"
-    return dict(method="forum_retro_comparison_v1",eligible_in_bounded_pool=eligible,selected=selected,
-        requests=requests,paired=n,replay_coverage=coverage,cohort_yield={"v7":yield_v7,"v8":yield_v8},
+    return dict(method=doc["method"].replace("retro_", "retro_comparison_"),eligible_in_bounded_pool=eligible,selected=selected,
+        requests=requests,paired=n,replay_coverage=coverage,selected_pair_fraction=round(n/selected,4) if selected else None,cohort_yield={"v7":yield_v7,"v8":yield_v8},
         paired_outcomes={"both":both,"v7_only":t["v7_only"],"v8_only":t["v8_only"],"neither":neither},
-        excluded={k:t[k] for k in sorted((OUTCOMES|STOP)-{"paired"}) if t[k]},
+        excluded={k:t[k] for k in sorted((outcomes|skips|STOP)-{"paired"}) if t[k]},
         checks={k:t[k] for k in sorted(METRICS&{"v7_conflict","v8_conflict","v8_correction","v7_disagreement","v8_disagreement"})},
         next_step=next_step,independent_labels=0,accuracy_measured=False,authority_verified=False,publication_ready=False)
 
@@ -74,7 +81,7 @@ def parse_log(content):
         if not line.lstrip().startswith("{"):continue
         try:obj=json.loads(line)
         except ValueError:continue
-        if isinstance(obj,dict) and obj.get("method")=="forum_retro_v1" and "requests" in obj:
+        if isinstance(obj,dict) and isinstance(obj.get("method"),str) and obj["method"] in METHODS and "requests" in obj:
             result.append(obj)
     if len(result)!=1:raise ValueError("final_result_missing_or_ambiguous")
     return summarize(result[0])

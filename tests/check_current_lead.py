@@ -25,6 +25,17 @@ with tempfile.TemporaryDirectory() as tmp:
   m.editorial_mark_post(c,'forum_thread','100',now)
  m.editorial_reconcile(now)
  with m.db() as c:rev=c.execute("SELECT revision FROM editorial_events WHERE event_id='forum:100'").fetchone()[0]
+ # Re-evaluate exactly the two representations hashed by the real ingest.
+ import runpy
+ replay=runpy.run_path('research/forum-replay/replay.py')
+ with m.db() as c:
+  picked,total=replay['selected'](c,now)
+  assert total==1 and picked[0][5]==token and replay['current'](c,picked[0],now)
+  post=dict(data,id=11,url=root+'100/post-11',thread={'id':100,'is_closed':True})
+  result,stats=replay['evaluate'](picked[0],dict(status='success',data=post),now)
+  assert result=='paired' and stats['v8_count']==1
+  post['text_content']='Жалоба отклонена.'
+  assert replay['evaluate'](picked[0],dict(status='success',data=post),now)[0]=='content_changed_or_unknown'
  brief=m.editorial_brief('forum:100',rev)
  from quality.current_lead import current_lead
  from panel_ui import editorial_brief_html

@@ -76,3 +76,28 @@ class RetroResultTests(unittest.TestCase):
         s=summarize(doc(paired=40))
         self.assertEqual(s["paired_outcomes"]["neither"],40)
         self.assertEqual(s["next_step"],"no_differential_candidate_signal")
+
+    def test_versioned_content_exclusions(self):
+        legacy=doc(paired=39,content_changed_or_unknown=1)
+        with self.assertRaises(ValueError):summarize(legacy)
+        result=dict(legacy,method="forum_retro_v2")
+        report=parse_log(json.dumps(result))
+        self.assertEqual(report["method"],"forum_retro_comparison_v2")
+        self.assertEqual(report["paired"],39)
+        self.assertEqual(report["excluded"],{"content_changed_or_unknown":1})
+        with self.assertRaises(ValueError):parse_log(json.dumps(doc(paired=40))+"\n"+json.dumps(result))
+
+    def test_pre_request_skips_are_not_requests(self):
+        d=dict(doc(paired=10,stale_before_request=30),method="forum_retro_v2",requests=10)
+        result=summarize(d)
+        self.assertEqual(result["replay_coverage"],1)
+        self.assertEqual(result["selected_pair_fraction"],.25)
+        self.assertEqual(result["excluded"],{"stale_before_request":30})
+        for changes in (dict(stale_before_request=31),dict(stale_before_request=29),dict(time_limit=1)):
+            with self.assertRaises(ValueError):summarize(dict(d,totals=dict(d["totals"],**changes)))
+        with self.assertRaises(ValueError):summarize(dict(d,method="forum_retro_v1"))
+
+    def test_disagreement_requires_review_even_without_extra_candidates(self):
+        for field in ("v7_disagreement","v8_disagreement"):
+            result=summarize(doc(paired=40,**{field:1}))
+            self.assertEqual(result["next_step"],"review_discordant_and_correction_cases")

@@ -1,5 +1,5 @@
 """Bounded retrospective case replay; no editorial/pilot write or raw export."""
-import collections, datetime, fcntl, hashlib, html.parser, json, os, re, sqlite3, stat, time, urllib.request, urllib.error, urllib.parse
+import collections, datetime, hashlib, html.parser, json, os, re, sqlite3, stat, time, urllib.request, urllib.error, urllib.parse
 from pathlib import Path
 DB=Path('/opt/arzpulse/data/pulse.db')
 KEY=DB.parent/'forum-api.key'
@@ -17,9 +17,10 @@ def source_stamp(s):
     if type(s) is int:return s
     if isinstance(s,str) and re.fullmatch(r'[1-9][0-9]{0,9}',s):return int(s)
     return 0
-def rows(c,now):
+def rows(c,now,exact=None):
     c.create_function('exact_stamp',1,stamp,deterministic=True)
-    return c.execute("""SELECT o.provider,o.thread_id,o.post_id,o.source_revision,o.source_date,o.token,o.role
+    clause="" if exact is None else " AND o.provider=? AND o.thread_id=? AND o.post_id=?"
+    return c.execute("""SELECT o.provider,o.thread_id,o.post_id,o.source_revision,o.source_date,o.token,o.role,o.text_hash,o.visible_hash
     FROM knowledge_forum_observations o JOIN forum_details d ON d.thread_id=o.thread_id AND d.provider=o.provider AND d.revision=o.source_revision
     JOIN external_entries e ON e.provider=o.provider AND e.remote_id=o.thread_id AND e.revision=o.source_revision
     JOIN external_sources s ON s.id=d.source_id AND s.enabled=1
@@ -28,9 +29,16 @@ def rows(c,now):
     AND o.provider IN ('forum_thread','forum_candidate')
     AND EXISTS(SELECT 1 FROM external_refs r WHERE r.source_id=d.source_id AND r.provider=o.provider AND r.remote_id=o.thread_id)
     AND exact_stamp(o.source_date) BETWEEN ? AND ?
+    AND NOT EXISTS(SELECT 1 FROM forum_listing_versions v WHERE v.thread_id=o.thread_id AND v.pending_since>0)
+    """+clause+"""
     AND o.id=(SELECT max(i.id) FROM knowledge_forum_observations i
        WHERE i.provider=o.provider AND i.thread_id=o.thread_id AND i.post_id=o.post_id AND i.source_revision=o.source_revision AND i.role=o.role)
-    ORDER BY exact_stamp(o.source_date) DESC,o.id DESC LIMIT 512""",(now-WINDOW,now)).fetchall()
+    ORDER BY exact_stamp(o.source_date) DESC,o.id DESC LIMIT 512""",(now-WINDOW,now)+(() if exact is None else exact[:3])).fetchall()
+def current(c,row,now):
+    # Keep the original 48h window fixed even when reserved slots take time.
+    # A new observation may supersede the token without a listing revision.
+    return rows(c,now,row)==[row]
+
 def selected(c,now):
     # Round-robin by case, avoid duplicate post IDs; exclude malformed pointers.
     by={};seen=set()
@@ -45,10 +53,11 @@ def selected(c,now):
             if not by[tid]:del by[tid]
             if len(output)>=LIMIT:break
     return output,len(seen)
-def reserve(c,now):
+def reserve(c,now,*,row=None,window_end=None):
     # Cooperates with the existing production 15-second request reservation.
     with c:
         c.execute('BEGIN IMMEDIATE')
+        if row is not None and not current(c,row,window_end):return None
         last=c.execute('SELECT max(ts) FROM forum_calls').fetchone()[0]
         cooldown=c.execute('SELECT cooldown FROM forum_budget WHERE id=1').fetchone()[0]
         due=max(cooldown,(last or 0)+15)
@@ -73,21 +82,27 @@ def get(pid,key):
         return 'auth' if e.code in (401,403) else 'http_other',None
     except (TimeoutError,urllib.error.URLError,OSError,ValueError):return 'network_or_schema',None
 def evaluate(row,obj,now):
-    provider,tid,pid,rev,date,token,role=row
+    provider,tid,pid,rev,date,token,role,text_hash,visible_hash=row
     if not isinstance(obj,dict) or obj.get('status')!='success' or not isinstance(obj.get('data'),dict):return 'schema',None
     d=obj['data'];thread=d.get('thread');url=d.get('url')
     if str(d.get('id'))!=pid or not isinstance(thread,dict) or str(thread.get('id'))!=tid or not isinstance(url,str):return 'identity',None
-    u=urllib.parse.urlsplit(url)
+    try:u=urllib.parse.urlsplit(url)
+    except ValueError:return 'identity',None
     if u.scheme!='https' or u.netloc!='forum.arizona-rp.com' or u.query or u.fragment or u.path.rstrip('/') not in ('/threads/'+tid+'/post-'+pid,'/posts/'+pid):return 'identity',None
     if thread.get('is_closed') is not True:return 'state_changed_or_unknown',None
     ts=source_stamp(d.get('create_date'))
     if not ts or ts!=stamp(date) or not now-WINDOW<=ts<=now:return 'date_changed_or_unknown',None
     raw=d.get('text_content');visible,_=forum_visible_body(d.get('html_content'),max_visible=64000)
-    if not isinstance(raw,str) or not 0<len(raw)<=64000 or not isinstance(visible,str) or not visible.strip():return 'representation_missing',None
+    if not isinstance(raw,str) or not 0<len(raw)<=64000 or not raw.strip() or not isinstance(visible,str) or not visible.strip():return 'representation_missing',None
+    try:
+        hashes=tuple(hashlib.sha256(value.encode('utf8')).hexdigest() for value in (raw,visible))
+    except UnicodeEncodeError:return 'representation_missing',None
+    if hashes!=(text_hash,visible_hash):return 'content_changed_or_unknown',None
     v7,_=_forum_v7_embedded();v8,_=_forum_v8_embedded()
     a=v7(raw,visible,role,set(),set());b=v8(raw,visible,role)
     return 'paired',dict(v7_count=a['shadow_agreed'],v8_count=len(b['candidates']),v7_conflict=bool(a['conflicting_reply_mentions']),v8_conflict=b['conflict'],v8_correction=b['correction_context'],v7_disagreement=bool(a['raw_only'] or a['visible_only']),v8_disagreement=bool(b['raw_only'] or b['visible_only']))
 def main():
+    import fcntl  # Linux process lock; offline evaluation also runs on Windows.
     if os.geteuid()==0:raise SystemExit('Run as arzpulse, not root')
     lock=os.open('/tmp/arzpulse-forum-retro-v1.lock',os.O_WRONLY|os.O_CREAT|os.O_NOFOLLOW,0o600)
     ls=os.fstat(lock)
@@ -100,19 +115,32 @@ def main():
     if not re.fullmatch(r'[A-Za-z0-9_-]{20,128}',key):raise SystemExit('Key invalid')
     now=int(time.time());end=now+45*60
     c=sqlite3.connect(str(DB),timeout=3)
+    try:run(c,key,now,end)
+    finally:
+        c.close()
+        os.close(lock)
+
+def run(c,key,now,end):
     selection,eligible=selected(c,now);counts=collections.Counter();started=0
-    print(json.dumps(dict(method='forum_retro_v1',eligible_in_bounded_pool=eligible,pool_limit=512,selected=len(selection),window_hours=48),ensure_ascii=False),flush=True)
+    print(json.dumps(dict(method='forum_retro_v2',eligible_in_bounded_pool=eligible,pool_limit=512,selected=len(selection),window_hours=48),ensure_ascii=False),flush=True)
+    next_request=0
     for row in selection:
-        if started:time.sleep(20) # yield provider slots to the live collector
+        # One delay per HTTP request, not per discarded queue entry.
+        delay=next_request-time.monotonic()
+        if delay>0:time.sleep(delay)
         while True:
             tick=int(time.time())
             if tick>=end:counts['time_limit']+=1;break
-            due=reserve(c,tick)
+            due=reserve(c,tick,row=row,window_end=now)
             if not due:break
             if due-tick>60:counts['provider_cooldown']+=1;break
             time.sleep(min(15,max(1,due-tick)))
         if counts['time_limit'] or counts['provider_cooldown']:break
+        if due is None:
+            counts['stale_before_request']+=1
+            continue
         started+=1;status,obj=get(row[2],key)
+        next_request=time.monotonic()+20
         if status=='rate_limit':
             with c:c.execute('UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1',(int(time.time())+obj,))
             counts[status]+=1;break
@@ -121,7 +149,7 @@ def main():
             if status in ('auth','network_or_schema'):break
             continue
         # Exclude changed index revision after request; no data retained.
-        if not c.execute('SELECT 1 FROM external_entries WHERE provider=? AND remote_id=? AND revision=?',(row[0],row[1],row[3])).fetchone():
+        if not current(c,row,now):
             counts['stale_revision']+=1;continue
         result,stats=evaluate(row,obj,now);counts[result]+=1
         if stats:
@@ -131,8 +159,7 @@ def main():
             for k,v in stats.items():counts[k]+=v
         del obj
         if started%10==0:print(json.dumps(dict(progress=started,paired=counts['paired'])),flush=True)
-    print(json.dumps(dict(method='forum_retro_v1',eligible_in_bounded_pool=eligible,pool_limit=512,selected=len(selection),requests=started,totals=dict(counts),authority_verified=False,publication_ready=False),ensure_ascii=False),flush=True)
-    c.close();os.close(lock)
+    print(json.dumps(dict(method='forum_retro_v2',eligible_in_bounded_pool=eligible,pool_limit=512,selected=len(selection),requests=started,totals=dict(counts),authority_verified=False,publication_ready=False),ensure_ascii=False),flush=True)
 
 # BEGIN GENERATED FORUM V7 SHADOW (build_embed.py)
 # Canonical selected-source SHA256: dc53182b30a621c63e1604a6ea9293aa657f4bb4f4aa0ed72768ee94087a6d7b

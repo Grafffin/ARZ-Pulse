@@ -27,3 +27,10 @@ extractor кандидатских фраз (грамматические фор
 с разделением гипотезы и факта, exact-span/dual representation.
 Не заменять работающий V7 во время экспериментального замера;
 перед новым production пилотом требуется отдельное согласование.
+
+Срез 14:06:36 UTC+4: current/retained 11/11 (+3 с предыдущего),
+4 исходных и 7 ответов, все recent. Legacy 3 (+1), V7 0, дополнительных 0,
+raw/visible only 0, conflicts 0. Отдельный aggregate reply корпус 77:
+known_statement_family 26, other_text 26, decision_vocabulary_unresolved
+15, no_visible_text 2, acknowledgement_like 4, very_short 4. Cap 512,
+данные продолжают поступать. Ни превосходства, ни accuracy не заявляем.

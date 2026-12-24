@@ -136,3 +136,7 @@ K1 adapter встроен в app.py воспроизводимым plain-source 
 
 ### 24.12.2026 14:01–14:04 UTC+4: первые live V7 данные и V8 offline
 Read-only diagnostics работает: 8 свежих наблюдений, legacy 2, shadow 0, дополнительных 0; выборка мала. [Точки V7](V7-LIVE-DIAGNOSTICS-2026-12-24.md). V8 расширяет грамматические кандидатские фразы, не повышает до решения: в целевой synthetic выборке 14/14 vs 2/14 V7, 0/14 отрицательных; это не реальная accuracy. 43/43 decisions, latency benchmark cloud. [V8](FORUM-V8-CANDIDATES-RU.md). Production V7 не изменён; сравнение V8 на новых ответах только после отдельного согласования. $0.
+
+
+### 24.12.2026 14:06–14:09 UTC+4: M1 local-only semantic windows
+V7 live 11 current/retained, +3, legacy 3, V7 0; [срез](V7-LIVE-DIAGNOSTICS-2026-12-24.md). Эфемерные окна из двух представлений конкретного игрового поста, строгая граница local_only/cloud_eligible=false, masked game alias/ID, проверка current token+digest+locator, enum output, uncertainty/conflict guard. 52/52 decisions, 9 новых tests. [Контракт](M1-LOCAL-SEMANTIC-WINDOWS-RU.md). Нет реальных model calls или production changes; paid route требует отдельного разрешения.

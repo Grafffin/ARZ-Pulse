@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as d:
  m.external_yt_enable(True)
  assert len(m.EXT_YT_CHANNELS)==62 and len(m.EXT_YT_WAVE2)==11
  with m.external_yt_db() as c:
-  c.executemany("UPDATE channel_discovery SET next_due=? WHERE candidate=?",[(now+86400,n) for n in (*m.EXT_YT_DISCOVERY,*m.EXT_YT_WAVE3,*m.EXT_YT_WAVE4,*m.EXT_YT_WAVE5)])
+  c.executemany("UPDATE channel_discovery SET next_due=? WHERE candidate=?",[(now+86400,n) for n in (*m.EXT_YT_DISCOVERY,*m.EXT_YT_BATCH_CANDIDATES) if n not in m.EXT_YT_WAVE2])
  vids=[v for method,v in m.EXT_YT_WAVE2.values() if method=='video']
  existing=next(iter(m.EXT_YT_CHANNELS));new='UC'+'a'*22
  calls=[]

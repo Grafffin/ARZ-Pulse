@@ -1,0 +1,70 @@
+import datetime,importlib.util,json,pathlib,shutil,sys,tempfile,time,types
+sys.path.insert(0,str(pathlib.Path.cwd()))
+with tempfile.TemporaryDirectory() as tmp:
+ d=pathlib.Path(tmp);shutil.copy2('app.py',d/'app.py');(d/'telegram-sources.json').write_text('{"sources":[]}');(d/'panel.password').write_text('fixture-password')
+ sys.modules['telethon']=types.SimpleNamespace(TelegramClient=None,events=None,errors=None);sys.modules['radar']=types.SimpleNamespace();sys.modules['ocr']=types.SimpleNamespace(init=lambda db:None,status='fixture')
+ spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.capacity=lambda:True
+ now=int(time.time());root='https://forum.arizona-rp.com/threads/'
+ body='Аукцион завершён. Победитель: Example_Player. Ставка: 29.000.000.000$'
+ assert m.external_auction_fields(body)==('Example_Player','29000000000','$'),m.external_auction_fields(body)
+ assert m.external_auction_fields(body.replace('$',' SA$'))==('Example_Player','29000000000','SA$')
+ assert m.external_auction_fields(body.replace('$',' VC$'))==('Example_Player','29000000000','VC$')
+ assert m.external_auction_fields(body.replace('29.000.000.000$','12.34$'))[1]==''
+ assert m.external_auction_fields(body.replace('29.000.000.000$','29kkk'))[1]==''
+ assert m.external_auction_fields(body.replace('Example_Player','Example'))[0]==''
+ assert m.external_auction_fields(body.replace('Аукцион завершён','Аукцион завершён?'))==('','','')
+ assert m.external_auction_representations(body,'<blockquote>'+body+'</blockquote><p>Ожидайте.</p>')[1]=='quote_or_hidden'
+ assert m.external_auction_representations(body,'<p>'+body.replace('29.000.000.000','30.000.000.000')+'</p>')[1]=='representation_conflict'
+ direct,rep=m.external_auction_representations(body,'<p>'+body+'</p>');assert rep=='both_agree'
+ assert m.external_auction_verdict(('', '', ''),direct,True)=='partial'
+ key=m.DATA/'forum-api.key';key.write_text('a'*32);key.chmod(0o600);m.external_forum_enable(True)
+ sid=next(k for k,v in m.EXT_FORUM_CONFIG.items() if v['kind']=='result')
+ tid='101';pid='11'
+ # Search snippet with final-marker only; verified direct source supplies fields.
+ raw=json.dumps(dict(status='success',data=[dict(thread_id=101,title='Аукцион · игровой отель',url=root+tid+'/post-'+pid,snippet='Аукцион завершён.',create_date=now-10)]))
+ entries=m.external_forum_results(raw,server=m.EXT_FORUM_CONFIG[sid]['server'])
+ assert m.external_save(sid,entries,{},now)
+ m.external_forum_reserve=lambda now:('ok',now)
+ m.external_forum_request=lambda *args:(200,{},json.dumps(dict(status='success',data=dict(id=11,url=root+tid+'/post-'+pid,thread=dict(id=101,is_closed=True),create_date=now-10,text_content=body,html_content='<p>'+body+'</p>'))))
+ assert m.external_auction_tick(now,allow_backfill=True)
+ m.editorial_reconcile(now)
+ with m.db() as c:
+  packet=m.auction_editorial_packet(c,'forum:101',now)
+  assert packet and packet['complete_fields'] and not packet['publication_ready'] and not packet['conflict'],packet
+  fact=packet['evidence'][0];assert fact['game_alias']=='Example_Player' and fact['amount']=='29000000000' and fact['currency'] is None and fact['currency_symbol_unspecified']
+  assert 'authority_unverified' in packet['missing'] and 'currency_type_unspecified' in packet['missing']
+  feed=m.editorial_newsdesk_read(c,now)
+  assert any(x['reason']=='auction_direct_fields_observed' for x in feed['research']),feed
+  rev=c.execute("SELECT revision FROM editorial_events WHERE event_id='forum:101'").fetchone()[0]
+ brief=m.editorial_brief('forum:101',rev)
+ from panel_ui import editorial_brief_html
+ assert 'Итог аукциона · доказательные поля' in editorial_brief_html(brief)
+ with m.db() as c:
+  assert not m.auction_requeue_legacy_result(c,now)
+  c.execute("DELETE FROM auction_result_evidence WHERE post_id='11'")
+  assert m.auction_requeue_legacy_result(c,now)
+  assert not m.auction_requeue_legacy_result(c,now)
+ assert m.external_auction_tick(now)
+ with m.db() as c:assert not m.auction_requeue_legacy_result(c,now)
+
+ with m.db() as c:
+  c.execute("UPDATE external_entries SET revision=2 WHERE provider='forum_result' AND remote_id='11'")
+  assert m.auction_editorial_packet(c,'forum:101',now) is None
+ # Opening terms from exact first post of a configured auction topic, not last activity.
+ auction_sid=next(k for k,v in m.EXT_FORUM_CONFIG.items() if v['kind']=='auction')
+ topic='202';first='21';date=datetime.datetime.fromtimestamp(now-200,datetime.timezone.utc).isoformat()
+ assert m.external_save(auction_sid,[(topic,'Аукцион · игровая лавка',root+topic+'/',date,'Drake · Аукционная тема · Открыта')],{},now)
+ with m.db() as c:
+  provider=m.EXTERNAL_SPECS[auction_sid][0]
+  c.execute("INSERT OR REPLACE INTO forum_details(thread_id,source_id,provider,revision,title,phase,due,updated,original_id,status) VALUES(?,?,?,?,?,'posts',?, ?,?,'Открыта')",(topic,auction_sid,provider,1,'Аукцион',now,now,first))
+  text='Начальная ставка: 1.000.000 SA$. Шаг ставки: 100.000 SA$.'
+  m.knowledge_forum_ingest(c,provider,topic,first,1,'original_statement',dict(text_content=text,html_content='<p>'+text+'</p>',create_date=now-600),now)
+  m.editorial_mark_post(c,provider,topic,now)
+  opening=m.auction_opening_statement(c,'forum:202',now)
+  assert opening and opening['thread_state']=='open' and opening['source_date']!=date and len(opening['terms'])==2,opening
+  assert m.auction_editorial_packet(c,'forum:202',now)['opening']
+ m.editorial_reconcile(now)
+ with m.db() as c:
+  feed=m.editorial_newsdesk_read(c,now)
+  assert any(x['reason']=='auction_opening_terms_observed' for x in feed['research']),feed
+ print('Auction PASS: exact 29bn game amount, explicit currency vs bare $, no grouped decimal or short unit inference, quote and conflicting representations, truncated snippet direct packet, source revision withdrawal; $0')

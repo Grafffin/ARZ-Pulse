@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.98'
+APP_VERSION='0.13.99'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -177,6 +177,7 @@ def external_init():
   c.execute("CREATE INDEX IF NOT EXISTS forum_reply_alternates_due ON forum_reply_alternates(thread_id,provider,revision,state,rank)")
   c.execute("CREATE TABLE IF NOT EXISTS forum_primary_observation(thread_id TEXT PRIMARY KEY,provider TEXT NOT NULL,revision INTEGER NOT NULL,original_id TEXT NOT NULL,source_date TEXT NOT NULL,body_shape TEXT NOT NULL,topics TEXT NOT NULL,post_count_hint INTEGER,last_post_hint TEXT,last_page_check TEXT NOT NULL DEFAULT 'pending',checked INTEGER NOT NULL)")
 
+  c.execute("CREATE TABLE IF NOT EXISTS auction_result_evidence(post_id TEXT NOT NULL,revision INTEGER NOT NULL,thread_id TEXT NOT NULL,representation TEXT NOT NULL,source_token TEXT NOT NULL,observed INTEGER NOT NULL,PRIMARY KEY(post_id,revision))")
   c.execute("CREATE TABLE IF NOT EXISTS auction_checks(post_id TEXT PRIMARY KEY,thread_id TEXT NOT NULL,source_id TEXT NOT NULL,revision INTEGER NOT NULL,state TEXT NOT NULL,due INTEGER NOT NULL,updated INTEGER NOT NULL,failures INTEGER DEFAULT 0,winner TEXT DEFAULT '',amount TEXT DEFAULT '',currency TEXT DEFAULT '',closed INTEGER,post_date TEXT DEFAULT '')")
   c.execute('CREATE INDEX IF NOT EXISTS auction_checks_due ON auction_checks(state,due)')
   c.execute('CREATE TABLE IF NOT EXISTS youtube_calls(seq INTEGER PRIMARY KEY,ts INTEGER NOT NULL)')
@@ -358,6 +359,7 @@ def editorial_reconcile(now):
   # Retain short evidence revision history; original source records have independent lifecycles.
   c.execute("DELETE FROM editorial_history WHERE observed<? AND NOT EXISTS(SELECT 1 FROM editorial_events e WHERE e.event_id=editorial_history.event_id AND e.revision=editorial_history.revision)",(now-30*86400,))
   c.execute('DELETE FROM forum_detail_history WHERE recorded<?',(now-30*86400,))
+  c.execute('DELETE FROM auction_result_evidence WHERE observed<?',(now-30*86400,))
   c.execute('DELETE FROM forum_case_reply_observation WHERE observed<?',(now-30*86400,))
   c.execute('DELETE FROM knowledge_forum_facts WHERE token IN (SELECT token FROM knowledge_forum_observations WHERE observed<?)',(now-30*86400,))
   c.execute('DELETE FROM knowledge_forum_observations WHERE observed<?',(now-30*86400,))
@@ -658,7 +660,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -1395,6 +1397,35 @@ def editorial_newsdesk_read(c,now,query=''):
    interest=70 if kind in ('auction','official_update') else 55,source_count=None,source_date=datetime.datetime.fromtimestamp(basis,datetime.timezone.utc).isoformat(),
    href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='dated_direct_evidence_review_authority',publication_ready=False))
  if len(primary)<10:
+  auctions=c.execute("""SELECT DISTINCT e.event_id,e.revision,e.title,e.scope,a.post_date FROM auction_result_evidence v
+  JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision
+  JOIN editorial_events e ON e.event_id='forum:'||a.thread_id AND e.kind='auction'
+  LEFT JOIN editorial_review r ON r.event_id=e.event_id
+  WHERE v.representation='both_agree' AND a.state IN ('agreement','partial') AND a.closed=1
+   AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
+   AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
+  ORDER BY a.post_date DESC LIMIT 30""").fetchall()
+  for eid,rev,title,scope,date in auctions:
+   if eid in picked or not editorial_event_id_valid(eid):continue
+   packet=auction_editorial_packet(c,eid,now)
+   if not packet or not packet['complete_fields']:continue
+   picked.add(eid)
+   research.append(dict(kind='auction',title=title,scope=scope or None,verification='source_words_only',interest=80,source_count=1,
+    source_date=date,href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='auction_direct_fields_observed',publication_ready=False))
+ if len(primary)<10:
+  opens=c.execute("""SELECT d.thread_id,e.revision,e.title,e.scope FROM forum_details d JOIN editorial_events e ON e.event_id='forum:'||d.thread_id AND e.kind='auction'
+   LEFT JOIN editorial_review r ON r.event_id=e.event_id
+   WHERE (d.status='Открыта' OR d.status LIKE 'Открыта · %') AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
+   AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
+   ORDER BY d.updated DESC LIMIT 30""").fetchall()
+  for tid,rev,title,scope in opens:
+   eid='forum:'+tid
+   if eid in picked:continue
+   opening=auction_opening_statement(c,eid,now)
+   if not opening or not opening['terms'] or opening['thread_state']!='open':continue
+   picked.add(eid)
+   research.append(dict(kind='auction',title=title,scope=scope or None,verification='source_words_only',interest=74,source_count=1,facts=opening['terms'],source_date=opening['source_date'],href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='auction_opening_terms_observed',publication_ready=False))
+ if len(primary)<10:
   closed=c.execute("""SELECT d.thread_id,e.revision,e.title,e.scope,d.reply_date,d.reply_url FROM forum_details d
    JOIN external_entries x ON x.provider=d.provider AND x.remote_id=d.thread_id AND x.revision=d.revision
    JOIN external_sources z ON z.id=d.source_id AND z.enabled=1 JOIN editorial_events e ON e.event_id='forum:'||d.thread_id
@@ -1942,6 +1973,7 @@ def editorial_brief(event_id, revision):
    brief['forum_source_statements']=knowledge_forum_current(c,event_id)
    brief['forum_case_timeline']=forum_case_timeline(c,event_id,int(time.time()))
    brief['forum_editorial_packet']=forum_case_editorial_packet(brief['forum_case_timeline'],int(time.time())) if brief['kind']=='complaint' else None
+   brief['auction_editorial_packet']=auction_editorial_packet(c,event_id,int(time.time())) if brief['kind']=='auction' else None
   return brief
 def editorial_brief_read(c,event_id,revision):
  row=c.execute('SELECT kind,title,scope,verification,revision,evidence,updated FROM editorial_events WHERE event_id=?',(event_id,)).fetchone()
@@ -3489,14 +3521,11 @@ def external_forum_results(raw,server='Drake',issues=None):
   if not re.search(r'аукцион',title,re.I):continue
   # The search snippet may be incomplete or a quoted message, not an official verdict.
   snippet=html.unescape(re.sub(r'<[^>]{0,100}>',' ',snippet))[:4000]
-  if not re.search(r'аукцион\s+заверш[её]н',snippet,re.I):continue
-  winner=re.search(r'победитель\s*[:—-]\s*([A-Za-z0-9_]{3,48})',snippet,re.I)
-  price=re.search(r'ставка\s*[:—-]\s*([0-9][0-9. ]{0,26})(\$|AZ\s*(?:Coins?)?|VC\$)?',snippet,re.I)
+  if not re.search(r'аукцион\s+(?:заверш[её]н|окончен)',snippet,re.I):continue
+  winner,amount,currency=external_auction_fields(snippet)
   flags=server+' · Непроверенный поисковый фрагмент · Аукцион завершён'
-  if winner:flags+=' · В тексте победитель: '+winner[1]
-  if price:
-   value=re.sub(r'[^0-9]','',price[1])
-   if value:flags+=' · Сумма: '+value+(' '+price[2].strip() if price[2] else ' (валюта не указана)')
+  if winner:flags+=' · В тексте победитель: '+winner
+  if amount:flags+=' · Сумма: '+amount+(' '+currency if currency else ' (валюта не указана)')
   date=row.get('create_date')
   stamp=forum_listing_stamp(date,issues)
   items[m[2]]=(m[2],' '.join(title.split())[:250],f'https://forum.arizona-rp.com/threads/{ident}/post-{m[2]}',stamp,flags)
@@ -3634,20 +3663,50 @@ def forum_result_editorial_links(rows):
   out[pid]={'href':'/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev))+'#manual-auction','observation':'current' if manual_rev==rev else 'stale' if manual_rev is not None else 'none'}
  return out
 
+AUCTION_GAME_ALIAS_RE=r'[A-Za-z][A-Za-z0-9]{1,17}_[A-Za-z][A-Za-z0-9]{1,17}'
+AUCTION_AMOUNT_RE=r'(?:[1-9][0-9]{0,2}(?:\.[0-9]{3}){1,6}|[1-9][0-9]{0,2}(?: [0-9]{3}){1,6}|[1-9][0-9]{0,18})'
+AUCTION_CURRENCY_RE=r'(?:SA\$|VC\$|AZ(?:[ -]?Coins?)?|\$)'
 def external_auction_fields(body):
- # Explicit in-game outcome only, no raw post text, no unrelated author/profile data.
- if not isinstance(body,str):return ('','','')
- text=' '.join(html.unescape(re.sub(r'<[^>]{0,256}>',' ',body[:8000])).split())
- if not re.match(r'^аукцион\s+(?:заверш[её]н|окончен)\b',text,re.I):return ('','','')
- winner=re.search(r'(?:^|\s)победитель\s*[:—-]\s*([A-Za-z0-9_]{3,48})(?=\s|[.,;]|$)',text,re.I)
- price=re.search(r'(?:^|\s)(?:ставка|цена)\s*[:—-]\s*([0-9][0-9. ]{0,26})(\$|AZ\s*(?:Coins?)?|VC\$)?',text,re.I)
- amount=re.sub(r'[^0-9]','',price[1]) if price else ''
- currency=' '.join(price[2].split()) if price and price[2] else ''
- return (winner[1] if winner else '',amount,currency)
+ # Explicit in-game fields, only when the post contains a direct final marker.
+ # Keep a bare dollar sign ambiguous; reject malformed decimal/grouping,
+ # conflicting duplicate fields, question/hypothesis, and apparent quotations.
+ if not isinstance(body,str) or not 1<=len(body)<=64000:return ('','','')
+ text=' '.join(html.unescape(re.sub(r'<[^>]{0,256}>',' ',body)).split())
+ if not re.match(r'^(?:(?:Здравствуйте|Добрый день)\s*[.!]\s*)?аукцион\s+(?:заверш[её]н|окончен)(?=[.!;:\s]|$)',text,re.I):return ('','','')
+ if re.search(r'(?i)\b(?:если|предположительно|возможно|якобы|цитат[аеуы]|не заверш[её]н)\b',text) or '?' in text or '«' in text or '»' in text:return ('','','')
+ winners=re.findall(r'(?:^|\s)победитель\s*[:—-]\s*('+AUCTION_GAME_ALIAS_RE+r')(?=\s|[.,;]|$)',text,re.I)
+ # Full grouped token and optional explicit unit; no malformed numeric fragments.
+ price_pattern=r'(?:^|\s)(?:ставка|цена)\s*[:—-]\s*('+AUCTION_AMOUNT_RE+r')(?![0-9.,])\s*('+AUCTION_CURRENCY_RE+r')?(?=\s|[;.!]|$)'
+ prices=[]
+ for m in re.finditer(price_pattern,text,re.I):
+  # Guard an unmatched continuation such as 12.34, 29kkk, 1 2, or
+  # unsupported currency. An unlabeled number is partial evidence only.
+  if re.match(r'^\s*(?:[0-9]|[A-Za-zА-Яа-яЁё]{1,8}\$)',text[m.end():]):continue
+  val=re.sub(r'[ .]','',m[1]);cur=(m[2] or '').upper().replace(' ','').replace('-','')
+  if cur in ('AZCOIN','AZCOINS'):cur='AZ'
+  prices.append((val,cur))
+ winner=next(iter({w.casefold():w for w in winners}.values()),'') if len({w.casefold() for w in winners})==1 else ''
+ amount,currency=prices[0] if len(set(prices))==1 else ('','')
+ return winner,amount,currency
+
 def external_auction_candidate_fields(flags):
- winner=re.search(r' · В тексте победитель: ([A-Za-z0-9_]{3,48})(?: · |$)',flags)
- amount=re.search(r' · Сумма: ([0-9]{1,28})(?: (\$|AZ(?: Coins?)?|VC\$)| \(валюта не указана\))?(?: · |$)',flags)
- return (winner[1] if winner else '',amount[1] if amount else '',amount[2] if amount and amount[2] else '')
+ winner=re.search(r' · В тексте победитель: ('+AUCTION_GAME_ALIAS_RE+r')(?: · |$)',flags,re.I)
+ amount=re.search(r' · Сумма: ([1-9][0-9]{0,18})(?: (SA\$|VC\$|\$|AZ(?: Coins?)?)| \(валюта не указана\))?(?: · |$)',flags,re.I)
+ cur=(amount[2] or '').upper().replace(' ','') if amount else ''
+ if cur in ('AZCOIN','AZCOINS'):cur='AZ'
+ return (winner[1] if winner else '',amount[1] if amount else '',cur)
+
+def external_auction_representations(raw,body):
+ text=external_auction_fields(raw);visible,excluded=forum_visible_body(body,max_visible=64000);parsed=external_auction_fields(visible)
+ if visible is None:return ('','',''),'html_unavailable'
+ if any(a and b and a.casefold()!=b.casefold() for a,b in zip(text,parsed)):return ('','',''),'representation_conflict'
+ same=tuple(a if a and b and a.casefold()==b.casefold() else '' for a,b in zip(text,parsed))
+ if all(same):return same,'both_agree'
+ if any(same):return same,'partial_agreement'
+ if any(text) and excluded:return ('','',''),'quote_or_hidden'
+ if any(text) or any(parsed):return ('','',''),'one_representation_only'
+ return ('','',''),'no_result_signal'
+
 def external_auction_verdict(candidate,direct,closed):
  # Two API methods for the SAME original post are not independent witnesses.
  matched=[bool(a and b and a.casefold()==b.casefold()) for a,b in zip(candidate,direct)]
@@ -3815,6 +3874,26 @@ def external_auction_backfill(c,now):
   external_auction_enqueue(c,sid,[(pid,title,url,date,flags)],False,now)
   if c.execute("SELECT 1 FROM auction_checks WHERE post_id=? AND revision=? AND state='queued'",(pid,rev)).fetchone():return True
  return False
+def auction_requeue_legacy_result(c,now):
+ # Only spare existing auction-primary work. Revisit current recent direct
+ # results once with the improved representation parser, not entire history.
+ rows=c.execute("""SELECT a.post_id,a.revision,a.post_date,e.published_label,a.thread_id,e.url FROM auction_checks a
+ JOIN external_entries e ON e.provider='forum_result' AND e.remote_id=a.post_id AND e.revision=a.revision
+ JOIN external_sources s ON s.id=a.source_id AND s.enabled=1
+ WHERE a.state IN ('partial','body_missing','agreement') AND s.provider='forum_result'
+ AND NOT EXISTS(SELECT 1 FROM auction_result_evidence v WHERE v.post_id=a.post_id AND v.revision=a.revision)
+ AND EXISTS(SELECT 1 FROM external_refs r WHERE r.provider='forum_result' AND r.remote_id=a.post_id AND r.source_id=a.source_id)
+ ORDER BY a.post_date DESC LIMIT 50""").fetchall()
+ for pid,rev,date,listing,tid,url in rows:
+  if not forum_auction_identity_valid(pid,url) or url!=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}':continue
+  ts=editorial_basis_stamp(date or listing,'auction',now)
+  if not now-7*86400<=ts<=now:continue
+  changed=c.execute("UPDATE auction_checks SET state='queued',due=?,updated=?,failures=0,winner='',amount='',currency='',closed=NULL,post_date='' WHERE post_id=? AND revision=? AND state IN ('partial','body_missing','agreement')",(now,now,pid,rev)).rowcount
+  if changed:
+   editorial_mark_post(c,'forum_result',pid,now)
+   return True
+ return False
+
 def external_auction_primary_tick(now):return external_auction_tick(now,allow_backfill=True)
 def external_auction_tick(now,allow_backfill=False):
  if not capacity():return False
@@ -3832,6 +3911,7 @@ def external_auction_tick(now,allow_backfill=False):
    c.execute('BEGIN IMMEDIATE')
    row=due_row()
    if not row and external_auction_backfill(c,now):row=due_row()
+   if not row and auction_requeue_legacy_result(c,now):row=due_row()
  if not row:return False
  pid,tid,sid,rev,failures,flags=row
  if external_forum_reserve(now)[0]=='wait':return False
@@ -3853,15 +3933,16 @@ def external_auction_tick(now,allow_backfill=False):
   if u.scheme!='https' or u.netloc!='forum.arizona-rp.com' or u.query or u.fragment or not (re.fullmatch(r'/posts/'+pid+r'/?',u.path) or re.fullmatch(r'/threads/'+tid+r'/post-'+pid+r'/?',u.path)):raise ValueError('auction_url')
   date=d.get('create_date');closed=d['thread'].get('is_closed');issues={}
   if type(closed) is not bool:raise ValueError('auction_metadata')
-  direct=external_auction_fields(d.get('text_content'))
-  state=external_auction_verdict(external_auction_candidate_fields(flags),direct,closed)
+  direct,representation=external_auction_representations(d.get('text_content'),d.get('html_content'))
+  state='conflict' if representation=='representation_conflict' else external_auction_verdict(external_auction_candidate_fields(flags),direct,closed)
   stamp=forum_listing_stamp(date,issues)
   with db() as c:
    c.execute('BEGIN IMMEDIATE')
    valid=c.execute("SELECT 1 FROM external_sources s JOIN external_entries e ON e.provider='forum_result' WHERE s.id=? AND s.enabled=1 AND e.remote_id=? AND e.revision=?",(sid,pid,rev)).fetchone()
    if valid:c.execute('UPDATE auction_checks SET state=?,winner=?,amount=?,currency=?,closed=?,post_date=?,updated=?,failures=0 WHERE post_id=? AND revision=? AND state=\'queued\'',(state,*direct,int(closed),stamp,now,pid,rev))
    if valid:
-    knowledge_forum_ingest(c,'forum_result',tid,pid,rev,'auction_result_statement',d,now)
+    token=knowledge_forum_ingest(c,'forum_result',tid,pid,rev,'auction_result_statement',d,now)
+    if token:c.execute("INSERT INTO auction_result_evidence VALUES(?,?,?,?,?,?) ON CONFLICT(post_id,revision) DO UPDATE SET thread_id=excluded.thread_id,representation=excluded.representation,source_token=excluded.source_token,observed=excluded.observed",(pid,rev,tid,representation,token,now))
     for reason,count in issues.items():forum_record_error(c,'auction',reason,now,count)
     editorial_mark_post(c,'forum_result',pid,now)
   return True
@@ -4067,7 +4148,7 @@ def forum_reply_representation(text_body,html_body):
  if tr:return 'Решение не распознано · читать оригинал','text_only_signal'
  return text,'no_recognized_signal' if own is not None else 'html_unavailable'
 
-FORUM_FACT_EXTRACTOR='forum_source_statements_v3'
+FORUM_FACT_EXTRACTOR='forum_source_statements_v4'
 def forum_statement_literals(text):
  if not isinstance(text,str) or not 1<=len(text)<=64000:return {}
  found={}
@@ -4086,6 +4167,10 @@ def forum_statement_literals(text):
  for m in re.finditer(r'(?i)\b(?:ставка|цена)\s*[:—-]\s*([0-9]{1,3}(?:[ .][0-9]{3}){1,6}|[0-9]{1,19})\s*(SA\$|VC\$|AZ[- ]?Coins?|\$)(?![A-Za-zА-Яа-яЁё])',text):
   currency=m[2].upper().replace(' ','').replace('-','')
   add('auction_stake_mentioned',re.sub(r'[ .]','',m[1])+':'+('currency_unspecified_dollar_symbol' if currency=='$' else currency),m)
+ for m in re.finditer(r'(?i)\b(стартовая ставка|начальная ставка|начальная цена|шаг ставки|минимальный шаг)\s*[:—-]\s*('+AUCTION_AMOUNT_RE+r')\s*('+AUCTION_CURRENCY_RE+r')(?![A-Za-zА-Яа-яЁё0-9])',text):
+  value=re.sub(r'[ .]','',m[2]);cur=m[3].upper().replace(' ','').replace('-','')
+  if cur in ('AZCOIN','AZCOINS'):cur='AZ'
+  add('auction_step_mentioned' if 'шаг' in m[1].casefold() else 'auction_start_bid_mentioned',value+':'+('currency_unspecified_dollar_symbol' if cur=='$' else cur),m)
  # Only explicit units; bare $ does not prove in-game currency.
  for m in re.finditer(r'(?i)(?<![\w\d.,])([0-9]{1,3}(?:[ .][0-9]{3}){1,6}|[0-9]{1,19})\s*(SA\$|VC\$|AZ[- ]?Coins?)(?![A-Za-zА-Яа-яЁё])',text):
   number=re.sub(r'[ .]','',m[1]);currency=m[2].upper().replace(' ','').replace('-','')
@@ -4261,6 +4346,55 @@ def forum_case_editorial_packet(case,now):
  if case.get('outcome_conflict'):strength-=20
  return dict(method='forum_editorial_packet_v1',source_revision=case['source_revision'],claims=claims,plan=plan,missing=missing,interest=min(90,strength),thread_closed=True,authority_verified=False,publication_ready=False)
 
+def auction_opening_statement(c,eid,now):
+ if not isinstance(eid,str) or not re.fullmatch(r'forum:[1-9][0-9]{0,19}',eid):return None
+ tid=eid.split(':',1)[1]
+ row=c.execute("""SELECT d.provider,d.revision,d.status,d.original_id,o.source_date,o.token,d.source_id
+ FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+ JOIN external_sources s ON s.id=d.source_id AND s.enabled=1
+ JOIN knowledge_forum_observations o ON o.provider=d.provider AND o.thread_id=d.thread_id AND o.source_revision=d.revision AND o.post_id=d.original_id AND o.role='original_statement'
+ WHERE d.thread_id=? AND o.shape='both'
+ AND EXISTS(SELECT 1 FROM external_refs r WHERE r.source_id=d.source_id AND r.provider=d.provider AND r.remote_id=d.thread_id)
+ ORDER BY o.id DESC LIMIT 1""",(tid,)).fetchone()
+ if not row:return None
+ provider,rev,status,pid,date,token,sid=row
+ if EXT_FORUM_CONFIG.get(sid,{}).get('kind') not in ('auction','start') or not re.fullmatch('[1-9][0-9]{0,19}',pid or ''):return None
+ if not now-7*86400<=editorial_basis_stamp(date,'auction',now)<=now or forum_detail_exact_band(date,now)=='not_exact':return None
+ facts=[dict(kind=k,value=v) for k,v in c.execute("SELECT kind,value FROM knowledge_forum_facts WHERE token=? AND kind IN ('auction_start_bid_mentioned','auction_step_mentioned')",(token,))]
+ state='open' if status=='Открыта' or status.startswith('Открыта · ') else 'closed' if status=='Закрыта' or status.startswith('Закрыта · ') else 'unknown'
+ if state=='unknown':return None
+ return dict(source_url=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}',source_date=date,source_revision=rev,source_token=token,thread_state=state,terms=facts,authority_verified=False,publication_ready=False)
+
+def auction_editorial_packet(c,eid,now):
+ if not isinstance(eid,str) or not re.fullmatch(r'forum:[1-9][0-9]{0,19}',eid):return None
+ tid=eid.split(':',1)[1]
+ rows=c.execute("""SELECT a.post_id,a.revision,a.state,a.winner,a.amount,a.currency,a.closed,a.post_date,v.representation,v.source_token
+ FROM auction_checks a JOIN external_entries e ON e.provider='forum_result' AND e.remote_id=a.post_id AND e.revision=a.revision
+ JOIN external_sources s ON s.id=a.source_id AND s.enabled=1
+ JOIN auction_result_evidence v ON v.post_id=a.post_id AND v.revision=a.revision AND v.thread_id=a.thread_id
+ WHERE a.thread_id=? AND a.state IN ('agreement','partial','conflict','body_missing')
+ AND EXISTS(SELECT 1 FROM external_refs r WHERE r.provider='forum_result' AND r.remote_id=a.post_id AND r.source_id=a.source_id)
+ AND e.url='https://forum.arizona-rp.com/threads/'||a.thread_id||'/post-'||a.post_id
+ ORDER BY a.post_date DESC LIMIT 12""",(tid,)).fetchall()
+ evidence=[];cases=set();conflict=False
+ for pid,rev,state,winner,amount,currency,closed,date,rep,token in rows:
+  if not forum_auction_identity_valid(pid,f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}') or not now-7*86400<=editorial_basis_stamp(date,'auction',now)<=now:continue
+  url=f'https://forum.arizona-rp.com/threads/{tid}/post-{pid}'
+  if state=='conflict':conflict=True
+  complete=state in ('agreement','partial') and rep=='both_agree' and closed==1 and re.fullmatch(AUCTION_GAME_ALIAS_RE,winner or '') and re.fullmatch(r'[1-9][0-9]{0,18}',amount or '') and currency in ('SA$','VC$','AZ','$')
+  if complete:cases.add((winner.casefold(),amount,currency))
+  evidence.append(dict(source_url=url,source_date=date,source_revision=rev,source_token=token,state=state,representation=rep,thread_closed=closed==1,
+   game_alias=winner if complete else None,amount=amount if complete else None,currency=currency if complete and currency!='$' else None,currency_symbol_unspecified=bool(complete and currency=='$'),complete_fields=bool(complete),authority_verified=False))
+ opening=auction_opening_statement(c,eid,now)
+ if not evidence and not opening:return None
+ conflict=conflict or len(cases)>1
+ missing=['authority_unverified','same_post_not_independent']
+ if conflict:missing.append('conflicting_outcomes')
+ if not cases:missing.append('explicit_result_incomplete')
+ if not opening:missing.append('opening_statement_missing')
+ if opening and not opening['terms']:missing.append('opening_terms_missing')
+ if any(r['currency_symbol_unspecified'] for r in evidence):missing.append('currency_type_unspecified')
+ return dict(method='auction_editorial_packet_v1',opening=opening,evidence=evidence,missing=missing,conflict=conflict,complete_fields=bool(cases) and not conflict,publication_ready=False)
 def knowledge_forum_summary(c):
  return dict(observations=dict(c.execute("SELECT role,count(*) FROM knowledge_forum_observations GROUP BY role")),
   shapes=dict(c.execute("SELECT shape,count(*) FROM knowledge_forum_observations GROUP BY shape")),

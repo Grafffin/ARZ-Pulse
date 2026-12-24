@@ -561,6 +561,24 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  page+=f'<nav><a class=button href="{back}">← К редакции</a><a class=button href="{export}">JSON для локального анализа</a></nav><div class=meta>ARZ PULSE / ФАКТЧЕК · {E(types.get(brief["kind"],brief["kind"]))} · ревизия {brief["revision"]}</div><h1>{title}</h1><p class=meta>Заголовок из источника, не установленный факт · {E(brief["event_id"])}</p><span class=badge>{E(states.get(brief["verification"],brief["verification"]))}</span>'
  page+=f'<section class=warning><h2>Публиковать пока нельзя</h2><p>Обязательна ручная проверка оригиналов. Серверы обнаружения: {E(brief["server_labels_not_verified"] or "не определены")}.</p></section>'
  page+=editorial_revision_changes_html(brief.get('revision_changes',{}))
+ auction=brief.get('auction_editorial_packet')
+ if auction:
+  page+='<section><h2>Итог аукциона · доказательные поля</h2><p class=meta>Поисковый фрагмент и две формы текста одного поста — не независимое подтверждение, полномочия автора неизвестны.</p>'
+  reasons={'authority_unverified':'Проверить полномочия автора','same_post_not_independent':'Нужно независимое подтверждение','conflicting_outcomes':'Обнаружено расхождение итогов','explicit_result_incomplete':'Недостаточно явных полей результата','currency_type_unspecified':'Символ $ не определяет тип игровой валюты','opening_statement_missing':'Первичный пост торгов ещё не получен','opening_terms_missing':'Условия торгов не извлечены явно'}
+  opening=auction.get('opening')
+  if opening:
+   labels={'auction_start_bid_mentioned':'Начальная ставка в тексте','auction_step_mentioned':'Шаг ставки в тексте'}
+   page+='<article><b>Первичный пост торгов</b> · '+safe_link(opening['source_url'],'Источник')+' · '+E(opening['source_date'])+'<p class=meta>Дата сообщения, а не установленная дата начала аукциона.</p>'
+   for term in opening['terms']:page+='<p>'+E(labels.get(term['kind'],'Условие'))+': '+E(term['value'].replace('currency_unspecified_dollar_symbol','тип валюты не уточнён ($)'))+'</p>'
+   page+='</article>'
+  for r in auction['evidence']:
+   page+='<article>'+safe_link(r['source_url'],'Итоговый пост')+' · '+E(r['source_date'])
+   if r['complete_fields'] and not auction['conflict']:
+    currency=r['currency'] or '$ (тип валюты не указан)'
+    page+='<p><b>Игровой псевдоним в тексте:</b> '+E(r['game_alias'])+'<br><b>Сумма в тексте:</b> '+E(r['amount'])+' '+E(currency)+'</p>'
+   else:page+='<p class=meta>Поля неполные или расходятся; не выдаём за итог.</p>'
+   page+='</article>'
+  page+='<ul>'+''.join('<li>'+E(reasons.get(x,x))+'</li>' for x in auction['missing'])+'</ul></section>'
  packet=brief.get('forum_editorial_packet')
  if packet:
   page+='<section><h2>Черновой редакционный план</h2><p class=meta>Документ для расследования игрового события, не готовый текст новости. Полномочия автора и итог не подтверждены.</p>'
@@ -1024,7 +1042,7 @@ def manual_video_table(rows,hidden):
 
 def editorial_newsdesk_html(result):
  labels={'official_story':'Официальное событие','auction':'Аукцион','complaint':'Жалоба / пересмотр','official_update':'Обновление','secondary_change':'Изменение предметов'}
- reasons={'current_named_statement':'Есть текущие сведения из объявления','historical_or_insufficient_current':'Не хватает текущих сведений','dated_direct_evidence_review_authority':'Датированное свидетельство · проверка полномочий','literal_statement_no_authority':'Утверждение источника · не проверено','closed_reply_needs_automatic_verdict':'Закрытая жалоба · есть ответ, исход уточняется автоматически','closed_case_with_substantive_statement':'Закрытая жалоба · есть конкретное утверждение в ответе'}
+ reasons={'current_named_statement':'Есть текущие сведения из объявления','historical_or_insufficient_current':'Не хватает текущих сведений','dated_direct_evidence_review_authority':'Датированное свидетельство · проверка полномочий','literal_statement_no_authority':'Утверждение источника · не проверено','closed_reply_needs_automatic_verdict':'Закрытая жалоба · есть ответ, исход уточняется автоматически','closed_case_with_substantive_statement':'Закрытая жалоба · есть конкретное утверждение в ответе','auction_direct_fields_observed':'Итог аукциона · поля совпали в тексте и HTML, требуется проверка автора','auction_opening_terms_observed':'Открытая аукционная тема · указаны условия в первом посте'}
  facts_labels={'game_amount_mentioned':'Сумма в тексте','penalty_duration_mentioned':'Срок в тексте','rule_reference_mentioned':'Пункт правил','outcome_phrase_mentioned':'Формулировка исхода','auction_stake_mentioned':'Ставка в тексте'}
  page="""<!doctype html><html lang=ru><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Редакционная подборка</title><style>
  *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.5}main{max-width:1120px;padding:28px;margin:auto}h1{font-size:clamp(26px,4vw,38px);margin:18px 0 6px}h2{font-size:20px;margin:0 0 10px}h3{font-size:18px;margin:8px 0}nav{display:flex;flex-wrap:wrap;gap:10px}a{color:#a7c5ff}a.button,button{background:#27344e;border:1px solid #43516c;border-radius:9px;color:#e8edf7;padding:9px 13px;text-decoration:none}button{cursor:pointer}input{background:#101722;border:1px solid #40506a;color:#e8edf7;padding:10px;border-radius:8px;max-width:100%}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(255px,1fr));gap:12px}.stat,section,article{background:#1a202c;border:1px solid #30394c;border-radius:12px;padding:16px}.stat b{display:block;font-size:26px}.meta{color:#a1aec4;font-size:13px}.tag,.pill{display:inline-block;border-radius:18px;padding:3px 9px;background:#25334c;color:#d4e2ff;margin:3px 4px 3px 0;font-size:12px}.pill.historical{background:#382f23;color:#ffdaa0}.pill.current{background:#203a33;color:#9ae0c5}.lane{margin-top:24px}article{margin:10px 0;overflow-wrap:anywhere}.source{padding:10px 0;border-top:1px solid #30394c}details{margin:12px 0}summary{cursor:pointer}form{display:flex;gap:8px;flex-wrap:wrap}.empty{border-style:dashed;color:#a1aec4}small{color:#a1aec4}@media(max-width:600px){main{padding:14px}.grid{grid-template-columns:1fr}section,article{padding:12px}} </style><body><main>"""

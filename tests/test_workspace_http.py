@@ -26,6 +26,8 @@ class Workspace(unittest.TestCase):
                     if data["card"] is None:q=q.replace("lane=research","lane=all");data=json.loads(get(q+"&format=json"))
                     self.assertIsNotNone(data["card"])
                     h=get(q);self.assertIn("Точный пост",h);self.assertIn("Сохранить фильтры",h)
+                    self.assertIn("Проверки по делу",h);self.assertIn("Заявление о блокировке",h)
+                    self.assertFalse(data["readiness"]["sanction_verified"]);self.assertEqual(data["readiness"]["source_projection_token"],data["dependencies"]["projection_token"])
                     self.assertIn("kind=complaint",h);self.assertIn("q=Fixture",h)
                     get("/editorial-workspace-v1?lane=bad",400)
                     self.assertIn("Источники и сбор",get("/editorial-workspace-v1?section=sources"))

@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 720149,
-      "sha256": "34cce9d3d37f0c5e42eb8e21566f410a0b94c3091417688b01baf2c5c148d629"
+      "bytes": 720205,
+      "sha256": "fab6ef332ebb1a448d5b22bfb6c19dccd0cc79e9ebf6b2fa5674e0bd46a9e6a0"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -174,8 +174,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 1793,
-      "sha256": "864993bb30650dbea9da57bb066b57709b1816e586a1f24aca544ce5fa87b528"
+      "bytes": 2134,
+      "sha256": "6e695ef9d66f07ca8cb29527626faddd77d0e492a2766f4487ba4c2dc2e427c1"
     },
     {
       "path": "editorial_ui/review.py",
@@ -189,8 +189,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 18752,
-      "sha256": "8cb9a97cf8278c0e6578aa5e96212824585f8295e0b113eb4638ac28a9741f85"
+      "bytes": 22482,
+      "sha256": "426d31736766e8029ce3ac60a09fc00a99d07b5fbf8f257494e20d9c8dc04be2"
     },
     {
       "path": "events/__init__.py",
@@ -348,6 +348,11 @@
       "sha256": "d91f0b3eebea8738597e1cd4942520ee39d59c1e8b0917c99d3ef01b8889265c"
     },
     {
+      "path": "radar_v1/rules/complaint_evidence.py",
+      "bytes": 16889,
+      "sha256": "7302214fec5602ee8994ad4dc4e68ffe973a0df83f4770749872d52a87e19d1f"
+    },
+    {
       "path": "radar_v1/rules/context_notices.py",
       "bytes": 2193,
       "sha256": "68996631e1d6597db45019a58e5645b433252a5d7483c406a26ae14acb23bfdc"
@@ -374,8 +379,8 @@
     },
     {
       "path": "radar_v1/rules/observed_readiness.py",
-      "bytes": 3130,
-      "sha256": "98268905277a8eba662849224b6a771972db54520abffdcdf38aaac8d8af37bb"
+      "bytes": 8797,
+      "sha256": "127dcbf470912f6a25b5cb0c8f759a08884eef7a299e83231d2d9ee447ecbef2"
     },
     {
       "path": "radar_v1/rules/official.py",

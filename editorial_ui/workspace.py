@@ -57,7 +57,7 @@ def _rows(desk,params):
 def _fact(f):
     return '<div class="fact"><small>'+e(f["section"])+'</small><p>'+e(f["attributed_text"])+'</p><a href="'+e(f["source_url"])+'" rel="noreferrer">Точный пост</a> <small>'+e(f["source_date"])+'</small></div>'
 
-def _detail(card,params,context=None,review=None):
+def _detail(card,params,context=None,review=None,readiness=None):
     if not card:return empty("Дело недоступно или изменилось","Вернитесь в список и откройте текущую версию.",href(params,id=None,revision=None),"Вернуться")
     back=href(params,id=None,revision=None)
     critical=card["state"]=="conflict_review"
@@ -72,6 +72,7 @@ def _detail(card,params,context=None,review=None):
     text+='<details class="details"><summary>Хронология и источники ('+str(len(card["sources"]))+')</summary>'+''.join('<div class="fact"><a href="'+e(s["url"])+'" rel="noreferrer">Пост · '+e(s["role"])+'</a><small> '+e(s["source_date"])+'</small></div>' for s in card["sources"])+'</details>'
     if card.get("change"):text+='<div class="notice">Ответ изменился. Предыдущая версия — только история.</div>'
     text+='</section>'
+    if readiness is not None:text+=readiness_html(readiness)
     if context is not None:text+=context_html(context)
     if review is not None:text+=review_html(card,review,params)
     old="/editorial-brief?"+urlencode(dict(id=card["event_id"],revision=card["revision"]))
@@ -105,7 +106,7 @@ def sources_html(sources,diagnostics=None):
         out+='<div class="fact"><strong>'+e(r["id"])+'</strong><p>'+e(r["state"])+'</p><small>'+e(r.get("detail",""))+'</small></div>'
     return out+'</section><a class="button secondary" href="/?page=external">Управление источниками</a>'
 
-def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None,analytics=None):
+def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None,analytics=None,readiness=None):
     section=params.get("section","desk")
     title={"desk":"Сегодня","checks":"Проверки","sources":"Покрытие и сбор","analytics":"Качество и аналитика"}[section]
     body='<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARZ Pulse · '+e(title)+'</title><style>'+CSS+'</style></head><body><div class="shell">'+_nav(section)+'<main class="main"><header class="top"><div><p class="muted">Закрытый локальный стенд · публикация отключена</p><h1>'+e(title)+'</h1></div><div class="actions"><a class="button secondary" href="/editorial-desk">Прежний вид</a></div></header>'
@@ -116,7 +117,7 @@ def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=N
         body+=analytics_html(analytics)+'<section class="card"><h2>Текущий локальный список</h2><p>Приоритет: '+str(len(desk.get("primary",[])))+' · Проверка: '+str(len(desk.get("research",[])))+'</p><p class="muted">Это показанные материалы, не знаменатель обнаружения.</p><a class="button secondary" href="/editorial-workspace-v1?section=sources">Покрытие и расходы</a></section>'
     else:
         selected=bool(params.get("id"))
-        body+=_filter(params)+'<div class="panels'+(' selected-detail' if selected else '')+'"><div class="pane listpane"><div class="sectionhead"><h2>В работе редакции</h2><small class="numbers">'+str(len(visible_rows(desk,params)))+' материалов</small></div>'+_rows(desk,params)+'</div><div class="pane">'+(_detail(card,params,context,review) if selected else empty("Выберите историю","Откройте карточку, чтобы увидеть основания и следующий шаг."))+'</div></div>'
+        body+=_filter(params)+'<div class="panels'+(' selected-detail' if selected else '')+'"><div class="pane listpane"><div class="sectionhead"><h2>В работе редакции</h2><small class="numbers">'+str(len(visible_rows(desk,params)))+' материалов</small></div>'+_rows(desk,params)+'</div><div class="pane">'+(_detail(card,params,context,review,readiness) if selected else empty("Выберите историю","Откройте карточку, чтобы увидеть основания и следующий шаг."))+'</div></div>'
     return body+'</main></div></body></html>'
 
 
@@ -156,3 +157,21 @@ def diagnostics_html(d):
         if pending:out+='<p>Есть незавершённые резервы: '+e(pending)+'. Не повторять неопределённые вызовы.</p>'
         if b.get("blocked"):out+='<p class="warning">Лимит или резерв блокирует новые вызовы.</p>'
     return out+'</div>'
+
+
+RULE_LABELS={"A01":"Заявление о блокировке","A02":"Сверка действовавшего правила","A03":"Разница оснований","A04":"Пересмотр решения","A05":"Признание ошибки","A06":"Снятие ограничения","A07":"Изменение срока","A08":"Отдельные пункты жалобы","A09":"Противоречивые сведения","A10":"Процедурный ответ","A11":"Связанное дело","A12":"Закрытая тема без установленного ответа","A13":"Связанный инцидент","A14":"Скачок жалоб","A15":"Мера в отношении сотрудника","A16":"Компенсация"}
+READINESS_MISSING={"game_character_identity":"Подтвердить игровой идентификатор в этом деле","sanction_execution_unverified":"Фактическое исполнение не подтверждено","effective_rule_at_event_missing":"Нужна редакция правила на дату решения","repeat_or_exception_unknown":"Повторность или исключение неизвестны","resolve_current_source_conflict":"Сопоставить актуальные противоречащие источники","direct_reply_not_established":"Нет установленного прямого ответа","availability_of_post_unknown":"Доступность поста не проверена","same_measure_and_start_time_unverified":"Связь сроков с одной мерой и дата начала не подтверждены","future_review_deadline_unverified":"Срок проверки неизвестен","sanction_episode_and_execution_unverified":"Не подтверждена связь с мерой и её исполнение","correction_execution_unverified":"Исполнение исправления не подтверждено"}
+def readiness_html(view):
+    if view.get("schema")!="observed_complaint_readiness.v1" or view.get("fixture_policy_applied") is not False:return ""
+    active=[r for r in view["rules"] if r["state"]!="blocked"];blocked=[r for r in view["rules"] if r["state"]=="blocked"]
+    active.sort(key=lambda x:(0 if x["rule"]=="A09" and x["state"]=="conflict_review" else 1 if x["rule"]=="A12" else 2,x["rule"]))
+    out='<section class="card"><h2>Проверки по делу</h2><p class="muted">Наблюдавшиеся признаки, а не установленные решения. '+str(len(active))+' направлений проверки.</p>'
+    for r in active[:4]:
+        out+='<div class="fact"><strong>'+e(RULE_LABELS.get(r["rule"],r["rule"]))+'</strong><p>'+e("; ".join(READINESS_MISSING.get(x,"Требуется подтверждение") for x in r["missing"]))+'</p>'
+        url=r.get("target_post")
+        if isinstance(url,str) and re.fullmatch(r"https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/post-[1-9][0-9]{0,19}",url):
+            out+='<a href="'+e(url)+'" rel="noreferrer">Проверить точный пост</a>'
+        out+='</div>'
+    others=active[4:]+blocked
+    if others:out+='<details class="details"><summary>Остальные направления ('+str(len(others))+')</summary>'+''.join('<p class="muted">'+e(RULE_LABELS.get(r["rule"],r["rule"]))+' — '+e("Нужны дополнительные сведения" if r["state"]=="blocked" else "Требуется проверка")+'</p>' for r in others)+'</details>'
+    return out+'</section>'

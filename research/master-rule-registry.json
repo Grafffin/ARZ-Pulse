@@ -8,160 +8,256 @@
       "trigger": "У игрока в тексте жалобы упомянут бан",
       "evidence": "Пост заявителя, сервер, тип и срок, ответ по тому же делу",
       "output": "«Игрок оспаривает блокировку». До решения только атрибуция",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A01_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A02",
       "trigger": "Срок кажется несоразмерным",
       "evidence": "Сравнить с диапазоном конкретной редакции нормы, учесть повторность, исключения и единицы",
       "output": "Показать расхождение чисел. При неизвестном модификаторе оставить вопрос",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A02_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A03",
       "trigger": "Заявлена блокировка за необычную мелочь",
       "evidence": "Проверить формулировку основания в решении и цитату жалобы, исключить шутку",
       "output": "Показать разницу описаний. Не давать оценку справедливости",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A03_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A04",
       "trigger": "Отказ сменился удовлетворением или наоборот",
       "evidence": "Порядок постов, автор, точная ссылка на прежнее решение, область апелляции",
       "output": "Одна карточка «итог пересмотрен», предыдущая формулировка снята",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A04_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A05",
       "trigger": "Администрация признала ошибку",
       "evidence": "Найти прямое признание и отдельно подтверждение исправления",
       "output": "Развести «ошибка признана» и «наказание уже снято»",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A05_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A06",
       "trigger": "Сообщение о разбане или снятии ограничения",
       "evidence": "Идентичность санкции, причина снятия, дата, промежуточный и последний статус",
       "output": "Выделить отмену. Окончание срока не является оправданием",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A06_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A07",
       "trigger": "Наказание сокращено или изменён вид",
       "evidence": "Старый и новый сроки одной санкции, единицы, пересчёт от даты начала",
       "output": "«30 → 7 дней». Не представлять сокращение полной отменой",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A07_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A08",
       "trigger": "Частичное одобрение по нескольким пунктам",
       "evidence": "Разложить заявление на пункты и сопоставить с отдельными ответами",
       "output": "Выписать принятые и отклонённые части без общего «выиграл»",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A08_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A09",
       "trigger": "Префикс противоречит ответу или ответы друг другу",
       "evidence": "Сравнить только актуальные решения, роль автора, порядок и явную замену",
       "output": "Поставить конфликт первым. Скрыть общий итог и черновик",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A09_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A10",
       "trigger": "Вместо решения обещали проверку",
       "evidence": "Найти будущее время, передачу другому администратору и назначенный срок",
       "output": "Вернуть в ожидание. По истечении отметить отсутствие ответа в наблюдаемых источниках",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A10_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A11",
       "trigger": "Повторная или встречная жалоба",
       "evidence": "Прямая ссылка на первое дело, другая сторона, отдельный предмет спора",
       "output": "Связанные дела с разными исходами. Одно не доказывает другое",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A11_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A12",
       "trigger": "Тема закрыта без прямого ответа",
       "evidence": "Проверить наличие оригинала, доступность поста, удаление и точный ID",
       "output": "Задание дозагрузки. Не выводить вид наказания или отказ",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A12_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A13",
       "trigger": "Один инцидент затронул нескольких игроков",
       "evidence": "Устойчивый идентификатор инцидента, отдельный исход каждого участника",
       "output": "Одна сводка с числом уникальных подтверждённых случаев и неопределённых отдельно",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A13_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A14",
       "trigger": "Скачок однотипных наказаний за короткое время",
       "evidence": "Сопоставить правило, версию игры, сервер, число разных дел и обычный фон",
       "output": "«Зафиксировано N жалоб». Массовый бан требует своей проверки",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A14_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A15",
       "trigger": "Жалоба на действия сотрудника закончилась мерой к сотруднику",
       "evidence": "Разделить адресата жалобы и затронутого наказанием, проверить прямой ответ",
       "output": "Показать, к кому относится каждая мера. Не придумывать взыскание",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A15_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "A16",
       "trigger": "Сообщили о компенсации после ошибки",
       "evidence": "Отдельные ссылки на обещание, начисление, точную сумму и получателя в рамках случая",
       "output": "Обещание ≠ выплата. При непроверенном получении убрать сумму из итога",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; actual forum readiness only, no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_complaint_policy_matrix.py",
+        "method": "test_A16_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "B01",

@@ -7603,7 +7603,7 @@ class Panel(BaseHTTPRequestHandler):
     with closing(db()) as c:
      c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
      view=read_workspace(adapter,c,p,int(time.time()));c.rollback()
-    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],primary_count=len(view['desk']['primary']),research_count=len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],primary_count=len(view['desk']['primary']),research_count=len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
     else:
      review=None;queue=None
      if view['card']:
@@ -7624,7 +7624,7 @@ class Panel(BaseHTTPRequestHandler):
      if p.get('section')=='analytics' and ap.is_file() and ap.stat().st_size<=65536:
       from quality.analytics import report
       batch=json.loads(ap.read_text(encoding='utf-8'));analytics=report(batch['rows'],mode=batch['mode'],cohort=batch['cohort'])
-     payload=render(view['desk'],p,card=view['card'],sources=view['sources'],queue=queue,review=review,diagnostics=diagnostics,analytics=analytics).encode();mime='text/html; charset=utf-8'
+     payload=render(view['desk'],p,card=view['card'],sources=view['sources'],queue=queue,review=review,diagnostics=diagnostics,analytics=analytics,readiness=view['readiness']).encode();mime='text/html; charset=utf-8'
    except (ValueError,TypeError):self.send_error(400);return
    except Exception:self.send_error(503,'Local workspace unavailable');return
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return

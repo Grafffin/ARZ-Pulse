@@ -46,3 +46,81 @@ def read_official_readiness(app,c,story_id,review_token,now):
  return _base(card,[_rule("F01",teasers,["developer_role_unverified","media_observation_unverified"],state),
                     _rule("F03",conditions,["actual_event_execution_unverified","exact_scope_unverified"],state),
                     _rule("F05",(),["patchnote_individual_change_records_unavailable"],state)])
+
+def read_complaint_readiness(app,c,event_id,revision,now):
+ """Actual current DTO → investigation hints, not an adjudication.
+
+ The exact current forum detail row is used only for the closed/no observed
+ response condition. Absence of a post is not provider denial or deletion.
+ """
+ from cases.brief.observed import read_complaint_dto
+ from cases.brief.dependencies import dependency_map
+ import re
+ _require_snapshot(c,now)
+ card=read_complaint_dto(app,c,event_id,revision,now)
+ if not card:return None
+ deps=dependency_map(card)
+ facts=card["facts"]
+ original=[f for f in facts if f["section"]=="original"]
+ selected=[f for f in facts if f["section"]=="current_reply"]
+ def rf(rows,kind,values=None):
+  return [f["ref"] for f in rows if f["typed_kind"]==kind and (values is None or f["typed_value"] in values)]
+ ban=[f["ref"] for f in original if f["typed_kind"]=="penalty_duration_mentioned" and re.fullmatch(r"ban:[1-9][0-9]{0,5}:(days|hours|minutes)",f["typed_value"])]
+ duration=rf(original,"penalty_duration_mentioned");rule=rf(original,"rule_reference_mentioned")
+ reply_duration=rf(selected,"penalty_duration_mentioned")
+ admin=lambda values:rf(selected,"administrative_statement_mentioned",values)
+ outcome=rf(selected,"outcome_phrase_mentioned")
+ conflict=card["state"]=="conflict_review"
+ conflict_refs=[f["ref"] for f in facts if any(f["source_token"] in x["source_tokens"] for x in card["review_checks"])]
+ tid=event_id.split(":")[1]
+ # Detail row may be absent or inconsistent. Never infer closed from no reply.
+ details=c.execute("""SELECT DISTINCT d.status,d.original_id,d.post_id,d.phase
+ FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+ JOIN external_sources s ON s.id=d.source_id AND s.enabled=1
+ JOIN editorial_members m ON m.provider=d.provider AND m.remote_id=d.thread_id AND m.event_id=?
+ WHERE d.thread_id=? AND EXISTS(SELECT 1 FROM external_refs r WHERE r.source_id=d.source_id AND r.provider=d.provider AND r.remote_id=d.thread_id)""",(event_id,tid)).fetchall()
+ thread_state="unknown";post_locator=None;original_locator=None;phase=None
+ if len(details)==1:
+  status,orig,pid,phase=details[0]
+  if status=="Закрыта" or isinstance(status,str) and status.startswith("Закрыта · "):thread_state="closed"
+  elif status=="Открыта" or isinstance(status,str) and status.startswith("Открыта · "):thread_state="open"
+  if isinstance(orig,str) and re.fullmatch(r"[1-9][0-9]{0,19}",orig):original_locator=f"https://forum.arizona-rp.com/threads/{tid}/post-{orig}"
+  if isinstance(pid,str) and re.fullmatch(r"[1-9][0-9]{0,19}",pid) and pid!=orig:post_locator=f"https://forum.arizona-rp.com/threads/{tid}/post-{pid}"
+ selected_observed=any(s["role"]=="current_reply" and s["url"]==post_locator and s["representation"]=="both" for s in card["sources"])
+ closed_missing=thread_state=="closed" and (not selected_observed or not selected)
+ a12=_rule("A12",(),["direct_reply_not_established","availability_of_post_unknown"],"needs_exact_post_check" if closed_missing else "blocked")
+ if closed_missing:
+  a12.update(target_post=post_locator,original_post=original_locator,next_action="check_exact_post" if post_locator else "resolve_current_post_id")
+ # Procedure is deliberately not turned into a decision. A coarse body
+ # category alone is insufficient to identify a promise or its deadline.
+ case=app.forum_case_timeline(c,event_id,now)
+ procedure=[]
+ if case:
+  current_tokens=set(deps["source_tokens"])
+  for p in case.get("posts",[]):
+   if p.get("selected_reply") and p["source_token"] in current_tokens and p["shape"]=="both" and p["status_crosscheck"]=="same":
+    procedure.extend(f["ref"] for f in p["facts"] if f["kind"]=="administrative_statement_mentioned" and f["value"]=="procedural_review")
+ rules=[
+  _rule("A01",ban,["game_character_identity","sanction_execution_unverified"]),
+  _rule("A02",duration+rule,["effective_rule_at_event_missing","repeat_or_exception_unknown"]),
+  _rule("A03",(),["exact_alleged_and_answer_reason_missing"]),
+  _rule("A04",outcome if card.get("change") else (),["exact_cross_decision_replacement_and_authority_missing"]),
+  _rule("A05",admin({"penalty_error"}),["correction_execution_unverified"]),
+  _rule("A06",admin({"penalty_removed"}),["sanction_episode_and_execution_unverified"]),
+  _rule("A07",duration+reply_duration if duration and reply_duration else (),["same_measure_and_start_time_unverified"]),
+  _rule("A08",admin({"partial"}),["per_item_decision_refs_missing"]),
+  _rule("A09",conflict_refs,["resolve_current_source_conflict"] if conflict else ["no_current_conflict_observed"],"conflict_review" if conflict else "blocked"),
+  _rule("A10",procedure,["future_review_deadline_unverified"]),
+  _rule("A11",(),["exact_related_case_and_scope_missing"]),
+  a12,_rule("A13",(),["scoped_incident_members_missing"]),
+  _rule("A14",rule,["comparable_case_baseline_missing"]),
+  _rule("A15",admin({"staff_action"}),["separate_staff_subject_and_measure_unverified"]),
+  _rule("A16",(),["compensation_announcement_receipt_binding_missing"]),
+ ]
+ if conflict:
+  for r in rules:
+   if r["rule"]!="A09" and r["state"]=="observed_partial":
+    r["state"]="conflict_review";r["missing"]=sorted(set(r["missing"]+["resolve_current_source_conflict"]))
+ out=dict(schema="observed_complaint_readiness.v1",kind="complaint",case_key=event_id,revision=revision,source_projection_token=deps["projection_token"],
+          thread_state=thread_state,phase=phase,rules=rules,fixture_policy_applied=False,authority_verified=False,sanction_verified=False,publication_ready=False)
+ out["digest"]=digest(out);return out

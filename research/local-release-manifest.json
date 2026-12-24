@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 724724,
-      "sha256": "a9ae441f52675d0caa3d6cda1006701dad552e133ac427dd9e2fd8dc67fc7833"
+      "bytes": 724927,
+      "sha256": "af9834bb7ea66e7f9aacb11cb520adb75b49a9ca14dd3cf39b643001d3592f39"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -239,8 +239,8 @@
     },
     {
       "path": "editorial_ui/review_targets.py",
-      "bytes": 2089,
-      "sha256": "cf765911e0c7356d78bff8650e51c176e4a912d9c41f28a0ecd15c5522a46373"
+      "bytes": 3405,
+      "sha256": "6cd7b02df94078efaee51e07b8910bffefc671e9271a6568c3210e78dd275920"
     },
     {
       "path": "editorial_ui/tokens.py",
@@ -249,8 +249,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 35751,
-      "sha256": "5dd092579371b1642c2d5e93cad4b4a1ec8c8173aef206ee53d479614a7980ae"
+      "bytes": 36662,
+      "sha256": "8dc7f41cb9496303dbc0df8734ac85dbd1593b8631f5738030e189e910892be3"
     },
     {
       "path": "events/__init__.py",

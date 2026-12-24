@@ -28,3 +28,27 @@ def current_target(app,c,key,now):
     try:deps=(dependency_map(card) if kind=="complaint" else observed_dependency_map(card)) if card else None
     except (ValueError,TypeError,KeyError):deps=None
     return dict(key=key,revision=str(rev),projection=deps["projection_token"] if deps else None)
+
+def visible_link_states(app,c,rows,projection,now):
+    """Check only the ten displayed journal rows on the same read snapshot.
+    A matching target revision is not evidence that the suggested relation exists.
+    No name search, inference, or merge.
+    """
+    _require_snapshot(c,now)
+    reversed_ids={r["payload"]["action_seq"] for r in rows if r["action"] in ("undo","split") and "action_seq" in r["payload"]}
+    result={};cache={}
+    for row in rows[-10:]:
+        if row["action"]!="link":continue
+        seq=row["seq"];p=row["payload"]
+        if seq in reversed_ids:result[seq]={"state":"reversed"};continue
+        if row["projection"]!=projection:result[seq]={"state":"origin_changed"};continue
+        key=p.get("target_id")
+        if not valid_key(key):result[seq]={"state":"target_unavailable"};continue
+        if key not in cache:
+            try:cache[key]=current_target(app,c,key,now)
+            except (ValueError,TypeError,KeyError):cache[key]=None
+        current=cache[key]
+        if not current or not current["projection"]:result[seq]={"state":"target_unavailable"}
+        elif current["projection"]!=p.get("target_projection"):result[seq]={"state":"target_changed"}
+        else:result[seq]={"state":"current_candidate","key":key,"revision":current["revision"]}
+    return result

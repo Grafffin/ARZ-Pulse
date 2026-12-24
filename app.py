@@ -7631,18 +7631,23 @@ class Panel(BaseHTTPRequestHandler):
      cache=DATA/'youtube-cache.db'
      if cache.is_file():external_yt_attach(c)
      c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
-     view=read_workspace(adapter,c,p,int(time.time()));c.rollback()
-    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],research_plan=view['research_plan'],plan_error=view['plan_error'],primary_count=None if p.get('section') in ('radar','checks') else len(view['desk']['primary']),research_count=None if p.get('section') in ('radar','checks') else len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
-    else:
-     review=None;queue=None
-     if view['card'] and view['dependencies']:
+     now=int(time.time())
+     view=read_workspace(adapter,c,p,now)
+     review=None
+     if fmt=='html' and view['card'] and view['dependencies']:
       rcard=view['card']
       case_key=rcard['event_id'] if rcard.get('schema')=='complaint_research_dto.v1' else ('story:'+rcard['key'] if rcard.get('kind')=='official_story' else rcard['key'])
       review_rows=[];rp=DATA/'workspace-review-fixture.db'
       if rp.is_file():
        from editorial_ui.review import ReviewJournal
        review_rows=ReviewJournal(rp,initialize=False).actions(case_key)
-      review=dict(rows=review_rows,projection=view['dependencies']['projection_token'],csrf=CSRF)
+      projection=view['dependencies']['projection_token']
+      from editorial_ui.review_targets import visible_link_states
+      review=dict(rows=review_rows,projection=projection,csrf=CSRF,link_states=visible_link_states(adapter,c,review_rows,projection,now))
+     c.rollback()
+    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],research_plan=view['research_plan'],plan_error=view['plan_error'],primary_count=None if p.get('section') in ('radar','checks') else len(view['desk']['primary']),research_count=None if p.get('section') in ('radar','checks') else len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+    else:
+     queue=None
      qp=DATA/'workspace-queue-fixture.db'
      if p.get('section')=='checks' and qp.is_file():
       with closing(sqlite3.connect(qp.as_uri()+'?mode=ro',uri=True)) as qc:

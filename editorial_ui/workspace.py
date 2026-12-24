@@ -145,7 +145,16 @@ def review_html(card,review,params):
     for r in rows[-10:]:
         stale=r["projection"]!=token or r["action"]=="stale_draft" or r["seq"] in reversed_ids
         target=r["payload"].get("target_id")
-        out+='<div class="fact">'+badge("superseded" if stale else "done")+' <strong>'+e(action_labels.get(r["action"],"Запись"))+'</strong><p>'+e(r["payload"].get("text",r["payload"].get("reason","")))+'</p>'+('<p class="muted">'+e(target)+'</p>' if target else '')+'</div>'
+        link_extra=""
+        if target:
+            state=review.get("link_states",{}).get(r["seq"],{});status=state.get("state","target_unavailable")
+            stale=stale or status!="current_candidate"
+            labels={"current_candidate":"Обе версии актуальны; связь не доказана","reversed":"Кандидат отозван","origin_changed":"Исходное дело изменилось","target_unavailable":"Связанное дело сейчас недоступно","target_changed":"Связанное дело изменилось"}
+            link_extra='<p class="muted">'+e(target)+' · '+e(labels.get(status,"Нужна повторная проверка"))+'</p>'
+            if status=="current_candidate":
+                link_extra+='<a href="'+e(href({},id=state["key"],revision=state["revision"],entry="radar"))+'">Открыть актуальное дело</a>'
+        out+='<div class="fact">'+badge("superseded" if stale else "unknown" if target else "done")+' <strong>'+e(action_labels.get(r["action"],"Запись"))+'</strong><p>'+e(r["payload"].get("text",r["payload"].get("reason","")))+'</p>'+link_extra+'</div>'
+
     case_id=card["event_id"] if "event_id" in card else ("story:"+card["key"] if card.get("kind")=="official_story" else card["key"])
     hidden=dict(csrf=review["csrf"],id=case_id,revision=card["revision"],projection=token,seq=seq)
     hidden.update({k:params[k] for k in ("q","kind","lane","entry") if k in params})

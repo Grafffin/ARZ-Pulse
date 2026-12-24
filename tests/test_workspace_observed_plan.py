@@ -78,6 +78,12 @@ class ObservedPlan(unittest.TestCase):
     self.assertIn("official:123456",post("link","case-local mechanic candidate",0,target=f"official:123456@{rev}"))
     journal=ReviewJournal(m.DATA/"workspace-review-fixture.db",initialize=False);rows=journal.actions("forum:303")
     self.assertEqual(rows[0]["payload"]["target_id"],"official:123456")
+    linked=get(q);self.assertIn("Обе версии актуальны; связь не доказана",linked);self.assertIn("Открыть актуальное дело",linked)
+    with m.db() as c:c.execute("UPDATE external_sources SET enabled=0 WHERE id='official.patchnotes'")
+    disabled=get(q);self.assertIn("Связанное дело сейчас недоступно",disabled);self.assertNotIn("Открыть актуальное дело",disabled)
+    with m.db() as c:c.execute("UPDATE external_sources SET enabled=1 WHERE id='official.patchnotes'")
+    self.assertIn("Обе версии актуальны; связь не доказана",get(q))
+
     self.assertIn("Связь разделена",post("split","no merge",rows[0]["seq"],action_seq=rows[0]["seq"]))
     self.assertEqual([x["action"] for x in journal.actions("forum:303")],["link","split"])
    # A conflict with exact current source token suppresses all other tasks.

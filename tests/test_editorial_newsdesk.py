@@ -5,6 +5,13 @@ with tempfile.TemporaryDirectory() as tmp:
  sys.modules['telethon']=types.SimpleNamespace(TelegramClient=None,events=None,errors=None);sys.modules['radar']=types.SimpleNamespace();sys.modules['ocr']=types.SimpleNamespace(init=lambda db:None,status='fixture')
  spec=importlib.util.spec_from_file_location('fixture_app',d/'app.py');m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m);m.capacity=lambda:True
  key=m.DATA/'forum-api.key';key.write_text('a'*32);key.chmod(0o600);m.external_forum_enable(True)
+ # More than ten high-interest cards in one category cannot crowd out
+ # other verified categories; duplicate hrefs are never rendered twice.
+ cards=[dict(kind='official_story',interest=99-i,href='story'+str(i)) for i in range(25)]
+ cards += [dict(kind='complaint',interest=55,href='complaint'),dict(kind='auction',interest=60,href='auction'),cards[0]]
+ ranked=m.editorial_rank_lane(cards)
+ assert len(ranked)==10 and len({x['href'] for x in ranked})==10
+ assert {x['kind'] for x in ranked}=={'official_story','complaint','auction'}
  now=int(time.time());peer=-1001234567890;h=m.EDITORIAL_OFFICIAL_TG_HANDLE;root='https://forum.arizona-rp.com/threads/'
  item=dict(id='tg:'+h,platform='tg',handle=h,url='https://t.me/'+h,status='active_verified',ingest_mode='public_posts_only');e=types.SimpleNamespace(username=h,usernames=[],broadcast=True)
  def stamp(delta):return datetime.datetime.fromtimestamp(now+delta,datetime.timezone.utc).isoformat()
@@ -44,6 +51,18 @@ with tempfile.TemporaryDirectory() as tmp:
   assert any('forum%3A100' in x['href'] and x['reason']=='dated_direct_evidence_review_authority' for x in feed['primary']),feed
   assert any('forum%3A101' in x['href'] and x['reason']=='literal_statement_no_authority' for x in feed['research']),feed
   assert not any(x['publication_ready'] for x in feed['primary']+feed['research'])
+ # Saturate primary capacity; research must remain visible independently.
+ m.external_save('forum.3630',[(str(tid),'fixture dated',root+str(tid)+'/',stamp(-50),'Drake · Жалоба: заявление, не доказанный факт · Закрыта') for tid in range(200,215)]+[(str(i),f'weak title {i}',root+str(i)+'/',stamp(-50),'Drake · Жалоба: заявление, не доказанный факт · Открыта') for i in range(100,120)],{},now)
+ with m.db() as c:
+  for tid in range(200,215):
+   c.execute("UPDATE forum_details SET phase='done',original_id='10',post_id='11',status='Закрыта',reply_date=?,reply_url=?,reply_label=? WHERE thread_id=?",(stamp(-10),root+str(tid)+'/post-11','В тексте: жалоба принята · требует проверки полномочий автора',str(tid)))
+   m.editorial_mark_post(c,'forum_thread',str(tid),now)
+ m.editorial_reconcile(now)
+ with m.db() as c:
+  saturated=m.editorial_newsdesk_read(c,now)
+  assert len(saturated['primary'])==10,saturated
+  assert any(x['reason']=='literal_statement_no_authority' for x in saturated['research']),saturated
+  assert saturated['candidate_counts']['primary']['complaint']>=15
  from panel_ui import editorial_newsdesk_html
  html=editorial_newsdesk_html(result);assert 'Сегодня в редакции' in html and 'История игровых событий' in html
  pathlib.Path('newsdesk-fixture.html').write_text(html,encoding='utf-8')

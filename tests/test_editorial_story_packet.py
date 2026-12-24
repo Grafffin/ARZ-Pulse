@@ -23,6 +23,8 @@ with tempfile.TemporaryDirectory() as tmp:
   refs={f['ref']:f for f in packet['claims']};assert len(refs)==len(packet['claims']);assert all(refs[r]['current'] for r in packet['current_refs'])
   assert all(refs[r]['current'] for x in packet['conflicts'] for r in x['refs'])
   assert not packet['model_eligible'] and not packet['publication_ready'];assert packet==get(c)
+  desk=m.editorial_newsdesk_read(c,now)
+  assert not desk['primary'] and desk['research'][0]['reason']=='conflicting_official_statements',desk
   assert packet['timeline'][0]['status']=='legacy_snapshot' and packet['timeline'][0]['source_date']<packet['timeline'][1]['source_date']
   doc=next(doc for doc in m.knowledge_story_review_context(c,sid,now)['members'] if doc.endswith(':13'))
   # Two identical publications are deduped; excluding one leaves the other.

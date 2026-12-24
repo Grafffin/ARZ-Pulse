@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.102'
+APP_VERSION='0.13.103'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -613,7 +613,7 @@ def editorial_visible_packet_summary(c,now):
  desk=editorial_newsdesk_read(c,now)
  from collections import Counter
  return dict(method='visible_desk_sample_v1',primary=dict(Counter(x['reason'] for x in desk['primary'])),research=dict(Counter(x['reason'] for x in desk['research'])),
-  current_visible=len(desk['primary'])+len(desk['research']),official_history_visible=len(desk.get('official_history',[])),publication_ready=False)
+  current_visible=len(desk['primary'])+len(desk['research']),candidate_counts=desk['candidate_counts'],official_history_visible=len(desk.get('official_history',[])),publication_ready=False)
 
 def editorial_diagnostics(c,now):
  # T1 Opus audit. All outputs use fixed vocabulary and aggregate integers.
@@ -1380,6 +1380,22 @@ def editorial_packet_local_plan(packet):
  plan=dict(angle=kinds[chosen[0]['kind']],refs=[f['ref'] for f in chosen],missing=packet['missing'])
  return plan if editorial_packet_plan_validate(packet,plan) else None
 
+def editorial_rank_lane(rows,limit=10):
+ # Reserve one slot per actual evidence category; then fill by interest.
+ # Stable tie-breaks, no duplicate stories, no lower standard of evidence.
+ ordered=sorted(rows,key=lambda x:-x['interest'])
+ distinct=[];seen=set()
+ for row in ordered:
+  if row['href'] not in seen:
+   seen.add(row['href']);distinct.append(row)
+ first=[];remaining=[];kinds=set()
+ for row in distinct:
+  if row['kind'] not in kinds:
+   first.append(row);kinds.add(row['kind'])
+  else:remaining.append(row)
+ chosen=(first+remaining)[:limit]
+ return sorted(chosen,key=lambda x:-x['interest'])
+
 def editorial_newsdesk_read(c,now,query=''):
  if not isinstance(query,str) or len(query)>100:raise ValueError('query')
  concrete,reasons=editorial_concrete_summary(c,now)
@@ -1388,17 +1404,23 @@ def editorial_newsdesk_read(c,now,query=''):
  for story in proposals:
   if story['review_state']=='dismissed':continue
   current_facts=sum(len(x['facts']) for x in story['members'] if x['status']=='observed_current')
-  bucket=primary if current_facts>=2 else research
+  packet=editorial_story_packet(c,story['story_id'],now) if current_facts else None
+  eligible=bool(packet and packet['model_eligible'] and current_facts>=2)
+  reason='current_named_statement' if eligible else 'conflicting_official_statements' if packet and packet['conflicts'] else 'historical_or_insufficient_current'
+  bucket=primary if eligible else research
   bucket.append(dict(kind='official_story',title=story['title'],interest=story['interest'],source_count=len(story['members']),
    current_facts=current_facts,legacy_sources=story['historical_sources'],verification=story['verification'],review_state=story['review_state'],
-   members=story['members'],href='/editorial-story?'+urllib.parse.urlencode(dict(id=story['story_id'])),reason='current_named_statement' if current_facts>=2 else 'historical_or_insufficient_current',
+   members=story['members'],href='/editorial-story?'+urllib.parse.urlencode(dict(id=story['story_id'])),reason=reason,
    publication_ready=False))
  # Old gate selects exact dated source evidence, not title metadata. Distinct
  # current evidence and typed facts from the ingest path can also merit research.
  editorial_basis_register(c,now)
- rows=c.execute(EDITORIAL_SOURCE_CTE+""" SELECT e.event_id,e.revision,e.kind,e.title,e.scope,e.verification,
+ rows=c.execute(EDITORIAL_SOURCE_CTE+""" SELECT event_id,revision,kind,title,scope,verification,basis FROM (
+ SELECT eligible.*,row_number() OVER (PARTITION BY kind ORDER BY basis DESC,event_id) AS category_rank FROM (
+ SELECT e.event_id,e.revision,e.kind,e.title,e.scope,e.verification,
   """+EDITORIAL_BASIS_TS+""" AS basis FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id
-  LEFT JOIN sources m ON m.event_id=e.event_id WHERE """+EDITORIAL_CONCRETE+""" ORDER BY basis DESC LIMIT 20""").fetchall()
+  LEFT JOIN sources m ON m.event_id=e.event_id WHERE """+EDITORIAL_CONCRETE+"""
+ ) eligible) WHERE category_rank<=20 ORDER BY basis DESC,event_id LIMIT 100""").fetchall()
  picked=set()
  for eid,rev,kind,title,scope,verification,basis in rows:
   if not editorial_event_id_valid(eid):continue
@@ -1406,93 +1428,90 @@ def editorial_newsdesk_read(c,now,query=''):
   primary.append(dict(kind=kind,title=title,scope=scope or None,verification=verification,
    interest=70 if kind in ('auction','official_update') else 55,source_count=None,source_date=datetime.datetime.fromtimestamp(basis,datetime.timezone.utc).isoformat(),
    href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='dated_direct_evidence_review_authority',publication_ready=False))
- if len(primary)<10:
-  help_ids=c.execute("""SELECT e.event_id,e.revision FROM editorial_events e JOIN official_help_evidence h ON e.event_id='official:'||h.article_id
-   JOIN external_entries x ON x.provider='official_help' AND x.remote_id=h.article_id AND x.revision=h.revision
-   LEFT JOIN editorial_review r ON r.event_id=e.event_id
-   WHERE h.effective_date<>'' AND e.verification<>'unavailable' AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
-   AND NOT EXISTS(SELECT 1 FROM editorial_dirty w WHERE w.event_id=e.event_id)
-   ORDER BY h.effective_date DESC LIMIT 30""").fetchall()
-  for eid,rev in help_ids:
-   if eid in picked:continue
-   packet=official_help_packet(c,eid,now)
-   if not packet or not packet['recent_explicit_effective']:continue
-   picked.add(eid)
-   primary.append(dict(kind='official_update',title=packet['title'],verification='official_statement',interest=80,source_count=1,source_date=packet['effective_date'],
-    reason='official_card_effective_date',href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),publication_ready=False))
- if len(primary)<10:
-  auctions=c.execute("""SELECT DISTINCT e.event_id,e.revision,e.title,e.scope,a.post_date FROM auction_result_evidence v
-  JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision
-  JOIN editorial_events e ON e.event_id='forum:'||a.thread_id AND e.kind='auction'
+ help_ids=c.execute("""SELECT e.event_id,e.revision FROM editorial_events e JOIN official_help_evidence h ON e.event_id='official:'||h.article_id
+  JOIN external_entries x ON x.provider='official_help' AND x.remote_id=h.article_id AND x.revision=h.revision
   LEFT JOIN editorial_review r ON r.event_id=e.event_id
-  WHERE v.representation='both_agree' AND a.state IN ('agreement','partial') AND a.closed=1
-   AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
-   AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
-  ORDER BY a.post_date DESC LIMIT 30""").fetchall()
-  for eid,rev,title,scope,date in auctions:
-   if eid in picked or not editorial_event_id_valid(eid):continue
-   packet=auction_editorial_packet(c,eid,now)
-   if not packet or not packet['complete_fields']:continue
-   picked.add(eid)
-   research.append(dict(kind='auction',title=title,scope=scope or None,verification='source_words_only',interest=80,source_count=1,
-    source_date=date,href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='auction_direct_fields_observed',publication_ready=False))
- if len(primary)<10:
-  opens=c.execute("""SELECT d.thread_id,e.revision,e.title,e.scope FROM forum_details d JOIN editorial_events e ON e.event_id='forum:'||d.thread_id AND e.kind='auction'
-   LEFT JOIN editorial_review r ON r.event_id=e.event_id
-   WHERE (d.status='Открыта' OR d.status LIKE 'Открыта · %') AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
-   AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
-   ORDER BY d.updated DESC LIMIT 30""").fetchall()
-  for tid,rev,title,scope in opens:
-   eid='forum:'+tid
-   if eid in picked:continue
-   opening=auction_opening_statement(c,eid,now)
-   if not opening or not opening['terms'] or opening['thread_state']!='open':continue
-   picked.add(eid)
-   research.append(dict(kind='auction',title=title,scope=scope or None,verification='source_words_only',interest=74,source_count=1,facts=opening['terms'],source_date=opening['source_date'],href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='auction_opening_terms_observed',publication_ready=False))
- if len(primary)<10:
-  closed=c.execute("""SELECT d.thread_id,e.revision,e.title,e.scope,d.reply_date,d.reply_url FROM forum_details d
-   JOIN external_entries x ON x.provider=d.provider AND x.remote_id=d.thread_id AND x.revision=d.revision
-   JOIN external_sources z ON z.id=d.source_id AND z.enabled=1 JOIN editorial_events e ON e.event_id='forum:'||d.thread_id
-   LEFT JOIN editorial_review r ON r.event_id=e.event_id
-   WHERE d.phase='done' AND (d.status='Закрыта' OR d.status LIKE 'Закрыта · %')
-   AND e.kind='complaint' AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
-   AND NOT EXISTS(SELECT 1 FROM editorial_dirty w WHERE w.event_id=e.event_id)
-   AND d.original_id<>d.post_id AND d.reply_url='https://forum.arizona-rp.com/threads/'||d.thread_id||'/post-'||d.post_id
-   ORDER BY d.reply_date DESC LIMIT 30""").fetchall()
-  closed_only=[]
-  for tid,rev,title,scope,date,url in closed:
-   eid='forum:'+tid
-   if eid in picked or not editorial_event_id_valid(eid) or not now-7*86400<=editorial_basis_stamp(date,'complaint',now)<=now:continue
-   picked.add(eid)
-   packet=forum_case_editorial_packet(forum_case_timeline(c,eid,now),now)
-   row=dict(kind='complaint',title=title,scope=scope or None,verification='source_words_only' if packet else 'closed_verdict_unknown',interest=packet['interest'] if packet else 24,source_count=1,
-    source_date=date,href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='closed_case_with_substantive_statement' if packet else 'closed_reply_needs_automatic_verdict',publication_ready=False)
-   if packet:
-    row['facts']=[dict(kind=f['kind'],value=f['value']) for f in packet['claims'] if f['role']=='reply_statement'][:5]
-    research.append(row)
-   else:closed_only.append(row)
-  research.extend(closed_only[:3])
- if len(primary)<10:
-  # Typed statements from current thread/post observations only. Never treat
-  # unrecognized generic metadata or a title alone as a news candidate.
-  tids=c.execute("""SELECT DISTINCT o.thread_id FROM knowledge_forum_observations o
-   JOIN knowledge_forum_facts f ON f.token=o.token
-   WHERE o.observed>=? ORDER BY o.observed DESC LIMIT 30""",(now-7*86400,)).fetchall()
-  for tid, in tids:
-   eid='forum:'+tid
-   if eid in picked:continue
-   row=c.execute("""SELECT e.revision,e.kind,e.title,e.scope,e.verification FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id
-   WHERE e.event_id=? AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)""",(eid,)).fetchone()
-   if not row:continue
-   current=knowledge_forum_current(c,eid);facts=[f for x in current for f in x['facts']]
-   if not facts:continue
-   rev,kind,title,scope,verification=row
-   research.append(dict(kind=kind,title=title,scope=scope or None,verification='source_words_only',interest=min(65,20+10*len({f['kind'] for f in facts})),
-    source_count=len(current),facts=facts[:10],href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='literal_statement_no_authority',publication_ready=False))
- primary=sorted(primary,key=lambda x:-x['interest'])[:10]
- research=sorted(research,key=lambda x:-x['interest'])[:max(0,10-len(primary))]
+  WHERE h.effective_date<>'' AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
+  AND NOT EXISTS(SELECT 1 FROM editorial_dirty w WHERE w.event_id=e.event_id)
+  GROUP BY e.event_id,e.revision ORDER BY max(h.effective_date) DESC LIMIT 30""").fetchall()
+ for eid,rev in help_ids:
+  if eid in picked:continue
+  packet=official_help_packet(c,eid,now)
+  if not packet or not packet['recent_explicit_effective']:continue
+  picked.add(eid)
+  primary.append(dict(kind='official_update',title=packet['title'],verification='official_statement',interest=80,source_count=1,source_date=packet['effective_date'],
+   reason='official_card_effective_date',href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),publication_ready=False))
+ auctions=c.execute("""SELECT DISTINCT e.event_id,e.revision,e.title,e.scope,a.post_date FROM auction_result_evidence v
+ JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision
+ JOIN editorial_events e ON e.event_id='forum:'||a.thread_id AND e.kind='auction'
+ LEFT JOIN editorial_review r ON r.event_id=e.event_id
+ WHERE v.representation='both_agree' AND a.state IN ('agreement','partial') AND a.closed=1
+  AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
+  AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
+ ORDER BY a.post_date DESC LIMIT 30""").fetchall()
+ for eid,rev,title,scope,date in auctions:
+  if eid in picked or not editorial_event_id_valid(eid):continue
+  packet=auction_editorial_packet(c,eid,now)
+  if not packet or not packet['complete_fields']:continue
+  picked.add(eid)
+  research.append(dict(kind='auction',title=title,scope=scope or None,verification='source_words_only',interest=80,source_count=1,
+   source_date=date,href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='auction_direct_fields_observed',publication_ready=False))
+ opens=c.execute("""SELECT d.thread_id,e.revision,e.title,e.scope FROM forum_details d JOIN editorial_events e ON e.event_id='forum:'||d.thread_id AND e.kind='auction'
+  LEFT JOIN editorial_review r ON r.event_id=e.event_id
+  WHERE (d.status='Открыта' OR d.status LIKE 'Открыта · %') AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
+  AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)
+  ORDER BY d.updated DESC LIMIT 30""").fetchall()
+ for tid,rev,title,scope in opens:
+  eid='forum:'+tid
+  if eid in picked:continue
+  opening=auction_opening_statement(c,eid,now)
+  if not opening or not opening['terms'] or opening['thread_state']!='open':continue
+  picked.add(eid)
+  research.append(dict(kind='auction',title=title,scope=scope or None,verification='source_words_only',interest=74,source_count=1,facts=opening['terms'],source_date=opening['source_date'],href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='auction_opening_terms_observed',publication_ready=False))
+ closed=c.execute("""SELECT d.thread_id,e.revision,e.title,e.scope,d.reply_date,d.reply_url FROM forum_details d
+  JOIN external_entries x ON x.provider=d.provider AND x.remote_id=d.thread_id AND x.revision=d.revision
+  JOIN external_sources z ON z.id=d.source_id AND z.enabled=1 JOIN editorial_events e ON e.event_id='forum:'||d.thread_id
+  LEFT JOIN editorial_review r ON r.event_id=e.event_id
+  WHERE d.phase='done' AND (d.status='Закрыта' OR d.status LIKE 'Закрыта · %')
+  AND e.kind='complaint' AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed'
+  AND NOT EXISTS(SELECT 1 FROM editorial_dirty w WHERE w.event_id=e.event_id)
+  AND d.original_id<>d.post_id AND d.reply_url='https://forum.arizona-rp.com/threads/'||d.thread_id||'/post-'||d.post_id
+  ORDER BY d.reply_date DESC LIMIT 30""").fetchall()
+ closed_only=[]
+ for tid,rev,title,scope,date,url in closed:
+  eid='forum:'+tid
+  if eid in picked or not editorial_event_id_valid(eid) or not now-7*86400<=editorial_basis_stamp(date,'complaint',now)<=now:continue
+  picked.add(eid)
+  packet=forum_case_editorial_packet(forum_case_timeline(c,eid,now),now)
+  row=dict(kind='complaint',title=title,scope=scope or None,verification='source_words_only' if packet else 'closed_verdict_unknown',interest=packet['interest'] if packet else 24,source_count=1,
+   source_date=date,href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='closed_case_with_substantive_statement' if packet else 'closed_reply_needs_automatic_verdict',publication_ready=False)
+  if packet:
+   row['facts']=[dict(kind=f['kind'],value=f['value']) for f in packet['claims'] if f['role']=='reply_statement'][:5]
+   research.append(row)
+  else:closed_only.append(row)
+ research.extend(closed_only[:3])
+ # Typed statements from current thread/post observations only. Never treat
+ # unrecognized generic metadata or a title alone as a news candidate.
+ tids=c.execute("""SELECT DISTINCT o.thread_id FROM knowledge_forum_observations o
+  JOIN knowledge_forum_facts f ON f.token=o.token
+  WHERE o.observed>=? ORDER BY o.observed DESC LIMIT 30""",(now-7*86400,)).fetchall()
+ for tid, in tids:
+  eid='forum:'+tid
+  if eid in picked:continue
+  row=c.execute("""SELECT e.revision,e.kind,e.title,e.scope,e.verification FROM editorial_events e LEFT JOIN editorial_review r ON r.event_id=e.event_id
+  WHERE e.event_id=? AND e.verification NOT IN ('unavailable','conflict') AND """+EDITORIAL_REVIEW_STATE+"""<>'dismissed' AND NOT EXISTS(SELECT 1 FROM editorial_dirty z WHERE z.event_id=e.event_id)""",(eid,)).fetchone()
+  if not row:continue
+  current=knowledge_forum_current(c,eid);facts=[f for x in current for f in x['facts']]
+  if not facts:continue
+  rev,kind,title,scope,verification=row
+  research.append(dict(kind=kind,title=title,scope=scope or None,verification='source_words_only',interest=min(65,20+10*len({f['kind'] for f in facts})),
+   source_count=len(current),facts=facts[:10],href='/editorial-brief?'+urllib.parse.urlencode(dict(id=eid,revision=rev)),reason='literal_statement_no_authority',publication_ready=False))
+ from collections import Counter
+ candidate_counts={lane:dict(Counter(x['kind'] for x in rows)) for lane,rows in (('primary',primary),('research',research))}
+ primary=editorial_rank_lane(primary)
+ research=editorial_rank_lane(research)
  return dict(primary=primary,research=research,history=knowledge_history_desk(c,query,now),official_history=official_help_history_read(c,query,now),history_query=query,
-  legacy_gate_reasons=reasons,legacy_ready=sum(concrete.values()),publication_ready=False,method='source_backed_newsdesk_v1')
+  candidate_counts=candidate_counts,legacy_gate_reasons=reasons,legacy_ready=sum(concrete.values()),publication_ready=False,method='source_backed_newsdesk_v1')
 
 def knowledge_official_summary(c):
  return dict(documents=dict(c.execute('SELECT state,count(*) FROM knowledge_documents GROUP BY state')),

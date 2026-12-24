@@ -1,6 +1,7 @@
 """Read-only local investigation queue view; validity rechecked on GET."""
 from urllib.parse import urlencode
 import sqlite3,re
+from datetime import datetime,timezone
 from cases.research.observed_basis import read_current_basis,basis_from_view
 from cases.research.observed_queue import ObservedQueue
 from .tokens import e,badge,empty
@@ -15,6 +16,9 @@ WHY={"local_projection_recheck":"Проверяется актуальная п�
      "local_context_rechecked":"Контекст повторно соответствует текущим локальным данным. Не подтверждает жалобу.",
      "local_snapshot_error":"Локальное чтение недоступно.","lease_expired":"Аренда истекла.",
      "current_case_basis_changed":"Проекция или план изменились.","current_basis_unavailable":"Текущая опора недоступна."}
+def human_time(value):
+    try:return datetime.fromtimestamp(value,timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
+    except (ValueError,TypeError,OverflowError,OSError):return "Неизвестно"
 def queue_action(path,view,csrf):
     plan=view.get("research_plan");card=view.get("card")
     if not plan or not card or view.get("plan_error"):return None
@@ -76,14 +80,17 @@ def html(view,csrf=None):
     out+='<p class="muted">Цикл ограничен шестью новыми делами, двумя локальными работами и пятью пересверками. Внешние запросы не выполняются.</p>'
     if view.get("last_cycle"):
         cycle=view["last_cycle"]["summary"]
-        out+='<div class="notice"><strong>Последний локальный цикл</strong><p>Кандидатов: '+e(cycle["discovered"])+' · Добавлено: '+e(cycle["admitted"])+' · Готово локальных работ: '+e(cycle["worker_states"].get("done",0))+' · Внешних вызовов: 0</p></div>'
+        out+='<div class="notice"><div class="row"><strong>Последний локальный цикл</strong><small>'+e(human_time(view["last_cycle"]["ts"]))+'</small></div><p>Кандидатов: '+e(cycle["discovered"])+' · Добавлено: '+e(cycle["admitted"])+' · Готово локальных работ: '+e(cycle["worker_states"].get("done",0))+' · Внешних вызовов: 0</p>'
+        rejected=sum(v for k,v in cycle["admission_states"].items() if k not in ("queued","duplicate"))
+        if rejected:out+='<p class="muted">Не поставлено из-за изменившихся или недоступных оснований: '+e(rejected)+'</p>'
+        out+='</div>'
     out+='</section>'
     if not view["cases"]:out+=empty("Нет планов в очереди","Откройте актуальное дело и добавьте его план.", "/editorial-workspace-v1?section=selection","К подборке")
     desc={"current":"Основание актуально","basis_changed":"Текущая проекция или план изменились","source_unavailable":"Текущая опора недоступна","local_check_unavailable":"Локальная сверка не удалась"}
     for row in view["cases"]:
         key=row["case_key"];kind=next((v for p,v in KEY_LABEL.items() if key.startswith(p)),"Дело")
         status=row["source_check"]
-        out+='<section class="card"><div class="row"><h3>'+e(kind)+'</h3>'+badge("research_only" if status=="current" else "superseded")+'</div><p>'+e(desc[status])+'</p><small>Редакция очереди: '+e(row["generation"])+'</small>'
+        out+='<section class="card"><div class="row"><h3>'+e(kind)+'</h3>'+badge("research_only" if status=="current" else "superseded")+'</div><p>'+e(desc[status])+'</p><small class="wrap">'+e(key)+' · поколение '+e(row["generation"])+'</small>'
         if status=="current":out+='<p><a href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=key,revision=row["revision"],entry="radar")))+'">Открыть актуальное дело</a></p>'
         trigger=row.get("admission") or {}
         if trigger.get("kind")=="exact_reference":
@@ -94,8 +101,10 @@ def html(view,csrf=None):
         elif trigger.get("kind")=="ranked_case":out+='<p class="muted">Основание постановки: текущая редакционная подборка.</p>'
 
         for job in row["jobs"]:
-            state=job["state"];out+='<div class="fact"><div class="row"><strong>'+e(LOCAL.get(job["operation"],OP.get(job["operation"],"Проверка")) )+'</strong>'+badge(state)+'</div><p>'+e(STATE[state])+' · '+e(WHY.get(job["reason"],REASON.get(job["reason"],"Требуется сверка основания.")))+'</p>'
-            if job["due"] is not None:out+='<small>Следующая допустимая локальная проверка: '+e(job["due"])+'</small>'
+            state=job["state"]
+            reason=WHY.get(job["reason"],REASON.get(job["reason"],"Требуется сверка основания.")) if status=="current" else desc[status]+". Прошлый результат не используется."
+            out+='<div class="fact"><div class="row"><strong>'+e(LOCAL.get(job["operation"],OP.get(job["operation"],"Проверка")) )+'</strong>'+badge(state)+'</div><p>'+e(STATE[state])+' · '+e(reason)+'</p>'
+            if job["due"] is not None:out+='<small>Следующая допустимая локальная проверка: '+e(human_time(job["due"]))+'</small>'
             out+='</div>'
         out+='</section>'
     if view.get("sample_limited"):out+='<p class="muted">Показано не более 20 дел.</p>'

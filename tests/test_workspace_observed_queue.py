@@ -153,6 +153,7 @@ class ObservedWork(unittest.TestCase):
     snapshot=json.loads(request(path+"&format=json"))["investigations"]
     self.assertEqual(snapshot["cases"][0]["source_check"],"basis_changed")
     self.assertTrue(all(j["state"]=="superseded" for j in snapshot["cases"][0]["jobs"]))
+    stale_html=request(path);self.assertNotIn("Снимок источников актуален. Решение не подтверждено.",stale_html);self.assertIn("Прошлый результат не используется",stale_html)
     self.assertEqual(q.current(self.key)["generation"],1) # GET is read-only
     request(post,fields=dict(csrf=m.CSRF,action="tick"));self.assertEqual(q.current(self.key)["generation"],2)
     self.assertEqual(before,self.counts())

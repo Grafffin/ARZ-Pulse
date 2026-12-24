@@ -5,7 +5,7 @@ reason to investigate, never independent testimony, identity or an event merge.
 No provider, new read, model, publication or production scheduler.
 """
 from collections import Counter
-import re
+import re,sqlite3
 from cases.brief.observed import _require_snapshot
 from cases.research.observed_basis import read_current_basis
 from cases.research.observed_queue import work_one,refresh_cases,validate_trigger
@@ -23,7 +23,7 @@ def discover_candidates(app,c,now,excluded,limit=6):
         if row["priority"]!="ordinary_review" or row["N_features"]["utility"]["points"]:
             by[row["event_id"]]=row
     intake=read_radar_intake(app,c,now)
-    triggers={};looked=set()
+    triggers={};looked=set();bases={}
     # Reserve a small number of exact-reference leads, not fuzzy phrases.
     for source in intake["rows"]:
         for ref in source.get("citations",[]):
@@ -32,7 +32,10 @@ def discover_candidates(app,c,now,excluded,limit=6):
             if not isinstance(key,str) or type(rev) is not int or key in triggers:continue
             if key not in looked and len(looked)>=12:continue
             looked.add(key)
-            basis=read_current_basis(app,c,key,now)
+            if key not in bases:
+                try:bases[key]=read_current_basis(app,c,key,now)
+                except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):bases[key]=None
+            basis=bases[key]
             if not basis or basis["revision"]!=str(rev):continue
             trigger=dict(kind="exact_reference",source_url=source["url"],source_revision=source["revision"],target_url=ref["target_url"],target_revision=str(rev))
             try:validate_trigger(basis,trigger)
@@ -95,7 +98,7 @@ def pilot_cycle(queue,discover,read_current,clock,admission_limit=6,worker_limit
             queue_current=queue.current(key);generation=queue_current["generation"] if queue_current else 0
             result=queue.sync(current,now,generation,lead["trigger"])
             outcomes[result["state"]]+=1;admitted+=result["state"]=="queued"
-        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+        except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):
             outcomes["local_admission_rejected"]+=1
     work=Counter()
     for _ in range(worker_limit):

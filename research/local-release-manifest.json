@@ -154,8 +154,8 @@
     },
     {
       "path": "cases/research/observed_pilot.py",
-      "bytes": 7042,
-      "sha256": "278041b52cf8ec679a98f46941774487a282bed179db7e5d94ea41e0a437074f"
+      "bytes": 7262,
+      "sha256": "513e03ffbea3a204c68927810e42b618a153b28050ffa8329fc69ab70d4e1a85"
     },
     {
       "path": "cases/research/observed_plan.py",
@@ -224,8 +224,8 @@
     },
     {
       "path": "editorial_ui/investigations.py",
-      "bytes": 11050,
-      "sha256": "356573127a2d9c34346beef5b0aa22b9178c326b47cd541d383068a38d17d92d"
+      "bytes": 11834,
+      "sha256": "63963a51826208c8ba12b72aa62ecea732366d97088ef088cb2f80140f058ffc"
     },
     {
       "path": "editorial_ui/observed_research_render.py",
@@ -269,8 +269,8 @@
     },
     {
       "path": "editorial_ui/selection_render.py",
-      "bytes": 6793,
-      "sha256": "d85726654c7ac897d8f2a72bcc0fae31190e27554c728731dcc415b4d3c835fe"
+      "bytes": 6817,
+      "sha256": "21e27da12043b66a4c1901a083c0b1123518d17e5d423a4a2947110782d28a6b"
     },
     {
       "path": "editorial_ui/tokens.py",

@@ -116,7 +116,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.108'
+APP_VERSION='0.13.109'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -1041,7 +1041,7 @@ def official_model_observe_unversioned(c,peer,mid,ts,text,media,ref):
 
 # First-party source statements, not confirmation of a real-world event.
 # The hot Telegram cache is the only body input. No extra network or model.
-KNOWLEDGE_EXTRACTOR='official_statement_v3'
+KNOWLEDGE_EXTRACTOR='official_statement_v4'
 def knowledge_official_extract(text):
  if not isinstance(text,str) or not 1<=len(text)<=16000:return []
  claims=[]
@@ -1135,6 +1135,18 @@ def knowledge_official_extract(text):
    bridge=line[min(n.start(),start):max(n.end(),end)]
    if re.search(r'(?i)\b(?:скидк[а-я]*|подар[а-я]*|приз[а-я]*|награда|кейс[а-я]*)\b',bridge):continue
    add('bonus_rule',json.dumps(dict(multiplier=amount,conditions=conditions),sort_keys=True,separators=(',',':')),'same_bullet_source_statement',m)
+ # Canonical first-party source references, not implicit corrections, and
+ # never fetch another article as a result of finding its URL.
+ for m in OFFICIAL_DIRECT_LINK_RX.finditer(text):
+  for kind,url in official_direct_reference(m[0]):
+   if kind=='official_help':add('official_article_reference',url,'direct_link_only',m)
+   elif kind=='official_tg':
+    prefix=text[max(0,m.start()-120):m.start()]
+    # A direct correction-to-link marker is stronger than a generic mention.
+    # Still not a verified correction or automatic supersession of facts.
+    correction=bool(re.search(r'(?i)\b(?:исправление|уточнение) к (?:нашему\s+)?(?:сообщению|посту|публикации)\s*[:—-]?\s*$',prefix))
+    if correction and re.search(r'(?i)(?:если|возможно|сказал[аи]?|цитат[аеуы])\b|[«»"]',prefix):correction=False
+    add('official_correction_reference' if correction else 'official_post_reference',url,'reported_correction_pointer' if correction else 'direct_link_only',m)
  # Exact direct citation only; do not interpret what the video says.
  for m in re.finditer(r'(?<![\w/=?&:])https://(?:www\.)?(?:youtube\.com/watch\?v=|youtu\.be/)([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])(?=$|[\s&?#.,!;)\]»])',text):
   add('video_pointer','https://www.youtube.com/watch?v='+m[1],'direct_link_only',m)
@@ -1323,7 +1335,7 @@ def knowledge_story_desk(c,now):
    facts=[dict(kind=k,value=v,qualifier=q,start=a,end=b) for k,v,q,a,b in c.execute("SELECT kind,value,qualifier,start_offset,end_offset FROM knowledge_claims WHERE doc_id=? AND token=? AND kind<>'game_event_name' ORDER BY start_offset LIMIT 40",(doc,token))]
    for f in facts:
     if f['kind']=='video_pointer':f['index_state']=knowledge_video_pointer_state(c,f['value'],now)
-   types.update(f['kind'] for f in facts)
+   types.update(f['kind'] for f in facts if f['kind'] not in ('video_pointer','official_article_reference','official_post_reference','official_correction_reference'))
    members.append(dict(doc_id=doc,url=url,published_at=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),status=state,facts=facts))
   if not members:continue
   # Rank useful context separately from source certainty. No claim = name-only.
@@ -1357,6 +1369,31 @@ def knowledge_history_desk(c,query,now):
    sources.append(dict(url=url,published_at=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),historical=True,prior_state=old_state,facts=facts))
   if sources:out.append(dict(title=name,story_id=sid,current_proposal=state=='proposed',sources=sources,publication_ready=False))
  return out
+
+def official_story_reference_context(c,claims,timeline,now):
+ # References in current first-party posts only. No independent origins,
+ # no body fetch, no title/person similarity, no automatic change of outcome.
+ articles=[];corrections=[];seen=set();by_url={m['source_url']:m for m in timeline}
+ for f in claims:
+  if not f['current'] or f['kind'] not in ('official_article_reference','official_correction_reference'):continue
+  url=f['value'];key=(f['kind'],f['source_url'],url)
+  if key in seen or len(seen)>=16:continue
+  seen.add(key)
+  if f['kind']=='official_article_reference':
+   if ('official_help',url) not in official_direct_reference(url):continue
+   match=re.search(r'/articles/([0-9]{6,20})-',url)
+   known=official_help_packet(c,'official:'+match[1],now) if match else None
+   if known and known['url']!=url:known=None
+   articles.append(dict(ref=f['ref'],source_url=f['source_url'],target_url=url,status='indexed_current_card' if known else 'not_indexed_currently',
+    card=dict(title=known['title'],effective_date=known['effective_date'],source_token=known['source_token'],source_revision=known['source_revision'],claim_count=len(known['claims']),historical_context_only=not known['recent_explicit_effective']) if known else None,
+    independent_confirmation=False,publication_ready=False))
+  else:
+   if ('official_tg',url) not in official_direct_reference(url):continue
+   prior=by_url.get(url)
+   status='not_in_current_story' if not prior else 'chronology_mismatch' if prior['source_date']>=f['source_date'] else 'prior_legacy_snapshot' if prior['status']!='observed_current' else 'prior_current_snapshot'
+   corrections.append(dict(ref=f['ref'],source_url=f['source_url'],target_url=url,status=status,linked_prior_refs=prior['refs'][:20] if prior and status=='prior_current_snapshot' else [],
+    reported_correction=True,correction_resolved=False,independent_confirmation=False,publication_ready=False))
+ return dict(articles=articles,corrections=corrections)
 
 def editorial_story_packet(c,sid,now):
  # Immutable referenced evidence, not generated prose. A superseded or
@@ -1394,6 +1431,7 @@ def editorial_story_packet(c,sid,now):
    if kind=='announced_end_date' and qualifier=='explicit_year':end_dates.setdefault(value,[]).append(ref)
   timeline.append(dict(source_url=url,source_token=token,source_date=ts,status=state,refs=ids))
  if not timeline:return None
+ references=official_story_reference_context(c,claims,timeline,now)
  conflicts=[]
  for group in rule_sets.values():
   if len(group)>1:conflicts.append(dict(kind='same_condition_different_multiplier',refs=[r for refs in group.values() for r in refs]))
@@ -1408,7 +1446,7 @@ def editorial_story_packet(c,sid,now):
  missing.append('independent_confirmation_not_established')
  return dict(method='event_evidence_packet_v1',story_id=sid,title=story[0],review_token=review['review_token'],timeline=timeline,claims=claims,
   current_refs=current,substantive_refs=substantive,conflicts=conflicts,missing=missing,independent_origins=1,
-  video_pointers=youtube_official_pointer_rows(c,[x['source_url'] for x in timeline if x['status']=='observed_current'],now),model_eligible=bool(substantive and not conflicts),publication_ready=False)
+  video_pointers=youtube_official_pointer_rows(c,[x['source_url'] for x in timeline if x['status']=='observed_current'],now),official_reference_context=references,model_eligible=bool(substantive and not conflicts),publication_ready=False)
 
 def editorial_packet_plan_validate(packet,plan):
  # A model may choose an angle and order already-given evidence. It cannot
@@ -1461,7 +1499,7 @@ def editorial_newsdesk_read(c,now,query=''):
  primary=[];research=[]
  for story in proposals:
   if story['review_state']=='dismissed':continue
-  current_facts=sum(len(x['facts']) for x in story['members'] if x['status']=='observed_current')
+  current_facts=sum(sum(f['kind'] not in ('video_pointer','official_article_reference','official_post_reference','official_correction_reference') for f in x['facts']) for x in story['members'] if x['status']=='observed_current')
   packet=editorial_story_packet(c,story['story_id'],now) if current_facts else None
   eligible=bool(packet and packet['model_eligible'] and current_facts>=2)
   reason='current_named_statement' if eligible else 'conflicting_official_statements' if packet and packet['conflicts'] else 'historical_or_insufficient_current'

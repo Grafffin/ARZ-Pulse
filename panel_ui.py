@@ -770,6 +770,10 @@ def knowledge_fact_html(fact):
  if fk=='video_pointer' and re.fullmatch(r'https://www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11}',v):
   states={'indexed_metadata_only':'найдено в индексе, содержимое не проверено','citation_only':'только ссылка, ещё нет локальных метаданных','metadata_stale':'метаданные устарели','not_eligible':'источник не активен или отклонён'}
   return '<p><a target="_blank" rel="noopener noreferrer" href="'+E(v)+'">Видео, указанное в объявлении</a> · '+E(states.get(fact.get('index_state'),'содержание не проверено'))+'</p>'
+ if fk=='official_article_reference' and re.fullmatch(r'https://chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+',v):
+  return '<p><a target="_blank" rel="noopener noreferrer" href="'+E(v)+'">Прямая ссылка на официальную статью</a></p>'
+ if fk in ('official_post_reference','official_correction_reference') and re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',v):
+  return '<p><a target="_blank" rel="noopener noreferrer" href="'+E(v)+'">'+('Указанный источник исправления' if fk=='official_correction_reference' else 'Прямая ссылка на объявление')+'</a> · не доказательство замены прежнего факта</p>'
  if fk=='bonus_rule':
   try:
    rule=json.loads(v);x=rule['multiplier'];conditions=rule['conditions']
@@ -1176,6 +1180,22 @@ def editorial_story_packet_html(packet):
   for ref in src['refs']:
    f=refs[ref];page+='<div id="f-'+E(ref)+'">'+knowledge_fact_html(f)+' <code>'+E(ref[:8])+'</code></div>'
   page+='</article>'
+ refs_context=packet.get('official_reference_context',{})
+ if refs_context.get('articles'):
+  page+='<h2>Прямые ссылки на официальные статьи</h2><p class=meta>Один первоисточник, не независимое подтверждение. Неизвестные статьи не загружаются автоматически.</p>'
+  for row in refs_context['articles']:
+   url=row['target_url']
+   if not re.fullmatch(r'https://chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+',url):continue
+   card=row['card'];page+='<article><a href="'+E(url)+'" target="_blank" rel="noopener noreferrer">'+E(card['title'] if card else 'Неиндексированная статья')+'</a>'
+   if card:page+='<p class=meta>'+('Архивный контекст' if card['historical_context_only'] else 'Явная дата доступности за неделю')+' · '+E(card['effective_date'] or 'дата доступности не указана')+' · '+str(int(card['claim_count']))+' фрагментов</p>'
+   page+='<p><a href="#f-'+E(row['ref'])+'">Ссылка в первичном посте</a></p></article>'
+ if refs_context.get('corrections'):
+  page+='<h2>Указанные исправления и уточнения</h2><p class=meta>Ссылка отмечает заявленное исправление, но не разрешает противоречие автоматически.</p>'
+  labels={'not_in_current_story':'Предыдущий пост не входит в текущую историю','chronology_mismatch':'Хронология не подтверждает ссылку на предыдущее','prior_legacy_snapshot':'Предыдущий снимок не перепроверен','prior_current_snapshot':'Прямо указан предыдущий текущий снимок'}
+  for row in refs_context['corrections']:
+   url=row['target_url']
+   if not re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',url):continue
+   page+='<article><a href="'+E(url)+'" target="_blank" rel="noopener noreferrer">Предыдущий пост</a> · '+E(labels.get(row['status'],'Требуется проверка'))+'<p><a href="#f-'+E(row['ref'])+'">Указанное исправление</a></p></article>'
  if packet.get('video_pointers'):
   page+='<h2>Видео с прямой ссылкой на объявление</h2><p class=meta>Ссылка в описании YouTube, не проверенное содержание ролика.</p>'
   for row in packet['video_pointers']:

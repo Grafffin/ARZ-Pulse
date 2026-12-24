@@ -4755,6 +4755,12 @@ def forum_reply_parse(text):
  # Do not parse a question as an assertion. Remove question sentences first.
  text=re.sub(r'[^.!?;\r\n]*\?', ' ',text)
  signals=forum_reply_signals(text)
+ # Registration is not a substantive decision. Qualify an isolated
+ # acceptance sentence using the surrounding post, in either representation.
+ plain=html.unescape(re.sub(r'<[^>]{0,256}>',' ',text))
+ if re.search(r'(?i)\b(?:ваша\s+|данная\s+)?жалоба\s+принята(?:\s+к\s+рассмотрению|\s*[.!;,:—-]+\s*(?:ожидайте|ждите|дождитесь|ожидаем)\s+(?:ответа|рассмотрения|решения|проверки|вердикта))\b',plain):
+  signals-={'accept','approve'}
+  signals.add('procedural_review')
  # If the surrounding text mentions a later correction, do not label an
  # earlier isolated accepted/denied sentence as the current disposition.
  if signals&FORUM_DISPOSITION_LABELS.keys() and re.search(r'(?i)\b(?:ранее|прежде|первоначально|после пересмотра|решение (?:отменено|изменено)|ранее принятое решение)\b',text):
@@ -4823,10 +4829,29 @@ def forum_reply_representation(text_body,html_body):
  if tr:return 'Решение не распознано · читать оригинал','text_only_signal'
  return text,'no_recognized_signal' if own is not None else 'html_unavailable'
 
-FORUM_FACT_EXTRACTOR='forum_source_statements_v6_1'
+FORUM_FACT_EXTRACTOR='forum_source_statements_v6_2'
+def forum_literal_context_safe(text,start,end,reported_from=None,quoted_format=False):
+ # Bounded clause guard for numeric references. Do not select durations
+ # from future, request, negation, or reported fragments.
+ if quoted_format or reported_from is not None and reported_from<end:return False
+ floor=max(0,start-320);ceiling=min(len(text),end+320)
+ left=max(text.rfind(ch,floor,start) for ch in '.!?;\r\n')+1
+ if left==0 and floor:return False
+ ends=[i for ch in '.!?;\r\n' if (i:=text.find(ch,end,ceiling))>=0]
+ right=min(ends) if ends else len(text)
+ if not ends and ceiling<len(text) or right-left>320:return False
+ clause=text[left:right]
+ if right<len(text) and text[right]=='?':return False
+ if re.search(r'(?i)\b(?:если|возможно|вероятно|якобы|будет|будут|должен|должна|должны|прошу|просил[аи]?|просили|хочу|не|нет|ранее|прежде|сказал[аи]?|написал[аи]?|написали|сообщил[аи]?|сообщили|другому|другой)\b',clause):return False
+ if any(x in clause for x in ('«','»','"','“','”')):return False
+ return True
+
 def forum_statement_literals(text):
  if not isinstance(text,str) or not 1<=len(text)<=64000:return {}
  found={}
+ reported=re.search(r'(?i)\b(?:сказал[аи]?|написал[аи]?|написали|цитат[ауы]|сообщил[аи]?|сообщили|пример|шаблон|вопрос)\b[^:\n]{0,80}:',text)
+ reported_from=reported.start() if reported else None
+ quoted_format=bool(re.search(r'(?i)\[/?quote(?:=[^\]]*)?\]|(?:^|\n)\s*>',text))
  def add(kind,value,m):
   key=(kind,str(value));a,b=m.span()
   if key not in found and len(found)<32:found[key]=(a,b,hashlib.sha256(text[a:b].encode()).hexdigest())
@@ -4850,12 +4875,13 @@ def forum_statement_literals(text):
  for m in re.finditer(r'(?i)(?<![\w\d.,])([0-9]{1,3}(?:[ .][0-9]{3}){1,6}|[0-9]{1,19})\s*(SA\$|VC\$|AZ[- ]?Coins?)(?![A-Za-zА-Яа-яЁё])',text):
   number=re.sub(r'[ .]','',m[1]);currency=m[2].upper().replace(' ','').replace('-','')
   add('game_amount_mentioned',number+':'+currency,m)
- for m in re.finditer(r'(?i)\b(бан|блокировк[аеиу]|мут|деморган|предупреждени[ея])\s+на\s+([1-9][0-9]{0,5})\s*(минут[ауы]?|час[аов]?|д(?:ень|ня|ней))\b',text):
+ for m in re.finditer(r'(?i)\b(бан|блокировк[аеиу]|мут|деморган|предупреждени[ея]|варн)\s+(?:на\s+)?([1-9][0-9]{0,5})\s*(минут[ауы]?|мин\.?|час(?:ов|а)?|ч\.|д(?:ень|ня|ней)|дн\.?|д\.|сутки|суток)(?![\w\d])',text):
+  if not forum_literal_context_safe(text,*m.span(),reported_from,quoted_format):continue
   kind='ban' if m[1].casefold().startswith(('бан','блокиров')) else 'mute' if m[1].casefold()=='мут' else 'jail' if m[1].casefold()=='деморган' else 'warn'
   unit='minutes' if m[3].casefold().startswith('мин') else 'hours' if m[3].casefold().startswith('ч') else 'days'
   add('penalty_duration_mentioned',kind+':'+m[2]+':'+unit,m)
  for m in re.finditer(r'(?i)\b(?:пункт|п\.)\s*([1-9][0-9]{0,2}(?:\.[0-9]{1,3}){1,3})(?!\d|\.\d)',text):
-  add('rule_reference_mentioned',m[1],m)
+  if forum_literal_context_safe(text,*m.span(),reported_from,quoted_format):add('rule_reference_mentioned',m[1],m)
  for key in sorted(HELP_CONTEXT_MECHANICS):
   m=re.search(HELP_CHANGE_SUBJECTS[key],text,re.I)
   if m:add('game_mechanic_mentioned',key,m)
@@ -5702,6 +5728,33 @@ def forum_reply_tensions(posts,prefix):
  if prefix=='rejected':flag('prefix_mismatch','accept')
  return checks
 
+def forum_selected_reply_change(c,provider,tid,rev,selected,posts,phase,now):
+ # Compare only successive observations of the exact selected post in the
+ # same current source revision. A parser-version bump alone is not an edit.
+ chosen=next((x for x in posts if x.get('selected_reply')),None)
+ if phase!='done' or not chosen or not selected:return None
+ rows=c.execute("""SELECT o.token,o.text_hash,o.visible_hash,o.source_date,o.shape,f.crosscheck,f.comparison
+ FROM knowledge_forum_observations o LEFT JOIN forum_case_reply_observation f ON f.token=o.token
+ WHERE o.provider=? AND o.thread_id=? AND o.source_revision=? AND o.post_id=? AND o.role='reply_statement'
+ ORDER BY o.id DESC LIMIT 2""",(provider,tid,rev,selected)).fetchall()
+ if len(rows)!=2 or rows[0][0]!=chosen['source_token']:return None
+ current,previous=rows
+ if current[1:4]==previous[1:4]:return None
+ outcomes={'accepted_mentioned','approved_mentioned','rejected_mentioned','denied_mentioned'}
+ administrative={'penalty_correct','penalty_removed','penalty_error','staff_action','review_closed','partial','procedural_review','review_no_violation'}
+ def values(row):
+  token,_,__,date,shape,cross,comp=row
+  if shape!='both' or cross!='same' or forum_detail_exact_band(date,now)=='not_exact':return []
+  result=[]
+  for k,v in c.execute("SELECT kind,value FROM knowledge_forum_facts WHERE token=? ORDER BY kind,value",(token,)):
+   if k=='outcome_phrase_mentioned' and comp=='same_label' and v in outcomes or k=='administrative_statement_mentioned' and v in administrative:
+    result.append(dict(kind=k,value=v))
+  return result
+ return dict(kind='source_date_changed' if current[3]!=previous[3] else 'observed_source_edit',
+             url=chosen['url'],previous_token=previous[0],current_token=current[0],
+             previous_date=previous[3],current_date=current[3],before=values(previous),after=values(current),
+             authority_verified=False,publication_ready=False)
+
 def forum_case_timeline(c,eid,now):
  if not isinstance(eid,str) or not re.fullmatch(r'forum:[1-9][0-9]{0,19}',eid):return None
  tid=eid.split(':',1)[1]
@@ -5715,9 +5768,12 @@ def forum_case_timeline(c,eid,now):
  EXISTS(SELECT 1 FROM knowledge_forum_pair_conflicts pc WHERE pc.token=o.token AND pc.kind='duration_conflict_v1')
  FROM knowledge_forum_observations o LEFT JOIN forum_case_reply_observation f ON f.token=o.token
  WHERE o.provider=? AND o.thread_id=? AND o.source_revision=? AND o.role IN ('original_statement','reply_statement')
- AND o.id=(SELECT max(i.id) FROM knowledge_forum_observations i WHERE i.provider=o.provider AND i.thread_id=o.thread_id AND i.post_id=o.post_id AND i.source_revision=o.source_revision AND i.role=o.role) LIMIT 50""",(provider,tid,rev)).fetchall()
+ AND (o.role<>'original_statement' OR o.post_id=?)
+ AND o.id=(SELECT max(i.id) FROM knowledge_forum_observations i WHERE i.provider=o.provider AND i.thread_id=o.thread_id AND i.post_id=o.post_id AND i.source_revision=o.source_revision AND i.role=o.role)
+ ORDER BY (o.role='original_statement') DESC,(o.role='reply_statement' AND o.post_id=?) DESC,o.source_date DESC,o.id DESC LIMIT 51""",(provider,tid,rev,orig,selected)).fetchall()
+ truncated=len(rows)>50
  timeline=[]
- for pid,role,date,token,shape,cross,comp,family,pair_conflict in rows:
+ for pid,role,date,token,shape,cross,comp,family,pair_conflict in rows[:50]:
   if not re.fullmatch(r'[1-9][0-9]{0,19}',pid) or role=='original_statement' and pid!=orig:continue
   # Only directly observed replies with exact, plausible chronological date.
   ts=editorial_source_stamp(date,now)
@@ -5733,7 +5789,9 @@ def forum_case_timeline(c,eid,now):
  prefix=status.split(' · ')[1].casefold() if ' · ' in status else ''
  prefix_signal={'одобрено':'approved','отказано':'rejected','принято':'accepted','отклонено':'rejected','рассмотрено':'reviewed'}.get(prefix,'unknown')
  checks=forum_reply_tensions(timeline,prefix_signal)
- return dict(method='forum_case_timeline_v1',thread_closed=closed,listing_prefix_signal=prefix_signal,phase=phase,source_revision=rev,posts=timeline,review_checks=checks,outcome_conflict=bool(checks),authority_verified=False,publication_ready=False)
+ if truncated:checks.append(dict(reason='timeline_truncated',source_tokens=[]))
+ change=forum_selected_reply_change(c,provider,tid,rev,selected,timeline,phase,now)
+ return dict(method='forum_case_timeline_v1',thread_closed=closed,listing_prefix_signal=prefix_signal,phase=phase,source_revision=rev,posts=timeline,review_checks=checks,outcome_conflict=bool(checks),truncated=truncated,selected_reply_change=change,authority_verified=False,publication_ready=False)
 
 FORUM_SUBSTANTIVE_ADMIN=frozenset(('penalty_correct','penalty_removed','staff_action','partial','penalty_error','review_no_violation'))
 def forum_case_editorial_packet(case,now):

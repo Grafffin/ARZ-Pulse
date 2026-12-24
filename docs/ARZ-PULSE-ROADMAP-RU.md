@@ -180,3 +180,7 @@ V7 live 11 current/retained, +3, legacy 3, V7 0; [срез](V7-LIVE-DIAGNOSTICS-
 
 ### 25.12.2026 01:08–01:13 UTC+04 · P06–P09 / R0
 [Отчёт](MASTER-ROADMAP-P06-P09-RU.md): 6 локальных benchmark комбинаций, 20×50 — 1059 SQL reads list, 2400 batch истории; повторяемая сборка SHA20d3b... (65107 bytes), 6 cap guards, blind split с раздельными origins и labels, три отставших fixture восстановлены. 325/325 unittest, 19 standalone PASS, отдельные структурные/packet/replay PASS. R0 локально принят; live stages не проверены, $0. Далее P10.
+
+
+### 25.12.2026 01:13–01:21 UTC+04 · P10–P13
+[Отчёт](MASTER-ROADMAP-P10-P13-RU.md): регистрация не verdict, контроль двух представлений, точное извлечение нескольких мер и единиц (v6_2), приоритет selected reply при >50 и историческая поправка в HTML, local applicable rule version + verified-scope repeat evidence. 72 decisions, 92 quality, 11 brief, K4 13/13, 20 targeted scripts, frozen V7/V8 build check. $0, production не трогали; следующий P14.

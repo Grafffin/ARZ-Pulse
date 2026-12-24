@@ -12,6 +12,9 @@ with tempfile.TemporaryDirectory() as tmp:
  ('Добрый день. Ваша жалоба удовлетворена.','<p>Добрый день.</p><p>Ваша жалоба удовлетворена.</p>','accept'),
  ('Добрый день. Жалоба оставлена без удовлетворения.','<p>Добрый день.</p><p>Жалоба оставлена без удовлетворения.</p>','reject'),
  ('Жалоба принята?','<p>Жалоба принята?</p>',None),
+ ('Жалоба принята. Ждите ответа.','<p>Жалоба принята.</p><p>Ждите ответа.</p>',None),
+ ('Жалоба принята.','<p>Жалоба принята. Ждите ответа.</p>',None),
+ ('Жалоба принята к рассмотрению.','<p>Жалоба принята к рассмотрению.</p>',None),
  ('Если жалоба принята.','<p>Если жалоба принята.</p>',None),
  ('Жалоба не принята.','<p>Жалоба не принята.</p>',None),
  ('Жалоба принята.','<blockquote>Жалоба принята.</blockquote><p>Ждите ответа.</p>',None),
@@ -28,6 +31,15 @@ with tempfile.TemporaryDirectory() as tmp:
   assert (label==m.FORUM_DISPOSITION_LABELS[want]+m.FORUM_LABEL_SUFFIX if want else label not in m.FORUM_REPLY_LABELS),(a,b,label,shape)
  assert ('administrative_statement_mentioned','penalty_correct') in m.forum_statement_literals('Наказание выдано верно.')
  assert ('administrative_statement_mentioned','penalty_removed') in m.forum_statement_literals('Бан снят.')
+ for text in ('Если повторится, получит бан на 30 дней.','Цитата: «Бан на 30 дней.»',
+              'Просили бан на 30 дней.','Не назначен бан на 30 дней.',
+              'В ответе выше написали: бан на 30 дней.'):
+  assert not any(k=='penalty_duration_mentioned' for k,v in m.forum_statement_literals(text)),text
+ assert ('outcome_phrase_mentioned','accepted_mentioned') not in m.forum_statement_literals('Жалоба принята. Ждите ответа.')
+ facts=m.forum_statement_literals('Бан 3 д., мут 30 мин. Пункт 2.10. Пункт 2.1.')
+ assert {'ban:3:days','mute:30:minutes'}=={v for k,v in facts if k=='penalty_duration_mentioned'},facts
+ assert {'2.1','2.10'}=={v for k,v in facts if k=='rule_reference_mentioned'},facts
+
  assert m.forum_listing_closed('Drake · Жалоба: заявление, не доказанный факт · Закрыта')
  assert not m.forum_listing_closed('Drake · Жалоба: заявление, не доказанный факт · Открыта · Закрыта')
  # Newer open complaint must not beat fresh closed complaint.

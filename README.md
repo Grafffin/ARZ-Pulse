@@ -2,7 +2,7 @@
 
 Исследовательская база публичных источников по Arizona RP для будущей новостной редакции и коротких роликов.
 
-**Актуальный статус (25.12.2026, 00:57 UTC+4):** по новой команде владельца разработка возобновлена по [Master Roadmap P00–P69](docs/ARZ-Pulse-Master-Roadmap-RU.md). P00–P09 (R0) локально проверены, P10 следующий. [R0 P06–P09](docs/MASTER-ROADMAP-P06-P09-RU.md). [P02–P05](docs/MASTER-ROADMAP-P02-P05-RU.md). VPS/ADMIN2 не проверены; деплой не выполнялся. [Отчёт R0](docs/MASTER-ROADMAP-P00-P01-RU.md).
+**Актуальный статус (25.12.2026, 00:57 UTC+4):** по новой команде владельца разработка возобновлена по [Master Roadmap P00–P69](docs/ARZ-Pulse-Master-Roadmap-RU.md). P00–P13 локально проверены (R0 закрыт), P14 следующий. [P10–P13](docs/MASTER-ROADMAP-P10-P13-RU.md). [R0 P06–P09](docs/MASTER-ROADMAP-P06-P09-RU.md). [P02–P05](docs/MASTER-ROADMAP-P02-P05-RU.md). VPS/ADMIN2 не проверены; деплой не выполнялся. [Отчёт R0](docs/MASTER-ROADMAP-P00-P01-RU.md).
 
 **[НОВЫЙ handoff: история после смены приоритетов, измерения, тесты, VPS и дальнейший план](docs/PROJECT-HANDOFF-POST-PRIORITIES-2026-12-24-RU.md)**
 

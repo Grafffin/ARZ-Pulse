@@ -623,7 +623,18 @@ def extract_decisions(snapshot):
     for key, row in sorted(prepared.items()):
         post, e, occurrence, subject, raw, visible = row
         posts_by_doc[key] = post
-        raw_spans, visible_spans = _sentences(raw), _sentences(visible)
+        from .normalization import normalized_measure_spans
+        raw_spans = normalized_measure_spans(raw) or _sentences(raw)
+        visible_spans = normalized_measure_spans(visible) or _sentences(visible)
+        # A sentence may look like a verdict while the next sentence states
+        # only registration or an unresolved compound decision. Check both
+        # entire representations, not merely the matching isolated sentence.
+        from .speech_roles import classify_body
+        raw_role=classify_body(raw,post["source_role"])
+        visible_role=classify_body(visible,post["source_role"])
+        blocked_final=raw_role["block_final"] or visible_role["block_final"]
+        if blocked_final:
+            miss("sanction.decision", "ambiguous")
         visible_keys = set(x[0] for x in visible_spans)
         auth = _attested(post, e, occurrence, subject, server, mode, as_of, tokens, attestations, authority_evidence)
         # Multiple temporal clauses can make the currently operative outcome
@@ -633,6 +644,11 @@ def extract_decisions(snapshot):
             miss("sanction.decision", "ambiguous")
         for sentence, a, b in raw_spans:
             parsed = _parse(sentence, post["source_role"])
+            if blocked_final:
+                kept=[x for x in parsed if x[0]!="decision" or x[1]["outcome"] in ("procedural","no_decision")]
+                if kept!=parsed:
+                    miss("sanction.decision", "ambiguous")
+                parsed=kept
             if not parsed:
                 continue
             if sentence not in visible_keys:

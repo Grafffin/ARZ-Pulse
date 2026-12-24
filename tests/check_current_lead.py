@@ -66,10 +66,21 @@ with tempfile.TemporaryDirectory() as tmp:
   assert len(selected)==1 and selected[0]['source_token']==new_token
   return new_token,packet,fragment
  original_token=token
- changed,_,fragment=edit_selected('Жалоба отклонена.')
+ changed,changed_brief,fragment=edit_selected('Жалоба отклонена.')
+ change=changed_brief['forum_case_timeline']['selected_reply_change']
+ assert change['current_token']==changed and change['previous_token']==original_token
+ assert change['before']==[dict(kind='outcome_phrase_mentioned',value='accepted_mentioned')]
+ assert change['after']==[dict(kind='outcome_phrase_mentioned',value='rejected_mentioned')]
+ assert change['authority_verified'] is False
+ assert 'Ответ изменился' in editorial_brief_html(changed_brief)
+
  assert changed!=original_token and 'жалоба отклонена' in fragment and 'жалоба принята' not in fragment
  token,brief,fragment=edit_selected('Жалоба принята.')
  assert token not in (original_token,changed) and 'жалоба принята' in fragment and 'жалоба отклонена' not in fragment
+ change=brief['forum_case_timeline']['selected_reply_change']
+ assert change['previous_token']==changed and change['current_token']==token
+ assert change['after']==[dict(kind='outcome_phrase_mentioned',value='accepted_mentioned')]
+
  repeated,brief,fragment=edit_selected('Жалоба принята.')
  assert repeated==token and 'жалоба принята' in fragment
  for patch in [dict(forum_recheck_pending=True),dict(verification='conflict'),dict(truncated_sources=True)]:

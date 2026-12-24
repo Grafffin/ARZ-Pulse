@@ -742,11 +742,18 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
     'partial_and_rejected':'Есть упоминания о частичном удовлетворении и отказе.',
     'representation_mismatch':'В тексте ответа или его HTML-версии обнаружены несовместимые формулировки.',
     'duration_representation_mismatch':'В двух представлениях одного сообщения указаны разные сроки наказания. Проверьте первоисточник.',
+    'timeline_truncated':'Хронология показана не полностью. Есть дополнительные сообщения, результат требует проверки.',
     'thread_status_changed':'Статус темы изменился между проверками.'}
    for check in case.get('review_checks',[]):
     if check['reason'] not in labels:continue
     links=[safe_link(p['url'],('Исходное заявление от ' if p['role']=='original_statement' else 'Ответ от ')+p['source_date']) for p in case['posts'] if p['source_token'] in check['source_tokens']]
     page+='<p>'+E(labels[check['reason']])+' '+' · '.join(links)+'</p>'
+  change=case.get('selected_reply_change')
+  if change:
+   labels={'accepted_mentioned':'жалоба принята','approved_mentioned':'жалоба одобрена','rejected_mentioned':'жалоба отклонена','denied_mentioned':'отказано','penalty_correct':'наказание названо обоснованным','penalty_removed':'упомянуто снятие наказания','penalty_error':'наказание названо ошибочным','staff_action':'упомянуты меры в отношении администратора','review_closed':'рассмотрено','partial':'частичное решение','procedural_review':'процедурный статус','review_no_violation':'нарушений не выявили'}
+   def fmt(rows):return ', '.join(labels[x['value']] for x in rows if x.get('value') in labels) or 'Однозначная формулировка не выделена'
+   page+='<section class=warning><h2>Ответ изменился</h2><p class=meta>Два наблюдения одного поста. Предыдущий текст не сохранён; ссылка ведёт на текущий первоисточник. Это не подтверждённый окончательный пересмотр.</p>'
+   page+='<p><b>Было (наблюдение):</b> '+E(fmt(change['before']))+'</p><p><b>Стало (наблюдение):</b> '+E(fmt(change['after']))+'</p><p>'+safe_link(change['url'],'Открыть текущий ответ')+'</p></section>'
   page+='<section><details><summary>Хронология наблюдавшихся сообщений темы</summary><p class=meta>Это отдельные утверждения источников, а не установленное нарушение или окончательный вердикт. Полномочия автора не подтверждены.</p>'
   page+='<p class=badge>'+('Тема закрыта' if case['thread_closed'] else 'Тема не подтверждена закрытой')+'</p>'
   prefix={'approved':'Одобрено','accepted':'Принято','rejected':'Отказано / отклонено','reviewed':'Рассмотрено'}.get(case['listing_prefix_signal'])

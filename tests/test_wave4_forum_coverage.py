@@ -9,7 +9,7 @@ with tempfile.TemporaryDirectory() as d:
  for title,expected in [('RUSSIA ONLINE! My first day','other'),('Россия Онлайн новый путь','other'),('Rob Run марафон','other'),('ROBLOX','other'),('Arizona RP против Russia Online','arizona'),('Arz vs Roblox','other'),('Фарм 10кк','unknown')]:
   assert m.video_game_scope(title)==expected,(title,m.video_game_scope(title))
  key=m.DATA/'youtube-api.key';key.write_text('a'*32);key.chmod(0o600);m.external_yt_enable(True)
- assert len(m.EXT_YT_CHANNELS)==62 and len(m.EXT_YT_WAVE4)==4
+ assert len(m.EXT_YT_CHANNELS)==68 and len(m.EXT_YT_WAVE4)==4
  with m.external_yt_db() as c:c.executemany("UPDATE channel_discovery SET next_due=? WHERE candidate=?",[(now+86400,n) for n in (*m.EXT_YT_DISCOVERY,*m.EXT_YT_BATCH_CANDIDATES) if n not in m.EXT_YT_WAVE4])
  wave=m.EXT_YT_WAVE4;vc=['UC'+'a'*22,'UC'+'b'*22];existing=next(iter(m.EXT_YT_CHANNELS));calls=[]
  def req(method,params,key):

@@ -270,6 +270,7 @@ def editorial_table(rows,total,page,filters,hidden,video_links=None,servers=(),d
    href=E('/?'+urllib.parse.urlencode(dict(page='editorial',focus=focus,fresh=fresh)))
    border='#7ea9fa' if filters['focus']==focus and filters['fresh']==fresh else '#30394c'
    out+=f'<a href="{href}" style="display:block;text-decoration:none;padding:12px;border:1px solid {border};border-radius:8px;background:#1a202c;color:#e8edf7"><small>{E(label)}</small><div style="font-size:25px;font-weight:650">{int(desk.get(key,0))}</div></a>'
+  out+=f'<a href="/editorial-official-tg" style="display:block;text-decoration:none;padding:12px;border:1px solid #30394c;border-radius:8px;background:#1a202c;color:#e8edf7"><small>Официальные объявления TG · 7 дней</small><div style="font-size:25px;font-weight:650">{int(desk.get("official_tg",0))}</div></a>'
   out+='</div></div>'
  out+='<div class=panel><form method=get class=toolbar><input type=hidden name=page value=editorial>'
  out+=f'<input name=q value="{E(filters["q"])}" placeholder="Тема, сервер, ID события">'+choose('focus',[('all','Все карточки'),('signals','Есть основания для проверки'),('concrete','Конкретные основания · 7 дней'),('yt_refs','Точные ссылки из YouTube'),('unchecked','Первичная проверка'),('conflicts','Конфликты'),('related','Связанные истории'),('dirty','Пересборка данных')])+choose('kind',[('all','Все типы')]+list(kinds.items()))+choose('state',[('all','Все статусы')]+list(states.items()))+choose('verification',[('all','Любая проверка')]+list(verifications.items()))+choose('server',[('','Все серверы')]+[(v,v) for v in servers])+choose('sort',[('priority','По редакционному приоритету'),('updated','Недавно обнаруженные')])+choose('fresh',[('all','Любая дата'),('day','Последние сутки'),('week','Последняя неделя'),('archive','Старые источники'),('unknown','Дата неизвестна')])+'<button>Поиск</button><a class=action href="/?page=editorial">Сброс</a></form>'
@@ -479,6 +480,34 @@ def editorial_brief_html(brief,csrf=None,related_options=None,find=''):
  page+='</section><footer>Бриф сформирован локально, без моделей и отправки данных сторонним службам. Отметки подтверждения источников относятся к этой ревизии.</footer></main></body></html>'
  return page
 
+
+
+def editorial_official_tg_html(result):
+ tags={'all':'Все','update':'Обновления','operations':'Работа сервера','event':'События','economy':'Экономика / предметы','other':'Другое'}
+ def href(topic,p=1,days=None):
+  return E('/editorial-official-tg?'+urllib.parse.urlencode(dict(topic=topic,p=p,days=days or result['window_days'])))
+ page="""<!doctype html><html lang="ru"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ARZ Pulse · Официальные объявления</title><style>
+ *{box-sizing:border-box}body{margin:0;background:#10131a;color:#e8edf7;font:15px system-ui;line-height:1.55}main{max-width:980px;padding:24px;margin:auto}a{color:#a7c5ff}a.button{display:inline-block;text-decoration:none;background:#27344e;border:1px solid #465b7b;border-radius:8px;padding:9px 14px}nav{display:flex;flex-wrap:wrap;gap:8px}h1{font-size:clamp(23px,4vw,36px)}h2{font-size:20px}section{border:1px solid #30394c;background:#1a202c;border-radius:13px;padding:18px;margin:14px 0;overflow-wrap:anywhere}.meta{color:#a1aec4;font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.stat{padding:10px;border:1px solid #30394c;border-radius:8px}.stat b{font-size:22px;display:block}.active{border-color:#7ea9fa}article{padding:14px 0;border-bottom:1px solid #30394c}article:last-child{border:0}.tag{display:inline-block;background:#293752;border-radius:20px;padding:2px 8px;margin:2px 5px 2px 0;font-size:12px;color:#c1d5ff} @media(max-width:600px){main{padding:14px}section{padding:14px}}</style><body><main>"""
+ page+='<nav><a class=button href="/?page=editorial">← Редакция</a></nav><h1>Первичные объявления Arizona RP</h1><p class=meta>Отдельная лента из уже собранного официального публичного канала. Темы определены простыми словарями, дата — публикации, а не самого события. Одинаковая формулировка считается один раз. Не публикуется автоматически, проверяйте оригинал.</p>'
+ if not result['available']:return page+'<section>Официальный канал пока не наблюдён в доступной публичной коллекции. Новых запросов не производилось.</section></main></body></html>'
+ page+=f'<nav><a class=button href="{href(result["filter"],days=1)}">За сутки</a><a class=button href="{href(result["filter"],days=7)}">За неделю</a></nav><section><h2>Посты за {result["window_days"]} дн.</h2><p class=meta>Просмотрено локальных записей: {result["scanned"]} · повторов текста: {result["duplicates"]}{" · выборка ограничена 200" if result["truncated"] else ""}. Темы могут пересекаться.</p><div class=grid>'
+ for k,label in tags.items():
+  n=result['unique'] if k=='all' else result['topics'].get(k,0)
+  active=' active' if k==result['filter'] else ''
+  page+=f'<a class="stat{active}" href="{href(k)}"><small>{E(label)}</small><b>{int(n)}</b></a>'
+ page+='</div></section><section><h2>Материалы для проверки</h2>'
+ if not result['items']:page+='<p class=meta>Нет актуальных отобранных записей по фильтру.</p>'
+ for item in result['items']:
+  url=item['url']
+  if not re.fullmatch(r'https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}',url):continue
+  choose=E('/editorial-tg-choose?'+urllib.parse.urlencode(dict(url=url)))
+  page+='<article>'+''.join(f'<span class=tag>{E(tags.get(t,t))}</span>' for t in item['topics'])
+  page+=f'<p><b>{E(item["teaser"] or "Открыть исходное объявление")}</b></p><p class=meta>{E(item["publication_date"])} · ревизия {int(item["revision"])}</p><nav><a target="_blank" rel="noopener noreferrer" href="{E(url)}">Оригинал</a><a href="{choose}">Связать с существующей карточкой</a></nav></article>'
+ total=result['total'];current=result['page'];last=max(1,(total+29)//30)
+ page+=f'</section><nav><span class=meta>Материалов: {total} · страница {current} из {last}</span>'
+ if current>1:page+=f'<a class=button href="{href(result["filter"],current-1)}">← Назад</a>'
+ if current<last:page+=f'<a class=button href="{href(result["filter"],current+1)}">Далее →</a>'
+ return page+'</nav></main></body></html>'
 
 def editorial_youtube_citation_html(result):
  labels={'matched':'Есть текущая карточка','thread_not_in_ledger':'Тема пока вне базы событий','post_not_in_ledger':'Неизвестный пост — нужна проверка темы','event_blocked':'Карточка требует перепроверки','video_stale':'Видеозапись устарела','description_changed':'Описание требует повторной проверки','video_out_of_scope':'Неподходящий или некорректный видеоматериал','citation_invalid':'Некорректная ссылка','video_discarded':'Видео отложено','source_disabled':'Источник отключён'}

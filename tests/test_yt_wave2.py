@@ -8,7 +8,7 @@ with tempfile.TemporaryDirectory() as d:
  k=m.DATA/'youtube-api.key';k.write_text('a'*32);k.chmod(0o600);m.capacity=lambda:True
  now=int(time.time())
  m.external_yt_enable(True)
- assert len(m.EXT_YT_CHANNELS)==62 and len(m.EXT_YT_WAVE2)==11
+ assert len(m.EXT_YT_CHANNELS)==68 and len(m.EXT_YT_WAVE2)==11
  with m.external_yt_db() as c:
   c.executemany("UPDATE channel_discovery SET next_due=? WHERE candidate=?",[(now+86400,n) for n in (*m.EXT_YT_DISCOVERY,*m.EXT_YT_BATCH_CANDIDATES) if n not in m.EXT_YT_WAVE2])
  vids=[v for method,v in m.EXT_YT_WAVE2.values() if method=='video']

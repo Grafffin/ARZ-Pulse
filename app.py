@@ -60,6 +60,12 @@ EXT_YT_INTERVALS.update({cid:3600 for cid in EXT_YT_WAVE4_CHANNELS})
 EXT_YT_WAVE5_CHANNELS={'UCMue2XRlD21o5ARH7rAYQzg':'Arizona RP Christmas','UCSWO5e0-qSCagNoUZVdjKnw':'Fasty','UCEUKU0O5xb_iU0lY7p5mhEQ':'Jeezly','UCAX49n0MD3_zlNdyUykGEkQ':'Дядя Ярик'}
 EXT_YT_CHANNELS.update(EXT_YT_WAVE5_CHANNELS)
 EXT_YT_INTERVALS.update({cid:3600 for cid in EXT_YT_WAVE5_CHANNELS})
+# Wave 7: exact public Arizona samples and channel identities all confirmed live
+# on .65. Six-hour polls add forecast 54 units/day, still below the 2500 guard.
+EXT_YT_WAVE7_CHANNELS={'UCso7DheAFaZm7XEQcF-2cmw':'NEKO — Christmas','UCYwMQrIhEa7uqsHovK71Twg':'Logan&Lans','UCpainYajTSxpTVLCC0nzOtQ':'akioMORI','UCizu0efBNZLvX4pIK_w60ww':'sletuchev','UC0qGrrcGukDkm53Dk7_xBaw':'Визз Кэмптон','UCoLLs2vieXfEQQBH42Mn1Tw':'Maras Cuts — нарезки'}
+EXT_YT_CHANNELS.update(EXT_YT_WAVE7_CHANNELS)
+EXT_YT_INTERVALS.update({cid:21600 for cid in EXT_YT_WAVE7_CHANNELS})
+
 EXT_YT_DISCOVERY={'Pakemaker': ('forHandle', 'pakemakergamechannel'), 'LennyFirst': ('forUsername', 'LennyFirst'), 'Young Seller': ('forHandle', 'YoungSellerSAMP'), 'Smoke Rivero': ('forHandle', 'Smoke_Rivero'), 'Leonardo Toren': ('forHandle', 'yumatoren'), 'Алик Лезгин': ('forHandle', 'alik.lezgin'), 'Рекс?': ('id', 'UC5hQyIjhY8o7Vqxni791log')}
 EXT_WAVE2_VID=re.compile(r'[A-Za-z0-9_-]{11}')
 EXT_WAVE2_CID=re.compile(r'UC[A-Za-z0-9_-]{22}')
@@ -92,7 +98,7 @@ def video_game_scope(title):
  return 'unknown'
 
 
-APP_VERSION='0.13.65'
+APP_VERSION='0.13.66'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -508,7 +514,8 @@ def editorial_desk_counts(now=None):
   editorial_basis_register(c,now)
   row=c.execute(EDITORIAL_SOURCE_CTE+' SELECT '+','.join(v for _,v in counts)+src,(now-86400,)).fetchone()
   external_yt_attach(c); yt_count=editorial_youtube_match_count(c,now)
- return {**{k:int(n or 0) for (k,_),n in zip(counts,row)},'yt_refs':yt_count}
+  official=editorial_official_tg_desk(c,now,include_items=False)
+ return {**{k:int(n or 0) for (k,_),n in zip(counts,row)},'yt_refs':yt_count,'official_tg':official['unique']}
 def editorial_rows(query):
  kind=query.get('kind',['all'])[0];kind=kind if kind in ('auction','complaint','official_update','secondary_change') else 'all'
  state=query.get('state',['all'])[0];state=state if state in ('new','review','dismissed') else 'all'
@@ -683,6 +690,55 @@ def editorial_public_tg_peers(c):
  # Same exact allowlist policy used for editorial pointers and reverse lookup.
  handles=[name for name, in c.execute("SELECT DISTINCT lower(s.name) FROM sources s JOIN channel_info i ON i.peer=s.peer WHERE i.public_broadcast=1 AND lower(i.username)=lower(s.name) AND s.success>0 ORDER BY lower(s.name) LIMIT 512")]
  return {peer for handle in handles if (peer:=editorial_tg_public_peer(c,handle)) is not None}
+
+# Only the primary project channel verified in the canonical source catalog.
+# Separate read-only intake; never declares a Telegram post a proven event,
+# never creates an editorial record or queries Telegram during a desk read.
+EDITORIAL_OFFICIAL_TG_HANDLE='arizona_rpcom'
+EDITORIAL_OFFICIAL_TG_TOPICS={
+ 'update':r'обновлен|обнова|патч|исправлен|изменени|нововведен|новая механик|новые фишк',
+ 'operations':r'техническ|техработ|перезапуск|сервера? (?:недоступ|работа|открыт)|лаунчер|стабильност',
+ 'event':r'мероприят|ивент|событи|розыгрыш|конкурс|праздник|акци[яию]|стартует|премия',
+ 'economy':r'кейс|крафт|бонус|подар|скидк|набор|промокод|предмет|транспорт|автомобил|payday'
+}
+def editorial_official_tg_tags(text):
+ # Coarse topics, not a parsed statement or a claim about a person.
+ normalized=text.casefold().replace('ё','е')
+ return [k for k,pattern in EDITORIAL_OFFICIAL_TG_TOPICS.items() if re.search(pattern,normalized)] or ['other']
+def editorial_official_tg_teaser(text):
+ # An editorial pointer, not a copy of the message. Strip contact handles,
+ # URLs, e-mail and long numeric tokens before returning a bounded first line.
+ first=next((x for x in text.splitlines() if x.strip()),'')
+ first=re.sub(r'https?://\S+|(?:www\.)\S+|[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|@[A-Za-z0-9_]+','',first,flags=re.I)
+ first=re.sub(r'(?<!\w)(?:\+?\d[\s().-]*){8,}(?!\w)','',first)
+ first=' '.join(first.split())
+ return (first[:110].rstrip()+'…') if len(first)>110 else first
+def editorial_official_tg_desk(c,now,days=7,topic='all',page=1,include_items=True):
+ if days not in (1,7) or topic not in ('all','other',*EDITORIAL_OFFICIAL_TG_TOPICS) or type(page) is not int or not 1<=page<=100000:raise ValueError('bad official desk filter')
+ handle=EDITORIAL_OFFICIAL_TG_HANDLE
+ peer=editorial_tg_public_peer(c,handle)
+ empty=dict(available=peer is not None,window_days=days,scanned=0,unique=0,duplicates=0,topics={},truncated=False,total=0,page=1,filter=topic,items=[],publication_ready=False,human_review_required=True)
+ if peer is None:return empty
+ # Bounded by one observed public source and seven-day window. Exact current
+ # revision, tombstones removed. No original text copied to ledger or export.
+ rows=c.execute("""SELECT m.id,m.ts,substr(m.text,1,16000),coalesce(l.revision,1)
+ FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+ WHERE m.chat=? AND m.ts BETWEEN ? AND ? AND coalesce(l.deleted,0)=0
+ AND length(m.text) BETWEEN 1 AND 16000
+ ORDER BY m.ts DESC,m.id DESC LIMIT 201""",(peer,now-days*86400,now)).fetchall()
+ seen=set();counts={};items=[];duplicates=0
+ for mid,ts,text,rev in rows[:200]:
+  if type(mid) is not int or not 1<=mid<=2**31-1 or type(ts) is not int or type(rev) is not int or not 1<=rev<=2**31-1 or not isinstance(text,str) or not text.strip():continue
+  signature=hashlib.sha256(' '.join(text.casefold().split()).encode()).digest()
+  if signature in seen:duplicates+=1;continue
+  seen.add(signature);tags=editorial_official_tg_tags(text)
+  for tag in tags:counts[tag]=counts.get(tag,0)+1
+  if topic!='all' and topic not in tags:continue
+  if include_items:items.append(dict(url='https://t.me/'+handle+'/'+str(mid),publication_date=datetime.datetime.fromtimestamp(ts,datetime.timezone.utc).isoformat(),revision=rev,topics=tags,teaser=editorial_official_tg_teaser(text)))
+ count=len(items) if include_items else len(seen) if topic=='all' else counts.get(topic,0)
+ page=min(page,max(1,(count+29)//30))
+ return {**empty,'scanned':min(200,len(rows)),'unique':len(seen),'duplicates':duplicates,'topics':counts,'truncated':len(rows)>200,'total':count,'page':page,'items':items[(page-1)*30:page*30] if include_items else []}
+
 def editorial_tg_current(c,handle,peer,mid,now):
  if editorial_tg_public_peer(c,handle)!=peer:return None
  row=c.execute("""SELECT m.ts,coalesce(l.revision,1) FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
@@ -3305,6 +3361,7 @@ class Panel(BaseHTTPRequestHandler):
     forum_listing_sizes=forum_listing_size_summary(c)
     external_timing=forum_queue['timing']
     editorial_concrete=editorial_concrete_counts(c,int(time.time()))
+    official_tg=editorial_official_tg_desk(c,int(time.time()),include_items=False);official_tg.pop('items',None)
     scope_conflicts=c.execute("SELECT count(*) FROM editorial_events WHERE verification='conflict' AND instr(scope,', ')>0").fetchone()[0]
     scope_checks=dict(c.execute('SELECT state,count(*) FROM forum_scope_checks GROUP BY state'))
     manual_video_counts=dict(c.execute('SELECT state,count(*) FROM manual_video_links GROUP BY state'))
@@ -3334,9 +3391,24 @@ class Panel(BaseHTTPRequestHandler):
      FROM (SELECT * FROM main.external_entries UNION ALL SELECT * FROM yt.external_entries) e LEFT JOIN (SELECT * FROM main.video_review UNION ALL SELECT * FROM yt.video_review) r ON r.provider=e.provider AND r.remote_id=e.remote_id
      WHERE e.provider IN ('rutube','youtube') AND (e.provider<>'youtube' OR e.last_seen>=?)""",(int(time.time())-EXT_YT_TTL,)).fetchone()
    yc=external_yt_counts(); ext=[(*r[:5],yc.get(r[0],r[5])) for r in ext]
-   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'external_timing':external_timing,'editorial_concrete_week':editorial_concrete,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
+   payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'external_timing':external_timing,'editorial_concrete_week':editorial_concrete,'editorial_official_tg':official_tg,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
+  if urllib.parse.urlsplit(self.path).path=='/editorial-official-tg':
+   try:
+    q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=4)
+    if set(q)-{'days','topic','p','format'} or any(len(v)!=1 for v in q.values()):raise ValueError()
+    days=q.get('days',['7'])[0];raw=q.get('p',['1'])[0]
+    if days not in ('1','7') or not re.fullmatch(r'[1-9][0-9]{0,5}',raw):raise ValueError()
+    with db() as c:
+     c.execute('BEGIN')
+     result=editorial_official_tg_desk(c,int(time.time()),int(days),q.get('topic',['all'])[0],int(raw))
+   except ValueError:self.send_error(400);return
+   if q.get('format',['html'])[0]=='json':payload=json.dumps(result,ensure_ascii=False,indent=2).encode();mime='application/json; charset=utf-8'
+   else:
+    from panel_ui import editorial_official_tg_html
+    payload=editorial_official_tg_html(result).encode();mime='text/html; charset=utf-8'
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-youtube-citations':
    try:
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=3)

@@ -33,6 +33,30 @@ def canonical(packet):
  new=build_packet(local_event_id=packet['local_event_id'],revision=packet['revision'],kind=p.get('kind'),reason=p.get('gate_reason'),verification=p.get('verification'),topics=p.get('topics'),sources=items,has_video_pointer=p.get('has_video_pointer'),announcement=p.get('announcement'))
  if new!=packet:raise ValueError('packet drift')
  return hashlib.sha256(json.dumps(p,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+# Shared upper bound for every OpenRouter route in this database. Keep
+# lower per-route budgets unchanged. Rolling 24 hours avoids midnight bursts;
+# all unfinished/unknown/overrun charges remain committed until investigated.
+GLOBAL_MODEL_ROLLING_MICRO=1000000
+GLOBAL_MODEL_ROUTES=(('production','reservations','created'),('story_benchmark','story_benchmark_runs','started'),('story_shadow','story_shadow_runs','started'),('forum_benchmark','forum_benchmark_runs','started'),('forum_shadow','forum_shadow_runs','started'))
+def global_model_budget_summary(c,now):
+ day(now)
+ available={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+ routes={};total=0;blocked=False
+ for route,table,start in GLOBAL_MODEL_ROUTES:
+  if table not in available:continue
+  row=c.execute(f"""SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN max(reserved,coalesce(charged,0)) WHEN {start}>=? OR finished>=? THEN coalesce(charged,reserved) ELSE 0 END),0),
+   coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN 1 ELSE 0 END),0),
+   coalesce(sum(CASE WHEN status IN ('unknown','overrun') THEN 1 ELSE 0 END),0) FROM {table}""",(now-86400,now-86400)).fetchone()
+  committed,uncertain,halted=row
+  routes[route]=dict(committed_micro=committed,unsettled_count=uncertain,halted_count=halted)
+  total+=committed;blocked=blocked or bool(uncertain)
+ if 'flags' in available and c.execute("SELECT 1 FROM flags WHERE name='halt'").fetchone():blocked=True
+ return dict(method='rolling_24h_plus_all_unresolved_v1',cap_micro=GLOBAL_MODEL_ROLLING_MICRO,committed_micro=total,available_micro=max(0,GLOBAL_MODEL_ROLLING_MICRO-total),blocked=blocked,routes=routes)
+def global_model_reservation_allowed(c,now,reserve):
+ if type(reserve) is not int or reserve<0:raise ValueError('reservation')
+ state=global_model_budget_summary(c,now)
+ return not state['blocked'] and reserve<=state['available_micro']
+
 class Ledger:
  def __init__(self,path):
   self.path=str(Path(path))
@@ -77,7 +101,7 @@ class Ledger:
      WHEN utc_day=? OR (finished IS NOT NULL AND finished>=?) THEN coalesce(charged,reserved) ELSE 0 END),0) FROM reservations""",
      (d,int(datetime.datetime.fromisoformat(d).replace(tzinfo=datetime.timezone.utc).timestamp()))).fetchone()[0]
    lifetime=c.execute("SELECT coalesce(sum(CASE WHEN status IN ('pending','unknown','overrun') THEN max(reserved,coalesce(charged,0)) ELSE coalesce(charged,reserved) END),0) FROM reservations").fetchone()[0]
-   if total+reserve>DAY_CAP_MICRO or lifetime+reserve>LIFETIME_CAP_MICRO:return None
+   if total+reserve>DAY_CAP_MICRO or lifetime+reserve>LIFETIME_CAP_MICRO or not global_model_reservation_allowed(c,now,reserve):return None
    cur=c.execute("INSERT INTO reservations(event_id,revision,payload_sha,model,stage,utc_day,created,reserved,status) VALUES(?,?,?,?,?,?,?,?,'pending')",(*args,model,stage,d,now,reserve))
    return dict(reservation_id=cur.lastrowid,model=model,stage=stage,payload_sha256=sha,reserved_micro=reserve)
  def settle(self,reservation_id,now,actual_cost=None):

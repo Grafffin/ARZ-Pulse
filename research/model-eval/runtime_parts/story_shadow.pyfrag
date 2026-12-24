@@ -1,0 +1,151 @@
+# === Passive, source-bound bonus interpretation (shadow only) ===
+# Only normalized allowlisted semantic tokens go to the model, never a post,
+# nickname, chat ID, URL or source location. Local validation can veto results.
+STORY_SHADOW_VERSION='bonus_shadow_v1'
+STORY_SHADOW_DAY_MICRO=15000
+STORY_SHADOW_LIFETIME_MICRO=50000
+STORY_SHADOW_MAX_OUTPUT=500
+STORY_SHADOW_INPUT_BOUND=3000
+
+def story_shadow_features(line):
+ if not isinstance(line,str) or not 10<=len(line)<=240:return None
+ clean=line.casefold().replace('ё','е')
+ if clean.rstrip().endswith('?') or re.search(r'\b(?:возможно|вероятно|предположительно|планируем|но|однако|кроме|исключая|сказал[аи]?|спросил[аи]?|цитат[аеуы]|для\s+всех|не\s+для)\b',clean):return None
+ if re.search(r'https?://|www\.|@|\b(?:телефон|почта|паспорт|адрес|ник|логин|пароль|профиль|имя|фамилия)\b|\d{6,}',clean):return None
+ pattern=r'(?<!\w)[xх×]\s*([2-9]|[1-9][0-9])\b|\b(двойн[а-я]*|тройн[а-я]*|четырехкратн[а-я]*|пятикратн[а-я]*|в\s+два\s+раза|в\s+три\s+раза|в\s+четыре\s+раза)\b'
+ mult=list(re.finditer(pattern,clean))
+ if len(mult)!=1:return None # known ambiguity veto; never ask model to choose association
+ if re.search(r'\b(?:или|либо)\b|\b(?:шести|семи|восьми|девяти|десяти)кратн|\bне\s+(?:действует|будет|получ[а-я]*|предостав[а-я]*|дает)',clean):return None
+ hit=mult[0]
+ if re.search(r'\b(?:не|до)\s+$',clean[:hit.start()]):return None
+ value=int(hit[1]) if hit[1] else 2 if hit[2].startswith(('двойн','в два')) else 3 if hit[2].startswith(('тройн','в три')) else 4 if hit[2].startswith(('четырех','в четыре')) else 5
+ if not re.search(r'\b(?:аккаунт[а-я]*|персонаж[а-я]*|игрок[а-я]*|уровн[а-я]*)\b',clean):return None
+ # Semantic allowlist, with order retained. Unknown lexical content is dropped
+ # so named/private identity tokens cannot be forwarded. Negative cues matter.
+ lex=(('account',r'аккаунт[а-я]*'),('registered',r'зарегистрирован[а-я]*'),('older',r'старше|более'),('week',r'недел[а-я]*'),
+  ('ago',r'назад'),('player',r'игрок[а-я]*|персонаж[а-я]*'),('level',r'уровн[а-я]*|lvl'),
+  ('minimum',r'минимум|от|ниже|не\s+ниже'),('not',r'не'),('inactive',r'заходил[а-я]*|входивш[а-я]*|входил[а-я]*'),('day',r'день|дня|дней'),
+  ('bonus',r'бонус[а-я]*|множител[а-я]*'),('condition',r'для|если'),('ten',r'десят[а-я]*'),('seven',r'сем[ьи]'),('limit',r'до'))
+ tokens=[]
+ for label,pat in lex:
+  for m in re.finditer(r'(?<!\w)(?:'+pat+r')(?!\w)',clean):tokens.append((m.start(),label))
+ for m in re.finditer(r'(?<![\w\d])([1-9][0-9]{0,3})(?!\d)',clean):
+  if not hit.start()<=m.start()<hit.end():tokens.append((m.start(),'n:'+m[1]))
+ tokens.append((hit.start(),'multiplier:'+str(value)))
+ words=[x[1] for x in sorted(tokens,key=lambda r:(r[0],r[1]))]
+ if not words or len(words)>40:return None
+ flags={
+  'account_older_than_days':('account' in words and ('older' in words or 'registered' in words) and ('week' in words or 'day' in words)),
+  'level_at_least':('level' in words and ('minimum' in words or '+' in clean)),
+  'inactive_days_mentioned':('inactive' in words and 'not' in words and 'day' in words)}
+ def values_near(anchor,before,after):
+  result=set()
+  for i,w in enumerate(words):
+   if w!=anchor:continue
+   for near in words[max(0,i-before):i+after+1]:
+    if near.startswith('n:'):result.add(int(near[2:]))
+    elif near in ('ten','seven','week'):result.add({'ten':10,'seven':7,'week':7}[near])
+  return result
+ allowed={}
+ if flags['account_older_than_days']:
+  v=values_near('older',1,3)|values_near('registered',0,3)
+  if len(v)==1:allowed['account_older_than_days']=sorted(v)
+ if flags['level_at_least']:
+  v=values_near('level',3,2)
+  if len(v)==1:allowed['level_at_least']=sorted(v)
+ if flags['inactive_days_mentioned']:
+  v=values_near('inactive',0,4)
+  if len(v)==1:allowed['inactive_days_mentioned']=sorted(v)
+ if not allowed:return None
+ allowed_numbers={n for vals in allowed.values() for n in vals}
+ words=[w for w in words if not w.startswith('n:') or int(w[2:]) in allowed_numbers]
+ return dict(words=words,multiplier_hint=value,allowed_values=allowed)
+
+def story_shadow_validate(payload,answer):
+ if not isinstance(payload,dict) or set(payload)!={'lines'} or not isinstance(payload['lines'],list) or not 1<=len(payload['lines'])<=4:raise ValueError('packet')
+ if not isinstance(answer,dict) or set(answer)!={'rules'} or not isinstance(answer['rules'],list) or len(answer['rules'])>len(payload['lines']):raise ValueError('answer')
+ mapping={}
+ for row in payload['lines']:
+  if not isinstance(row,dict) or set(row)!={'ref','features'} or not re.fullmatch(r'L[1-4]',row['ref']):raise ValueError('line')
+  mapping[row['ref']]=row['features']
+ result=[];seen=set()
+ for row in answer['rules']:
+  if not isinstance(row,dict) or set(row)!={'ref','multiplier','conditions'} or row['ref'] not in mapping or row['ref'] in seen:raise ValueError('ref')
+  f=mapping[row['ref']];conditions=row['conditions']
+  if type(row['multiplier']) is not int or row['multiplier']!=f['multiplier_hint'] or not isinstance(conditions,dict) or not conditions:raise ValueError('multiplier')
+  if set(conditions)!=set(f['allowed_values']) or any(type(v) is not int or v not in f['allowed_values'][k] for k,v in conditions.items()):raise ValueError('unsupported or incomplete condition')
+  seen.add(row['ref']);result.append(dict(ref=row['ref'],multiplier=row['multiplier'],conditions=conditions))
+ return result
+
+def story_shadow_model(c):
+ summary=story_benchmark_summary(c)
+ if summary['state']!='complete':return None
+ # A known ambiguity is prefiltered, but any other critical miss is not
+ # allowed. Pilot quality threshold only, never automatic fact promotion.
+ eligible=[]
+ for run in summary['runs']:
+  score=run.get('score') or {}
+  failures=set(score.get('failed',[]));critical=score.get('critical_errors')
+  if run['status']=='scored' and score.get('schema_ok') and score.get('correct',0)>=21 and (critical==0 or critical==1 and 'ambiguous.rules' in failures):
+   eligible.append(run)
+ if not eligible:return None
+ return min(eligible,key=lambda r:(r['score']['critical_errors']-int('ambiguous.rules' in r['score']['failed']),-r['score']['correct'],r['charged_micro']))['model']
+
+class StoryShadowTransport:
+ def __init__(self,key):self._key=key
+ def __call__(self,model,payload):
+  if model not in STORY_BENCH_MODELS:raise ValueError('route')
+  messages=[{'role':'system','content':'Interpret ordered normalized game-bonus evidence tokens. Return JSON {"rules":[{"ref":"L1","multiplier":3,"conditions":{"account_older_than_days":7}}]}. Only supplied refs, exactly matching multiplier_hint and allowed_values for each named condition. Do not guess a condition, return empty list when unclear. Proposals for human review, no publication.'},{'role':'user','content':json.dumps(payload,separators=(',',':'),ensure_ascii=False)}]
+  if len(json.dumps(messages,ensure_ascii=False).encode())>STORY_SHADOW_INPUT_BOUND:raise ValueError('input bound')
+  req=urllib.request.Request('https://openrouter.ai/api/v1/chat/completions',data=json.dumps(dict(model=model,messages=messages,max_tokens=STORY_SHADOW_MAX_OUTPUT,
+   provider={'data_collection':'deny','require_parameters':True,'max_price':{**STORY_BENCH_MODELS[model],'request':0}},
+   response_format={'type':'json_object'},usage={'include':True},reasoning={'effort':'low','exclude':True})).encode(),
+   headers={'Authorization':'Bearer '+self._key,'Content-Type':'application/json'},method='POST')
+  with urllib.request.build_opener(NoRedirect()).open(req,timeout=30) as r:raw=r.read(64001)
+  if len(raw)>64000:raise ValueError('response cap')
+  obj=json.loads(raw,parse_float=Decimal);cost=obj.get('usage',{}).get('cost')
+  if cost is None:raise ValueError('cost')
+  micro(cost);choice=obj['choices'][0];answer=None
+  if choice.get('finish_reason')=='stop':
+   try:answer=json.loads(choice['message']['content'])
+   except (ValueError,TypeError,KeyError):pass
+  return answer,cost
+
+def story_shadow_once(path,key,candidate,current,now,transport=None):
+ # Local-only source references are retained in private ledger, never sent.
+ if not candidate:return 'no_candidate'
+ doc,token,payload=candidate['doc'],candidate['token'],candidate['payload']
+ digest=hashlib.sha256(json.dumps(payload,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+ with sqlite3.connect(path,timeout=10) as c:
+  c.execute("""CREATE TABLE IF NOT EXISTS story_shadow_runs(version TEXT,doc TEXT,token TEXT,payload_sha TEXT,model TEXT,reserved INTEGER,status TEXT,charged INTEGER,suggestions TEXT,utc_day TEXT,started INTEGER,finished INTEGER,PRIMARY KEY(version,doc,token,payload_sha))""")
+  model=story_shadow_model(c)
+  if not model:return 'benchmark_not_eligible'
+  c.execute('BEGIN IMMEDIATE')
+  if c.execute("SELECT 1 FROM story_shadow_runs WHERE status IN ('pending','unknown','overrun')").fetchone():return 'halted'
+  if c.execute("SELECT 1 FROM story_shadow_runs WHERE version=? AND doc=? AND token=?",(STORY_SHADOW_VERSION,doc,token)).fetchone():return 'already_checked'
+  price=STORY_BENCH_MODELS[model]
+  reserve=int((Decimal(str(price['prompt']))*STORY_SHADOW_INPUT_BOUND+Decimal(str(price['completion']))*STORY_SHADOW_MAX_OUTPUT).to_integral_value(rounding=ROUND_CEILING))
+  total=c.execute("SELECT coalesce(sum(coalesce(charged,reserved)),0),coalesce(sum(CASE WHEN utc_day=? THEN coalesce(charged,reserved) ELSE 0 END),0) FROM story_shadow_runs",(day(now),)).fetchone()
+  if total[0]+reserve>STORY_SHADOW_LIFETIME_MICRO or total[1]+reserve>STORY_SHADOW_DAY_MICRO or not global_model_reservation_allowed(c,now,reserve):return 'budget'
+  c.execute("INSERT INTO story_shadow_runs VALUES(?,?,?,?,?,?,'pending',NULL,NULL,?,?,NULL)",(STORY_SHADOW_VERSION,doc,token,digest,model,reserve,day(now),now))
+ if current(doc)!=candidate:
+  with sqlite3.connect(path,timeout=10) as c:c.execute("UPDATE story_shadow_runs SET status='stale',charged=0,finished=? WHERE version=? AND doc=? AND token=? AND payload_sha=?",(int(time.time()),STORY_SHADOW_VERSION,doc,token,digest))
+  return 'stale'
+ try:
+  answer,cost=(transport or StoryShadowTransport(key))(model,payload);charge=micro(cost)
+ except Exception:
+  with sqlite3.connect(path,timeout=10) as c:c.execute("UPDATE story_shadow_runs SET status='unknown',finished=? WHERE version=? AND doc=? AND token=? AND payload_sha=?",(int(time.time()),STORY_SHADOW_VERSION,doc,token,digest))
+  return 'unknown'
+ status='overrun' if charge>reserve else 'stale' if current(doc)!=candidate else 'invalid';out=None
+ if status=='invalid':
+  try:out=story_shadow_validate(payload,answer);status='proposal' if out else 'abstained'
+  except (TypeError,ValueError,KeyError):pass
+ with sqlite3.connect(path,timeout=10) as c:c.execute("UPDATE story_shadow_runs SET status=?,charged=?,suggestions=?,finished=? WHERE version=? AND doc=? AND token=? AND payload_sha=?",
+  (status,charge,json.dumps(out),int(time.time()),STORY_SHADOW_VERSION,doc,token,digest))
+ return status
+
+def story_shadow_summary(c):
+ if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='story_shadow_runs'").fetchone():return dict(states={},charged_micro=0,unsettled_micro=0,selected_model=story_shadow_model(c))
+ return dict(states=dict(c.execute("SELECT status,count(*) FROM story_shadow_runs GROUP BY status")),
+  charged_micro=c.execute("SELECT coalesce(sum(charged),0) FROM story_shadow_runs").fetchone()[0],
+  unsettled_micro=c.execute("SELECT coalesce(sum(reserved),0) FROM story_shadow_runs WHERE charged IS NULL").fetchone()[0],selected_model=story_shadow_model(c))

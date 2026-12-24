@@ -96,3 +96,7 @@ CaseV1 объединяет case_id, revision, server, character_ref, trigger, t
 24.12.2026 12:52–12:54 UTC+04 — C0, base `960b54a7aa374a56b6e02c4aba4ac9aab8e1dfeb`: [Signal/Event контракт](../contracts/SIGNAL-EVENT-V1-RU.md), schema Signal/Engagement/Event, 4 позитивных + 6 негативных структурных примеров PASS; K0 baseline коротких сигналов и смены lead подтверждён. $0, без production. Следующие независимые A1/B1/Q1 на pinned контракте, C1 интеграция и сравнение. Критерии semantic replay не заменять структурными тестами.
 
 24.12.2026 12:54–13:00 UTC+04 — C1, base `f9334d03ae88c4e72321c9e6f0952315cf43dd18`: [стенд радара](../radar_v1/README.md), A1 21/21, B1 24/24, 12/12 Q1 actual synthetic replays (20 steps), 0 false pairs/duplicate events, eligible alert 1/1, C1 7/7 integration, 33/33 previous target suites plus 9/9 K4; $0. Старый радар 6 коротких → 0, новый fixture с явной связью → 1 research candidate. No live metrics/publish, default-off. Следующий C2: canonical builder and budget/storage safety before new AI or prod.
+
+
+### 24.12.2026 13:01–13:08 (UTC+4): C2 offline
+Воспроизводимый runtime: 39/39 определений, точный SHA исходного semantic.py, 9 бюджетных проверок, 4 отрицательных проверки сборщика, четыре автономных сценария. Хранение: 35 синтетических тестов; безопасная оценка лимита/резервов, gzip и CAS прототип. Production-архиватор пока не заменён; требуются общий резерв писателей и дисковые crash/restore-тесты. $0, без деплоя. [Отчёт C2](OPUS-C2-RUNTIME-STORAGE-RU.md). Далее B2/E1.

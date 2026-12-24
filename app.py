@@ -690,7 +690,7 @@ def editorial_diagnostics(c,now):
   finished_current_enabled=reply_total,reply_first_blocker=dict(blockers),
   concrete=concrete,editorial_gate_reasons=reasons,unrecognized_reply_shapes=dict(unrecognized_shapes),unrecognized_reply_dates=dict(unrecognized_dates),
   official={k:official[k] for k in ('available','availability_reason','observation_recorded','unique','truncated','model_lifecycle')},
-  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),closed_reply_content=forum_closed_reply_content_summary(c,now),forum_primary_quality=forum_primary_quality(c),visible_packet_summary=editorial_visible_packet_summary(c,now),official_help_poll=official_help_poll_summary(c,now),official_help_listing=dict(c.execute('SELECT source_id,body_count FROM official_help_ingest_state')),official_help_shapes=dict(c.execute('SELECT h.shape,count(*) FROM official_help_evidence h JOIN external_entries e ON e.provider=\'official_help\' AND e.remote_id=h.article_id AND e.revision=h.revision GROUP BY h.shape')),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),forum_shadow_v7=forum_shadow_v7_summary(c,now),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
+  forum_reply_alternates=dict(c.execute("SELECT state,count(*) FROM forum_reply_alternates GROUP BY state")),forum_case_reply=forum_case_reply_summary(c),closed_reply_content=forum_closed_reply_content_summary(c,now),forum_primary_quality=forum_primary_quality(c),visible_packet_summary=editorial_visible_packet_summary(c,now),official_help_poll=official_help_poll_summary(c,now),official_help_listing=dict(c.execute('SELECT source_id,body_count FROM official_help_ingest_state')),official_help_shapes=dict(c.execute('SELECT h.shape,count(*) FROM official_help_evidence h JOIN external_entries e ON e.provider=\'official_help\' AND e.remote_id=h.article_id AND e.revision=h.revision GROUP BY h.shape')),auction_result_representations=dict(c.execute("SELECT v.representation,count(*) FROM auction_result_evidence v JOIN auction_checks a ON a.post_id=v.post_id AND a.revision=v.revision GROUP BY v.representation")),forum_versions=forum_listing_versions_summary(c),fair_queue=forum_detail_fair_summary(c,now),knowledge=knowledge_official_summary(c),forum_knowledge=knowledge_forum_summary(c),forum_shadow_v7=forum_shadow_v7_summary(c,now),forum_shadow_v8=forum_shadow_v8_summary(c,now),stories=dict(c.execute('SELECT state,count(*) FROM knowledge_story_candidates GROUP BY state')),story_desk_visible=len(knowledge_story_desk(c,now)),historical_revision_causes='not_recoverable_before_instrumentation',publication_ready=False)
 
 EDITORIAL_FOCUS={
  'concrete':EDITORIAL_CONCRETE,
@@ -5232,6 +5232,213 @@ def forum_shadow_v7_summary(c,now):
   totals['recent_with_additional']+=bool(extra and band=='recent')
  return dict(enabled=forum_shadow_v7_enabled(),available=True,version='forum_k1_shadow_v7',current_observations=min(1000,len(rows)),pilot_limit=FORUM_SHADOW_V7_MAX_ROWS,retained_shadow_rows=c.execute('SELECT count(*) FROM knowledge_forum_shadow_v7').fetchone()[0],truncated=len(rows)>1000,roles=dict(roles),dates=dict(dates),totals=dict(totals),authority_verified=False,publication_ready=False)
 
+# V8 is an offline, default-disabled paired candidate experiment.
+# BEGIN GENERATED FORUM V8 SHADOW (build_embed.py)
+# Canonical selected-source SHA256: 7b5888822c19c9b8b57259d2e21411ac9f812424f947eef9fecf6ef3d7ed0c79
+def _forum_v8_embedded():
+ if hasattr(_forum_v8_embedded,'_cache'):return _forum_v8_embedded._cache
+ import copy, hashlib, re
+ from bisect import bisect_left
+
+ MAX_BODY = 64000
+
+ PII = re.compile(r"(?:\b(?:https?://|www\.)[^\s]+|\b\S+@\S+|@\w+|\b(?:телефон|паспорт|адрес проживания|реальное имя|настоящее имя)\b)", re.I)
+
+ REPORTED_HEADING = re.compile(r"(?i)\b(?:сказал[аи]?|написал[аи]?|цитат[ауы]|сообщил[аи]?|ответил[аи]?|вопрос|пример|шаблон)\b[^:\n]{0,80}:")
+
+ def _quote_intervals(text):
+     """Mask explicit quotation and hidden markup; malformed markers fail closed."""
+     intervals = []
+     # We accept two plain/visible representations only. Treat any markup as
+     # an unsupported representation rather than accidentally matching hidden text.
+     if re.search(r"<\s*/?\s*[a-z][^>]*>|\[(?:/?quote|/?spoiler|/?code|/?hide)\b", text, re.I):
+         return None
+     opening = {"«": "»", "“": "”", "„": "“", '"': '"'}
+     stack = []
+     for i, ch in enumerate(text):
+         if stack and ch == stack[-1][1]:
+             start, _ = stack.pop()
+             if not stack:
+                 intervals.append((start, i + 1))
+         elif ch in opening:
+             stack.append((i, opening[ch]))
+         elif ch in ("»", "”"):
+             return None
+     return None if stack else intervals
+
+ VERSION="forum_candidate_v8"
+
+ ROLES={"original_statement","reply_statement"}
+
+ MAX_FACTS=48
+
+ UNSAFE=re.compile(r"\b(?:если|возможно|вероятно|предположительно|кажется|думаю|считаю|предполагаю|якобы|по слухам|будет|будут|должен|должна|должны|мог[лаи]?|могут|может|прошу|хочу|почему|сказал[аи]?|написал[аи]?|сообщил[аи]?|ответил[аи]?|цитат[ауы]|ранее|прежде|первоначально|впоследствии|раньше|но|однако|после пересмотра)\b",re.I)
+
+ CORRECTION_CONTEXT=re.compile(r"\b(?:ранее|прежде|первоначально|после пересмотра|решение\s+(?:изменено|отменено|пересмотрено)|исправление|не\s+окончательное)\b",re.I)
+
+ GREETING=re.compile(r"^(?:(?:здравствуйте|добрый день|добрый вечер|доброе утро|приветствую|уважаемый игрок)\s*[,!—:;-]\s*)",re.I)
+
+ RULES=(
+  ("complaint_partial",r"(?:ваша\s+|данная\s+)?жалоб[ау]\s+(?:принята|одобрена|удовлетворена|удовлетворяю)\s+частично"),
+  ("complaint_accepted",r"(?:ваша\s+|данная\s+)?жалоба\s+(?:принята|одобрена|удовлетворена)|по\s+(?:вашей\s+)?(?:жалобе|обращению)\s+принято\s+положительное\s+решение"),
+  ("complaint_rejected",r"(?:ваша\s+|данная\s+)?жалоба\s+(?:отклонена|оставлена\s+без\s+удовлетворения)|в\s+удовлетворении\s+(?:жалобы|обращения)\s+отказано|по\s+(?:вашей\s+)?(?:жалобе|обращению)\s+принято\s+отрицательное\s+решение"),
+  ("sanction_upheld",r"(?:наказание|блокировка|бан)\s+(?:был[ао]?\s+)?(?:выдан[ао]?\s+(?:верно|корректно|правомерно|по правилам)|(?:оста[её]тся|оставлен[ао]?)\s+в\s+силе)"),
+  ("sanction_revoked",r"(?:наказание|блокировка(?:\s+аккаунта)?|бан)\s+(?:был[ао]?\s+)?(?:снят[ао]?|отменен[ао]?|отменён[ао]?|аннулирован[ао]?)|(?:игрок|аккаунт|персонаж)\s+разблокирован[ао]?"),
+  ("sanction_changed",r"(?:срок\s+наказания|наказание|блокировка|бан)\s+(?:был[ао]?\s+)?(?:уменьшен[ао]?|сокращен[ао]?|сокращён[ао]?|изменен[ао]?|изменён[ао]?)"),
+  ("procedure_returned",r"(?:ваша\s+)?жалоба\s+(?:не\s+(?:принята\s+к\s+рассмотрению|соответствует\s+форме)|оформлена\s+(?:неверно|некорректно)|возвращена\s+на\s+(?:доработку|дооформление))|(?:переоформите|оформите)\s+жалобу\s+по\s+форме"),
+  ("no_violation_wording",r"(?:в\s+ходе\s+проверки\s+)?нарушений(?:\s+в\s+действиях\s+администратора)?\s+не\s+(?:обнаружено|выявлено)"),
+  ("evidence_provided_wording",r"(?:администратор\s+)?доказательства\s+(?:были\s+)?(?:предоставлены|приложены|переданы)|администратор\s+(?:предоставил|приложил|передал)\s+доказательства"),
+  ("evidence_missing_wording",r"доказательства\s+(?:отсутствуют|не\s+предоставлены)"),
+  ("appeal_review_wording",r"апелляция\s+(?:находится\s+на\s+рассмотрении|рассматривается|принята\s+к\s+рассмотрению)"),
+ )
+
+ COMPILED=tuple((label,re.compile(r"^(?:"+rx+r")(?=$|[\s]*[,;:—-])",re.I)) for label,rx in RULES)
+
+ SANCTION=re.compile(r"^(?:(?:мне|игроку|персонажу)\s+(?:был[ао]?\s+)?выдан[ао]?\s+(?P<noun>бан|блокировка|мут|деморган|варн)|(?:меня|игрока|персонажа|аккаунт)\s+(?P<verb>забанили|заблокировали|замутили)|(?:игрок|персонаж|аккаунт)\s+(?:был[ао]?\s+)?(?P<past>забанен[ао]?|заблокирован[ао]?|замутен[ао]?)|(?P<bare>бан|блокировка|мут|деморган|варн)\s+(?:был[ао]?\s+)?(?:выдан[ао]?|назначен[ао]?))\s+на\s+(?P<n>[1-9][0-9]{0,5})\s*(?P<u>минут[ауы]?|мин\.?|час(?:а|ов)?|день|дня|дней|сутки|суток|сут\.?)(?=$|[\s,;:—-])",re.I)
+
+ def _segments(text):
+     if not isinstance(text,str) or not 0<len(text)<=MAX_BODY:return []
+     qi=_quote_intervals(text)
+     if qi is None:return []
+     starts=[a for a,_ in qi];spans=[];start=0
+     for i,ch in enumerate(text):
+         if ch not in ".!?;\r\n":continue
+         if ch=="." and i and i+1<len(text) and text[i-1].isdigit() and text[i+1].isdigit():continue
+         if ch=="." and re.search(r"(?i)(?<!\w)п$",text[max(0,i-2):i]) and re.match(r"\s*\d",text[i+1:]):continue
+         spans.append((start,i+1));start=i+1
+     spans.append((start,len(text)))
+     heading=REPORTED_HEADING.search(text)
+     out=[]
+     for a,b in spans:
+         raw=text[a:b];a+=len(raw)-len(raw.lstrip());b-=len(raw)-len(raw.rstrip())
+         if b<=a or b-a>512:continue
+         raw=text[a:b]
+         q=bisect_left(starts,b)-1
+         if q>=0 and a<qi[q][1] or raw.endswith("?") or PII.search(raw) or UNSAFE.search(raw) or heading and heading.start()<b:continue
+         # Strip only punctuation at segment end, not arbitrary suffixes.
+         clean=raw.rstrip(".!;\r\n ")
+         g=GREETING.match(clean)
+         if g:
+             a+=g.end();clean=clean[g.end():]
+         if clean:out.append((clean,a))
+     return out
+
+ def _kind(word):
+     w=word.casefold()
+     if w.startswith(("бан","забан","блокиров","заблокир")):return "ban"
+     if w.startswith(("мут","замут")):return "mute"
+     if w=="деморган":return "jail"
+     if w=="варн":return "warn"
+
+ def extract(text,role):
+     if role not in ROLES:return {}
+     out={}
+     def emit(kind,value,a,b):
+         k=(kind,value)
+         if k not in out and len(out)<MAX_FACTS:out[k]=(a,b,hashlib.sha256(text[a:b].encode()).hexdigest())
+     for part,a in _segments(text):
+         # Do not match a negated decision via a positive prefix. Known
+         # explicitly negative procedural/no-violation/evidence patterns only.
+         neg=bool(re.search(r"\b(?:не|ни)\b",part,re.I))
+         for label,rx in COMPILED:
+             if neg and label not in ("procedure_returned","no_violation_wording","evidence_missing_wording"):continue
+             m=rx.match(part)
+             if m:emit("candidate_clause",label,a,a+m.end());break
+         if not neg:
+             m=SANCTION.match(part)
+             if m:
+                 k=_kind(m["noun"] or m["verb"] or m["past"] or m["bare"]);u=m["u"].casefold()
+                 unit="minutes" if u.startswith("мин") else "hours" if u.startswith("час") else "days"
+                 if k:emit("candidate_sanction_duration",f"{k}:{int(m['n'])}:{unit}",a,a+m.end())
+     return out
+
+ def compare(raw,visible,role):
+     a=extract(raw,role);b=extract(visible,role);agreed=set(a)&set(b)
+     labels={v for k,v in agreed if k=="candidate_clause"}
+     conflicts=({"complaint_accepted","complaint_rejected"}<=labels or {"sanction_upheld","sanction_revoked"}<=labels)
+     facts=[dict(kind=k,value=v,text_span=list(a[(k,v)][:2]),text_sha256=a[(k,v)][2],
+                 visible_span=list(b[(k,v)][:2]),visible_sha256=b[(k,v)][2]) for k,v in sorted(agreed)]
+     return dict(version=VERSION,role=role,candidates=facts,raw_only=len(set(a)-set(b)),visible_only=len(set(b)-set(a)),
+                 conflict=conflicts,correction_context=bool(any(isinstance(t,str) and CORRECTION_CONTEXT.search(t) for t in (raw,visible))),authority_verified=False,publication_ready=False)
+ _forum_v8_embedded._cache=(compare,VERSION)
+ return _forum_v8_embedded._cache
+# END GENERATED FORUM V8 SHADOW
+
+def forum_shadow_v8_enabled():
+ return os.environ.get('ARZPULSE_FORUM_SHADOW_V8')=='local-shadow-v8'
+
+FORUM_SHADOW_V8_MAX_ROWS=512
+def forum_shadow_v8_capacity():
+ try:
+  if not heavy_ok() or shutil.disk_usage(DATA).free<=8*1024**3+256*1024**2:return False
+  size=data_capacity_bytes()
+  return size is not None and size<=5*1024**3-256*1024**2
+ except OSError:return False
+
+def forum_shadow_v8_ingest(c,token,role,raw,visible,now):
+ if not forum_shadow_v8_enabled() or role not in ('original_statement','reply_statement') or not forum_shadow_v8_capacity():return
+ current=c.execute("""SELECT o.source_date FROM knowledge_forum_observations o
+ JOIN external_entries e ON e.provider=o.provider AND e.remote_id=o.thread_id AND e.revision=o.source_revision
+ WHERE o.token=? AND EXISTS(SELECT 1 FROM external_refs r JOIN external_sources s ON s.id=r.source_id AND s.enabled=1
+ WHERE r.provider=e.provider AND r.remote_id=e.remote_id)""",(token,)).fetchone()
+ if not current:return
+ ts=editorial_source_stamp(current[0],now)
+ if not ts or forum_detail_exact_band(current[0],now)=='not_exact' or not now-7*86400<=ts<=now:return
+ c.execute('SAVEPOINT forum_shadow_v8')
+ try:
+  compare,VERSION=_forum_v8_embedded()
+  c.execute("""CREATE TABLE IF NOT EXISTS knowledge_forum_shadow_v8(
+  token TEXT NOT NULL,version TEXT NOT NULL,candidate_count INTEGER NOT NULL,raw_only INTEGER NOT NULL,
+  visible_only INTEGER NOT NULL,conflict INTEGER NOT NULL,correction_context INTEGER NOT NULL,
+  observed INTEGER NOT NULL,PRIMARY KEY(token,version))""")
+  c.execute("""CREATE TABLE IF NOT EXISTS knowledge_forum_shadow_v8_candidates(
+  token TEXT NOT NULL,version TEXT NOT NULL,kind TEXT NOT NULL,value TEXT NOT NULL,
+  text_start INTEGER NOT NULL,text_end INTEGER NOT NULL,text_sha256 TEXT NOT NULL,
+  visible_start INTEGER NOT NULL,visible_end INTEGER NOT NULL,visible_sha256 TEXT NOT NULL,
+  PRIMARY KEY(token,version,kind,value))""")
+  if not c.execute('SELECT 1 FROM knowledge_forum_shadow_v8 WHERE token=? AND version=?',(token,VERSION)).fetchone():
+   if c.execute('SELECT count(*) FROM knowledge_forum_shadow_v8').fetchone()[0]>=FORUM_SHADOW_V8_MAX_ROWS:
+    c.execute('RELEASE forum_shadow_v8');return
+   result=compare(raw,visible,role)
+   c.execute('INSERT INTO knowledge_forum_shadow_v8 VALUES(?,?,?,?,?,?,?,?)',(token,VERSION,len(result['candidates']),result['raw_only'],result['visible_only'],int(result['conflict']),int(result['correction_context']),now))
+   for f in result['candidates']:
+    c.execute('INSERT INTO knowledge_forum_shadow_v8_candidates VALUES(?,?,?,?,?,?,?,?,?,?)',(token,VERSION,f['kind'],f['value'],*f['text_span'],f['text_sha256'],*f['visible_span'],f['visible_sha256']))
+  c.execute('RELEASE forum_shadow_v8')
+ except Exception:
+  c.execute('ROLLBACK TO forum_shadow_v8');c.execute('RELEASE forum_shadow_v8')
+  try:c.execute("INSERT INTO counters VALUES('forum_shadow_v8_error',1) ON CONFLICT(name) DO UPDATE SET value=value+1")
+  except sqlite3.Error:pass
+
+def forum_shadow_v8_summary(c,now):
+ if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='knowledge_forum_shadow_v8'").fetchone():
+  return dict(enabled=forum_shadow_v8_enabled(),available=False,pilot_limit=FORUM_SHADOW_V8_MAX_ROWS,publication_ready=False)
+ has_v7=bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='knowledge_forum_shadow_v7'").fetchone())
+ pair='p.shadow_agreed' if has_v7 else 'NULL'
+ join="LEFT JOIN knowledge_forum_shadow_v7 p ON p.token=v.token AND p.version='forum_k1_shadow_v7'" if has_v7 else ''
+ sql="""SELECT o.role,o.source_date,v.candidate_count,v.raw_only,v.visible_only,v.conflict,v.correction_context,"""+pair+"""
+ FROM knowledge_forum_shadow_v8 v JOIN knowledge_forum_observations o ON o.token=v.token
+ """+join+"""
+ JOIN external_entries e ON e.provider=o.provider AND e.remote_id=o.thread_id AND e.revision=o.source_revision
+ WHERE v.version='forum_candidate_v8' AND o.role IN ('original_statement','reply_statement')
+ AND EXISTS(SELECT 1 FROM external_refs r JOIN external_sources s ON s.id=r.source_id AND s.enabled=1 WHERE r.provider=e.provider AND r.remote_id=e.remote_id)
+ AND o.id=(SELECT max(i.id) FROM knowledge_forum_observations i WHERE i.provider=o.provider AND i.thread_id=o.thread_id AND i.post_id=o.post_id AND i.source_revision=o.source_revision AND i.role=o.role)
+ ORDER BY o.observed DESC LIMIT 1001"""
+ from collections import Counter
+ rows=c.execute(sql).fetchall();totals=Counter();roles=Counter();dates=Counter()
+ for role,date,n,raw,visible,conflict,correction,old in rows[:1000]:
+  roles[role]+=1;ts=editorial_source_stamp(date,now)
+  exact=forum_detail_exact_band(date,now)!='not_exact' and bool(ts)
+  band='recent' if exact and now-7*86400<=ts<=now else 'historical' if exact and ts<now-7*86400 else 'unknown_or_future'
+  dates[band]+=1
+  totals['candidate_count']+=n;totals['with_candidates']+=bool(n)
+  totals['raw_only']+=raw;totals['visible_only']+=visible;totals['conflict_observations']+=conflict;totals['correction_observations']+=correction
+  if old is not None:
+   totals['paired_observations']+=1
+   totals['paired_v8_only']+=bool(n and not old)
+   totals['paired_v7_only']+=bool(old and not n)
+   totals['paired_both']+=bool(old and n)
+ return dict(enabled=forum_shadow_v8_enabled(),available=True,version='forum_candidate_v8',current_observations=min(1000,len(rows)),pilot_limit=FORUM_SHADOW_V8_MAX_ROWS,retained_shadow_rows=c.execute('SELECT count(*) FROM knowledge_forum_shadow_v8').fetchone()[0],truncated=len(rows)>1000,roles=dict(roles),dates=dict(dates),totals=dict(totals),authority_verified=False,publication_ready=False)
+
 def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
  if role not in ('original_statement','reply_statement','auction_result_statement') or provider not in ('forum_thread','forum_candidate','forum_result'):raise ValueError('forum observation role')
  if not all(isinstance(x,str) and re.fullmatch(r'[1-9][0-9]{0,19}',x) for x in (tid,pid)) or type(rev) is not int or rev<=0:return
@@ -5247,7 +5454,9 @@ def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
  new=c.execute("""INSERT OR IGNORE INTO knowledge_forum_observations(provider,thread_id,post_id,source_revision,role,token,shape,text_hash,visible_hash,source_date,observed)
  VALUES(?,?,?,?,?,?,?,?,?,?,?)""",(provider,tid,pid,rev,role,token,shape,*hashes,date,now)).rowcount
  if not new:
-  if text_ok and html_ok:forum_shadow_v7_ingest(c,token,role,raw,visible,now)
+  if text_ok and html_ok:
+   forum_shadow_v7_ingest(c,token,role,raw,visible,now)
+   forum_shadow_v8_ingest(c,token,role,raw,visible,now)
   return token
  if text_ok and html_ok:
   a,b=forum_statement_literals(raw),forum_statement_literals(visible)
@@ -5255,6 +5464,7 @@ def knowledge_forum_ingest(c,provider,tid,pid,rev,role,data,now):
   for kind,val in sorted(a.keys()&b.keys()):
    c.execute("INSERT INTO knowledge_forum_facts VALUES(?,?,?,?,?,?,?,?,?)",(token,kind,val,*a[(kind,val)],*b[(kind,val)]))
   forum_shadow_v7_ingest(c,token,role,raw,visible,now)
+  forum_shadow_v8_ingest(c,token,role,raw,visible,now)
  return token
 
 def knowledge_forum_current(c,eid):

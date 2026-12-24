@@ -140,3 +140,5 @@ Read-only diagnostics работает: 8 свежих наблюдений, leg
 
 ### 24.12.2026 14:06–14:09 UTC+4: M1 local-only semantic windows
 V7 live 11 current/retained, +3, legacy 3, V7 0; [срез](V7-LIVE-DIAGNOSTICS-2026-12-24.md). Эфемерные окна из двух представлений конкретного игрового поста, строгая граница local_only/cloud_eligible=false, masked game alias/ID, проверка current token+digest+locator, enum output, uncertainty/conflict guard. 52/52 decisions, 9 новых tests. [Контракт](M1-LOCAL-SEMANTIC-WINDOWS-RU.md). Нет реальных model calls или production changes; paid route требует отдельного разрешения.
+
+- 24.12 14:12–14:16 UTC+04: V8 paired shadow подготовлен локально, отдельные кандидаты без тела/маршрутизации, default off; 52/52 decision, 47/47 quality, 35/35 collector regression. См. docs/FORUM-V8-PAIRED-SHADOW-RU.md. V7 live неизменён, V8 не деплоился.

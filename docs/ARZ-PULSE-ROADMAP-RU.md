@@ -128,3 +128,7 @@ K1 adapter встроен в app.py воспроизводимым plain-source 
 
 ### 24.12.2026 13:45–13:52 UTC+4: согласованный live V7 shadow
 Владелец разрешил ограниченный пилот и диагностику. Только app.py от точной deployed .112, SHA 4a1b5bfa4b252745e9f5cc085479995e23c92a2ef16a3b2f30318bc60caf1056; backup release-25uwkep2, active/401, остальные 4 SHA прежние. Expiry 25.12 01:44:59 UTC+4 или 512 токенов. $0, нет новых API/моделей/публикаций, routing legacy unchanged. Диагностический fixed-command upgrade готов 39/39 quality tests, владелец получил команду, результат ещё не подтверждён. [Запись выкладки](FORUM-V7-PILOT-DEPLOY-2026-12-24-RU.md). Следом live diagnostics и реальный delta, не выдавать статус health за результат извлечения.
+
+
+### 24.12.2026 13:55–14:00 UTC+4: evidence-bound research plan
+Детерминированные next_checks CaseV1, exact native references и explicit capabilities, внешний сбор default blocked, никаких поисков по нику/реальных профилей. 7/7 research, 9/9 K4, 13/13 adapter replay. 299 настоящих Q2 материалов классифицированы на следующие проверки; 41 закрытый без свежего наблюдавшегося ответа, 41 свежий ответ для повторного уже разрешённого наблюдения, 15 исторических аукционов отложены. Гипотетический 20-task budget, actual requests=0; 47/47 quality. [Отчёт](CASE-FOLLOWUP-PLANNER-RU.md). Live V7 пилот не менялся, диагностика ожидает установки владельцем.

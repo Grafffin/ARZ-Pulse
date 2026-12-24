@@ -241,10 +241,7 @@ def assemble_case(*, metadata, parts, current_tokens, revision=1):
     elif live:state='research';codes=['no_verified_decision']
     else:state='watch';codes=['no_current_claim']
     p['decision']=dict(state=state,reason_codes=codes)
-    p['next_checks']=[]
-    if not actual:p['next_checks'].append(dict(id='check:anchor',kind='verify_anchor',state='due',priority=100,evidence_refs=p['trigger']['evidence_refs'],reason='Сверить утверждение и полномочия на момент решения.'))
-    if unresolved:p['next_checks'].append(dict(id='check:conflict',kind='review_conflict',state='due',priority=95,evidence_refs=[],reason='Разрешить расхождение по источникам.'))
-    if not p['rule_version']:p['next_checks'].append(dict(id='check:rule',kind='compare_rule_at_event',state='blocked',priority=75,evidence_refs=[],reason='Не установлена редакция правила на дату.'))
-    if not p['character_ref'] or not p['character_ref']['game_id']:p['next_checks'].append(dict(id='check:scope',kind='verify_game_scope',state='blocked',priority=70,evidence_refs=[],reason='Не доказан устойчивый игровой идентификатор; не связывать с другими делами.'))
+    from cases.research.plan import research_checks
+    p['next_checks']=research_checks(p,capabilities=("local_index",))
     p['input_digest']=digest({k:v for k,v in p.items() if k not in ('as_of','revision','input_digest')})
     return validate_packet(p,current_tokens)

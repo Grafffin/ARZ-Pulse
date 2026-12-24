@@ -393,6 +393,11 @@
       "sha256": "d045be1c25109d3005bfa85b20daca549591d2f970301f3e4b4d78e4afe5a3a5"
     },
     {
+      "path": "radar_v1/rules/market_extensions.py",
+      "bytes": 12132,
+      "sha256": "ae844e30428b33af583769cc13685404b41a36ae984ab158b6294f418c947d3a"
+    },
+    {
       "path": "radar_v1/rules/observed_readiness.py",
       "bytes": 9281,
       "sha256": "a336e8a47773f05e59f06122d78aabe9a4eba9d8c52b6b31a19f91eeadd9acee"

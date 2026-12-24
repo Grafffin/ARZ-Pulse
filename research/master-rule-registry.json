@@ -664,20 +664,32 @@
       "trigger": "Товар почти исчез из предложений",
       "evidence": "Число уникальных предложений и продавцов против исторического фона, качество снимка",
       "output": "«Снизилось предложение». Не выводить дефицит по пропуску сбора",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_extension_matrix.py",
+        "method": "test_D02_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D03",
       "trigger": "Расширился разрыв между спросом и предложением",
       "evidence": "Синхронные снимки обеих сторон, количество и тип цены",
       "output": "Показать разрыв и глубину. Не обещать заработок",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_extension_matrix.py",
+        "method": "test_D03_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D04",
@@ -700,80 +712,128 @@
       "trigger": "Сильно различаются цены на разных серверах",
       "evidence": "Одинаковый объект, условия обмена, единицы и время сбора",
       "output": "Сравнительная таблица. Несопоставимые экономики разнести",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_extension_matrix.py",
+        "method": "test_D05_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D06",
       "trigger": "У предмета впервые появились цены",
       "evidence": "Проверить дату появления в каталоге, первые независимые наблюдения",
       "output": "Диапазон предложений. Не называть устоявшейся стоимостью",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_extension_matrix.py",
+        "method": "test_D06_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D07",
       "trigger": "Отдельный вариант дороже базового",
       "evidence": "Проверить заточку, уровень, износ, комплект, привязку и модификации",
       "output": "Сравнить одно изменение за раз",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_extension_matrix.py",
+        "method": "test_D07_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D08",
       "trigger": "Появился новый рецепт или обмен ресурсов",
       "evidence": "Версия рецепта, количество, шанс из официальных условий, остатки при неудаче",
       "output": "Стоимость попытки и диапазон сценариев. При неизвестном шансе не считать ожидание",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_extension_matrix.py",
+        "method": "test_D08_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D09",
       "trigger": "Заканчивается сезон обмена жетонов",
       "evidence": "Дата отключения, доступные награды, регион, лимит на аккаунт",
       "output": "Срок и варианты использования, отдельная карточка продления",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_extension_matrix.py",
+        "method": "test_D09_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D10",
       "trigger": "Изменили награду за деятельность или комиссию",
       "evidence": "Сопоставить старые и новые правила для одного действия и условий",
       "output": "Нейтральный расчёт разницы на 1 и 10 операций",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_extension_matrix.py",
+        "method": "test_D10_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D11",
       "trigger": "Редкий транспорт выставлен за необычную сумму",
       "evidence": "ID и модификации, аналоги, подтверждённый статус объявления",
       "output": "Писать «просят», не «продали»",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_extension_matrix.py",
+        "method": "test_D11_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "D12",
       "trigger": "Объём торгов вырос при стабильной цене",
       "evidence": "Только данные исполненных сделок и уникальные ID, убрать повторную выдачу истории",
       "output": "Объём с методикой. При наличии только листингов заменить на «активность предложений»",
-      "state": "inactive",
-      "version": null,
+      "state": "fixture_five_scenarios",
+      "version": "1.0-local",
       "production_enabled": false,
-      "reason": "not activated; verify evidence availability/dependencies before implementation"
+      "reason": "five explicit synthetic scenarios passed; no approved live adapter or source proof",
+      "qualification": {
+        "suite": "tests/replay/test_market_extension_matrix.py",
+        "method": "test_D12_five",
+        "scenarios": 5,
+        "scope": "synthetic_only"
+      }
     },
     {
       "id": "E01",

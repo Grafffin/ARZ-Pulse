@@ -7,7 +7,7 @@ from urllib.parse import urlsplit,parse_qs
 import re
 def read_workspace(app,c,params,now):
     if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0]!=1:raise ValueError("read_only_snapshot")
-    if params.get("section")=="investigations":
+    if params.get("section") in ("investigations","analytics"):
         return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=None,forum_worklist=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None)
     if params.get("section")=="selection":
         from quality.observed_ranking import read_observed_ranking

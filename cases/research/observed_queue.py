@@ -227,6 +227,48 @@ class ObservedQueue:
             if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='observed_cycles'").fetchone():return None
             row=c.execute("SELECT ts,summary FROM observed_cycles ORDER BY seq DESC LIMIT 1").fetchone()
             return dict(ts=row["ts"],summary=json.loads(row["summary"])) if row else None
+    def analytics_snapshot(self,selected_keys,limit=20):
+        """One queue DB read snapshot; current evidence validated separately.
+        Returns internal bounded rows for aggregation; never expose raw JSON
+        result/keys/lease tokens as the analytics response.
+        """
+        if not isinstance(selected_keys,list) or len(selected_keys)>10 or len(set(selected_keys))!=len(selected_keys) or not all(valid_key(k) for k in selected_keys) or type(limit) is not int or not 1<=limit<=50:raise ValueError("analytics_queue_bounds")
+        with self._read() as c:
+            case_count=c.execute("SELECT count(*) FROM (SELECT 1 FROM observed_cases LIMIT ?)",(MAX_CASES+1,)).fetchone()[0]
+            job_count=c.execute("SELECT count(*) FROM (SELECT 1 FROM observed_jobs LIMIT ?)",(MAX_JOBS+1,)).fetchone()[0]
+            log_count=c.execute("SELECT count(*) FROM (SELECT 1 FROM observed_queue_log LIMIT ?)",(MAX_LOG+1,)).fetchone()[0]
+            if case_count>MAX_CASES or job_count>MAX_JOBS or log_count>MAX_LOG:raise QueueLimit("analytics_queue_storage_bound")
+            sample=[dict(r) for r in c.execute("SELECT * FROM observed_cases ORDER BY check_seq DESC,case_key LIMIT ?",(limit,))]
+            combined={r["case_key"]:r for r in sample}
+            if selected_keys:
+                for r in c.execute("SELECT * FROM observed_cases WHERE case_key IN ("+",".join("?" for _ in selected_keys)+")",selected_keys):
+                    combined.setdefault(r["case_key"],dict(r))
+            jobs={};ids=[]
+            for key,row in combined.items():
+                records=[dict(r) for r in c.execute("SELECT id,case_key,generation,revision,fingerprint,operation,priority,state,reason,due,attempts,lease_until,result,updated FROM observed_jobs WHERE case_key=? AND generation=? ORDER BY priority DESC,id LIMIT 12",(key,row["generation"]))]
+                if len(records)>11:raise QueueLimit("analytics_generation_bound")
+                jobs[key]=records;ids.extend(r["id"] for r in records)
+            timing={}
+            if ids:
+                for r in c.execute("""SELECT job_id,min(CASE WHEN state='queued' THEN ts END),max(CASE WHEN state='done' THEN ts END)
+                      FROM observed_queue_log WHERE job_id IN ("""+",".join("?" for _ in ids)+") GROUP BY job_id",ids):
+                    timing[r[0]]=(r[1],r[2])
+            recorded={}
+            for state,count in c.execute("SELECT state,count(*) FROM observed_jobs GROUP BY state"):
+                k=state if state in STATES else "unknown";recorded[k]=recorded.get(k,0)+count
+            latest=None;cycles=None
+            if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='observed_cycles'").fetchone():
+                cycles=c.execute("SELECT count(*) FROM (SELECT 1 FROM observed_cycles LIMIT 1001)").fetchone()[0]
+                if cycles>1000:raise QueueLimit("analytics_cycle_bound")
+                row=c.execute("SELECT ts,summary FROM observed_cycles ORDER BY seq DESC LIMIT 1").fetchone()
+                if row:
+                    try:
+                        summary=json.loads(row["summary"])
+                        latest=dict(ts=row["ts"],summary=summary)
+                    except (ValueError,TypeError):pass
+            return dict(case_count=case_count,job_count=job_count,log_count=log_count,recorded=recorded,
+                        sample_keys=[r["case_key"] for r in sample],combined=combined,jobs=jobs,timing=timing,
+                        last_cycle=latest,cycle_count=cycles)
     def log(self,limit=50):
         if type(limit) is not int or not 1<=limit<=200:raise ValueError("log_limit")
         with self._read() as c:

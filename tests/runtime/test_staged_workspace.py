@@ -54,6 +54,10 @@ try:
    assert "Последний локальный цикл" in request("/editorial-workspace-queue",body=urllib.parse.urlencode(dict(csrf=m.CSRF,action="pilot")).encode())
    cycle=json.loads(request("/editorial-workspace-v1?section=investigations&format=json"))["investigations"]["last_cycle"]["summary"]
    assert cycle["admitted"]==1 and cycle["external_calls"]==0 and not cycle["publication_ready"]
+   analytics=json.loads(request("/editorial-workspace-v1?section=analytics&format=json"))["observed_analytics"]
+   assert analytics["mode"]=="local_fixture_snapshot" and analytics["investigations"]["recorded_case_count"]==2
+   assert analytics["investigations"]["current_completed_local_jobs"]==2 and analytics["cost"]["live_24h_usd"] is None
+   assert not analytics["live_accuracy_known"] and not analytics["publication_ready"]
  with m.db() as c:
   after=tuple(c.execute("SELECT count(*) FROM "+name).fetchone()[0] for name in ("external_entries","editorial_events","knowledge_forum_observations","forum_details"))
   assert before==after and c.execute("PRAGMA integrity_check").fetchone()[0]=="ok"

@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 731655,
-      "sha256": "386344a057b4bff35acca178decbac9b7dfabedd4a69801235f52386a81299c9"
+      "bytes": 731993,
+      "sha256": "494cf74b9473c1183687c076aa36719066d5ec6fb7f805d8c5d52e47636727f8"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -164,8 +164,8 @@
     },
     {
       "path": "cases/research/observed_queue.py",
-      "bytes": 21151,
-      "sha256": "e6d377e84c16f65d91e775b21a0532d848bc338543fc32c0e22029da736f30fc"
+      "bytes": 24674,
+      "sha256": "bf3e428f2c5f24ca061cb78f01a2c86a6679f4863ed8b0e9f583660f5e86ec1e"
     },
     {
       "path": "cases/research/plan.py",
@@ -228,6 +228,11 @@
       "sha256": "63963a51826208c8ba12b72aa62ecea732366d97088ef088cb2f80140f058ffc"
     },
     {
+      "path": "editorial_ui/observed_analytics.py",
+      "bytes": 14527,
+      "sha256": "3a8fb673af53d3bd5340e402b671d8bb7f34f053da571bd13ce64bebfbfd60e4"
+    },
+    {
       "path": "editorial_ui/observed_research_render.py",
       "bytes": 8438,
       "sha256": "f3151f758cb2aa26a5859cd9ae18cc0d9b193359446e8f4e917e856cf2386e18"
@@ -254,8 +259,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 9759,
-      "sha256": "c8bc5d9cf59f356f2a8c36aade7b229374b980f996648b0cd9b212aa024aa24c"
+      "bytes": 9775,
+      "sha256": "78525bced3e01d65a1f4d57a6b675f0ee8522880f8340655156b9b95d3037cb0"
     },
     {
       "path": "editorial_ui/review.py",
@@ -279,8 +284,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 37862,
-      "sha256": "dcde666e8ab743001850bb37a51d05e251d43944cbc1a377c7de6e090c5eb84b"
+      "bytes": 37557,
+      "sha256": "0d1a22b47a7ab3e18aa10d145f1c0c40422aa8cf0ac04b6fa0c76d8a80346f69"
     },
     {
       "path": "events/__init__.py",
@@ -366,6 +371,11 @@
       "path": "quality/lead_view.py",
       "bytes": 3773,
       "sha256": "9fc73612ef1554e5d3b5cf11e761d7b76628dbdddb34bd8427ece7bf9a4d0a4a"
+    },
+    {
+      "path": "quality/observed_analytics.py",
+      "bytes": 14133,
+      "sha256": "25c4d6fd1d79df2504c7dc803e8f693a7704a14257e07b11df1119ce9a172675"
     },
     {
       "path": "quality/observed_ranking.py",

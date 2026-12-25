@@ -17,6 +17,11 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS run (
  id INTEGER PRIMARY KEY CHECK(id=1), cutoff INTEGER NOT NULL, until_ts INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS progress (
+ id INTEGER PRIMARY KEY CHECK(id=1), phase TEXT NOT NULL, changed INTEGER NOT NULL,
+ retry_until INTEGER, error_class TEXT
+);
+CREATE TABLE IF NOT EXISTS progress_count (phase TEXT PRIMARY KEY, n INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS channel (
  handle TEXT PRIMARY KEY, peer INTEGER NOT NULL UNIQUE, offset_id INTEGER NOT NULL DEFAULT 0,
  rows_seen INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
@@ -49,6 +54,17 @@ def begin(db, sources, now):
         else:
             db.execute("INSERT INTO run VALUES(1,?,?)", (now-7*DAY,now))
             db.executemany("INSERT INTO channel(handle,peer) VALUES(?,?)",sources)
+
+def trace(db, phase, error_class=None, retry_until=None):
+    """Small persisted operational counters, no content or account identifiers."""
+    if not re.fullmatch(r"[a-z0-9_]{1,64}",phase):
+        raise ValueError("trace phase")
+    if error_class is not None and not re.fullmatch(r"[A-Za-z0-9_]{1,80}",error_class):
+        error_class="Other"
+    with db:
+        db.execute("INSERT INTO progress VALUES(1,?,?,?,?) ON CONFLICT(id) DO UPDATE SET phase=excluded.phase,changed=excluded.changed,retry_until=excluded.retry_until,error_class=excluded.error_class",
+                   (phase,int(time.time()),retry_until,error_class))
+        db.execute("INSERT INTO progress_count VALUES(?,1) ON CONFLICT(phase) DO UPDATE SET n=n+1",(phase,))
 
 def count_or_none(value):
     return value if type(value) is int and value >= 0 else None
@@ -133,44 +149,65 @@ async def step(db, client, resolve_public, wait_provider, pause_provider, capaci
     No joins, no raw credentials, no network when memory/disk is constrained.
     Returns 'idle'/'capacity'/'floodwait'/page state; caller waits between steps.
     """
+    trace(db,"claim")
     row=claim(db)
     if row is None:
+        trace(db,"idle")
         return "idle",0
     if not capacity():
+        trace(db,"capacity")
         return "capacity",0
     now = int(time.time()) if now is None else now
     handle,peer,offset,seen,attempts=row
     try:
+        trace(db,"public_gate")
         if resolve_public(handle)!=peer:
             mark(db,row,"access_changed",now)
             return "access_changed",0
+        trace(db,"provider_wait_entity")
         await wait_provider()
         if not capacity():
+            trace(db,"capacity")
             return "capacity",0
+        trace(db,"get_entity")
         entity=await client.get_entity(handle)
         if getattr(entity,"broadcast",False) is not True or (getattr(entity,"username",None) or "").lower()!=handle or peer_id(entity)!=peer or resolve_public(handle)!=peer:
             mark(db,row,"access_changed",now)
             return "access_changed",0
+        trace(db,"provider_wait_history")
         await wait_provider()
         if not capacity():
+            trace(db,"capacity")
             return "capacity",0
+        trace(db,"get_history")
         messages=await client.get_messages(entity,limit=PAGE,offset_id=offset)
         if resolve_public(handle)!=peer:
             mark(db,row,"access_changed",now)
             return "access_changed",0
         if not capacity():
+            trace(db,"capacity")
             return "capacity",0
-        return ingest_page(db,row,messages,max(now,int(time.time())))
+        trace(db,"ingest")
+        result=ingest_page(db,row,messages,max(now,int(time.time())))
+        trace(db,"page_saved")
+        return result
     except floodwait_type as exc:
-        pause_provider(max(1,int(exc.seconds))+5)
+        delay=max(1,int(exc.seconds))+5
+        pause_provider(delay)
+        trace(db,"floodwait",type(exc).__name__,int(time.time())+delay)
         return "floodwait",0
-    except Exception:
+    except Exception as exc:
         mark(db,row,"error" if attempts>=2 else "pending",now)
+        trace(db,"error",type(exc).__name__)
         return "error",0
 
 def status(db):
     cutoff,until_ts=db.execute("SELECT cutoff,until_ts FROM run WHERE id=1").fetchone()
-    return {"method":"tg_week_history_v1","cutoff":cutoff,"until_ts":until_ts,
+    p=db.execute("SELECT phase,changed,retry_until,error_class FROM progress WHERE id=1").fetchone()
+    return {"method":"tg_week_history_v1","progress":dict(zip(("phase","changed","retry_until","error_class"),p)) if p else None,
+            "progress_counts":dict(db.execute("SELECT phase,n FROM progress_count")),
+            "attempt_counts":{str(a):n for a,n in db.execute("SELECT attempts,count(*) FROM channel GROUP BY attempts")},
+            "checked_channels":db.execute("SELECT count(*) FROM channel WHERE checked>0").fetchone()[0],"cutoff":cutoff,"until_ts":until_ts,
             "channel_states":dict(db.execute("SELECT state,count(*) FROM channel GROUP BY state")),
             "posts":db.execute("SELECT count(*) FROM post").fetchone()[0],
             "channels":[dict(zip(("handle","state","rows_seen","oldest_ts","newest_ts"),r)) for r in db.execute(

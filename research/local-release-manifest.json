@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 732908,
-      "sha256": "473f4b0dded4c81f8a6503655d6a60f2f9534f9ee6e99a000a19f9d515b7984a"
+      "bytes": 737826,
+      "sha256": "6f07aad6ba186d1f6fd539e99775efccd7112b1c1916866e0bb88e60accc3cd9"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -314,13 +314,13 @@
     },
     {
       "path": "editorial_ui/forum_worklist.py",
-      "bytes": 5685,
-      "sha256": "f5df310c5851448666abfb29ffb440f8ca14c08c007716f2b18a7c0b3571c1ed"
+      "bytes": 6373,
+      "sha256": "a8b07bf67e7df785ccf26b483acbd4670586ac29b844e587a8f0e05a324ecb50"
     },
     {
       "path": "editorial_ui/forum_worklist_render.py",
-      "bytes": 3573,
-      "sha256": "ceeb45b53cf73cb89d17f555ab2bd3f50cec029d453419692a5aa73c611d1c4b"
+      "bytes": 5147,
+      "sha256": "36163ba2e5fa69d87a0997c5554221c3aadcc046750b6d8105f0359f5a1ac572"
     },
     {
       "path": "editorial_ui/investigations.py",

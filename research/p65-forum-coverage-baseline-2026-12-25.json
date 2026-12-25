@@ -1,0 +1,65 @@
+{
+  "schema": "arzpulse_p65_baseline_aggregate.v1",
+  "observed_at": 1798173680,
+  "observed_local": "2026-12-25T08:41:20+04:00",
+  "source": "VPS loopback /healthz/editorial-diagnostics, restricted read-only account",
+  "runtime_app_sha256": "473f4b0dded4c81f8a6503655d6a60f2f9534f9ee6e99a000a19f9d515b7984a",
+  "closed_reply_content": {
+    "method": "selected_closed_reply_coverage_v1",
+    "scanned": 262,
+    "truncated": false,
+    "current_recent": 241,
+    "bands": {
+      "no_known_statement": 56,
+      "formal_closure_only": 133,
+      "explicit_disposition_statement": 2,
+      "literal_context_only": 9,
+      "substantive_administrative_statement": 3,
+      "legacy_not_reobserved": 29,
+      "uncertain_representation": 9
+    },
+    "author_locator_shape_observed": 0,
+    "role_shape_observed": 0,
+    "authority_verified": 0,
+    "extra_requests": 0,
+    "ranked_reply_selections": 99
+  },
+  "forum_primary_quality": {
+    "observed": 238,
+    "body_shapes": {"both": 237, "missing_or_invalid": 1},
+    "last_page_crosscheck": {"missing": 237, "pending": 1},
+    "automatic_extra_requests": 0,
+    "fast_path_enabled": false
+  },
+  "forum_shadow_v7": {
+    "enabled": false,
+    "available": true,
+    "version": "forum_k1_shadow_v7",
+    "current_observations": 347,
+    "pilot_limit": 512,
+    "retained_shadow_rows": 367,
+    "truncated": false,
+    "roles": {"reply_statement": 222, "original_statement": 125},
+    "dates": {"recent": 347},
+    "totals": {"legacy_fact_count": 120, "shadow_fact_count": 6, "additional_fact_count": 5, "raw_only": 0, "visible_only": 0, "conflict_observations": 0, "with_additional": 4, "recent_with_additional": 4},
+    "authority_verified": false,
+    "publication_ready": false
+  },
+  "forum_shadow_v8": {"enabled": false, "available": false, "pilot_limit": 512, "publication_ready": false},
+  "reply_first_blocker": {
+    "unrecognized_outcome": 267, "outside_window": 2, "recognized_text_signal_not_authority_proof": 2,
+    "thread_not_closed": 1, "body_unavailable": 1
+  },
+  "unrecognized_reply_shapes": {"no_recognized_signal": 237, "unknown": 31},
+  "unrecognized_reply_dates": {"exact": 268},
+  "new_provider_requests": 0,
+  "new_model_calls": 0,
+  "new_paid_micro": 0,
+  "publication_ready": false,
+  "notes": [
+    "Distinct denominators: closed selected reply coverage, primary quality, current shadow observations and first blockers are separate.",
+    "Formal closure/procedure is not a verdict, and a candidate clause is not proof of authority.",
+    "Raw reply text not retained in knowledge_forum_observations; historical text cannot be reconstructed from typed metadata.",
+    "V8 has no live observations, pending separate pilot authorization."
+  ]
+}

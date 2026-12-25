@@ -5450,10 +5450,40 @@ def _forum_v8_embedded():
  return _forum_v8_embedded._cache
 # END GENERATED FORUM V8 SHADOW
 
-def forum_shadow_v8_enabled():
- return os.environ.get('ARZPULSE_FORUM_SHADOW_V8')=='local-shadow-v8'
+# P65: an explicitly bounded lease, not a permanent feature flag.
+# Invalid/missing/stale config fails closed. Only public complaint source IDs.
+FORUM_SHADOW_V8_MAX_ROWS=128
+FORUM_SHADOW_V8_MAX_SECONDS=6*3600
+def forum_shadow_v8_lease(now):
+ if os.environ.get('ARZPULSE_FORUM_SHADOW_V8')!='local-shadow-v8-leased-v1':return None
+ raw=os.environ.get('ARZPULSE_FORUM_SHADOW_V8_LEASE','')
+ if not raw or len(raw)>2048:return None
+ def unique_pairs(pairs):
+  out={}
+  for key,value in pairs:
+   if key in out:raise ValueError("duplicate lease key")
+   out[key]=value
+  return out
+ try:lease=json.loads(raw,object_pairs_hook=unique_pairs)
+ except (TypeError,ValueError,RecursionError):return None
+ if not isinstance(lease,dict) or set(lease)!={'start','end','sources','max_rows'}:return None
+ a,b,n,src=lease['start'],lease['end'],lease['max_rows'],lease['sources']
+ if any(type(v) is not int for v in (now,a,b,n)) or not 0<a<=now<b<=4102444800 or b-a>FORUM_SHADOW_V8_MAX_SECONDS or not 1<=n<=128:return None
+ if not isinstance(src,list) or not 1<=len(src)<=8 or any(not isinstance(v,str) or EXT_FORUM_CONFIG.get(v,{}).get('kind')!='complaint' for v in src) or len(set(src))!=len(src):return None
+ return dict(start=a,end=b,sources=tuple(sorted(src)),max_rows=n)
 
-FORUM_SHADOW_V8_MAX_ROWS=512
+def forum_shadow_v8_enabled(now=None):
+ return forum_shadow_v8_lease(int(time.time()) if now is None else now) is not None
+
+def forum_shadow_v8_policy_sha(lease):
+ return hashlib.sha256(json.dumps(lease,sort_keys=True,separators=(',',':')).encode()).hexdigest()
+
+def forum_shadow_v8_lease_summary(now):
+ lease=forum_shadow_v8_lease(now)
+ if not lease:return dict(active=False,source_count=0,max_rows=0)
+ return dict(active=True,source_count=len(lease['sources']),max_rows=lease['max_rows'],start=lease['start'],end=lease['end'],
+  policy_sha256=forum_shadow_v8_policy_sha(lease))
+
 def forum_shadow_v8_capacity():
  try:
   if not heavy_ok() or shutil.disk_usage(DATA).free<=8*1024**3+256*1024**2:return False
@@ -5462,16 +5492,25 @@ def forum_shadow_v8_capacity():
  except OSError:return False
 
 def forum_shadow_v8_ingest(c,token,role,raw,visible,now):
- if not forum_shadow_v8_enabled() or role not in ('original_statement','reply_statement') or not forum_shadow_v8_capacity():return
- current=c.execute("""SELECT o.source_date FROM knowledge_forum_observations o
- JOIN external_entries e ON e.provider=o.provider AND e.remote_id=o.thread_id AND e.revision=o.source_revision
- WHERE o.token=? AND EXISTS(SELECT 1 FROM external_refs r JOIN external_sources s ON s.id=r.source_id AND s.enabled=1
- WHERE r.provider=e.provider AND r.remote_id=e.remote_id)""",(token,)).fetchone()
- if not current:return
- ts=editorial_source_stamp(current[0],now)
- if not ts or forum_detail_exact_band(current[0],now)=='not_exact' or not now-7*86400<=ts<=now:return
+ lease=forum_shadow_v8_lease(max(now,int(time.time())))
+ if not lease or role!='reply_statement':return
+ try:
+  if not forum_shadow_v8_capacity():return
+ except Exception:return # optional diagnostics must not block primary ingestion
  c.execute('SAVEPOINT forum_shadow_v8')
  try:
+  current=c.execute("""SELECT o.source_date,e.flags,e.remote_id FROM knowledge_forum_observations o
+  JOIN external_entries e ON e.provider=o.provider AND e.remote_id=o.thread_id AND e.revision=o.source_revision
+  WHERE o.token=? AND o.provider='forum_thread' AND o.role='reply_statement'""",(token,)).fetchone()
+  if not current or not forum_listing_closed(current[1]):
+   c.execute('RELEASE forum_shadow_v8');return
+  scoped=c.execute("""SELECT DISTINCT r.source_id FROM external_refs r JOIN external_sources s ON s.id=r.source_id AND s.enabled=1
+  WHERE r.provider='forum_thread' AND r.remote_id=? ORDER BY r.source_id LIMIT 9""",(current[2],)).fetchall()
+  if not scoped or any(r[0] not in lease['sources'] for r in scoped):
+   c.execute('RELEASE forum_shadow_v8');return
+  ts=editorial_source_stamp(current[0],now)
+  if not ts or forum_detail_exact_band(current[0],now)=='not_exact' or not now-7*86400<=ts<=now:
+   c.execute('RELEASE forum_shadow_v8');return
   compare,VERSION=_forum_v8_embedded()
   c.execute("""CREATE TABLE IF NOT EXISTS knowledge_forum_shadow_v8(
   token TEXT NOT NULL,version TEXT NOT NULL,candidate_count INTEGER NOT NULL,raw_only INTEGER NOT NULL,
@@ -5482,10 +5521,24 @@ def forum_shadow_v8_ingest(c,token,role,raw,visible,now):
   text_start INTEGER NOT NULL,text_end INTEGER NOT NULL,text_sha256 TEXT NOT NULL,
   visible_start INTEGER NOT NULL,visible_end INTEGER NOT NULL,visible_sha256 TEXT NOT NULL,
   PRIMARY KEY(token,version,kind,value))""")
+  # One immutable cohort: changing/renewing the lease must not mix results.
+  # Existing pre-lease rows (if any) stay readable but cannot be adopted.
+  c.execute("""CREATE TABLE IF NOT EXISTS knowledge_forum_shadow_v8_lease(
+   id INTEGER PRIMARY KEY CHECK(id=1),policy_sha TEXT NOT NULL,start INTEGER NOT NULL,end INTEGER NOT NULL,
+   source_count INTEGER NOT NULL,max_rows INTEGER NOT NULL)""")
+  policy=forum_shadow_v8_policy_sha(lease)
+  recorded=c.execute('SELECT policy_sha FROM knowledge_forum_shadow_v8_lease WHERE id=1').fetchone()
+  count=c.execute('SELECT count(*) FROM knowledge_forum_shadow_v8').fetchone()[0]
+  if recorded and recorded[0]!=policy or not recorded and count:
+   c.execute('RELEASE forum_shadow_v8');return
+  if not recorded:
+   c.execute('INSERT INTO knowledge_forum_shadow_v8_lease VALUES(1,?,?,?,?,?)',(policy,lease['start'],lease['end'],len(lease['sources']),lease['max_rows']))
   if not c.execute('SELECT 1 FROM knowledge_forum_shadow_v8 WHERE token=? AND version=?',(token,VERSION)).fetchone():
-   if c.execute('SELECT count(*) FROM knowledge_forum_shadow_v8').fetchone()[0]>=FORUM_SHADOW_V8_MAX_ROWS:
+   if count>=min(FORUM_SHADOW_V8_MAX_ROWS,lease['max_rows']):
     c.execute('RELEASE forum_shadow_v8');return
    result=compare(raw,visible,role)
+   if forum_shadow_v8_lease(max(now,int(time.time())))!=lease:
+    c.execute('RELEASE forum_shadow_v8');return
    c.execute('INSERT INTO knowledge_forum_shadow_v8 VALUES(?,?,?,?,?,?,?,?)',(token,VERSION,len(result['candidates']),result['raw_only'],result['visible_only'],int(result['conflict']),int(result['correction_context']),now))
    for f in result['candidates']:
     c.execute('INSERT INTO knowledge_forum_shadow_v8_candidates VALUES(?,?,?,?,?,?,?,?,?,?)',(token,VERSION,f['kind'],f['value'],*f['text_span'],f['text_sha256'],*f['visible_span'],f['visible_sha256']))
@@ -5497,11 +5550,15 @@ def forum_shadow_v8_ingest(c,token,role,raw,visible,now):
 
 def forum_shadow_v8_summary(c,now):
  if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='knowledge_forum_shadow_v8'").fetchone():
-  return dict(enabled=forum_shadow_v8_enabled(),available=False,pilot_limit=FORUM_SHADOW_V8_MAX_ROWS,publication_ready=False)
+  return dict(enabled=forum_shadow_v8_enabled(now),lease=forum_shadow_v8_lease_summary(now),available=False,pilot_limit=FORUM_SHADOW_V8_MAX_ROWS,publication_ready=False)
+ recorded=None
+ if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='knowledge_forum_shadow_v8_lease'").fetchone():
+  r=c.execute('SELECT policy_sha,start,end,source_count,max_rows FROM knowledge_forum_shadow_v8_lease WHERE id=1').fetchone()
+  if r:recorded=dict(zip(('policy_sha256','start','end','source_count','max_rows'),r))
  has_v7=bool(c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='knowledge_forum_shadow_v7'").fetchone())
  pair='p.shadow_agreed' if has_v7 else 'NULL'
  join="LEFT JOIN knowledge_forum_shadow_v7 p ON p.token=v.token AND p.version='forum_k1_shadow_v7'" if has_v7 else ''
- sql="""SELECT o.role,o.source_date,v.candidate_count,v.raw_only,v.visible_only,v.conflict,v.correction_context,"""+pair+"""
+ sql="""SELECT o.role,o.source_date,v.candidate_count,v.raw_only,v.visible_only,v.conflict,v.correction_context,"""+pair+""",o.token
  FROM knowledge_forum_shadow_v8 v JOIN knowledge_forum_observations o ON o.token=v.token
  """+join+"""
  JOIN external_entries e ON e.provider=o.provider AND e.remote_id=o.thread_id AND e.revision=o.source_revision
@@ -5511,19 +5568,33 @@ def forum_shadow_v8_summary(c,now):
  ORDER BY o.observed DESC LIMIT 1001"""
  from collections import Counter
  rows=c.execute(sql).fetchall();totals=Counter();roles=Counter();dates=Counter()
- for role,date,n,raw,visible,conflict,correction,old in rows[:1000]:
+ for role,date,n,raw,visible,conflict,correction,old,token in rows[:1000]:
   roles[role]+=1;ts=editorial_source_stamp(date,now)
   exact=forum_detail_exact_band(date,now)!='not_exact' and bool(ts)
   band='recent' if exact and now-7*86400<=ts<=now else 'historical' if exact and ts<now-7*86400 else 'unknown_or_future'
   dates[band]+=1
   totals['candidate_count']+=n;totals['with_candidates']+=bool(n)
   totals['raw_only']+=raw;totals['visible_only']+=visible;totals['conflict_observations']+=conflict;totals['correction_observations']+=correction
+  # Same observation token = exact same raw/visible input identity. Compare
+  # narrow coverage, not authority or accuracy. A conflicting/corrective
+  # candidate is never counted as usable extra disposition wording.
+  baseline=bool(c.execute("""SELECT 1 FROM knowledge_forum_facts WHERE token=? AND
+   (kind='outcome_phrase_mentioned' OR (kind='administrative_statement_mentioned'
+    AND value IN ('penalty_correct','penalty_error','penalty_removed','partial'))) LIMIT 1""",(token,)).fetchone())
+  candidate=not conflict and not correction and bool(c.execute("""SELECT 1 FROM knowledge_forum_shadow_v8_candidates
+   WHERE token=? AND version='forum_candidate_v8' AND kind='candidate_clause' AND
+   value IN ('complaint_partial','complaint_accepted','complaint_rejected','sanction_upheld','sanction_revoked','sanction_changed') LIMIT 1""",(token,)).fetchone())
+  totals['paired_legacy_observations']+=1
+  totals['paired_disposition_both']+=bool(baseline and candidate)
+  totals['paired_disposition_v8_only']+=bool(candidate and not baseline)
+  totals['paired_disposition_legacy_only']+=bool(baseline and not candidate)
+  totals['paired_disposition_neither']+=bool(not baseline and not candidate)
   if old is not None:
    totals['paired_observations']+=1
    totals['paired_v8_only']+=bool(n and not old)
    totals['paired_v7_only']+=bool(old and not n)
    totals['paired_both']+=bool(old and n)
- return dict(enabled=forum_shadow_v8_enabled(),available=True,version='forum_candidate_v8',current_observations=min(1000,len(rows)),pilot_limit=FORUM_SHADOW_V8_MAX_ROWS,retained_shadow_rows=c.execute('SELECT count(*) FROM knowledge_forum_shadow_v8').fetchone()[0],truncated=len(rows)>1000,roles=dict(roles),dates=dict(dates),totals=dict(totals),authority_verified=False,publication_ready=False)
+ return dict(enabled=forum_shadow_v8_enabled(now),lease=forum_shadow_v8_lease_summary(now),recorded_cohort=recorded,available=True,version='forum_candidate_v8',current_observations=min(1000,len(rows)),pilot_limit=FORUM_SHADOW_V8_MAX_ROWS,retained_shadow_rows=c.execute('SELECT count(*) FROM knowledge_forum_shadow_v8').fetchone()[0],truncated=len(rows)>1000,roles=dict(roles),dates=dict(dates),totals=dict(totals),authority_verified=False,publication_ready=False)
 
 def forum_pair_duration_conflict(a,b):
  # Distinct explicit durations for the same kind in two representations of
@@ -7702,7 +7773,7 @@ class Panel(BaseHTTPRequestHandler):
     from types import SimpleNamespace
     from editorial_ui.read import read_workspace
     from editorial_ui.workspace import render
-    adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,forum_coverage_matrix=forum_coverage_matrix,forum_queue_dashboard=forum_queue_dashboard,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references,editorial_observed_tg_handles=editorial_observed_tg_handles,editorial_tg_public_peer=editorial_tg_public_peer,editorial_tg_url=editorial_tg_url,editorial_forum_references=editorial_forum_references,official_direct_reference=official_direct_reference,editorial_current_for_relation=editorial_current_for_relation,forum_official_mechanic_context=forum_official_mechanic_context,_model_official_peer=_model_official_peer)
+    adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,forum_coverage_matrix=forum_coverage_matrix,forum_queue_dashboard=forum_queue_dashboard,forum_closed_content_band=forum_closed_content_band,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references,editorial_observed_tg_handles=editorial_observed_tg_handles,editorial_tg_public_peer=editorial_tg_public_peer,editorial_tg_url=editorial_tg_url,editorial_forum_references=editorial_forum_references,official_direct_reference=official_direct_reference,editorial_current_for_relation=editorial_current_for_relation,forum_official_mechanic_context=forum_official_mechanic_context,_model_official_peer=_model_official_peer)
     with closing(workspace_read_db()) as c:
      # Existing local metadata cache only; no fetch or creation on GET.
      workspace_read_yt_attach(c)

@@ -28,6 +28,31 @@ class ForumWorklist(unittest.TestCase):
   self.assertTrue(all(x["priority"]==0 for x in r["rows"]))
   self.assertNotIn("PRIVATE",repr(r));self.assertFalse(r["publication_ready"])
   self.assertTrue(all(not x["automatic_external_execution"] for x in r["rows"]))
+ def test_closed_reply_content_not_all_decisions(self):
+  m=self.m;now=self.now
+  scenarios=[
+   ("Закрыто.","same","formal_closure_only","review_current_reply","reply_formal_closure_only"),
+   ("Ожидайте.","same","no_known_statement","review_current_reply","decision_vocabulary_unresolved"),
+   ("Игрок получил бан на 7 дней.","same","literal_context_only","review_current_reply","reply_context_without_disposition"),
+   ("Жалоба принята.","same","explicit_disposition_statement","verify_decision_authority","role_or_execution_unverified"),
+   ("Наказание выдано верно.","same","substantive_administrative_statement","verify_decision_authority","role_or_execution_unverified"),
+   ("Жалоба принята.","changed","uncertain_representation","review_current_reply","reply_status_or_representation_uncertain"),
+  ]
+  for body,cross,band,op,reason in scenarios:
+   with self.subTest(body=body,cross=cross):
+    with m.db() as c:
+     provider,rev,post=c.execute("SELECT provider,revision,post_id FROM forum_details WHERE thread_id='9002'").fetchone()
+     data=dict(text_content=body,html_content="<p>"+body+"</p>",create_date=now-20)
+     token=m.knowledge_forum_ingest(c,provider,"9002",post,rev,"reply_statement",data,now)
+     label,comparison=m.forum_reply_representation(data["text_content"],data["html_content"])
+     m.forum_case_reply_store(c,token,data,cross,comparison,now)
+     c.execute("DELETE FROM editorial_dirty WHERE event_id='forum:9002'")
+    view=self.read();row=next(x for x in view["rows"] if x["case_key"]=="forum:9002")
+    self.assertEqual(row["operation"],op)
+    self.assertEqual(row["reason"],reason)
+    self.assertGreater(view["reply_content_bands"].get(band,0),0)
+    self.assertFalse(row["automatic_external_execution"])
+    self.assertFalse(row["publication_ready"])
  def test_bounded_and_disabled(self):
   r=self.read(limit=2);self.assertTrue(r["scan_limit_reached"]);self.assertEqual(r["examined"],2)
   with self.m.db() as c:c.execute("UPDATE external_sources SET enabled=0 WHERE id='forum.3630'")

@@ -10,9 +10,10 @@ VIDEO=re.compile(r"[A-Za-z0-9_-]{11}")
 
 def video_id(url):
     if not isinstance(url,str):return None
-    try:u=urlsplit(url)
+    try:
+        u=urlsplit(url)
+        if u.scheme!="https" or u.username or u.password or u.port is not None:return None
     except ValueError:return None
-    if u.scheme!="https" or u.username or u.password or u.port is not None:return None
     host=(u.hostname or "").lower();parts=u.path.strip("/").split("/")
     if host=="youtu.be" and len(parts)==1:v=parts[0]
     elif host in ("youtube.com","www.youtube.com","m.youtube.com"):

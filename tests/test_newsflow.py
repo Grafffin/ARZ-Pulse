@@ -123,6 +123,7 @@ class NewsroomTest(unittest.TestCase):
                         "verdict": "accept",
                         "reason_code": "event_announced",
                         "reason": "Акция подтверждается публикациями и темой форума.",
+                        "update_of_case_id": 0,
                         "title": "На Arizona RP стартовала «Зимняя лихорадка»",
                         "lead": "Игроки получают повышенный PayDay, подарки и новый Lexus IS F до 31 декабря.",
                         "body": (
@@ -288,7 +289,7 @@ class NewsroomTest(unittest.TestCase):
             self.assertEqual(statuses, ["rejected", "rejected"])
         finally:
             c.close()
-        self.assertIn("Отбракованные сюжеты", nf.render_page(self.room, now=NOW))
+        self.assertIn("Отбракованные сюжеты", nf.render_page(self.room, now=NOW, tab="rejected"))
 
     def test_discovery_rejects_all_without_final_call(self):
         def reject_all(payload):
@@ -316,7 +317,7 @@ class NewsroomTest(unittest.TestCase):
             self.assertEqual([tuple(x) for x in rows], [("rejected", "no_event")] * 2)
         finally:
             c.close()
-        self.assertIn("Отбраковано на первичном отборе", nf.render_page(self.room, now=NOW))
+        self.assertIn("Отбраковано на первичном отборе", nf.render_page(self.room, now=NOW, tab="rejected"))
 
     def test_invalid_discovery_is_retried_once_then_lead_is_dropped(self):
         def invalid(body, key):
@@ -478,6 +479,263 @@ class NewsroomTest(unittest.TestCase):
         self.assertEqual(cases[0]["importance"], "medium")
         self.assertEqual(cases[0]["checks"][0]["tool"], "local_search")
         self.assertEqual(len(rejected), 0)
+
+    def test_source_basis_is_independent_of_model_confidence(self):
+        official = nf._source_basis([
+            {"source_kind": "official", "title": "Официальный сайт Arizona RP",
+             "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1"},
+            {"source_kind": "telegram", "title": "Arizona News", "url": "https://t.me/arznews/1"},
+        ])
+        self.assertEqual(official["code"], "official")
+        self.assertEqual(official["official_count"], 1)
+        self.assertEqual(official["public_count"], 1)
+        help_source = nf._source_basis([
+            {"source_kind": "external", "title": "Официальная справка Arizona",
+             "url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/2"},
+        ])
+        self.assertEqual(help_source["code"], "official")
+        multiple = nf._source_basis([
+            {"source_kind": "telegram", "title": "A", "url": "https://t.me/a/1"},
+            {"source_kind": "telegram", "title": "B", "url": "https://t.me/b/2"},
+            {"source_kind": "telegram", "title": "A repost", "url": "https://t.me/a/1"},
+        ])
+        self.assertEqual(multiple["code"], "multiple")
+        self.assertEqual(multiple["official_count"], 0)
+        self.assertEqual(multiple["total"], 2)
+        single = nf._source_basis([
+            {"source_kind": "telegram", "title": "A", "url": "https://t.me/a/1"},
+        ])
+        self.assertEqual(single["code"], "single")
+        self.assertEqual(nf._source_basis([])["code"], "none")
+
+    def test_editorial_body_keeps_paragraphs_and_rejects_lead_duplication(self):
+        lead = "Игроки получают повышенный PayDay, подарки и новый Lexus IS F до 31 декабря."
+        answer = {
+            "verdict": "accept", "reason_code": "event_announced", "reason": "Акция.",
+            "update_of_case_id": 0,
+            "title": "На Arizona RP стартовала «Зимняя лихорадка»",
+            "lead": lead,
+            "body": (
+                "По сообщениям публичных каналов, на Arizona RP стартовала зимняя акция.\n\n"
+                "Игрокам обещают повышенный PayDay и награды, включая Lexus IS F. "
+                "Официального подтверждения в текущем пакете нет, поэтому это черновик."
+            ),
+            "category": "event", "confidence": "medium", "source_refs": ["S1"],
+        }
+        validated = nf._validate_final(answer, ["S1"], [0])
+        self.assertEqual(validated["body"].count("\n\n"), 1)
+        self.assertEqual(validated["update_of_case_id"], 0)
+        tolerant = nf._validate_final(dict(answer, update_of_case_id="7"), ["S1"], [7])
+        self.assertEqual(tolerant["update_of_case_id"], 7)
+        duplicated = dict(answer, body=lead + "\n\nДополнительный абзац с подробностями.")
+        with self.assertRaises(ValueError):
+            nf._validate_final(duplicated, ["S1"], [0])
+
+    def test_update_keeps_one_story_card_and_appends_evidence(self):
+        first = nf.run_cycle(
+            now=NOW, main_db=self.main, room_db=self.room,
+            call_model=self._fake_model(), forum_search=self._fake_forum,
+        )
+        self.assertEqual(first["accepted"], 1)
+        c = sqlite3.connect(self.main)
+        c.execute(
+            "INSERT INTO messages VALUES(?,?,?,?)",
+            (-1001, 21, NOW + 3500,
+             "На Arizona RP «Зимняя лихорадка» продлена до 10 января: игроки смогут "
+             "получить дополнительные подарки и Lexus IS F."),
+        )
+        c.execute("INSERT INTO radar VALUES(?,?,?,?,?)", (-1001, 21, 80, "Обновления", 0))
+        c.commit()
+        c.close()
+
+        def update_final(payload, allowed):
+            story = payload["existing_stories"][0]
+            return {
+                "verdict": "accept",
+                "reason_code": "event_announced",
+                "reason": "Продление подтверждено новым публичным сообщением.",
+                "update_of_case_id": story["case_id"],
+                "title": "«Зимняя лихорадка» на Arizona RP продлена до 10 января",
+                "lead": (
+                    "«Зимняя лихорадка» на Arizona RP продлена до 10 января: игроки смогут "
+                    "получить дополнительные подарки и Lexus IS F."
+                ),
+                "body": (
+                    "Публичные каналы сообщают, что срок зимней акции увеличен до 10 января. "
+                    "Прежние условия с повышенным PayDay и наградами сохраняются.\n\n"
+                    "Продление дополняет уже принятый материал о старте акции; официального "
+                    "подтверждения в текущем пакете нет."
+                ),
+                "category": "event",
+                "confidence": "high",
+                "source_refs": ["S1"] + [x for x in allowed if x.startswith("E")][:1],
+            }
+
+        second = nf.run_cycle(
+            now=NOW + 3600, main_db=self.main, room_db=self.room,
+            call_model=self._fake_model(final=update_final), forum_search=self._fake_forum,
+        )
+        room = self._db(self.room)
+        try:
+            related_title = "«Зимняя лихорадка» на Arizona RP продлена до 10 января"
+            self.assertTrue(nf._duplicate_of_existing(
+                room, "not-the-same-fingerprint", related_title,
+                [{"url": "https://t.me/arznews/1"}],
+            ))
+            self.assertFalse(nf._duplicate_of_existing(
+                room, "another-fingerprint", "На Arizona RP изменили правила фракций",
+                [{"url": "https://t.me/arznews/1"}],
+            ))
+        finally:
+            room.close()
+        self.assertEqual(second["accepted"], 1)
+        self.assertEqual(second["meta"].get("updated"), 1)
+        c = self._db(self.room)
+        try:
+            drafts = c.execute("SELECT * FROM drafts").fetchall()
+            self.assertEqual(len(drafts), 1)
+            draft = drafts[0]
+            self.assertEqual(draft["revision"], 2)
+            self.assertEqual(draft["created_at"], NOW)
+            self.assertEqual(draft["updated_at"], NOW + 3600)
+            self.assertIn("продлена", draft["title"])
+            urls = {x["url"] for x in json.loads(draft["sources_json"])}
+            self.assertIn("https://t.me/arznews/1", urls)
+            self.assertIn("https://t.me/arznews/21", urls)
+            self.assertIn("https://forum.arizona-rp.com/threads/777/", urls)
+            history = json.loads(draft["updates_json"])
+            self.assertEqual(len(history), 1)
+            self.assertEqual(history[0]["revision"], 2)
+            case = c.execute(
+                "SELECT * FROM cases WHERE merged_into_case_id=1"
+            ).fetchone()
+            self.assertIsNotNone(case)
+            self.assertEqual(case["state"], "accepted")
+            self.assertEqual(case["draft_id"], draft["id"])
+        finally:
+            c.close()
+        page = nf.render_page(self.room, now=NOW + 3600)
+        self.assertIn("Ревизия 2", page)
+        self.assertIn("История обновлений (1)", page)
+        self.assertIn("продлена до 10 января", page)
+
+    def test_admin_tabs_isolate_content_and_show_sources(self):
+        nf.run_cycle(
+            now=NOW, main_db=self.main, room_db=self.room,
+            call_model=self._fake_model(), forum_search=self._fake_forum,
+        )
+        accepted = nf.render_page(self.room, now=NOW)
+        self.assertIn("На Arizona RP стартовала", accepted)
+        self.assertIn("Несколько публикаций (2), официального подтверждения нет", accepted)
+        self.assertIn("Дополнительные проверки", accepted)
+        self.assertIn("Текст, источники и проверки", accepted)
+        self.assertNotIn("Отбраковано на первичном отборе", accepted)
+        visible = accepted.split("<details>")[0]
+        self.assertNotIn("Угол:", visible)
+        self.assertIn("Угол:", accepted)
+
+        rejected = nf.render_page(self.room, now=NOW, tab="rejected")
+        self.assertIn("Отбраковано на первичном отборе", rejected)
+        self.assertIn("мнение или вопрос", rejected)
+        self.assertNotIn("На Arizona RP стартовала «Зимняя лихорадка»", rejected)
+
+        runs = nf.render_page(self.room, now=NOW, tab="runs")
+        self.assertIn("За 24 часа", runs)
+        self.assertIn("обработано", runs)
+        sources = nf.render_page(self.room, now=NOW, tab="sources")
+        self.assertIn("Telegram-каналы", sources)
+        self.assertIn("Arizona News", sources)
+        self.assertIn("Arizona Fan", sources)
+        self.assertNotIn("Arizona Chat", sources)
+        self.assertIn("Воронка последнего скана", sources)
+        self.assertIn("Новых лидов", sources)
+        self.assertIn("Внешний веб-поиск", sources)
+
+    def test_quiet_runs_are_grouped_in_runs_tab(self):
+        nf.run_cycle(
+            now=NOW, main_db=self.main, room_db=self.room,
+            call_model=self._fake_model(), forum_search=self._fake_forum,
+        )
+        nf.run_cycle(
+            now=NOW + 900, main_db=self.main, room_db=self.room,
+            call_model=self._fake_model(), forum_search=self._fake_forum,
+        )
+        nf.run_cycle(
+            now=NOW + 1800, main_db=self.main, room_db=self.room,
+            call_model=self._fake_model(), forum_search=self._fake_forum,
+        )
+        page = nf.render_page(self.room, now=NOW + 1800, tab="runs")
+        self.assertIn("2 запуска подряд", page)
+        self.assertIn("без новых изменений", page)
+
+    def test_youtube_cache_is_used_as_evidence_not_a_lead_flood(self):
+        yt = sqlite3.connect(self.dir / "youtube-cache.db")
+        yt.execute(
+            "CREATE TABLE external_entries(provider TEXT,remote_id TEXT,title TEXT,url TEXT,"
+            "first_seen INTEGER,last_seen INTEGER,revision INTEGER,baseline INTEGER,"
+            "published_label TEXT,flags TEXT,PRIMARY KEY(provider,remote_id))"
+        )
+        yt.execute(
+            "INSERT INTO external_entries VALUES(?,?,?,?,?,?,?,?,?,?)",
+            ("youtube", "vid1", "Зимняя лихорадка: обзор акции Arizona RP",
+             "https://www.youtube.com/watch?v=vid1", NOW - 100, NOW - 100, 1, 0, "", ""),
+        )
+        yt.commit()
+        yt.close()
+        main = nf._main(self.main)
+        room = nf._room(self.room)
+        try:
+            scan = nf._ingest_leads(main, room, NOW)
+            self.assertEqual(scan.get("external_fresh"), 1)
+            self.assertEqual(scan.get("youtube_error"), "")
+            self.assertEqual(scan["external_by_provider"]["youtube"]["fresh"], 1)
+            self.assertEqual(scan.get("external_candidates"), 0)
+            row = room.execute(
+                "SELECT count(*) FROM leads WHERE channel='YouTube'"
+            ).fetchone()
+            self.assertEqual(row[0], 0)
+            hits = nf._local_search(main, "Зимняя лихорадка", NOW, set())
+            self.assertTrue(any(h["url"] == "https://www.youtube.com/watch?v=vid1" for h in hits))
+        finally:
+            main.close()
+            room.close()
+
+    def test_old_room_schema_is_migrated(self):
+        c = sqlite3.connect(self.room)
+        c.executescript(
+            """
+            CREATE TABLE cases(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at INTEGER NOT NULL,
+                updated_at INTEGER NOT NULL,state TEXT NOT NULL DEFAULT 'queued',topic TEXT NOT NULL,
+                angle TEXT NOT NULL,importance TEXT NOT NULL DEFAULT 'medium',lead_ids_json TEXT NOT NULL,
+                checks_plan_json TEXT NOT NULL DEFAULT '[]',checks_json TEXT NOT NULL DEFAULT '[]',
+                evidence_json TEXT NOT NULL DEFAULT '[]',attempts INTEGER NOT NULL DEFAULT 0,
+                rejection_code TEXT NOT NULL DEFAULT '',rejection_reason TEXT NOT NULL DEFAULT '',
+                draft_id INTEGER,model TEXT NOT NULL DEFAULT '',updated_by_run INTEGER,
+                cost_micro INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE drafts(id INTEGER PRIMARY KEY AUTOINCREMENT,case_id INTEGER NOT NULL UNIQUE,
+                created_at INTEGER NOT NULL,title TEXT NOT NULL,lead TEXT NOT NULL,body TEXT NOT NULL,
+                sources_json TEXT NOT NULL,category TEXT NOT NULL DEFAULT 'other',
+                confidence TEXT NOT NULL DEFAULT 'medium',fingerprint TEXT NOT NULL UNIQUE);
+            INSERT INTO cases(created_at,updated_at,state,topic,angle,lead_ids_json)
+                VALUES(100,100,'accepted','Старая тема','Старый угол','[]');
+            INSERT INTO drafts(case_id,created_at,title,lead,body,sources_json,fingerprint)
+                VALUES(1,123,'Старый заголовок','Старый лид','Старый текст','[]','old-fp');
+            """
+        )
+        c.commit()
+        c.close()
+        room = nf._room(self.room)
+        try:
+            draft_cols = {r[1] for r in room.execute("PRAGMA table_info(drafts)")}
+            case_cols = {r[1] for r in room.execute("PRAGMA table_info(cases)")}
+            self.assertTrue({"updated_at", "revision", "updates_json"} <= draft_cols)
+            self.assertIn("merged_into_case_id", case_cols)
+            draft = room.execute("SELECT * FROM drafts").fetchone()
+            self.assertEqual(draft["updated_at"], 123)
+            self.assertEqual(draft["revision"], 1)
+            self.assertEqual(draft["updates_json"], "[]")
+        finally:
+            room.close()
 
 
 if __name__ == "__main__":

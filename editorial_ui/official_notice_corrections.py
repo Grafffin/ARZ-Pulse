@@ -8,6 +8,7 @@ import hashlib
 import re
 from cases.brief.dependencies import digest
 from . import notice_item_change as item_change
+from . import notice_rewards as reward
 
 HEADER=re.compile(r"(?:Исправление к сообщению|Уточнение к публикации): https://t\.me/arizona_rpcom/([1-9][0-9]{0,9})")
 MAX_LOOKUPS=12
@@ -42,9 +43,11 @@ def inspect_correction(app,c,now,peer,mid,ts,rev,body,servers,*,edit=0,old=None)
     if (p["rule_id"],p["label"],p["server"])!=(new["rule_id"],new["label"],new["server"]):
         return None,"different_or_unestablished_subject"
     if p["rule_id"]=="G03" and not item_change.correction_comparable(p,new):return None,"current_wording_unsupported"
+    if p["rule_id"]=="G04" and not reward.same_identity(p,new):return None,"current_wording_unsupported"
     if old["edit_date"] is not None and old["edit_date"]>=ts:return None,"target_edited_after_correction"
     def equivalent(field,a,b):
         if field=="deadline":return a["utc"]==b["utc"]
+        if field=="reward_list":return reward.equivalent_lists(a,b)
         return a==b
     fields=[]
     for field in sorted(set(p["reported_fields"])&set(new["reported_fields"])):
@@ -178,11 +181,15 @@ class NoticeCorrectionIndex:
                 prior_body=native_corrections[int(bridge["current_url"].rsplit("/",1)[1])][2]
                 prior=parse_notice("\n".join(prior_body.strip(" \t\r\n").splitlines()[1:]),servers)
                 if not prior:continue
+                if original["rule_id"]=="G04" and not reward.same_identity(prior,new):
+                    self.unresolved[key].append(self._linked_pointer(candidate,bridge,"linked_followup_wording_unsupported"));continue
                 if original["rule_id"]=="G03" and not item_change.correction_comparable(prior,new):
                     self.unresolved[key].append(self._linked_pointer(candidate,bridge,"linked_followup_wording_unsupported"));continue
                 def value(field,item):
                     v=item["reported_fields"][field]["value"]
-                    return v["utc"] if field=="deadline" else v
+                    if field=="deadline":return v["utc"]
+                    if field=="reward_list":return {(r["label"],r["item_id"]) for r in v}
+                    return v
                 comparable=set(prior["reported_fields"])&set(new["reported_fields"])
                 if not any(value(field,prior)!=value(field,new) for field in comparable):continue
                 why="linked_followup_review"

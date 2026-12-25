@@ -102,6 +102,11 @@ def build_plan(card,deps,readiness=None,context=None):
                 add("verify_item_property",90,"needs_proof","item_same_version_text_difference_not_game_observation",refs)
                 add("verify_item_official_comment",85,"needs_proof","item_unannounced_status_unknown",refs)
                 add("verify_item_scenario",80,"needs_proof","item_practical_result_unverified",refs)
+            elif card["notice_rule"]=="G04":
+                add("verify_reward_list",95,"needs_proof","reward_list_implementation_unverified",refs)
+                add("verify_reward_observations",90,"needs_proof","reward_observation_missing",refs)
+                add("verify_reward_scope",85,"needs_proof","reward_exact_container_and_version_unverified",refs)
+                add("verify_reward_sample",80,"needs_proof","reward_denominator_unverified",refs)
             elif card["notice_rule"]=="G03":
                 add("verify_item_versions",95,"needs_proof","item_versioned_descriptions_same_source_not_independent" if card["notice_item_description_review"]["state"]=="paired_statements_agree" else "item_comparable_versioned_observations_missing",refs)
                 add("verify_item_property",90,"needs_proof","item_property_statement_not_independent_observation",refs)

@@ -117,10 +117,12 @@ def topic_comparison_html(data):
  if not data["rows"]:out+='<p class="muted">Тематических указателей в этих выборках нет.</p>'
  return out+'</section>'
 
-NOTICE_FIELDS={"specification":"Комплектация","availability":"Доступность","acquisition":"Способ получения","scope":"Сервер","responsible_authority":"Ответственные","deadline":"Дедлайн","eligibility":"Условия","application_form":"Форма заявки","version_pair":"Указанные версии","property_change":"Заявленное изменение свойства","activation":"Активация","restriction":"Ограничение","item_id":"ID игрового предмета","description_links":"Описания до и после"}
+NOTICE_FIELDS={"specification":"Комплектация","availability":"Доступность","acquisition":"Способ получения","scope":"Сервер","responsible_authority":"Ответственные","deadline":"Дедлайн","eligibility":"Условия","application_form":"Форма заявки","version_pair":"Указанные версии","property_change":"Заявленное изменение свойства","activation":"Активация","restriction":"Ограничение","item_id":"ID игрового предмета","description_links":"Описания до и после","reward_container_id":"ID игрового кейса или события","reward_version":"Версия списка","reward_list":"Возможные награды"}
 NOTICE_VALUES={"base":"базовая","sport":"спортивная","premium":"премиальная","dealership":"автосалон","auction":"аукцион","game_shop":"игровой магазин","event_reward":"награда за событие","available_stated":"указано, что доступен","announced":"анонсирован","upcoming_stated":"скоро","server_staff_stated":"администрация сервера (указано)"}
 def _notice_value(key,value):
  from . import notice_item_change as item
+ from . import notice_rewards as reward
+ if key in reward.FIELDS:return reward.field_value(key,value)
  if key in item.FIELDS:return item.field_value(key,value)
  if key=="deadline":
   return dt.datetime.fromtimestamp(value["utc"],dt.timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
@@ -142,7 +144,7 @@ def official_notice_html(data):
    old,new=row["item_difference_review"]["observations"]
    out+='<div class="fact"><strong>Расхождение описаний в одной версии · '+e(new["label"])+'</strong><p>Сервер '+e(new["server"])+' · версия '+e(new["version"])+'</p><p>'+e(measurement_value(old["property"]))+' → '+e(measurement_value(new["property"]))+'</p><p class="muted">Два текста одного источника. Факт игрового изменения и наличие анонса не установлены.</p><a href="'+e(old["url"])+'" rel="noreferrer">Описание до</a> · <a href="'+e(new["url"])+'" rel="noreferrer">Описание после</a> · <a class="button secondary" href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=row["case_key"],revision=row["revision"],entry="radar")))+'">Открыть расследование</a></div>'
    continue
-  label={"G01":"Новый автомобиль","I01":"Локальная акция","G03":"Изменение свойства предмета"}[row["rule_id"]]
+  label={"G01":"Новый автомобиль","I01":"Локальная акция","G03":"Изменение свойства предмета","G04":"Возможные награды"}[row["rule_id"]]
   out+='<div class="fact"><div class="row"><strong>'+e(label)+' · '+e(row["label"])+'</strong><small>Ревизия '+e(row["revision"])+'</small></div><p class="muted">'+e("Указан сервер: "+row["server"] if row["server"] else "Сервер не указан")+'</p>'
   for key,field in row.get("reported_fields",{}).items():
    if key not in NOTICE_FIELDS:continue
@@ -153,6 +155,9 @@ def official_notice_html(data):
    elif key=="description_links":
     from .notice_item_change import valid_links
     if valid_links(value):out+='<a href="'+e(value["before"])+'" rel="noreferrer">Описание до</a> · <a href="'+e(value["after"])+'" rel="noreferrer">Описание после</a>'
+   elif key=="reward_list":
+    from .notice_rewards import valid_rewards
+    if valid_rewards(value):out+='<ul class="mutedlist">'+''.join('<li>'+e(r["label"])+(' · ID '+e(r["item_id"]) if r["item_id"] is not None else '')+'</li>' for r in value)+'</ul>'
    else:out+=e(_notice_value(key,value))
    out+='</p>'
   form=row.get("form_context")
@@ -168,14 +173,14 @@ def official_notice_html(data):
   if row["rule_id"]=="G03":
    from .notice_item_change import practical_question
    out+='<p class="notice"><strong>Сценарий проверки, не результат:</strong> '+e(practical_question(row["reported_fields"]["property_change"]["value"]))+'</p>'
-  out+='<p>'+e({"G01":"Уточнить комплектацию, доступность и способ получения.","I01":"Уточнить ответственного, сроки, условия и форму заявки.","G03":"Сопоставить версии описаний, активацию и ограничения; действие в игре пока не доказано."}[row["rule_id"]])+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a> <a class="button secondary" href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=row["case_key"],revision=row["revision"],entry="radar")))+'">Открыть расследование</a></div>'
+  out+='<p>'+e({"G01":"Уточнить комплектацию, доступность и способ получения.","I01":"Уточнить ответственного, сроки, условия и форму заявки.","G03":"Сопоставить версии описаний, активацию и ограничения; действие в игре пока не доказано.","G04":"Это заявленные возможные награды, не наблюдавшееся выпадение. Получение, полнота списка и вероятность не подтверждены."}[row["rule_id"]])+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a> <a class="button secondary" href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=row["case_key"],revision=row["revision"],entry="radar")))+'">Открыть расследование</a></div>'
  if not data["rows"]:out+=empty("Точных формулировок не найдено","Неполные, условные и неоднозначные фразы не классифицируются.")
  if data.get("correction_count"):
   out+='<h3>Явные уточнения к прежним анонсам · '+e(data["correction_count"])+' постов / '+e(data["correction_case_count"])+' дел</h3><p class="muted">Указан точный прежний пост и изменены сопоставимые поля. Это заявления источника; итог и действующие условия ещё не подтверждены. Прежняя карточка сохраняет историю и блокирует черновик до сверки связанных уточнений.</p>'
   for row in data["correction_reviews"]:
    old,new=row["old_url"],row["current_url"]
    if not all(re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",x) for x in (old,new)):continue
-   out+='<div class="fact"><strong>'+e({"I01":"Уточнение срока или условий акции","G01":"Уточнение параметров автомобиля","G03":"Уточнение заявленного свойства предмета"}[row["rule_id"]])+'</strong>'
+   out+='<div class="fact"><strong>'+e({"I01":"Уточнение срока или условий акции","G01":"Уточнение параметров автомобиля","G03":"Уточнение заявленного свойства предмета","G04":"Уточнение списка возможных наград"}[row["rule_id"]])+'</strong>'
    for v in row["changed_fields"]:
     k=v["field"]
     out+='<p>'+e(NOTICE_FIELDS[k])+': '+e(_notice_value(k,v["previous_value"]))+' → '+e(_notice_value(k,v["current_value"]))+'</p>'
@@ -186,6 +191,6 @@ def official_notice_html(data):
   for row in data["unresolved"]:
    url=row["url"]
    if re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",url):
-    label=" · ".join({"vehicle_wording":"Транспорт","server_promotion_wording":"Акция и название сервера","item_property_wording":"Свойство предмета"}.get(x,"") for x in row["topics"])
+    label=" · ".join({"vehicle_wording":"Транспорт","server_promotion_wording":"Акция и название сервера","item_property_wording":"Свойство предмета","reward_list_wording":"Возможные награды"}.get(x,"") for x in row["topics"])
     out+='<div class="fact"><strong>'+e(label)+'</strong><p><a href="'+e(url)+'" rel="noreferrer">Проверить формулировку</a></p></div>'
  return out+'</section>'

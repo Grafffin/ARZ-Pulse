@@ -3,6 +3,7 @@ import datetime as dt
 import re
 from .observed import _fact,_digest,TOKEN,TG
 from editorial_ui import notice_item_change as item
+from editorial_ui import notice_rewards as reward
 
 CORRECTION_PREFIX="notice_correction_"
 POINTER_SECTION="notice_correction_pointer"
@@ -15,7 +16,7 @@ ROW_KEYS={"case_key","rule_id","old_url","old_revision","old_source_date","old_s
 POINTER_KEYS={"current_url","current_revision","current_source_date","current_edit_date","current_source_token","reason"}
 FIELD_KEYS={"field","previous_value","current_value","previous_line","current_line"}
 ALLOWED={"G01":{"specification","availability","acquisition","scope"},
-         "I01":{"responsible_authority","deadline","eligibility","application_form"}, "G03":set(item.NEEDED_FIELDS)}
+         "I01":{"responsible_authority","deadline","eligibility","application_form"}, "G03":set(item.NEEDED_FIELDS),"G04":{"reward_list"}}
 
 def _stamp(t):
     return dt.datetime.fromtimestamp(t,dt.timezone.utc).isoformat()
@@ -23,6 +24,7 @@ def _stamp(t):
 def _value(field,value):
     from .official_notice import VALUES,field_value
     if field in item.FIELDS:return item.field_value(field,value)
+    if field in reward.FIELDS:return reward.field_value(field,value)
     families={"specification":{"base","sport","premium"},"availability":{"available_stated","announced","upcoming_stated"},
               "acquisition":{"dealership","auction","game_shop","event_reward"},"responsible_authority":{"server_staff_stated"}}
     if field in families:
@@ -102,6 +104,7 @@ def correction_components(key,rule,original,original_facts,review,as_of):
             seen_fields.add(field)
             a,b=_value(field,changed["previous_value"]),_value(field,changed["current_value"])
             if field=="property_change" and changed["previous_value"]["kind"]!=changed["current_value"]["kind"]:raise ValueError("mismatched_item_property")
+            if field=="reward_list" and reward.equivalent_lists(changed["previous_value"],changed["current_value"]):raise ValueError("same_reward_list")
             x=old.get("notice_"+field)
             if (not x or x["attributed_text"]!="В публикации указано: "+FIELD_NAMES[field]+" — "+a+"."
                 or a==b or type(changed["previous_line"]) is not int or not 2<=changed["previous_line"]<=(7 if rule=="G03" else 5)

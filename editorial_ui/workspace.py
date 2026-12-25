@@ -274,6 +274,17 @@ ITEM_NOTICE_MISSING={
 MISSING.update(ITEM_NOTICE_MISSING)
 READINESS_MISSING.update(ITEM_NOTICE_MISSING)
 RULE_LABELS["G03"]="Изменение свойства предмета"
+RULE_LABELS["G04"]="Список возможных наград"
+REWARD_MISSING={"notice_g04_independent_proof_missing":"Нужна независимая сверка списка",
+ "notice_missing_reward_container_id":"Не указан точный игровой ID кейса или события",
+ "notice_missing_reward_version":"Не указана версия списка",
+ "notice_missing_reward_list":"Не указан список возможных наград",
+ "reward_list_implementation_unverified":"Доступность наград в игре не подтверждена",
+ "reward_observation_missing":"Не установлены сопоставимые наблюдения выпадения",
+ "reward_denominator_unverified":"Нет подтверждённого знаменателя, вероятность неизвестна"}
+MISSING.update(REWARD_MISSING);READINESS_MISSING.update(REWARD_MISSING)
+SECTION_LABELS.update({"notice_reward_container_id":"ID игрового кейса или события","notice_reward_version":"Заявленная версия списка","notice_reward_list":"Заявленные возможные награды","notice_correction_reward_list":"Уточнение списка возможных наград"})
+
 MISSING.update({"item_same_version_independent_observations_missing":"Нужны независимые сравнимые наблюдения в той же версии","item_official_comment_missing":"Не найден официальный комментарий к расхождению","item_unannounced_status_unknown":"Не установлено, было ли изменение анонсировано"})
 READINESS_MISSING.update({k:MISSING[k] for k in ("item_same_version_independent_observations_missing","item_official_comment_missing","item_unannounced_status_unknown")})
 
@@ -352,6 +363,15 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
     out='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(presentation.get("headline",LABEL.get(card["kind"],"История")))+'</h2><p class="muted">Только датированные, текущие наблюдения. Итог и фактическое исполнение отдельно.</p></div>'
+    if card.get("kind")=="official_notice" and card.get("notice_rule")=="G04":
+        from .notice_rewards import parse_field
+        for f in card["facts"]:
+            if f["section"]!="notice_reward_list":continue
+            prefix="В публикации указано: возможные награды — "
+            if not f["attributed_text"].startswith(prefix):continue
+            parsed=parse_field("Возможные награды: "+f["attributed_text"][len(prefix):-1],card["notice_reward_kind"])
+            if parsed:
+                out+='<section class="card"><h3>Возможные награды из списка</h3><p class="muted">Указано источником. Получение, исчерпывающий состав и вероятность неизвестны.</p><ul class="mutedlist">'+''.join('<li>'+e(r["label"])+(' · ID '+e(r["item_id"]) if r["item_id"] is not None else '')+'</li>' for r in parsed[1])+'</ul><a href="'+e(f["source_url"])+'" rel="noreferrer">Точная публикация</a></section>'
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F06":
         from .notice_item_descriptions import measurement_value
         difference=card["notice_item_difference_review"];old,new=difference["observations"]

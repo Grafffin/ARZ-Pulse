@@ -46,7 +46,7 @@ def _radar(r):
     # general admissions are counted across up to 1000 examined messages.
     refs=[x for x in r["rows"] if any(q.get("relationship") in ("same_known_post","exact_official_card_reference") and q.get("case_key") and q.get("case_revision") for q in x.get("citations",[]))]
     distinct={(q["case_key"],q["case_revision"]) for x in refs for q in x.get("citations",[]) if q.get("relationship") in ("same_known_post","exact_official_card_reference") and q.get("case_key") and q.get("case_revision")}
-    missing=r.get("missing_exact_refs")
+    missing=r.get("missing_exact_refs");topics=r.get("topic_activity")
     # Distinguish no authorized channels from zero matching observed messages.
     return dict(unit="messages",available=r["available"],reason=r["reason"],window_seconds=r.get("window_seconds",900),eligible_public_channels=r["eligible_sources"],
                 inspected_messages=r["examined"],admitted_pointers=r["lead_count"],admitted_ratio=ratio(r["lead_count"],r["examined"]) if r["available"] else None,
@@ -55,7 +55,7 @@ def _radar(r):
                 exact_reference_ratio_in_displayed=ratio(len(refs),len(r["rows"])) if r["available"] else None,
                 displayed_distinct_current_case_versions=len(distinct),same_text_copy_count=r["copy_count_sample"],
                 excluded_message_reasons=r.get("diagnostics",{}),repeated_known_targets=r["reference_activity"]["repeated_target_count"],
-                missing_exact_targets=missing["target_count"] if missing and r["available"] else None,missing_exact_skipped=missing["skipped"] if missing and r["available"] else None,
+                observed_topic_count=topics["topic_count"] if topics else None,missing_exact_targets=missing["target_count"] if missing and r["available"] else None,missing_exact_skipped=missing["skipped"] if missing and r["available"] else None,
                 bounded_scan=r.get("examined_limit_reached",False),citation_scan_truncated=r.get("citation_scan_truncated",False),
                 coverage_complete=False,confirmed_events=None,independent_confirmations=None)
 

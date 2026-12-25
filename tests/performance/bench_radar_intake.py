@@ -24,6 +24,6 @@ def run():
     t=time.perf_counter();r=once();times.append((time.perf_counter()-t)*1000);assert r==warm
    tracemalloc.start();r=once();_,peak=tracemalloc.get_traced_memory();tracemalloc.stop()
    assert r["examined"]==1000 and r["examined_limit_reached"] and len(r["rows"])<=100
-   return dict(mode="synthetic_local",configured_sources=128,stored_posts=1536,legacy_groups=50,examined=r["examined"],lead_count=r["lead_count"],short_leads=r["short_leads"],median_ms=round(statistics.median(times),3),p95_ms=round(sorted(times)[9],3),peak_python_bytes=peak,no_production_claim=True)
+   return dict(mode="synthetic_local",configured_sources=128,stored_posts=1536,legacy_groups=50,examined=r["examined"],lead_count=r["lead_count"],short_leads=r["short_leads"],observed_topics={x["topic"]:{k:x[k] for k in ("messages","channels","distinct_exact_texts","exact_copy_excess")} for x in r["topic_activity"]["rows"]},median_ms=round(statistics.median(times),3),p95_ms=round(sorted(times)[9],3),peak_python_bytes=peak,no_production_claim=True)
   finally:m.c.close()
 if __name__=="__main__":print(json.dumps(run(),ensure_ascii=False,indent=2))

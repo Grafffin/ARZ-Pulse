@@ -165,6 +165,23 @@ class RadarIntake(unittest.TestCase):
   r=self.read()["missing_exact_refs"]
   self.assertEqual(r["target_count"],80);self.assertEqual(r["skipped"],{"lookup_limit":1})
   self.assertTrue(r["source_sample_limited"]);self.assertTrue(r["display_limited"]);self.assertEqual(len(r["rows"]),20)
+ def test_topic_pulse_counts_short_copies_without_event_claims(self):
+  with self.m.db() as c:
+   message(c,P1,78,self.now-700,"Бан")
+   message(c,P2,79,self.now-400,"Бан")
+   message(c,P2,80,self.now-20,"Бан по другой жалобе")
+   message(c,P2,81,self.now,"Сбой серверов",deleted=1)
+   message(c,P3,82,self.now,"Бан")
+  data=self.read()["topic_activity"];by={x["topic"]:x for x in data["rows"]}
+  q=by["moderation"];self.assertEqual(q["messages"],5);self.assertEqual(q["channels"],2);self.assertEqual(q["distinct_exact_texts"],2);self.assertEqual(q["exact_copy_excess"],3)
+  self.assertEqual([x["messages"] for x in q["intervals"]],[1,1,3]);self.assertEqual(q["with_exact_link"],0)
+  self.assertFalse(data["sample_complete"]);self.assertIsNone(data["event_count"]);self.assertIsNone(data["hype_score"]);self.assertIsNone(data["independent_confirmations"])
+  self.assertNotIn("hash",repr(data));self.assertNotIn("Бан",repr(data))
+  self.assertEqual(by["outage"]["messages"],1)
+  from editorial_ui.radar_render import radar_html
+  self.assertIn("Пульс тем",radar_html(self.read()))
+  with self.m.db() as c:c.execute("UPDATE catalog SET payload=json_set(payload,'$.status','excluded') WHERE platform='tg'")
+  data=self.read()["topic_activity"];self.assertFalse(data["available"]);self.assertIsNone(data["topic_count"])
  def test_bounded_and_no_fuzzy_identity(self):
   with self.m.db() as c:
    for i in range(1000,2200):message(c,P1,i,self.now,"Бан")

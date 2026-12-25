@@ -1,0 +1,27 @@
+{
+  "mode": "synthetic_local",
+  "configured_sources": 128,
+  "stored_posts": 1536,
+  "legacy_groups": 50,
+  "examined": 1000,
+  "lead_count": 640,
+  "short_leads": 640,
+  "observed_topics": {
+    "auction": {
+      "messages": 384,
+      "channels": 128,
+      "distinct_exact_texts": 3,
+      "exact_copy_excess": 381
+    },
+    "moderation": {
+      "messages": 256,
+      "channels": 128,
+      "distinct_exact_texts": 1,
+      "exact_copy_excess": 255
+    }
+  },
+  "median_ms": 16.61,
+  "p95_ms": 26.233,
+  "peak_python_bytes": 702994,
+  "no_production_claim": true
+}

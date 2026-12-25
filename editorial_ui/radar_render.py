@@ -10,7 +10,7 @@ def radar_html(view):
   return empty("Нет доступных источников для ранней проверки","Нужны актуальные публичные каналы и сохранённые наблюдения. Отсутствие источников не означает отсутствие новостей.")+'<a class="button secondary" href="/?page=radar">Прежний радар</a>'
  out='<section class="card"><div class="row"><h2>Открытые сигналы · 15 минут</h2>'+badge("research_only")+'</div><p class="muted">Это направления для исследования. Сначала точные ссылки, затем короткие сигналы; вопросы отделены. Сервер, факты и независимость сообщений не установлены.</p><div class="row"><div><small>Проверено сообщений</small><h2>'+e(view["examined"])+'</h2></div><div><small>Сигналы</small><h2>'+e(view["lead_count"])+'</h2></div><div><small>Короткие</small><h2>'+e(view["short_leads"])+'</h2></div><div><small>Совпадающие копии</small><h2>'+e(view["copy_count_sample"])+'</h2></div></div><p class="muted">В выборке '+e(view["eligible_sources"])+' разрешённых публичных источников. Это не полный охват игры.</p>'
  if view.get("examined_limit_reached"):out+='<p class="warning">Достигнут предел выборки. Старые сигналы могут не попасть в окно.</p>'
- out+='</section>'+reference_activity_html(view.get('reference_activity'))+missing_refs_html(view.get('missing_exact_refs'))+'<section class="card"><h2>Свежие ссылки для проверки</h2>'
+ out+='</section>'+topic_activity_html(view.get('topic_activity'))+reference_activity_html(view.get('reference_activity'))+missing_refs_html(view.get('missing_exact_refs'))+'<section class="card"><h2>Свежие ссылки для проверки</h2>'
  if not view["rows"]:out+=empty("Нет отобранных сигналов","При следующей проверке список может измениться.")
  for r in view["rows"]:
   url=r.get("url","")
@@ -75,4 +75,14 @@ def missing_refs_html(data):
   out+='<div class="fact"><strong>'+e(labels.get(row["reason"],"Требуется сверка"))+'</strong><p>'+e(row["message_count"])+' сообщений · '+e(row["channel_count"])+' каналов</p><a rel="noreferrer" href="'+e(row["target_url"])+'">Открыть источник вручную</a></div>'
  if data["skipped"]:out+='<p class="muted">Недоступные или не проверенные в пределах лимита ссылки не включены в этот список.</p>'
  if data["source_sample_limited"] or data["display_limited"] or len(data["rows"])>8:out+='<p class="muted">Отображена ограниченная выборка.</p>'
+ return out+'</section>'
+
+
+def topic_activity_html(data):
+ if not data or data.get("schema")!="observed_topic_activity.v1" or not data["available"]:return ""
+ out='<section class="card"><h2>Пульс тем · три отрезка текущего окна</h2><p class="muted">Широкие темы, не отдельные события. Один пост может попасть в несколько тем. Совпадающие тексты — копии, каналы не равны независимым источникам. Тема «Сбои» отражает сообщения, а не диагностику игры или сборщика.</p>'
+ if not data["rows"]:out+=empty("Нет тематических сигналов в выборке","Не означает, что ничего не произошло.")
+ for row in data["rows"]:
+  out+='<div class="fact"><div class="row"><strong>'+e(LABEL.get(row["topic"],"Неизвестно"))+'</strong><small>'+e(row["channels"])+' каналов</small></div><p>'+e(row["messages"])+' сообщений · '+e(row["distinct_exact_texts"])+' различных текстов · '+e(row["short_messages"])+' коротких</p><p class="muted">От старого к свежему (сообщения): '+e(" → ".join(str(x["messages"]) for x in row["intervals"]))+'</p></div>'
+ if data["source_sample_limited"]:out+='<p class="warning">Выборка ограничена. Не сравнивать с полной активностью.</p>'
  return out+'</section>'

@@ -40,7 +40,7 @@ def html(report):
     if not r["available"]:out+='<p class="warning">Нет доступных текущих публичных каналов для этого снимка. Ноль просмотренных сообщений не означает отсутствия новостей.</p>'
     out+='<div class="row">'+_number("Допущено публичных каналов",r["eligible_public_channels"])+_number("Просмотрено сообщений",r["inspected_messages"])+_number("Выделено указателей",r["admitted_pointers"],_pct(r["admitted_ratio"]))+_number("Короткие сигналы",r["short_pointers"])+'</div>'
     out+='<p>Из '+e(r["displayed_pointer_count"])+' показанных указателей '+e(r["displayed_exact_reference_messages"])+' с точной текущей ссылкой ('+e(_pct(r["exact_reference_ratio_in_displayed"]))+'), '+e(r["displayed_distinct_current_case_versions"])+' различных версий дела. Повторные ссылки не являются независимыми подтверждениями.</p>'
-    out+='<p>Точных указателей без проверенного материала в локальном снимке: '+e(_value(r.get("missing_exact_targets"))) +'. Это цели проверки, не новые события.</p>'
+    out+='<p>Тем в выборке: '+e(_value(r.get("observed_topic_count")))+'. Точных указателей без проверенного материала в локальном снимке: '+e(_value(r.get("missing_exact_targets"))) +'. Это цели проверки, не новые события.</p>'
     if r.get("missing_exact_skipped"):out+='<p class="muted">Не включены недоступные или не проверенные в пределах лимита цели.</p>'
     if r["bounded_scan"] or r["citation_scan_truncated"]:out+='<p class="muted">Достигнут предел выборки / сверки ссылок.</p>'
     out+='<details class="details"><summary>Типы и причины пропусков сообщений</summary>'+_rows(r["attention_counts"],ATTENTION)+_rows(r["excluded_message_reasons"],RADAR_LOSS)+'</details></section>'

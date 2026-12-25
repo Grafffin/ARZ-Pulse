@@ -77,6 +77,7 @@ class NoticeCorrectionIndex:
         self.data_version=c.execute("PRAGMA data_version").fetchone()[0]
         self.total_changes=c.total_changes
         self.scanned=False
+        self.failed=False
         self.scan_limited=False
         self.coverage_floor=None
         self.groups={}
@@ -86,14 +87,21 @@ class NoticeCorrectionIndex:
         self.lookups=0
 
     def _scan(self):
-        from .official_notice import MAX_SCAN,notice_key,HANDLE
-        from cases.brief.official_notice import _read_notice_observation
         from cases.brief.observed import _require_snapshot
         _require_snapshot(self.c,self.now)
         if self.total_changes!=self.c.total_changes or self.data_version!=self.c.execute("PRAGMA data_version").fetchone()[0]:
             raise ValueError("notice_correction_snapshot_changed")
+        if self.failed:raise ValueError("notice_correction_snapshot_failed")
         if self.scanned:return
+        try:self._build()
+        except Exception:
+            self.failed=True
+            raise
         self.scanned=True
+
+    def _build(self):
+        from .official_notice import MAX_SCAN,notice_key,HANDLE
+        from cases.brief.official_notice import _read_notice_observation
         if self.reason:return
         # The existing native PK bounds the row read before filtering.
         rows=self.c.execute("""WITH recent AS MATERIALIZED (
@@ -147,6 +155,18 @@ class NoticeCorrectionIndex:
         return dict(current_url=f"https://t.me/arizona_rpcom/{mid}",current_revision=rev,
                     current_source_date=ts,current_edit_date=edit or None,
                     current_source_token=source_token(self.peer,mid,ts,rev,edit,body),reason=reason)
+
+    def fresh_comparisons(self):
+        """One representative exact comparable correction per case, 24h.
+        The latest pointer prioritizes investigation, never selects truth.
+        """
+        self._scan()
+        rows=sorted((r for values in self.reviews.values() for r in values
+                     if self.now-86400<r["current_source_date"]<=self.now),
+                    key=lambda r:(-r["current_source_date"],r["current_url"]))
+        by={}
+        for row in rows:by.setdefault(row["case_key"],row)
+        return list(by.values())
 
     def for_case(self,key,old):
         self._scan()

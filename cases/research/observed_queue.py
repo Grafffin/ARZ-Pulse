@@ -79,6 +79,16 @@ def validate_trigger(basis,trigger):
                 or x["source_url"]!=source["url"] or type(x["source_revision"]) is not int or x["source_revision"]!=source["revision"]):
             raise ValueError("notice_trigger_scope")
         return x
+    if x.get("kind")=="official_notice_correction":
+        card=basis["card"]
+        if (set(x)!={"kind","source_url","source_revision","target_url","target_revision"} or card.get("kind")!="official_notice"
+            or type(x["source_revision"]) is not int or str(x["target_revision"])!=basis["revision"]
+            or x["target_url"]!=card["notice_source"]["url"]
+            or not any(r["current_url"]==x["source_url"] and r["current_revision"]==x["source_revision"]
+                       and r["old_url"]==x["target_url"] and str(r["old_revision"])==str(x["target_revision"])
+                       for r in card["notice_correction_review"]["rows"])):
+            raise ValueError("notice_correction_trigger_scope")
+        return x
     if set(x)!={"kind","source_url","source_revision","target_url","target_revision"} or x["kind"]!="exact_reference":raise ValueError("trigger_kind")
     source=x["source_url"];target=x["target_url"]
     if not isinstance(source,str) or not re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",source) or type(x["source_revision"]) is not int or not 1<=x["source_revision"]<=2**31-1 or str(x["target_revision"])!=basis["revision"]:raise ValueError("trigger_source")

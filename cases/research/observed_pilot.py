@@ -55,30 +55,51 @@ def discover_candidates(app,c,now,excluded,limit=6):
     existing_keys={x[0] for x in excluded if isinstance(x,tuple) and len(x)==2}
     if hasattr(app,"_model_official_peer"):
         from editorial_ui.official_notice_corrections import NoticeCorrectionIndex
-        notice_index=NoticeCorrectionIndex(app,c,now)
+        from editorial_ui.official_notice import read_official_notices
+        try:
+            notice_index=NoticeCorrectionIndex(app,c,now)
+            correction_leads=notice_index.fresh_comparisons()
+        except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            notice_index=None;correction_leads=[]
+        # A fresh explicit comparable correction has its own 24h exact
+        # trigger, independent of the radar's 15min citation horizon. It can
+        # resync an already active case immediately, without waiting behind
+        # the rotating refresh. A representative is not an authoritative
+        # latest outcome; all comparable sources remain in the card.
+        for r in correction_leads:
+            if len(notices)>=2:break
+            key=r["case_key"]
+            try:basis=read_current_basis(app,c,key,now,notice_index=notice_index)
+            except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):continue
+            if (not basis or basis["revision"]!=str(r["old_revision"]) or
+                (key,basis["projection"]) in excluded):continue
+            trigger=dict(kind="official_notice_correction",source_url=r["current_url"],source_revision=r["current_revision"],
+                         target_url=r["old_url"],target_revision=str(r["old_revision"]))
+            try:validate_trigger(basis,trigger)
+            except ValueError:continue
+            notices.append(dict(case_key=key,revision=basis["revision"],projection=basis["projection"],trigger=trigger))
         # Exact fresh cross-source pointers can surface an older still
         # retained notice (up to three days), without title/keyword joining.
-        for row in ([] if intake.get("source_selection_cap") else intake.get("notice_reference_activity",{}).get("representatives",[])):
+        for row in ([] if notice_index is None or intake.get("source_selection_cap") else intake.get("notice_reference_activity",{}).get("representatives",[])):
             if len(notices)>=2:break
             key=row["case_key"]
-            if key in existing_keys or any(n["case_key"]==key for n in notices):continue
+            if any(n["case_key"]==key for n in notices):continue
             try:basis=read_current_basis(app,c,key,now,notice_index=notice_index)
-            except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):continue
-            if not basis or basis["revision"]!=str(row["case_revision"]):continue
+            except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):continue
+            if not basis or basis["revision"]!=str(row["case_revision"]) or (key,basis["projection"]) in excluded:continue
             trigger=dict(kind="exact_reference",source_url=row["source_url"],source_revision=row["source_revision"],
                          target_url=row["target_url"],target_revision=str(row["case_revision"]))
             try:validate_trigger(basis,trigger)
             except ValueError:continue
             notices.append(dict(case_key=key,revision=basis["revision"],projection=basis["projection"],trigger=trigger))
-        from editorial_ui.official_notice import read_official_notices
-        try:notice_scan=read_official_notices(app,c,now,include_internal_candidates=True)
+        try:notice_scan=read_official_notices(app,c,now,include_internal_candidates=True) if notice_index is not None and len(notices)<2 else {}
         except (sqlite3.Error,ValueError,TypeError,AttributeError):notice_scan={}
         for row in notice_scan.get("internal_candidate_pointers",[]):
             if len(notices)>=2:break
             key=row["case_key"]
             if key in existing_keys or any(n["case_key"]==key for n in notices):continue
             try:basis=read_current_basis(app,c,key,now,notice_index=notice_index)
-            except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):continue
+            except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):continue
             if not basis or basis["revision"]!=str(row["revision"]):continue
             trigger=dict(kind="official_notice",source_url=row["url"],source_revision=row["revision"])
             try:validate_trigger(basis,trigger)
@@ -111,6 +132,10 @@ def read_admission_basis(app,c,lead,now):
     trigger=validate_trigger(basis,lead["trigger"])
     if trigger["kind"]=="official_notice":
         return basis if now-86400 < basis["card"]["notice_source"]["source_date"] <= now else None
+    if trigger["kind"]=="official_notice_correction":
+        return basis if any(r["current_url"]==trigger["source_url"] and r["current_revision"]==trigger["source_revision"]
+                            and now-86400<r["current_source_date"]<=now
+                            for r in basis["card"]["notice_correction_review"]["rows"]) else None
     if trigger["kind"]!="exact_reference":return basis
     m=re.fullmatch(r"https://t\.me/([A-Za-z][A-Za-z0-9_]{3,31})/([1-9][0-9]{0,9})",trigger["source_url"])
     if not m:return None
@@ -142,7 +167,7 @@ def pilot_cycle(queue,discover,read_current,clock,admission_limit=6,worker_limit
         key=lead["case_key"];seen.add(key);now=clock()
         try:
             if read_admission is not None:current=read_admission(lead,now)
-            elif lead["trigger"]["kind"]=="exact_reference":current=None
+            elif lead["trigger"]["kind"] in ("exact_reference","official_notice_correction"):current=None
             else:current=read_current(key,now)
             if not current or (current["revision"],current["projection"])!=(lead["revision"],lead["projection"]):
                 outcomes["source_changed_before_admission"]+=1;continue

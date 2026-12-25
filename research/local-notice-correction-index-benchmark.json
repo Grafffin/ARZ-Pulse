@@ -1,0 +1,46 @@
+{
+  "schema": "local_notice_correction_index_bench.v1",
+  "fixture_only": true,
+  "runs": 10,
+  "cases": 20,
+  "peer_messages": 174,
+  "configured_public_channels": 32,
+  "comparable_correction_posts": 12,
+  "blocked_drafts": 6,
+  "identical_full_bases": true,
+  "external_calls": 0,
+  "model_calls": 0,
+  "publication_ready": false,
+  "one_index_per_case": {
+    "p50_ms": 30.539,
+    "p95_ms": 32.806,
+    "index_builds_per_run": [
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20
+    ]
+  },
+  "one_index_per_snapshot": {
+    "p50_ms": 11.215,
+    "p95_ms": 17.531,
+    "index_builds_per_run": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  }
+}

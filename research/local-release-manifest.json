@@ -64,8 +64,8 @@
     },
     {
       "path": "cases/brief/observed_public_references.py",
-      "bytes": 7545,
-      "sha256": "289c63051e6212f8bfa98977bddecc8265f52286f30493927f1e7f8bfec054c0"
+      "bytes": 7624,
+      "sha256": "42cb9dbad437704730f3549a8d788a5f6c33753fafb850af99a90cbf1bb8a572"
     },
     {
       "path": "cases/brief/official_notice.py",
@@ -179,8 +179,8 @@
     },
     {
       "path": "cases/research/local_pilot_runtime.py",
-      "bytes": 4728,
-      "sha256": "c68b5ff9f89703b342fa3e86b04e2d6cebf3c3099e03d5afb058232e4c64044b"
+      "bytes": 5027,
+      "sha256": "cb4aecc532dc7ce298e14526d8834744e56e3675b02d92efaa11650db9ddcbd0"
     },
     {
       "path": "cases/research/observed_basis.py",
@@ -189,8 +189,8 @@
     },
     {
       "path": "cases/research/observed_pilot.py",
-      "bytes": 11870,
-      "sha256": "4adf13d02cd72bb56b9ba8966d07aedb5086059973a3a87439638c6c0eea2807"
+      "bytes": 13807,
+      "sha256": "4d4e8b08a2153f772792872ab6277838c3a2ad0d3c3f41e918e96f99db65c162"
     },
     {
       "path": "cases/research/observed_plan.py",
@@ -199,8 +199,8 @@
     },
     {
       "path": "cases/research/observed_queue.py",
-      "bytes": 29037,
-      "sha256": "74c697b0dcaee63d8a1776ff463feb61638620af1e299a58a9b61c0d7333c202"
+      "bytes": 29781,
+      "sha256": "23065ba8ac766723bce709fe18c21cfc090bc7a0ee40ae428e74edc0497c0797"
     },
     {
       "path": "cases/research/observed_queue_status.py",
@@ -269,8 +269,8 @@
     },
     {
       "path": "editorial_ui/draft_render.py",
-      "bytes": 8200,
-      "sha256": "759e29250bb91a866d3c1c83bcccae45230e390aa123d429bf38b6401f7a9027"
+      "bytes": 8513,
+      "sha256": "3051091523eaa9d0bbe22f7937928019bd82d4cf38d9a3d70608e6f9e9184be1"
     },
     {
       "path": "editorial_ui/forum_worklist.py",
@@ -284,8 +284,8 @@
     },
     {
       "path": "editorial_ui/investigations.py",
-      "bytes": 18061,
-      "sha256": "d64dbfe9ec936f1eb4dfda7e3730f338e2089b76fbed339cf230c55ab33ff307"
+      "bytes": 19008,
+      "sha256": "94c5161b1f5b7e52e348674208bbbb74f32fd6cd5a6ff7bd6d88013d44ec60c2"
     },
     {
       "path": "editorial_ui/observed_analytics.py",
@@ -309,13 +309,13 @@
     },
     {
       "path": "editorial_ui/official_notice_corrections.py",
-      "bytes": 9132,
-      "sha256": "72bf2352d9aeff1ede8d19b77f69607cae08574b0d6b50a3add48a285b32f2f9"
+      "bytes": 9908,
+      "sha256": "4de05688cbc44a1776fa6be1e4207fb7cdae6b9169dd320b47a4e24188f8747a"
     },
     {
       "path": "editorial_ui/official_notice_shelf.py",
-      "bytes": 3554,
-      "sha256": "e3b85e03fd9818e2b80a3b164a261391a65c1e1523c0ee02d405b679a791d381"
+      "bytes": 4122,
+      "sha256": "b25d3e62e41305bbb3d04e3e96302a844baf8a981514e74b413baaa03b02c06c"
     },
     {
       "path": "editorial_ui/radar_citations.py",
@@ -359,8 +359,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 11847,
-      "sha256": "bc1d27352324bf9d496c3f0546eebddf3107b001c2d62d4edfc5603bf5025d5b"
+      "bytes": 12054,
+      "sha256": "d802feb5bb975fa6bbe1641db2302c4b136f8005b3c961b55efe9e1f2f1e80ab"
     },
     {
       "path": "editorial_ui/reference_research_render.py",
@@ -384,8 +384,8 @@
     },
     {
       "path": "editorial_ui/selection_render.py",
-      "bytes": 11320,
-      "sha256": "2e11cf11dc8afed44c2c79709e1a6150e9bb52c3b9d547153ca9e4bf1525fd79"
+      "bytes": 11466,
+      "sha256": "3b061e76182c2efa2fd899602618158937dce793fb71e20d171d48db438ebded"
     },
     {
       "path": "editorial_ui/tokens.py",
@@ -394,8 +394,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 44720,
-      "sha256": "08a8804d25aae43aa3fd278be9aa6d4969dbb4851c4f4ac0004aeb4cfb95ac45"
+      "bytes": 45081,
+      "sha256": "aca38cccee5af63e4985a227cc8e14dde1a90fe5e4974217f7e6fa14f76f7042"
     },
     {
       "path": "events/__init__.py",
@@ -484,8 +484,8 @@
     },
     {
       "path": "quality/observed_analytics.py",
-      "bytes": 14866,
-      "sha256": "64d1dd988d04d1559c82596b92b9ec3bff5ba31a1607a4b10948335deff3f9f2"
+      "bytes": 15134,
+      "sha256": "7db60e134c053a5f1f5faa402e0df4cc74e7aaf2a3f777310708bcfb1a2dc60b"
     },
     {
       "path": "quality/observed_ranking.py",

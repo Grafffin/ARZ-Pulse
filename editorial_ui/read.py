@@ -36,7 +36,7 @@ def read_workspace(app,c,params,now):
         from .forum_worklist import read_forum_worklist
         return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=None,forum_worklist=read_forum_worklist(app,c,now),draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None)
     desk=app.editorial_newsdesk_read(c,now)
-    card=None;deps=None;readiness=None;presentation=None;draft=None;draft_error=None;selected=None;observed_context=None;research_plan=None;plan_error=None;case_public_references=None
+    card=None;deps=None;readiness=None;presentation=None;draft=None;draft_error=None;selected=None;observed_context=None;research_plan=None;plan_error=None;case_public_references=None;notice_index=None
     # Current story revision is its exact review token, not a guessed integer.
     # This is local projection metadata only. The original href remains intact.
     for _,row in visible_rows(desk,params):
@@ -72,7 +72,9 @@ def read_workspace(app,c,params,now):
                 selected=dict(kind="official_story",title=packet["title"],href="/editorial-story?"+urlencode(dict(id=sid)))
         if selected is None and params.get("entry")=="radar" and re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",id) and re.fullmatch(r"[1-9][0-9]{0,9}",rev):
             from cases.brief.official_notice import read_notice_card,notice_readiness
-            card=read_notice_card(app,c,id,int(rev),now)
+            from .official_notice_corrections import NoticeCorrectionIndex
+            notice_index=NoticeCorrectionIndex(app,c,now)
+            card=read_notice_card(app,c,id,int(rev),now,correction_index=notice_index)
             if card:
                 deps=observed_dependency_map(card);readiness=notice_readiness(card)
                 presentation=dict(headline=("Новый автомобиль · " if card["notice_rule"]=="G01" else "Локальная акция · ")+card["notice_label"],legacy_href=None)
@@ -129,7 +131,7 @@ def read_workspace(app,c,params,now):
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError):plan_error="source_projection_invalid"
     if card is not None and deps is not None:
         from cases.brief.observed_public_references import read_case_public_references
-        try:case_public_references=read_case_public_references(app,c,card,deps,now)
+        try:case_public_references=read_case_public_references(app,c,card,deps,now,notice_index=notice_index)
         except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):case_public_references=dict(schema="case_public_reference_context.v1",state="local_read_unavailable",rows=[],matching_messages=None,publication_ready=False)
     sources=[]
     for sid,enabled,status,last_success,failures in c.execute("SELECT id,enabled,status,last_success,failures FROM external_sources ORDER BY id LIMIT 500"):

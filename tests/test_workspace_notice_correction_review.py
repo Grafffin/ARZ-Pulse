@@ -131,6 +131,87 @@ class CorrectionReview(unittest.TestCase):
         self.assertEqual(r["matching_messages"],1)
         self.assertEqual(r["rows"][0]["url"],"https://t.me/fixture_blog/5")
         s=make_reference_scan_result(r,b,self.now);self.assertTrue(same_case_projection(s,b))
+    def test_24h_correction_trigger_reopens_old_notice_outside_radar(self):
+        with self.m.db() as c:
+            c.execute("UPDATE messages SET ts=? WHERE chat=? AND id=10",(self.now-36*3600,PEER))
+            MSG(c,PEER,11,self.now-2*3600,HEADER+NEW)
+        leads=self.p.discovery(set(),self.now,6)
+        lead=next(x for x in leads if x["case_key"]==KEY)
+        self.assertEqual(lead["trigger"]["kind"],"official_notice_correction")
+        self.assertEqual(lead["trigger"]["source_url"],"https://t.me/arizona_rpcom/11")
+        self.assertTrue(self.p.admission(lead,self.now))
+        from editorial_ui.read import read_workspace
+        selection=self.p.snapshot(read_workspace,{"section":"selection"},self.now)["selection"]["official_notice_shelf"]
+        row=next(x for x in selection["rows"] if x["case_key"]==KEY)
+        self.assertIn("explicit_recent_correction",row["reasons"])
+        self.assertEqual(row["correction_review_state"],"review_required")
+        bad=copy.deepcopy(lead);bad["trigger"]["source_url"]="https://t.me/arizona_rpcom/999"
+        with self.assertRaises(ValueError):self.p.admission(bad,self.now)
+        later=self.now+23*3600
+        with self.m.db() as c:
+            c.execute("UPDATE official_tg_identity SET observed=?",(later,))
+            c.execute("UPDATE sources SET success=? WHERE name='arizona_rpcom'",(later,))
+        with patch.object(self.m.time,"time",return_value=later):
+            self.assertIsNotNone(self.p.read(KEY,later))
+            self.assertIsNone(self.p.admission(lead,later))
+    def test_active_case_priority_without_wait_for_rotation(self):
+        q=ObservedQueue(self.p.path)
+        other=self.read(notice_key(PEER,1));q.sync(other,self.now,0)
+        q.sync(self.read(),self.now,0)
+        self.add()
+        old=q.current(KEY);self.assertEqual(old["generation"],1)
+        result=pilot_cycle(q,self.p.discovery,self.p.read,lambda:self.now,refresh_limit=1,read_admission=self.p.admission)
+        self.assertGreaterEqual(result["admitted"],1);self.assertEqual(q.current(KEY)["generation"],2)
+        self.assertEqual(q.admitted(KEY,2)["kind"],"official_notice_correction")
+        self.assertTrue(all(j["state"]=="superseded" for j in q.generation_rows(KEY,1)))
+        new=q.current(KEY)
+        result=pilot_cycle(q,self.p.discovery,self.p.read,lambda:self.now,refresh_limit=1,read_admission=self.p.admission)
+        self.assertEqual(q.current(KEY)["generation"],new["generation"])
+    def test_revalidate_both_sources_and_no_admission_without_exact_gate(self):
+        self.add()
+        lead=next(x for x in self.p.discovery(set(),self.now,6) if x["case_key"]==KEY)
+        self.assertEqual(lead["trigger"]["kind"],"official_notice_correction")
+        q=ObservedQueue(self.p.path)
+        result=pilot_cycle(q,lambda excluded,now,limit:[lead],self.p.read,lambda:self.now)
+        self.assertEqual(result["admission_states"]["source_changed_before_admission"],1)
+        with self.m.db() as c:
+            c.execute("UPDATE message_lifecycle SET revision=2,edit_ts=? WHERE chat=? AND id=11",(self.now-1,PEER))
+        self.assertIsNone(self.p.admission(lead,self.now))
+        current=next(x for x in self.p.discovery(set(),self.now,6) if x["case_key"]==KEY)
+        self.assertEqual(current["trigger"]["source_revision"],2)
+        with self.m.db() as c:c.execute("UPDATE message_lifecycle SET deleted=1 WHERE chat=? AND id=10",(PEER,))
+        self.assertIsNone(self.p.admission(current,self.now))
+    def test_shared_scan_view_analytics_and_fail_closed_on_scan_error(self):
+        import sqlite3
+        from editorial_ui.investigations import read_view
+        from quality.observed_analytics import read_observed_analytics
+        self.add()
+        q=ObservedQueue(self.p.path)
+        for key in (notice_key(PEER,1),notice_key(PEER,2),KEY):q.sync(self.read(key),self.now,0)
+        calls=[]
+        original=NoticeCorrectionIndex._build
+        def count(ix):
+            calls.append(ix)
+            return original(ix)
+        with patch.object(NoticeCorrectionIndex,"_build",count):
+            v=self.p.snapshot(read_view,self.p.path,self.now,True)
+            self.assertEqual(len(v["cases"]),3);self.assertEqual(len(calls),1)
+            calls.clear()
+            a=self.p.snapshot(read_observed_analytics,self.now,self.p.path,True)
+            self.assertEqual(len(calls),1)
+        def fail(app,c,now):
+            ix=NoticeCorrectionIndex(app,c,now)
+            with patch.object(ix,"_build",side_effect=sqlite3.OperationalError("fixture")):
+                with self.assertRaises(sqlite3.OperationalError):read_notice_card(app,c,KEY,None,now,correction_index=ix)
+            with self.assertRaisesRegex(ValueError,"snapshot_failed"):read_notice_card(app,c,KEY,None,now,correction_index=ix)
+        self.p.snapshot(fail,self.now)
+    def test_retained_correction_persists_beyond_preview_window(self):
+        with self.m.db() as c:
+            c.execute("UPDATE messages SET ts=? WHERE chat=? AND id=10",(self.now-48*3600,PEER))
+            MSG(c,PEER,11,self.now-36*3600,HEADER+NEW)
+        b=self.read();self.assertEqual(b["card"]["notice_correction_review"]["state"],"review_required")
+        self.assertEqual(build_observed_draft(b["card"],b["dependencies"])["state"],"blocked")
+        self.assertNotIn(KEY,{x["case_key"] for x in self.p.discovery(set(),self.now,6)})
     def test_http_radar_shelf_case_and_queue(self):
         self.add();m=self.m
         server=m.ThreadingHTTPServer(("127.0.0.1",0),m.Panel);t=threading.Thread(target=server.serve_forever,daemon=True);t.start()

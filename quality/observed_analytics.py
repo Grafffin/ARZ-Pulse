@@ -110,13 +110,17 @@ def _queue(app,c,now,path,enabled,selection):
     try:reference_diag=ReferenceResearchQueue(q,initialize=False).diagnostics(now)
     except (sqlite3.Error,OSError,ValueError,TypeError,KeyError):reference_diag=dict(state="local_unavailable")
     sample=set(stored["sample_keys"]);checks={};fetched={}
+    notice_index=None
     for key,old in stored["combined"].items():
         # Separate queue and evidence snapshots are not one transaction.
         # Results recorded after the held source clock are not counted.
         if type(old.get("observed_at")) is not int or not 1<=old["observed_at"]<=now:
             checks[key]="check_unknown";continue
         try:
-            basis=read_current_basis(app,c,key,now)
+            if key.startswith("notice:") and notice_index is None:
+                from editorial_ui.official_notice_corrections import NoticeCorrectionIndex
+                notice_index=NoticeCorrectionIndex(app,c,now)
+            basis=read_current_basis(app,c,key,now,notice_index=notice_index)
             if basis is None:state="source_unavailable"
             elif old["state"]!="active" or basis["fingerprint"]!=old["fingerprint"] or basis["projection"]!=old["projection"] or basis["revision"]!=old["revision"] or basis["plan_digest"]!=old["plan_digest"]:state="basis_changed"
             else:state="current";fetched[key]=basis

@@ -13,7 +13,7 @@ WINDOW=86400
 MAX_SCAN=4000
 MAX_ROWS=20
 
-def _fresh(app,c,card,deps,now):
+def _fresh(app,c,card,deps,now,notice_index=None):
     if card.get("schema")=="complaint_research_dto.v1":
         if deps!=dependency_map(card):raise ValueError("case_reference_projection")
         key,rev=card["event_id"],card["revision"]
@@ -25,7 +25,7 @@ def _fresh(app,c,card,deps,now):
         fresh=read_story_card(app,c,key,rev,now);key="story:"+key
     elif card["kind"]=="official_notice":
         from .official_notice import read_notice_card
-        fresh=read_notice_card(app,c,key,rev,now)
+        fresh=read_notice_card(app,c,key,rev,now,correction_index=notice_index)
     else:fresh=read_event_card(app,c,key,rev,now)
     return key,rev,bool(fresh and observed_dependency_map(fresh)==deps)
 
@@ -63,10 +63,10 @@ def _matches(app,body,thread,known,official):
             if url in official and (provider=="official_help" and HELP.fullmatch(url) or provider=="official_tg" and TG.fullmatch(url)):exact.add(url)
     return sorted(exact),thread_only,bounded
 
-def read_case_public_references(app,c,card,deps,now,*,limit=MAX_SCAN):
+def read_case_public_references(app,c,card,deps,now,*,limit=MAX_SCAN,notice_index=None):
     _require_snapshot(c,now)
     if type(limit) is not int or not 1<=limit<=MAX_SCAN:raise ValueError("case_reference_bounds")
-    key,revision,current=_fresh(app,c,card,deps,now)
+    key,revision,current=_fresh(app,c,card,deps,now,notice_index)
     result=dict(schema="case_public_reference_context.v1",case_key=key,case_revision=revision,projection_token=deps["projection_token"],
                 state="case_unavailable" if not current else "available",as_of=now,window_seconds=WINDOW,scan_budget=limit,eligible_channels=0,
                 inspected_rows=0,within_window_rows=0,matching_messages=None,exact_source_messages=None,thread_only_messages=None,channels_with_pointers=None,

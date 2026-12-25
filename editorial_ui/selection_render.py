@@ -33,7 +33,7 @@ def _notice_shelf(view):
         key=row["case_key"]
         if not re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",key) or type(row["revision"]) is not int or row["revision"]<1:continue
         title=("Новый автомобиль" if row["rule"]=="G01" else "Локальная акция")+" · "+row["label"]
-        why=["Новая точная ссылка на сохранённое объявление" if k=="exact_recent_pointer" else "Свежая явная формулировка объявления" for k in row["reasons"]]
+        why=[{"exact_recent_pointer":"Новая точная ссылка на сохранённое объявление","explicit_recent_correction":"Явное связанное уточнение за сутки","direct_recent_statement":"Свежая явная формулировка объявления"}.get(k,"Нужна сверка") for k in row["reasons"]]
         href="/editorial-workspace-v1?"+urlencode(dict(id=key,revision=row["revision"],entry="radar"))
         if row.get("correction_review_state")=="review_required":why.append("Есть явное уточнение · черновик заблокирован")
         elif row.get("correction_review_state")=="bounded_coverage":why.append("Охват уточнений ограничен")

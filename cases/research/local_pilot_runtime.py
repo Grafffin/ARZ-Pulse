@@ -70,8 +70,12 @@ def run_local_pilot_cycle(adapter,read_db,attach_yt,path,clock,*,minimum_interva
             return _snapshot(read_db,attach_yt,lambda c:read_admission_basis(adapter,c,lead,stamp))
         def observation(key,stamp):
             def read(c):
-                b=read_current_basis(adapter,c,key,stamp)
-                return (b,read_case_public_references(adapter,c,b["card"],b["dependencies"],stamp)) if b else (None,None)
+                notice_index=None
+                if key.startswith("notice:"):
+                    from editorial_ui.official_notice_corrections import NoticeCorrectionIndex
+                    notice_index=NoticeCorrectionIndex(adapter,c,stamp)
+                b=read_current_basis(adapter,c,key,stamp,notice_index=notice_index)
+                return (b,read_case_public_references(adapter,c,b["card"],b["dependencies"],stamp,notice_index=notice_index)) if b else (None,None)
             return _snapshot(read_db,attach_yt,read)
         def scan_one():
             return work_reference_once(ReferenceResearchQueue(q),observation,read_case,clock)

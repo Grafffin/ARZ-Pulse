@@ -14,30 +14,36 @@ def read_notice_shelf(app,c,now,intake):
                 scan_limited=scan["scan_limited"],display_limited=False,displayed_current_cases=None,sample_complete=False,
                 ranked_score_applied=False,publication_ready=False)
     if not scan["available"]:return result
+    from .official_notice_corrections import NoticeCorrectionIndex
+    notice_index=NoticeCorrectionIndex(app,c,now)
     pointers={}
+    for r in notice_index.fresh_comparisons():
+        pointers.setdefault((r["case_key"],r["old_revision"]),dict(reasons=["explicit_recent_correction"],candidate_date=r["current_source_date"],url=r["old_url"]))
     refs=intake.get("notice_reference_activity",{})
     if not intake.get("source_selection_cap"):
         for r in refs.get("representatives",[]):
-            pointers.setdefault((r["case_key"],r["case_revision"]),dict(reasons=["exact_recent_pointer"],candidate_date=r["source_date"],url=r["target_url"]))
+            k=(r["case_key"],r["case_revision"])
+            if k in pointers:
+                if "exact_recent_pointer" not in pointers[k]["reasons"]:pointers[k]["reasons"].append("exact_recent_pointer")
+            else:pointers[k]=dict(reasons=["exact_recent_pointer"],candidate_date=r["source_date"],url=r["target_url"])
     for r in scan.get("internal_candidate_pointers",[]):
         k=(r["case_key"],r["revision"])
         if k in pointers:pointers[k]["reasons"].append("direct_recent_statement")
         else:pointers[k]=dict(reasons=["direct_recent_statement"],candidate_date=None,url=r["url"])
     result["eligible_local_candidates"]=len(pointers)
-    result["scan_limited"]=bool(scan["scan_limited"] or refs.get("scan_limited"))
+    result["scan_limited"]=bool(scan["scan_limited"] or refs.get("scan_limited") or
+                                any(p["reason"]=="correction_lookup_limited" for group in notice_index.unresolved.values() for p in group))
     result["display_limited"]=len(pointers)>8
     # Balance the shelf so a burst of old citations does not hide every
     # newly announced item. One current version appears once, even if it
     # has both admission reasons. No score or significance is inferred.
-    cited=[k for k,m in pointers.items() if "exact_recent_pointer" in m["reasons"]]
+    cited=[k for k,m in pointers.items() if "explicit_recent_correction" in m["reasons"] or "exact_recent_pointer" in m["reasons"]]
     direct=[k for k,m in pointers.items() if "direct_recent_statement" in m["reasons"]]
     selected=list(dict.fromkeys(cited[:4]+[k for k in direct if k not in cited[:4]][:4]))
     for k in pointers:
         if len(selected)>=8:break
         if k not in selected:selected.append(k)
     rejected=0
-    from .official_notice_corrections import NoticeCorrectionIndex
-    notice_index=NoticeCorrectionIndex(app,c,now)
     for key,rev in selected:
         meta=pointers[key,rev]
         try:

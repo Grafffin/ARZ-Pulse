@@ -279,8 +279,12 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
     out='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(presentation.get("headline",LABEL.get(card["kind"],"История")))+'</h2><p class="muted">Только датированные, текущие наблюдения. Итог и фактическое исполнение отдельно.</p></div>'
-    if card["state"]=="conflict_review":out+='<div class="warning" role="alert"><strong>Сведения противоречат друг другу.</strong><p>Общий вывод не установлен.</p></div>'
-    if card.get("kind")=="official_notice":out+=notice_correction_html(card)
+    if card["state"]=="conflict_review":
+        title="Уточнение требует редакторской сверки." if card.get("kind")=="official_notice" else "Сведения противоречат друг другу."
+        out+='<div class="warning" role="alert"><strong>'+e(title)+'</strong><p>Общий вывод не установлен.</p></div>'
+    if card.get("kind")=="official_notice":
+        out+=notice_correction_html(card)
+        out+='<p class="muted">Отсутствие действующего уточнения не подтверждает прежние условия или их исполнение.</p>'
     out+='<section class="card"><h2>Главное из источников</h2>'+''.join(_fact(f) for f in card["facts"][:3])
     if len(card["facts"])>3:out+='<details class="details"><summary>Остальные сведения ('+str(len(card["facts"])-3)+')</summary>'+''.join(_fact(f) for f in card["facts"][3:])+'</details>'
     out+='</section><section class="card"><h2>Что ещё проверить</h2><ul class="mutedlist">'+''.join('<li>'+e(MISSING.get(x,"Нужна дополнительная проверка"))+'</li>' for x in card["missing"])+'</ul>'

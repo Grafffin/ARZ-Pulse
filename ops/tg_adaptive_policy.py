@@ -26,6 +26,7 @@ class SourceQuality:
     confirmed_original_leads_7d:int=0
     posts_7d:int|None=None
     last_signal_at:int|None=None
+    subscribed:bool|None=None # true only from current verified membership; unknown polls normally
 
 def tier(q,now):
     if not q.verified_public:return "excluded"
@@ -44,6 +45,9 @@ def due_at(q,now,identity,last_success,backlog=False):
     # Stable per-source jitter avoids all sources becoming due after restart.
     if backlog:return max(now,last_success+30) # still subject to global gate
     interval=INTERVAL[t]
+    # Passive events on existing memberships; sparse watchdog to recover gaps.
+    # Unknown or unsubscribed means full, ordinary polling, no auto-joining.
+    if q.subscribed is True:interval=min(8*HOUR,interval*3)
     jitter=int(hashlib.sha256(str(identity).encode()).hexdigest()[:8],16)%(interval//5+1)
     if not last_success:return now+jitter
     return last_success+interval+jitter
@@ -123,16 +127,22 @@ def next_snapshot(published_at,now,observed_ages,source_tier):
         if due+HOUR>=now:return max(now,due)
     return None
 
-def comment_due(*,verified_public_channel,verified_public_discussion,source_tier,published_at,now,previous,current,lead_hint=False):
+def comment_due(*,verified_public_channel,verified_public_discussion,source_tier,published_at,now,previous,current,lead_hint=False,
+                last_completed_reply_count=None,first_known_reply_count=None,scan_in_progress=False,exploration_slot=False):
     if not verified_public_channel or not verified_public_discussion or source_tier not in ("high","medium"):return False
     if not 0<=now-published_at<=48*HOUR or current is None:return False
+    if scan_in_progress:return True # resume a bounded partial scan after restart
     n=current.get("replies")
     if type(n) is not int or n<=0:return False
-    delta=metric_delta(previous,current)
-    # First snapshot: only high-value posts or known topic leads.
-    if delta is None:return source_tier=="high" or lead_hint
-    growth=delta.get("replies")
-    return bool(lead_hint or (growth is not None and growth>=(1 if source_tier=="high" else 3)))
+    if lead_hint:return True
+    baseline=last_completed_reply_count if type(last_completed_reply_count) is int else first_known_reply_count
+    if type(baseline) is not int or baseline<0:
+        # Unknown baseline cannot be treated as zero. A bounded first look is
+        # deliberately allowed for high priority or exploratory medium work.
+        return source_tier=="high" or exploration_slot
+    if last_completed_reply_count is None and exploration_slot:return True
+    growth=n-baseline
+    return growth>=(1 if source_tier=="high" else 3)
 
 def comment_lead(*,channel_handle,post_id,discussion_handle,comment_id,text,published_at,verified_public_channel,verified_public_discussion):
     """Selective anonymous lead, not a fact or person dossier.

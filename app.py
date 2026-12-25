@@ -17,7 +17,7 @@ with db() as c:
  c.execute('CREATE TABLE IF NOT EXISTS seen(chat INTEGER,id INTEGER,PRIMARY KEY(chat,id)) WITHOUT ROWID')
  c.execute('INSERT OR IGNORE INTO seen SELECT chat,id FROM messages')
 with db() as c:
- for col,typ in [('cursor','INTEGER'),('checked','INTEGER DEFAULT 0'),('success','INTEGER DEFAULT 0'),('interval','INTEGER DEFAULT 300'),('next_due','INTEGER DEFAULT 0')]:
+ for col,typ in [('cursor','INTEGER'),('checked','INTEGER DEFAULT 0'),('success','INTEGER DEFAULT 0'),('interval','INTEGER DEFAULT 900'),('next_due','INTEGER DEFAULT 0')]:
   if col not in {r[1] for r in c.execute('PRAGMA table_info(sources)')}:c.execute(f'ALTER TABLE sources ADD COLUMN {col} {typ}')
  c.execute('CREATE TABLE IF NOT EXISTS catalog(id TEXT PRIMARY KEY, platform TEXT, payload TEXT)')
  c.execute('CREATE TABLE IF NOT EXISTS removed_sources(name TEXT PRIMARY KEY COLLATE NOCASE)')
@@ -8357,9 +8357,18 @@ async def main():
  active=set()
  heavy_lock=asyncio.Lock()
  provider_until=0.0
+ try:
+  with db() as c:saved_provider=c.execute("SELECT value FROM counters WHERE name='tg_provider_until'").fetchone()
+  if saved_provider and int(saved_provider[0] or 0)>time.time():provider_until=time.monotonic()+(int(saved_provider[0])-time.time())
+ except (sqlite3.Error,TypeError,ValueError):pass
  def pause_provider(seconds):
   nonlocal provider_until
-  provider_until=max(provider_until,time.monotonic()+max(0,seconds))
+  seconds=max(0.0,float(seconds))
+  provider_until=max(provider_until,time.monotonic()+seconds)
+  if seconds>0:
+   try:
+    with db() as c:c.execute("INSERT INTO counters(name,value) VALUES('tg_provider_until',?) ON CONFLICT(name) DO UPDATE SET value=max(value,excluded.value)",(int(time.time()+seconds),))
+   except sqlite3.Error:pass
  async def wait_provider():
   while provider_until>time.monotonic():
    await asyncio.sleep(max(0.05,provider_until-time.monotonic()))
@@ -8387,7 +8396,7 @@ async def main():
     print('Telegram subscriptions: FloodWait',int(e.seconds),flush=True)
     pause_provider(e.seconds+5);await asyncio.sleep(e.seconds+5)
    except Exception as e:print('Subscriptions:',type(e).__name__,flush=True)
-   await asyncio.sleep(120)
+   await asyncio.sleep(600)
 
  async def store(peer,m,edited=False):
   kind=media_kind(m)

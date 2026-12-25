@@ -134,7 +134,20 @@ def read_event_card(app,c,event_id,revision,now):
         records=[dict(url=x["source_url"]) for x in facts] if event_id.startswith("forum:") else [dict(url=brief["official_help_packet"]["url"],provider="official_help",revision=brief["official_help_packet"]["source_revision"])]
         pointers=_pointers(app.editorial_video_exact_references(c,dict(event_id=event_id,source_records=records),now),[x["source_url"] for x in facts])
     else:missing.append("video_cache_not_attached")
+    patch_review=None
+    if kind=="official_update":
+        from .patch_change_review import build_review
+        try:
+            patch_review,extra=build_review(brief["official_help_packet"],facts)
+            facts+=extra
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            # Legacy attributed outline remains available, but no unsupported
+            # prioritization is inferred from malformed stored claim metadata.
+            missing.append("patch_selection_unavailable")
     card=_card(event_id,revision,kind,facts,missing,[],now,scopes,pointers)
+    if card and patch_review is not None:
+        card["patch_change_review"]=patch_review
+        card["digest"]=_digest({k:v for k,v in card.items() if k!="digest"})
     if card and kind=="auction":
         opening=(brief.get("auction_editorial_packet") or {}).get("opening") or {}
         state=opening.get("thread_state")

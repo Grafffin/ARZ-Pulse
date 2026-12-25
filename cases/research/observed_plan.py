@@ -109,7 +109,10 @@ def build_plan(card,deps,readiness=None,context=None):
                 add("verify_notice_form",80,"needs_proof","announcement_form_not_verified",refs,target=card.get("notice_form",{}).get("url"))
         elif kind=="official_update":
             add("verify_patch_implementation",95,"needs_proof","patchnote_not_execution",rule_refs("F05") or ref("changes"))
-            add("verify_original_article",85,"needs_proof","listing_card_not_independent_article",ref("date","changes"))
+            selected=card.get("patch_change_review",{}).get("selected",[])
+            if selected:
+                add("review_patch_selected_changes",90,"manual_review","patch_shortlist_requires_editorial_verification",[x["evidence_ref"] for x in selected])
+            add("verify_original_article",85,"needs_proof","listing_card_not_independent_article",ref("date","changes","patch_selection"))
         elif rule_refs("F02","F03","F13"):
             add("verify_effective_execution",95,"needs_proof","announcement_or_effective_date_not_execution",rule_refs("F02","F03","F13"))
         if rule_refs("F04","F08"):

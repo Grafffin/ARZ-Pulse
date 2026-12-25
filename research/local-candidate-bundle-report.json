@@ -1,9 +1,9 @@
 {
   "kind": "source_code_only",
-  "files": 148,
-  "uncompressed_bytes": 2242435,
-  "archive_bytes": 677030,
-  "archive_sha256": "7fb445595863398497061b250c2c83733f994bbec19a89a4afcdffa54dee4a29",
+  "files": 149,
+  "uncompressed_bytes": 2257729,
+  "archive_bytes": 682315,
+  "archive_sha256": "47cf41c37edeac2f151ffce074237c2935fb0dc68bed1d41f988d280e68c0692",
   "flags_default_off": {
     "ARZPULSE_AUCTION_SCHEDULE_PREVIEW": false,
     "ARZPULSE_CASEV1_PREVIEW": false,

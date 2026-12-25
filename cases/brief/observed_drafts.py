@@ -15,7 +15,7 @@ GROUPS={
  "complaint":("original","current_reply","other_reply"),
  "auction":("opening","result"),
  "official_story":("announced_start_date","announced_end_date","bonus_rule","reward_vehicle_mentioned","channel_promo_teaser_level","promo_code_issued"),
- "official_update":("date","changes"),
+ "official_update":("date","changes","patch_selection"),
  "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_version_pair","notice_property_change","notice_activation","notice_restriction","notice_item_id","notice_description_links","notice_item_description_before","notice_item_description_after","notice_correction_version_pair","notice_correction_property_change","notice_correction_activation","notice_correction_restriction","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
 }
 MAX_SENTENCES=24
@@ -134,6 +134,11 @@ def observed_dependency_map(card):
         elif pair_facts or "notice_item_description_review" in card:raise ValueError("unexpected_item_description_projection")
         if card["conflicts"]!=expected_conflicts or not set(expected_missing)<=set(card["missing"]) or card["state"]!=("conflict_review" if expected_conflicts else "research_only"):
             raise ValueError("unbound_notice_correction_projection")
+    if kind=="official_update" and "patch_change_review" in card:
+        from .patch_change_review import validate_review
+        validate_review(card)
+    elif "patch_change_review" in card or any(f["section"]=="patch_selection" for f in facts):
+        raise ValueError("unbound_patch_selection")
     if not isinstance(card.get("conflicts"),list) or not isinstance(card.get("missing"),list) or not all(isinstance(x,str) for x in card["missing"]):raise ValueError("invalid_missing_or_conflict")
     all_refs={f["ref"] for f in facts}
     for x in card["conflicts"]:
@@ -293,6 +298,9 @@ def build_observed_draft(card,dependencies):
         # oversized inputs preserve group balance and an explicit omission.
         group_rows={g:[] for g in GROUPS[kind]}
         for f in facts:
+            # Patch shortlist is a parallel research worklist. Preserve old
+            # outline/draft and global N/C/H scoring exactly.
+            if f["section"]=="patch_selection":continue
             parsed=builder(f)
             if not parsed:unsupported+=1;continue
             chunk=[]

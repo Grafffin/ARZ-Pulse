@@ -177,7 +177,7 @@ def read_official_update_readiness(app,c,event_id,revision,now):
  _require_snapshot(c,now)
  card=read_event_card(app,c,event_id,revision,now)
  if not card or card["kind"]!="official_update":return None
- changes=[f["ref"] for f in card["facts"] if f["section"]=="changes"]
+ changes=[f["ref"] for f in card["facts"] if f["section"] in ("changes","patch_selection")]
  date=[f["ref"] for f in card["facts"] if f["section"]=="date"]
  return _base(card,[_rule("F05",changes+date,["publication_date_unknown","original_article_not_independently_checked","execution_not_verified"]),
                     _rule("F06",(),["comparable_mechanic_versions_missing"]),

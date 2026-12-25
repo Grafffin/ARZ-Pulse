@@ -257,6 +257,8 @@ MISSING.update({"notice_explicit_correction_review":"Явное связанно
 "notice_correction_scan_limited":"Более старые анонсы могут иметь уточнения за границей локальной выборки."})
 READINESS_MISSING.update({"notice_correction_authority_and_execution_unverified":MISSING["notice_correction_authority_and_execution_unverified"],
 "notice_correction_scan_limited":MISSING["notice_correction_scan_limited"]})
+MISSING["patch_selection_unavailable"]="Метаданные отбора фрагментов патчноута недоступны"
+SECTION_LABELS["patch_selection"]="Дополнительный приоритетный фрагмент"
 SECTION_LABELS.update({"notice_announcement":"Исходный анонс","notice_correction_pointer":"Неразобранное точное уточнение"})
 ITEM_NOTICE_MISSING={
     "notice_g03_independent_proof_missing":"Нужна независимая сверка изменения предмета",
@@ -328,6 +330,21 @@ def item_description_html(card):
                     out+='<a href="'+e(parsed[1][role])+'" rel="noreferrer">'+e(label)+'</a> · '
     return out+'</section>'
 
+def patch_change_html(card):
+    review=card.get("patch_change_review")
+    if not review:return ""
+    out='<section class="card"><div class="row"><h3>Приоритеты проверки патчноута</h3>'+badge("research_only")+'</div><p>Выбрано '+e(len(review["selected"]))+' из '+e(review["candidate_count"])+' сохранённых пригодных фрагментов карточки. Это не число всех изменений полной статьи.</p>'
+    out+='<p class="muted">Сначала разные полезные темы, затем оставшиеся фрагменты. Числа не присваиваются отдельным объектам, последствия и фактическое внедрение не подтверждены.</p>'
+    if review["invalid_claim_count"] or review["duplicate_claim_count"] or review["retained_limit_reached"]:
+        out+='<p class="notice">Ограничение выборки: некорректных '+e(review["invalid_claim_count"])+', точных повторов '+e(review["duplicate_claim_count"])+'. Полнота неизвестна.</p>'
+    by={r["source_hash"]:r for r in review["candidate_rows"]};facts={f["ref"]:f for f in card["facts"]}
+    titles={"economy":"Экономика","gameplay":"Игровые механики","service":"Работа сервиса и правила","content":"Контент"}
+    for i,x in enumerate(review["selected"],1):
+        f=facts[x["evidence_ref"]];r=by[x["source_hash"]]
+        out+='<div class="fact"><div class="row"><strong>'+e(str(i)+". "+titles[x["focus"]])+'</strong><small>Проверить</small></div><p>'+e(f["attributed_text"])+'</p><p class="muted">'+e(x["question"])+'</p><a href="'+e(f["source_url"])+'" rel="noreferrer">Точная карточка источника</a><details class="details"><summary>Опора на фрагмент</summary><small>Ревизия '+e(review["source"]["revision"])+' · позиции '+e(r["offset"][0])+'–'+e(r["offset"][1])+' · SHA '+e(r["source_hash"][:12])+'</small></details></div>'
+    if not review["selected"]:out+='<p class="muted">Пригодных фрагментов для подборки нет.</p>'
+    return out+'</section>'
+
 def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None,queue_action=None,case_public_references=None):
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
@@ -345,11 +362,13 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
     if card["state"]=="conflict_review":
         title="Уточнение требует редакторской сверки." if card.get("kind")=="official_notice" else "Сведения противоречат друг другу."
         out+='<div class="warning" role="alert"><strong>'+e(title)+'</strong><p>Общий вывод не установлен.</p></div>'
+    if card.get("kind")=="official_update":out+=patch_change_html(card)
     if card.get("kind")=="official_notice":
         out+=notice_correction_html(card)
         out+='<p class="muted">Отсутствие действующего уточнения не подтверждает прежние условия или их исполнение.</p>'
-    out+='<section class="card"><h2>Главное из источников</h2>'+''.join(_fact(f) for f in card["facts"][:3])
-    if len(card["facts"])>3:out+='<details class="details"><summary>Остальные сведения ('+str(len(card["facts"])-3)+')</summary>'+''.join(_fact(f) for f in card["facts"][3:])+'</details>'
+    display_facts=[f for f in card["facts"] if f["section"]!="patch_selection"]
+    out+='<section class="card"><h2>Главное из источников</h2>'+''.join(_fact(f) for f in display_facts[:3])
+    if len(display_facts)>3:out+='<details class="details"><summary>Остальные сведения ('+str(len(display_facts)-3)+')</summary>'+''.join(_fact(f) for f in display_facts[3:])+'</details>'
     out+='</section><section class="card"><h2>Что ещё проверить</h2><ul class="mutedlist">'+''.join('<li>'+e(MISSING.get(x,"Нужна дополнительная проверка"))+'</li>' for x in card["missing"])+'</ul>'
     for conflict in card["conflicts"]:out+='<p class="warning">'+e(MISSING.get(conflict["kind"],"Различающиеся сведения в актуальных источниках"))+'</p>'
     out+='<details class="details"><summary>Хронология и источники ('+str(len(card["timeline"]))+')</summary>'+''.join('<div class="fact"><a href="'+e(x["source_url"])+'" rel="noreferrer">Точный источник</a><small> '+e(x["source_date"])+'</small></div>' for x in card["timeline"])+'</details>'

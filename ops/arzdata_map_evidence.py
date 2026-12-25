@@ -1,0 +1,44 @@
+"""Conservative object-scoped editorial use of ARZDATA lookup observations.
+A map is unofficial and may be stale/incomplete. Never infer sale, final price,
+real identity or past ownership from a current snapshot.
+"""
+def evidence(claim,lookup):
+    # Exact server, kind and game number; internal provider row ID is not interchangeable.
+    keys=("server","kind","game_no")
+    if any(claim.get(k)!=lookup.get(k) for k in keys):
+        return {"status":"scope_mismatch","facts":[],"publication_ready":False}
+    base=dict(source=lookup.get("source"),source_url=lookup.get("source_url"),
+              observed_at=lookup.get("observed_at"),source_updated=lookup.get("source_updated"),
+              authority_verified=False,independent_confirmation=False,publication_ready=False)
+    if lookup.get("state")!="observed":
+        return dict(base,status="unknown_or_not_listed",facts=[],absence_is_proof=False)
+    r=lookup.get("object") or {}
+    facts=[]
+    for k in ("name","type_name","x","y","owner_nick"):
+        if r.get(k) is not None:
+            facts.append(dict(field=k,value=r[k],qualification="public_map_current_observation"))
+    # A present-day owner can support a contemporaneous game claim; not a historical sale.
+    event_time=claim.get("event_time"); observed=lookup.get("observed_at")
+    comparison="unknown"
+    if type(event_time) is int and type(observed) is int:
+        comparison="after_event" if observed>event_time else "at_event_observation" if observed==event_time else "before_event"
+    return dict(base,status="observed_game_object",facts=facts,relation_to_event=comparison,
+                owner_is_game_nickname=True,sale_verified=False,final_price_verified=False,
+                past_owner_verified=False)
+
+def static_business_reference(game_no,observations):
+    """Same business geometry/type across independently fetched game servers.
+    Never copy owner/name that may be customized, never generalize houses.
+    """
+    rows=[x for x in observations if x.get("kind")=="business" and x.get("game_no")==game_no and x.get("state")=="observed"]
+    unique={}
+    for x in rows:
+        if type(x.get("server")) is int:unique[x["server"]]=x
+    if len(unique)<2:return {"state":"insufficient","game_no":game_no}
+    signatures={(r.get("object",{}).get("type_code"),r.get("object",{}).get("x"),r.get("object",{}).get("y")) for r in unique.values()}
+    if len(signatures)!=1 or None in next(iter(signatures)):
+        return {"state":"conflict_or_unknown","game_no":game_no}
+    sig=next(iter(signatures));names={r.get("object",{}).get("type_name") for r in unique.values()}
+    return {"state":"cross_server_static_candidate","game_no":game_no,"servers":sorted(unique),
+            "type_code":sig[0],"type_name":next(iter(names)) if len(names)==1 else None,
+            "x":sig[1],"y":sig[2],"owner_inferred":False,"custom_name_inferred":False,"authority_verified":False,"publication_ready":False}

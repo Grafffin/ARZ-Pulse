@@ -6,6 +6,8 @@
   "archive_rows": 287,
   "archive_batches": 3,
   "archive_verified": true,
+  "archive_adapter": "historical_local_cycle_archive.v1",
+  "archive_replay_ms": 56.536,
   "copy_rows_before_resume": 1,
   "copy_rows_after_resume": 2,
   "latest_schedule_anchor_retained": true,

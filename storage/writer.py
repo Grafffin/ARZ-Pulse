@@ -38,7 +38,7 @@ def _encode(rows):
     return b"".join(r for _,r in sorted(blobs))
 
 def _open_regular(path):
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise ArchiveError("archive target is not regular")

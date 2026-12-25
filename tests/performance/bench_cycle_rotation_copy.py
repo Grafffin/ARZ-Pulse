@@ -1,13 +1,14 @@
 """Cycle journal retention rehearsal on a NEW, self-created fixture copy only.
 No input paths, no live data, no production rotation or deletion.
 """
-import json,runpy,sqlite3,tempfile,os
+import json,runpy,sqlite3,tempfile,os,hashlib,time
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
-from cases.research.observed_queue import ObservedQueue,QueueLimit,validate_cycle_summary
+from cases.research.observed_queue import ObservedQueue,QueueLimit
 from cases.research.local_pilot_runtime import run_local_pilot_cycle,FLAG
-from storage.writer import write_fixture_archive,_encode,_verify
+from cases.research.cycle_archive import select_historical_cycles,archive_historical_cycles,verify_cycle_archive,_wrappers
+from storage.writer import _encode
 from storage.policy import Snapshot,GIB
 P=runpy.run_path("tests/test_workspace_observed_pilot.py")
 
@@ -32,25 +33,29 @@ def run():
   # Archive only terminal validated summaries older than 24h, retaining latest
   # scheduling anchor. Candidate records contain no URLs or source bodies.
   candidates=[r for r in original[:-1] if r[1]<=cutoff-86400]
-  wrappers=[]
-  for seq,ts,summary in candidates:
-   assert type(seq) is int and seq>0 and type(ts) is int and 1<=ts<=cutoff-86400
-   assert isinstance(summary,str) and len(summary.encode())<=4096
-   value=validate_cycle_summary(json.loads(summary))
-   payload=json.dumps(dict(schema="historical_local_cycle.v1",seq=seq,started_or_recorded_at=ts,summary=value,
-      historical_observation_only=True,publication_ready=False),ensure_ascii=False,sort_keys=True,separators=(",",":"))
-   wrappers.append(dict(mode="synthetic_fixture",fixture_id="fixture-cycle-"+str(seq),revision=1,payload=payload))
   assert len(candidates)==287
   other={table:read(x.path,table) for table in ("observed_cases","observed_jobs","observed_queue_log","observed_admissions","observed_reference_runs")}
   with tempfile.TemporaryDirectory() as td:
    root=Path(td);archive=root/"archive";archive.mkdir();(archive/".archive-fixture").touch()
    dest_dir=root/"copy";dest_dir.mkdir();dest=dest_dir/"workspace-observed-queue-fixture.db"
    with closing(sqlite3.connect(x.path.resolve().as_uri()+"?mode=ro",uri=True)) as src,closing(sqlite3.connect(dest)) as dst:src.backup(dst)
-   receipts=[]
+   receipts=[];cursor=None;seen=[];start=time.perf_counter()
+   source=ObservedQueue(x.path,initialize=False);copy=ObservedQueue(dest,initialize=False)
    with patch("storage.writer.scan_data",return_value=Snapshot(1024,10*GIB)):
-    for i in range(0,len(wrappers),100):
-     batch=wrappers[i:i+100];receipt=write_fixture_archive(archive,batch,mode="synthetic_fixture",db_growth_bytes=0)
-     _verify(archive/receipt["archive"],_encode(batch));receipts.append(receipt)
+    while True:
+     sample=select_historical_cycles(source,cutoff,after=cursor)
+     assert sample==select_historical_cycles(copy,cutoff,after=cursor)
+     result=archive_historical_cycles(source,archive,cutoff,mode="synthetic_fixture",after=cursor)
+     receipt=result["receipt"]
+     assert verify_cycle_archive(archive,receipt)["rows"]==len(sample["records"])
+     assert hashlib.sha256(_encode(_wrappers(sample["records"]))).hexdigest()==receipt["sha256_uncompressed"]
+     assert sample["anchor"]==result["anchor"] and sample["anchor"]["seq"]==288
+     seen.extend(sample["records"]);receipts.append(receipt)
+     if not result["more"]:break
+     cursor=result["next_cursor"]
+   elapsed=round((time.perf_counter()-start)*1000,3)
+   assert [r["seq"] for r in seen]==[r[0] for r in candidates]
+   assert all(r["source_summary_sha256"]==hashlib.sha256(raw[2].encode()).hexdigest() for r,raw in zip(seen,candidates))
    assert sum(r["rows"] for r in receipts)==len(candidates)
    # Exclusively modify the new disposable copy after exact archive checks.
    with closing(sqlite3.connect(dest)) as c:
@@ -66,7 +71,7 @@ def run():
    after=read(dest,"observed_cycles");assert len(after)==2 and after[0]==original[-1] and after[1][0]>original[-1][0]
    assert read(x.path,"observed_cycles")==original and all(read(x.path,t)==values for t,values in other.items()) and before==x.counts()
    return dict(mode="disposable_synthetic_copy_only",source_cycles=288,simulated_cycle_cap=288,source_hit_capacity=True,
-       archive_rows=len(candidates),archive_batches=len(receipts),archive_verified=True,copy_rows_before_resume=1,copy_rows_after_resume=2,
+       archive_rows=len(candidates),archive_batches=len(receipts),archive_verified=True,archive_adapter='historical_local_cycle_archive.v1',archive_replay_ms=elapsed,copy_rows_before_resume=1,copy_rows_after_resume=2,
        latest_schedule_anchor_retained=True,new_cycle_sequence=after[-1][0],resume_state=resume["state"],
        source_cycles_deleted=0,copy_cycles_removed=len(candidates),source_tables_unchanged=True,other_copy_tables_preserved_before_resume=True,
        integrity_check="ok",reservation_snapshot_simulated=True,external_calls=0,publication_ready=False,production_deploy_authorized=False)

@@ -148,6 +148,11 @@
       "sha256": "cbf1b9dfb6a4eb11f00dd781c940cf92534a682573308e05285e5c8e236f2db9"
     },
     {
+      "path": "cases/research/cycle_archive.py",
+      "bytes": 10651,
+      "sha256": "3ff11412bca07e80b090e5a53338a53c0b650258a607b77f34cc5d29d0be6797"
+    },
+    {
       "path": "cases/research/discovery.py",
       "bytes": 1201,
       "sha256": "25dc477d371ccfb9c663450e11a75061f629e9412216a00adcb723e3ccf7e9bf"
@@ -674,8 +679,8 @@
     },
     {
       "path": "storage/writer.py",
-      "bytes": 5730,
-      "sha256": "31697191a8fc66ba024572ac58f40d9be71a28c9b25ec9bccfa1ba4c21389fcf"
+      "bytes": 5746,
+      "sha256": "304bf84ca15e144dd54e92e475125f37e64e6b5b4d0a6fbddd3b7727278a2a45"
     }
   ],
   "flags_default_off": {

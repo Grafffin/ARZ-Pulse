@@ -682,8 +682,11 @@ class NewsroomTest(unittest.TestCase):
             """
             CREATE TABLE sources(name TEXT PRIMARY KEY,status TEXT,checked INTEGER,next_due INTEGER);
             CREATE TABLE counters(name TEXT PRIMARY KEY,value INTEGER);
+            CREATE TABLE subscriptions(name TEXT PRIMARY KEY,joined INTEGER);
             """
         )
+        c.execute("INSERT INTO subscriptions VALUES('ok_source',1)")
+        c.execute("INSERT INTO subscriptions VALUES('blocked_source',0)")
         c.execute("INSERT INTO sources VALUES('blocked_source','FloodWait 1000s',?,?)",
                   (NOW - 20, NOW + 1000))
         c.execute("INSERT INTO sources VALUES('ok_source','Опрос OK',?,0)", (NOW - 10,))
@@ -698,6 +701,7 @@ class NewsroomTest(unittest.TestCase):
             self.assertEqual(poll["sources"], 2)
             self.assertEqual(poll["ok"], 1)
             self.assertEqual(poll["floodwait"], 1)
+            self.assertEqual(poll["joined"], 1)
             self.assertEqual(poll["poll_until"], NOW + 2000)
             room.execute(
                 "INSERT INTO runs(started_at,finished_at,status,scanned,new_leads,meta_json) VALUES(?,?,?,?,?,?)",
@@ -712,6 +716,7 @@ class NewsroomTest(unittest.TestCase):
         self.assertIn("Telegram-опрос", page)
         self.assertIn("пауза после FloodWait", page)
         self.assertIn("push-событиями", page)
+        self.assertIn("подписано 1", page)
         self.assertIn("Последняя проверка источников", page)
 
     def test_youtube_cache_is_used_as_evidence_not_a_lead_flood(self):

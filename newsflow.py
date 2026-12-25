@@ -929,7 +929,7 @@ def _telegram_poll_state(main):
     """Read-only snapshot of Telegram source polling for the admin panel."""
     state = {
         "sources": 0, "ok": 0, "floodwait": 0, "errors": 0,
-        "last_checked": 0, "poll_until": 0, "error": "",
+        "last_checked": 0, "poll_until": 0, "joined": None, "error": "",
     }
     try:
         row = main.execute(
@@ -957,6 +957,15 @@ def _telegram_poll_state(main):
     except sqlite3.Error:
         provider_until = 0
     state["poll_until"] = max(provider_until, flood_until)
+    try:
+        row = main.execute(
+            """SELECT count(*) FROM subscriptions z
+               JOIN sources s ON lower(s.name)=lower(z.name)
+               WHERE z.joined=1"""
+        ).fetchone()
+        state["joined"] = int(row[0] or 0)
+    except sqlite3.Error:
+        state["joined"] = None
     return state
 
 
@@ -2820,10 +2829,17 @@ def render_page(room_db=None, now=None, tab="accepted"):
             + str(int(scan.get("unique_broadcast_texts") or 0)) + " уникальных текстов.</p>"
         )
     if int(telegram_poll.get("poll_until") or 0) > now:
+        joined = telegram_poll.get("joined")
+        push_scope = (
+            "только для подписанных источников (" + str(joined) + " из "
+            + str(int(telegram_poll.get("sources") or 0)) + ")"
+            if joined is not None else "для подписанных источников"
+        )
         parts.append(
             '<p class="warn-line">Telegram-опрос после FloodWait на паузе до '
             + escape(_fmt_time(telegram_poll.get("poll_until")))
-            + ". Новые сообщения принимаются push-событиями; пропущенная история догрузится после паузы.</p>"
+            + ". Новые сообщения принимаются push-событиями " + escape(push_scope)
+            + "; остальные источники догрузятся после паузы.</p>"
         )
     parts.append("</header>")
     tab_counts = {
@@ -3143,12 +3159,20 @@ def render_page(room_db=None, now=None, tab="accepted"):
                     + " · FloodWait " + str(int(telegram_poll.get("floodwait") or 0))
                     + " · ошибок " + str(int(telegram_poll.get("errors") or 0))
                 )
+                if telegram_poll.get("joined") is not None:
+                    poll_summary += " · подписано " + str(int(telegram_poll.get("joined") or 0))
                 poll_until = int(telegram_poll.get("poll_until") or 0)
                 last_checked = int(telegram_poll.get("last_checked") or 0)
                 if poll_until > now:
+                    joined_now = telegram_poll.get("joined")
+                    joined_note = (
+                        " (подписано " + str(int(joined_now or 0)) + " из " + str(poll_sources) + ")"
+                        if joined_now is not None else ""
+                    )
                     poll_text = (
                         "пауза после FloodWait до " + _fmt_time(poll_until)
-                        + "; новые сообщения принимаются push-событиями, история догрузится после паузы"
+                        + "; push-события работают" + joined_note
+                        + ", остальные источники догрузятся после паузы"
                     )
                     poll_cls = "warn-line"
                 elif last_checked and now - last_checked > 1800:

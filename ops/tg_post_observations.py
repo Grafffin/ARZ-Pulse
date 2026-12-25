@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS tg_comment_cursor(
  comments_observed INTEGER NOT NULL DEFAULT 0, checked INTEGER NOT NULL DEFAULT 0,
  PRIMARY KEY(peer,post_mid)
 );
+CREATE TABLE IF NOT EXISTS tg_comment_watch(
+ peer INTEGER NOT NULL, post_mid INTEGER NOT NULL, first_known_count INTEGER,
+ last_completed_count INTEGER, scan_target_count INTEGER, scan_started INTEGER,
+ PRIMARY KEY(peer,post_mid)
+);
 CREATE TABLE IF NOT EXISTS tg_comment_lead(
  peer INTEGER NOT NULL, post_mid INTEGER NOT NULL, discussion_peer INTEGER NOT NULL,
  comment_mid INTEGER NOT NULL, published_ts INTEGER NOT NULL, observed_ts INTEGER NOT NULL,
@@ -42,6 +47,25 @@ def save_metric(db,*,peer,mid,published_at,measurement,verified_public_channel):
 def snapshots(db,peer,mid):
     return [dict(zip(("observed_at",*policy.FIELDS),r)) for r in db.execute(
         "SELECT observed_ts,views,forwards,replies,reactions FROM tg_post_metric WHERE peer=? AND mid=? ORDER BY observed_ts DESC LIMIT 2",(peer,mid)).fetchall()[::-1]]
+
+def note_comment_count(db,peer,post_mid,count,verified_public_channel,verified_public_discussion):
+    if not (verified_public_channel and verified_public_discussion and public_peer(peer) and positive(post_mid)):return False
+    n=safe_count(count)
+    with db:
+        db.execute("""INSERT INTO tg_comment_watch(peer,post_mid,first_known_count) VALUES(?,?,?)
+                      ON CONFLICT(peer,post_mid) DO UPDATE SET first_known_count=COALESCE(first_known_count,excluded.first_known_count)""",(peer,post_mid,n))
+    return True
+
+def comment_watch(db,peer,post_mid):
+    r=db.execute("SELECT first_known_count,last_completed_count,scan_target_count,scan_started FROM tg_comment_watch WHERE peer=? AND post_mid=?",(peer,post_mid)).fetchone()
+    return {"first_known_reply_count":r[0] if r else None,"last_completed_reply_count":r[1] if r else None,
+            "scan_target_count":r[2] if r else None,"scan_in_progress":bool(r and r[3] is not None)}
+
+def begin_comment_scan(db,peer,post_mid,count,now,verified_public_channel,verified_public_discussion):
+    if not positive(now) or not note_comment_count(db,peer,post_mid,count,verified_public_channel,verified_public_discussion):return False
+    with db:
+        db.execute("""UPDATE tg_comment_watch SET scan_target_count=?,scan_started=? WHERE peer=? AND post_mid=? AND scan_started IS NULL""",(safe_count(count),now,peer,post_mid))
+    return True
 
 def ingest_comments(db,*,peer,post_mid,channel_handle,discussion_peer,thread_mid,discussion_handle,rows,observed_at,
                     verified_public_channel,verified_public_discussion,verified_thread_link,page_size=100):
@@ -75,6 +99,11 @@ def ingest_comments(db,*,peer,post_mid,channel_handle,discussion_peer,thread_mid
         db.execute("""INSERT INTO tg_comment_cursor VALUES(?,?,?,?,?,?,?) ON CONFLICT(peer,post_mid)
                       DO UPDATE SET last_mid=excluded.last_mid,comments_observed=excluded.comments_observed,checked=excluded.checked""",
                    (peer,post_mid,discussion_peer,thread_mid,last,total,observed_at))
+        if len(rows)<page_size:
+            # Complete only the scan target captured before the first page.
+            # Do not replace it with a later snapshot when the scan spans pages.
+            db.execute("""UPDATE tg_comment_watch SET last_completed_count=scan_target_count,
+                          scan_target_count=NULL,scan_started=NULL WHERE peer=? AND post_mid=? AND scan_started IS NOT NULL""",(peer,post_mid))
         db.commit()
         return {"state":"continuation" if len(rows)==page_size else "complete","saved":len(leads),"observed":len(rows),"last_mid":last}
     except BaseException:

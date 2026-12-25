@@ -648,6 +648,8 @@ class NewsroomTest(unittest.TestCase):
         runs = nf.render_page(self.room, now=NOW, tab="runs")
         self.assertIn("За 24 часа", runs)
         self.assertIn("обработано", runs)
+        self.assertIn("Первично откл.", runs)
+        self.assertIn("первично отклонено 1", runs)
         sources = nf.render_page(self.room, now=NOW, tab="sources")
         self.assertIn("Telegram-каналы", sources)
         self.assertIn("Arizona News", sources)

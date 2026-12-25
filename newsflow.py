@@ -3023,11 +3023,14 @@ def render_page(room_db=None, now=None, tab="accepted"):
                         detail += " · без новых изменений"
                 else:
                     when = _fmt_time(latest["started_at"])
+                    latest_meta = _json_value(latest["meta_json"], {})
+                    latest_disc = int(latest_meta.get("discovery_rejected") or 0)
                     detail = (
                         "лиды " + str(int(latest["new_leads"] or 0))
+                        + " · первично отклонено " + str(latest_disc)
                         + " · кейсов " + str(int(latest["cases"] or 0))
                         + " · принято " + str(int(latest["accepted"] or 0))
-                        + " · отброшено " + str(int(latest["rejected"] or 0))
+                        + " · отклонено после проверки " + str(int(latest["rejected"] or 0))
                         + " · вызовов " + str(int(latest["calls"] or 0))
                     )
                 if quiet:
@@ -3040,17 +3043,20 @@ def render_page(room_db=None, now=None, tab="accepted"):
                              + '<span class="tag ' + status_tag + '">' + escape(label) + "</span> · "
                              + escape(when) + ' <span class="muted">· ' + escape(detail) + "</span></summary>"
                              + '<div class="tablewrap"><table><thead><tr><th>Начало</th><th>Статус</th>'
-                             + '<th class="num">Лиды</th><th class="num">Кейсов</th><th class="num">Принято</th>'
-                             + '<th class="num">Отклонено</th><th class="num">Вызовов</th><th class="num">$</th>'
+                             + '<th class="num">Лиды</th><th class="num">Первично откл.</th><th class="num">Кейсов</th>'
+                             + '<th class="num">Принято</th><th class="num">Отклонено</th><th class="num">Вызовов</th><th class="num">$</th>'
                              + "<th>Ошибка</th></tr></thead><tbody>")
                 for run in rows:
                     r_status = str(run["status"] or "")
                     r_label = RUN_LABELS.get(r_status, r_status)
                     r_tag = "bad" if r_status == "error" else ("warn" if r_status in ("budget_blocked", "invalid_response", "retry", "running") else "good")
+                    run_meta = _json_value(run["meta_json"], {})
+                    run_disc = int(run_meta.get("discovery_rejected") or 0)
                     parts.append(
                         "<tr><td>" + escape(_fmt_time(run["started_at"])) + "</td>"
                         + '<td><span class="tag ' + r_tag + '">' + escape(r_label) + "</span></td>"
                         + f'<td class="num">{int(run["new_leads"] or 0)}</td>'
+                        + f'<td class="num">{run_disc}</td>'
                         + f'<td class="num">{int(run["cases"] or 0)}</td>'
                         + f'<td class="num">{int(run["accepted"] or 0)}</td>'
                         + f'<td class="num">{int(run["rejected"] or 0)}</td>'

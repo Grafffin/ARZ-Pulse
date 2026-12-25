@@ -1,6 +1,6 @@
 """Current observed case context and exact next-check plan UI."""
 from .tokens import e
-from cases.research.observed_plan import safe_url
+from cases.research.observed_plan import safe_url,public_report_url
 OP={
  "review_reply_change":"Сверить новую формулировку ответа","review_conflict":"Сопоставить противоречащие источники","obtain_original":"Проверить исходное заявление","obtain_reply":"Проверить точный ответ","resolve_reply_id":"Установить точный ID ответа","review_current_reply":"Распознать решение в текущем ответе","verify_authority":"Сверить полномочия автора на дату","check_rule_version":"Сверить действовавшую редакцию правила","review_local_mechanic_context":"Рассмотреть связанное изменение механики","check_local_mechanic_context":"Найти прямое описание механики в наблюдениях","verify_case_local_game_scope":"Установить точный игровой контекст дела",
  "verify_auction_result":"Сверить итог торгов","verify_transfer":"Проверить отдельный акт передачи","verify_auction_stage":"Установить текущую стадию торгов","verify_latest_deadline":"Сверить окончательный срок","verify_lot_and_round":"Подтвердить лот и раунд","verify_effective_execution":"Сверить фактическое исполнение","verify_patch_implementation":"Сверить внедрение исправления","verify_conditions":"Уточнить условия участия","verify_original_article":"Сверить оригинальную статью","review_video_pointer":"Проверить прямую ссылку на видео"
@@ -46,7 +46,7 @@ def plan_html(plan,error=None):
     def task(x):
         a='<div class="fact"><strong>'+e(OP.get(x["operation"],"Проверить основание"))+'</strong><p>'+e(REASON.get(x["reason"],"Нужно дополнительное доказательство"))+'</p><small>'+e(STATE.get(x["state"],"Нужна проверка"))+'</small>'
         for url in x.get("source_urls",[])[:4]:
-            if safe_url(url):a+='<p><a href="'+e(url)+'" rel="noreferrer">Точное свидетельство / цель</a></p>'
+            if safe_url(url) or plan.get("kind")=="official_notice" and x["operation"] in ("verify_reward_list","verify_reward_observations","verify_reward_scope","verify_reward_sample","review_reward_report_conflict") and public_report_url(url):a+='<p><a href="'+e(url)+'" rel="noreferrer">Точное свидетельство / цель</a></p>'
         return a+'</div>'
     tasks=plan["tasks"]
     if not tasks:out+='<p class="muted">Нет готовых направлений в текущем наборе.</p>'

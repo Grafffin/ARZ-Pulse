@@ -368,7 +368,7 @@ def reward_report_html(card):
     review=card.get("notice_reward_review")
     if not review:return ""
     from .notice_rewards import field_value
-    out='<section class="card"><h3>Отдельные сообщения о наградах</h3><p class="muted">Сообщений: '+e(len(review["rows"]))+' · указанных игровых результатов: '+e(review["reported_result_id_count"])+'. Получение не подтверждено. Знаменатель и вероятность неизвестны.</p>'
+    out='<section class="card"><h3>Отдельные сообщения о наградах</h3><p class="muted">Сообщений: '+e(len(review["rows"]))+' · указанных игровых результатов: '+e(review["reported_result_id_count"])+'. Публичных каналов с отдельными отчётами: '+e(review["public_channel_count"])+'. Это не подтверждённая независимость. Получение не подтверждено. Знаменатель и вероятность неизвестны.</p>'
     rel={"listed_id_and_name":"Совпадение ID и названия со списком","same_name_id_unknown":"Совпадает название, ID в списке не указан","listed_id_name_differs":"ID совпадает, название различается","not_in_retained_list":"Нет точного совпадения в сохранённом списке"}
     if review["state"]=="conflicting_reports":out+='<p class="warning">Сообщения об одном указанном игровом результате расходятся. Черновик скрыт до сверки.</p>'
     if review["scan_limited"]:out+='<p class="notice">Охват связанных сообщений ограничен.</p>'
@@ -376,7 +376,7 @@ def reward_report_html(card):
         out+='<div class="fact"><strong>Указанный игровой результат №'+e(g["result_id"])+'</strong><p class="muted">'+e(g["report_count"])+' сообщения; это не подтверждение отдельных получений.</p>'
         for r in review["rows"]:
             if r["result_id"]!=g["result_id"]:continue
-            out+='<p>Заявлена '+e(field_value("reward_list",[r["reward"]]))+' · '+e(rel[r["list_relation"]])+'</p><a href="'+e(r["url"])+'" rel="noreferrer">Точный отчёт</a> · ревизия '+e(r["revision"])
+            out+='<p>Заявлена '+e(field_value("reward_list",[r["reward"]]))+' · '+e(rel[r["list_relation"]])+'</p><small>'+e("Публичный канал, независимость неизвестна" if r["source_class"]=="public_channel_report" else "Тот же официальный источник")+'</small> <a href="'+e(r["url"])+'" rel="noreferrer">Точный отчёт</a> · ревизия '+e(r["revision"])
         out+='</div>'
     for r in review["unresolved"]:
         out+='<div class="fact"><p>Точный указатель, сопоставимость не установлена.</p><a href="'+e(r["url"])+'" rel="noreferrer">Проверить сообщение</a></div>'

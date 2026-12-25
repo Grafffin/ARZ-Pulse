@@ -5,10 +5,11 @@ from .dependencies import TOKEN
 from editorial_ui import notice_rewards as reward
 from editorial_ui.notice_reward_observations import result,relation,groups,POINTER_REASONS
 
-SOURCE_KEYS={"url","revision","source_token","source_date","edit_date","target_revision","target_source_token"}
+SOURCE_KEYS={"url","revision","source_token","source_date","edit_date","target_revision","target_source_token","source_class","source_scope"}
 ROW_KEYS=SOURCE_KEYS|{"server","label","reward_kind","reward_container_id","reward_version","result_id","reward","list_relation"}
 POINTER_KEYS=SOURCE_KEYS|{"reason"}
 REVIEW_KEYS=set(result([],[],False))
+PUBLIC_TG=re.compile(r"https://t\.me/[a-z][a-z0-9_]{3,31}/[1-9][0-9]{0,9}")
 CONFLICT="reward_report_disagreement"
 BASE_MISSING={"reward_list_implementation_unverified","reward_denominator_unverified"}
 
@@ -30,15 +31,22 @@ def original_values(facts,kind):
     return fields
 
 def components(source,label,server,kind,original_facts,review,now):
-    if not isinstance(review,dict) or set(review)!=REVIEW_KEYS or review["schema"]!="reward_report_review.v1" or type(review["scan_limited"]) is not bool or type(review["reported_result_id_count"]) is not int:
+    if not isinstance(review,dict) or set(review)!=REVIEW_KEYS or review["schema"]!="reward_report_review.v1" or type(review["scan_limited"]) is not bool or any(type(review[k]) is not int for k in ("reported_result_id_count","public_report_count","public_channel_count")):
         raise ValueError("invalid_reward_report_review")
     rows,pointers=review["rows"],review["unresolved"]
-    if not isinstance(rows,list) or not isinstance(pointers,list) or len(rows)+len(pointers)>13:raise ValueError("reward_report_bound")
+    if not isinstance(rows,list) or not isinstance(pointers,list) or len(rows)+len(pointers)>26:raise ValueError("reward_report_bound")
     fields=original_values(original_facts,kind);seen_urls=set();seen_tokens=set()
     facts=[];refs_by_result={}
     def validate_source(r):
         url,token,rev,ts,edit=(r[k] for k in ("url","source_token","revision","source_date","edit_date"))
-        if (not isinstance(url,str) or not TG.fullmatch(url) or url==source["url"] or not int(source["url"].rsplit("/",1)[1])<int(url.rsplit("/",1)[1])<=2**31-1 or not isinstance(token,str) or not TOKEN.fullmatch(token) or token==source["source_token"]
+        cls,scope=r["source_class"],r["source_scope"]
+        if not isinstance(url,str) or not PUBLIC_TG.fullmatch(url) or url==source["url"] or int(url.rsplit("/",1)[1])>2**31-1 or not isinstance(scope,str) or not re.fullmatch(r"[a-f0-9]{32}",scope):raise ValueError("invalid_reward_report_public_source")
+        if cls=="official_peer":
+            if not TG.fullmatch(url) or scope!=source["native_scope"] or not int(source["url"].rsplit("/",1)[1])<int(url.rsplit("/",1)[1]):raise ValueError("invalid_reward_report_native_order")
+        elif cls=="public_channel_report":
+            if TG.fullmatch(url) or scope==source["native_scope"]:raise ValueError("invalid_reward_report_public_scope")
+        else:raise ValueError("invalid_reward_report_source_class")
+        if (not isinstance(token,str) or not TOKEN.fullmatch(token) or token==source["source_token"]
             or type(rev) is not int or not 1<=rev<=2**31-1 or type(ts) is not int or not source["source_date"]<ts<=now
             or edit is not None and (type(edit) is not int or not ts<=edit<=now) or rev>1 and edit is None
             or type(r["target_revision"]) is not int or r["target_revision"]!=source["revision"] or r["target_source_token"]!=source["source_token"]

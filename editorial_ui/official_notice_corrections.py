@@ -92,6 +92,7 @@ class NoticeCorrectionIndex:
         self.lookups=0
         self.item_differences={}
         self.reward_reports={}
+        self.public_reward_reports=None
 
     def _scan(self):
         from cases.brief.observed import _require_snapshot
@@ -253,8 +254,17 @@ class NoticeCorrectionIndex:
 
     def reward_for_case(self,key,observation):
         self._scan()
-        from .notice_reward_observations import for_case
-        return for_case(self.reward_reports,key,observation,self.peer,coverage_limited=bool(self.scan_limited and int(key.rsplit(":",1)[1])<self.coverage_floor))
+        from .notice_reward_observations import for_case,result
+        from .notice_reward_public import collect_public_reports,for_case as public_for_case
+        official=for_case(self.reward_reports,key,observation,self.peer,coverage_limited=bool(self.scan_limited and int(key.rsplit(":",1)[1])<self.coverage_floor))
+        # Lazy one bounded pass only when a G04 card needs actual source
+        # reports. Reuse across cases on this same held snapshot.
+        if self.public_reward_reports is None:
+            self.public_reward_reports=collect_public_reports(self.app,self.c,self.now,self.peer)
+        by,limited=self.public_reward_reports;rows,pointers,public_limited=public_for_case(by,key,observation,limited)
+        return result(sorted(official["rows"]+rows,key=lambda r:(r["source_date"],r["url"])),
+                      sorted(official["unresolved"]+pointers,key=lambda r:(r["source_date"],r["url"])),
+                      official["scan_limited"] or public_limited)
 
     def fresh_reward_reports(self):
         self._scan()

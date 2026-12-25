@@ -53,6 +53,9 @@ def _valid_fact(f,kind,key):
         m=HELP.fullmatch(url)
         return bool(m and key=="official:"+m[1] and f.get("date_kind")=="explicit_effective_date" and _date(f["source_date"]))
     if kind=="official_notice":
+        if f["section"].startswith("notice_reward_observation"):
+            from .reward_report_review import PUBLIC_TG
+            return bool(PUBLIC_TG.fullmatch(url) and key.startswith("notice:") and f.get("date_kind")=="source_post_date")
         return bool(TG.fullmatch(url) and key.startswith("notice:") and
                     (f["section"].startswith(("notice_correction_","notice_item_description_","notice_reward_observation")) or key.rsplit(":",1)[1]==url.rsplit("/",1)[1])
                     and f.get("date_kind")=="source_post_date")

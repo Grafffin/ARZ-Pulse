@@ -1,0 +1,41 @@
+{
+  "schema": "local_reward_public_index_bench.v1",
+  "fixture_only": true,
+  "runs": 8,
+  "configured_public_channels": 33,
+  "case_bases": 20,
+  "public_posts": 204,
+  "exact_reports": 12,
+  "identical_full_bases": true,
+  "external_calls": 0,
+  "model_calls": 0,
+  "publication_ready": false,
+  "one_index_per_case": {
+    "p50_ms": 62.051,
+    "p95_ms": 67.842,
+    "public_passes_per_run": [
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20
+    ]
+  },
+  "one_index_per_snapshot": {
+    "p50_ms": 21.549,
+    "p95_ms": 23.473,
+    "public_passes_per_run": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  }
+}

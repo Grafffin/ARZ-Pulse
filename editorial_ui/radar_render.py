@@ -187,7 +187,7 @@ def official_notice_html(data):
    out+='<a href="'+e(old)+'" rel="noreferrer">Прежний пост</a> · <a href="'+e(new)+'" rel="noreferrer">Уточнение</a> · <a class="button secondary" href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=row["case_key"],revision=row["old_revision"],entry="radar")))+'">Открыть расследование</a></div>'
  if data.get("correction_lookup_limited"):out+='<p class="warning">Достигнут предел проверки уточнений.</p>'
  if data.get("reward_report_count"):
-  out+='<h3>Связанные сообщения о наградах · '+e(data["reward_report_count"])+' постов / '+e(data["reward_report_case_count"])+' дел</h3><p class="muted">Указанный результат источника не подтверждает выдачу. Повторные сообщения не являются отдельными получениями; знаменатель и вероятность неизвестны.</p>'
+  out+='<h3>Связанные сообщения о наградах · официальный канал · '+e(data["reward_report_count"])+' постов / '+e(data["reward_report_case_count"])+' дел</h3><p class="muted">Указанный результат источника не подтверждает выдачу. Повторные сообщения не являются отдельными получениями; знаменатель и вероятность неизвестны.</p>'
   for row in data["reward_reports"]:
    url=row["url"];target="https://t.me/arizona_rpcom/"+row["case_key"].rsplit(":",1)[1]
    if not all(re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",x) for x in (url,target)):continue

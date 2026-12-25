@@ -66,7 +66,8 @@ def state_of(rows,pointers,limited):
 def result(rows,pointers,limited):
     return dict(schema="reward_report_review.v1",rows=rows,unresolved=pointers,groups=groups(rows),
                 state=state_of(rows,pointers,limited),scan_limited=bool(limited),
-                reported_result_id_count=len(groups(rows)),actual_receipt_verified=False,
+                reported_result_id_count=len(groups(rows)),public_report_count=sum(r.get("source_class")=="public_channel_report" for r in rows),
+                public_channel_count=len({r["source_scope"] for r in rows if r.get("source_class")=="public_channel_report"}),actual_receipt_verified=False,
                 denominator=None,probability=None,independent_confirmation=False,publication_ready=False)
 
 def collect_reports(app,c,now,peer,rows,*,limited):
@@ -95,7 +96,8 @@ def collect_reports(app,c,now,peer,rows,*,limited):
     def source(row,a):
         mid,ts,body,rev,edit=row
         return dict(url=f"https://t.me/{HANDLE}/{mid}",revision=rev,source_token=source_token(peer,mid,ts,rev,edit,body),
-                    source_date=ts,edit_date=edit or None,target_revision=a["revision"],target_source_token=a["source_token"])
+                    source_date=ts,edit_date=edit or None,target_revision=a["revision"],target_source_token=a["source_token"],
+                    source_class="official_peer",source_scope=notice_key(peer,mid).split(":")[1])
     pending=list(targets.items())
     while pending and attempts<MAX_REPORT_LOOKUPS:
         later=[]
@@ -135,7 +137,7 @@ def for_case(by,key,observation,peer,*,coverage_limited):
         mid,ts,body,rev,edit=u
         pointers.append(dict(url=f"https://t.me/arizona_rpcom/{mid}",revision=rev,source_token=source_token(peer,mid,ts,rev,edit,body),
                               source_date=ts,edit_date=edit or None,target_revision=observation["revision"],target_source_token=observation["source_token"],
-                              reason="report_lookup_limited"))
+                              reason="report_lookup_limited",source_class="official_peer",source_scope=key.split(":")[1]))
     rows.sort(key=lambda r:(r["source_date"],r["url"]));pointers.sort(key=lambda r:(r["source_date"],r["url"]))
     return result(rows,pointers,coverage_limited or x.get("lookup_limited",False))
 

@@ -6,6 +6,8 @@ from cases.brief.dependencies import digest,dependency_map
 from cases.brief.observed_drafts import observed_dependency_map
 URL=re.compile(r"https://(?:forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+|t\.me/arizona_rpcom/[1-9][0-9]{0,9}|www\.youtube\.com/watch\?v=[A-Za-z0-9_-]{11})")
 def safe_url(v):return isinstance(v,str) and URL.fullmatch(v) is not None
+REPORT_URL=re.compile(r"https://t\.me/[a-z][a-z0-9_]{3,31}/[1-9][0-9]{0,9}")
+def public_report_url(v):return isinstance(v,str) and REPORT_URL.fullmatch(v) is not None
 def build_plan(card,deps,readiness=None,context=None):
     if not isinstance(card,dict) or not isinstance(deps,dict):raise ValueError("current_card_required")
     complaint=card.get("schema")=="complaint_research_dto.v1"
@@ -33,11 +35,12 @@ def build_plan(card,deps,readiness=None,context=None):
         refs=sorted(set(refs))
         if not set(refs)<=set(factmap):raise ValueError("unknown_plan_ref")
         urls={factmap[q]["source_url"] for q in refs}
+        public_urls={factmap[q]["source_url"] for q in refs if kind=="official_notice" and factmap[q]["section"] in ("notice_reward_observation","notice_reward_observation_pointer") and public_report_url(factmap[q]["source_url"])}
         urls.update(v for v in support_urls if safe_url(v))
         if target is not None and not safe_url(target):raise ValueError("invalid_plan_target")
         if target is not None:urls.add(target)
         evidence_tokens=sorted({factmap[q]["source_token"] for q in refs})
-        task=dict(operation=operation,priority=priority,state=state,reason=reason,evidence_refs=refs,source_tokens=evidence_tokens,source_urls=sorted(v for v in urls if safe_url(v))[:8],target=target,external_execution_allowed=False)
+        task=dict(operation=operation,priority=priority,state=state,reason=reason,evidence_refs=refs,source_tokens=evidence_tokens,source_urls=sorted(v for v in urls if safe_url(v) or v in public_urls)[:8],target=target,external_execution_allowed=False)
         task["task_id"]=digest([key,rev,deps["projection_token"],readiness_basis,context_digest,task])[:24];tasks[operation]=task
     conflict=card["state"]=="conflict_review" or bool(card.get("review_checks") if complaint else card.get("conflicts"))
     if conflict:

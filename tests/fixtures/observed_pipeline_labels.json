@@ -1,0 +1,36 @@
+{
+  "schema":"observed_pipeline_fixture_labels.v1",
+  "synthetic":true,
+  "target":"potential_game_news_review_not_verified_fact",
+  "cohorts":{
+    "diagnostic_a":[
+      {"id":"a01","review":true,"summary":true,"stage":"correction","reason":"changed_selected_reply"},
+      {"id":"a02","review":true,"summary":true,"stage":"initial","reason":"direct_sanction_claim"},
+      {"id":"a03","review":false,"summary":false,"stage":"initial","reason":"metadata_only"},
+      {"id":"a04","review":false,"summary":false,"stage":"initial","reason":"representations_disagree"},
+      {"id":"a05","review":true,"summary":true,"stage":"initial","reason":"separate_server_sanction_claim"},
+      {"id":"a06","review":false,"summary":false,"stage":"initial","reason":"disabled_source"},
+      {"id":"a07","review":true,"summary":false,"stage":"initial","reason":"conflicting_selected_reply_requires_review"},
+      {"id":"a08","review":true,"summary":true,"stage":"initial","reason":"direct_reported_auction_result_currency_unknown"},
+      {"id":"a09","review":true,"summary":true,"stage":"initial","reason":"open_auction_stated_deadline"},
+      {"id":"a10","review":false,"summary":false,"stage":"initial","reason":"snippet_only"},
+      {"id":"a11","review":true,"summary":true,"stage":"initial","reason":"stated_mechanic_change"},
+      {"id":"a12","review":false,"summary":false,"stage":"initial","reason":"title_date_only"},
+      {"id":"a13","review":true,"summary":true,"stage":"initial","reason":"direct_announced_date_not_execution"}
+    ],
+    "holdout_b":[
+      {"id":"b01","review":true,"summary":true,"stage":"initial","reason":"short_direct_sanction_claim"},
+      {"id":"b02","review":false,"summary":false,"stage":"initial","reason":"metadata_only"},
+      {"id":"b03","review":true,"summary":true,"stage":"correction","reason":"changed_selected_reply"},
+      {"id":"b04","review":false,"summary":false,"stage":"initial","reason":"disabled_source"},
+      {"id":"b05","review":true,"summary":true,"stage":"initial","reason":"direct_reported_auction_result_explicit_currency"},
+      {"id":"b06","review":true,"summary":true,"stage":"initial","reason":"opening_terms"},
+      {"id":"b07","review":false,"summary":false,"stage":"initial","reason":"quoted_result"},
+      {"id":"b08","review":true,"summary":true,"stage":"initial","reason":"stated_mechanic_change"},
+      {"id":"b09","review":true,"summary":true,"stage":"initial","reason":"direct_announced_date_not_execution"},
+      {"id":"b10","review":false,"summary":false,"stage":"initial","reason":"speculative_question"},
+      {"id":"b11","review":false,"summary":false,"stage":"initial","reason":"no_substantive_statement"},
+      {"id":"b12","review":false,"summary":false,"stage":"initial","reason":"conflicting_result_representations"}
+    ]
+  }
+}

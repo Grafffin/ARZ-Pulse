@@ -1,0 +1,35 @@
+{
+  "schema":"observed_pipeline_fixture_input.v1",
+  "synthetic":true,
+  "cohorts":{
+    "diagnostic_a":[
+      {"id":"a01","type":"complaint","thread":4101,"server":"Drake","closed":true,"original":"Бан на 30 дней. Пункт 2.3.","replies":["Жалоба отклонена. Наказание выдано верно.","Жалоба принята. Наказание сняли."]},
+      {"id":"a02","type":"complaint","thread":4102,"server":"Drake","closed":false,"original":"Fixture_Player: Бан на 7 дней. Пункт 3.2."},
+      {"id":"a03","type":"complaint","thread":4103,"server":"Drake","closed":true,"original":null,"replies":[]},
+      {"id":"a04","type":"complaint","thread":4104,"server":"Drake","closed":false,"original":"Бан на 60 дней.","original_html":"<p>Обычная просьба о помощи.</p>"},
+      {"id":"a05","type":"complaint","thread":4105,"server":"Mesa","closed":false,"original":"Fixture_Player: Бан на 7 дней. Пункт 3.2."},
+      {"id":"a06","type":"complaint","thread":4106,"server":"Tucson","closed":false,"original":"Бан на 15 дней.","disable_source":true},
+      {"id":"a07","type":"complaint","thread":4107,"server":"Drake","closed":true,"original":"Бан на 5 дней.","replies":["Жалоба принята. Жалоба отклонена."]},
+      {"id":"a08","type":"auction_result","thread":4201,"post":42101,"body":"Аукцион завершён. Победитель: Fixture_Winner. Ставка: 7.000.000.000$"},
+      {"id":"a09","type":"auction_open","thread":4202,"body":"Начальная ставка: 2.000.000 SA$.\nОкончание: 25.12.2026 10:00 (UTC)"},
+      {"id":"a10","type":"auction_result","thread":4203,"post":42201,"body":null},
+      {"id":"a11","type":"help","article":610001,"body":"1. Исправлена работа Item Market."},
+      {"id":"a12","type":"help","article":610002,"body":null},
+      {"id":"a13","type":"story","mid":101,"body":"Праздничный фестиваль стартует 25 декабря 2026 года."}
+    ],
+    "holdout_b":[
+      {"id":"b01","type":"complaint","thread":5101,"server":"Mesa","closed":false,"original":"Мут на 45 минут."},
+      {"id":"b02","type":"complaint","thread":5102,"server":"Mesa","closed":true,"original":null,"replies":[]},
+      {"id":"b03","type":"complaint","thread":5103,"server":"Drake","closed":true,"original":"Бан на 14 дней.","replies":["Жалоба принята. Наказание сняли.","Жалоба отклонена. Наказание выдано верно."]},
+      {"id":"b04","type":"complaint","thread":5104,"server":"Tucson","closed":false,"original":"Бан на 4 дня.","disable_source":true},
+      {"id":"b05","type":"auction_result","thread":5201,"post":52101,"body":"Аукцион завершён. Победитель: Sample_Player. Ставка: 8.000.000 VC$"},
+      {"id":"b06","type":"auction_open","thread":5202,"body":"Начальная ставка: 3.000.000 SA$. Шаг ставки: 100.000 SA$."},
+      {"id":"b07","type":"auction_result","thread":5203,"post":52201,"body":"Аукцион завершён. Победитель: Sample_Player. Ставка: 9.000.000 SA$","html":"<blockquote>Аукцион завершён. Победитель: Sample_Player. Ставка: 9.000.000 SA$</blockquote><p>Ожидайте.</p>"},
+      {"id":"b08","type":"help","article":620001,"body":"1. Улучшена производительность."},
+      {"id":"b09","type":"story","mid":201,"body":"Ивент «Ледяной турнир» начнётся 26 декабря 2026 года."},
+      {"id":"b10","type":"story","mid":202,"body":"Ивент «Вечерний фестиваль» возможно начнётся 26 декабря 2026 года?"},
+      {"id":"b11","type":"complaint","thread":5105,"server":"Drake","closed":false,"original":"Обычная просьба о помощи."},
+      {"id":"b12","type":"auction_result","thread":5204,"post":52301,"body":"Аукцион завершён. Победитель: Other_Winner. Ставка: 10.000.000 SA$","html":"<p>Аукцион завершён. Победитель: Other_Winner. Ставка: 11.000.000 SA$</p>"}
+    ]
+  }
+}

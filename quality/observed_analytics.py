@@ -76,6 +76,7 @@ def _selection(s):
                 known_h_count=sum(r["H"] is not None for r in pool),
                 complete_c_count=sum(not r["C_incomplete"] for r in pool),
                 corrections_in_pool=s["correction_count"],corrections_in_top=s["selected_corrections"],
+                followups_in_pool=s.get("followup_count",0),followups_in_top=s.get("selected_followups",0),
                 old_desk_visible=s["legacy_visible_all"],common_current_versions=s["legacy_common_count"],new_only_top=len(s["new_only_top"]),
                 reference_attention=s.get("reference_attention"),true_precision=None,true_recall=None,publication_ready_count=None,coverage_complete=False)
 

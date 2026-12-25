@@ -142,6 +142,9 @@ def read_complaint_readiness(app,c,event_id,revision,now):
  typed_change=bool(change and change.get("semantic_state")=="typed_statement_changed")
  new_refs=change["current_evidence_refs"] if typed_change else []
  long_gap=bool(typed_change and change["long_observation_gap"])
+ followup=card.get("followup")
+ followup_refs=followup["current_evidence_refs"] if followup and followup["long_observation_gap"] else []
+ k01_refs=sorted(set(new_refs if long_gap else [])|set(followup_refs))
  rules=[
   _rule("A01",ban,["game_character_identity","sanction_execution_unverified"]),
   _rule("A02",duration+rule,["effective_rule_at_event_missing","repeat_or_exception_unknown"]),
@@ -158,7 +161,7 @@ def read_complaint_readiness(app,c,event_id,revision,now):
   _rule("A14",rule,["comparable_case_baseline_missing"]),
   _rule("A15",admin({"staff_action"}),["separate_staff_subject_and_measure_unverified"]),
   _rule("A16",(),["compensation_announcement_receipt_binding_missing"]),
-  _rule("K01",new_refs if long_gap else (),["quiet_period_not_verified","new_game_fact_not_verified"] if long_gap else ["no_comparable_long_gap_statement_change"]),
+  _rule("K01",k01_refs,["quiet_period_not_verified","new_game_fact_not_verified"] if k01_refs else ["no_comparable_long_gap_statement_change"]),
   _rule("K08",new_refs,["explicit_correction_relation_missing","authority_and_execution_unverified"] if typed_change else ["no_comparable_new_typed_statement"]),
 
  ]

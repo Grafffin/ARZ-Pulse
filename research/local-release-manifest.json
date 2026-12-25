@@ -34,8 +34,8 @@
     },
     {
       "path": "cases/brief/dependencies.py",
-      "bytes": 3136,
-      "sha256": "64167e3c98fa52659706959e317b878badcac497253d83d030d127ccb0c58cfb"
+      "bytes": 3327,
+      "sha256": "57b8191d0c7e79ff6a3f59106e753b61ac60d658c3b8be569b323f58918c2430"
     },
     {
       "path": "cases/brief/drafts.py",
@@ -49,8 +49,8 @@
     },
     {
       "path": "cases/brief/observed.py",
-      "bytes": 21148,
-      "sha256": "c30a7342dd2ae8e67b5c7f8b4814a25da273af8e1731158ba7cc67c68ff610c6"
+      "bytes": 21373,
+      "sha256": "e9cc0324dbae7e308ceaf1ae451e4c79ca22301bd0ce50c81a008845c21855f9"
     },
     {
       "path": "cases/brief/observed_context.py",
@@ -76,6 +76,11 @@
       "path": "cases/brief/reply_change.py",
       "bytes": 8684,
       "sha256": "251d7c436e76ed882296fdbbe7886998e4d5b43175eb11b243af21c81c9bbcbb"
+    },
+    {
+      "path": "cases/brief/selected_reply_followup.py",
+      "bytes": 8111,
+      "sha256": "67543738579223837c7b4cd995042625f9404ca81c9e73541cc687b7e946cc19"
     },
     {
       "path": "cases/brief/store.py",
@@ -174,13 +179,13 @@
     },
     {
       "path": "cases/research/observed_pilot.py",
-      "bytes": 8538,
-      "sha256": "4c8cbb779bbb58b12026ed8d689dc46a7128b6e6345280344450c0246d1fb52a"
+      "bytes": 8556,
+      "sha256": "b6d98b899900a37589fd0f2c3b12e58100e314dcdb7e70cd3a61b529ad1781b7"
     },
     {
       "path": "cases/research/observed_plan.py",
-      "bytes": 8948,
-      "sha256": "d2a503f33d66fdf8eb36d5bb40325fe05bb02ec72e7ec0a52a9721253e27c918"
+      "bytes": 9204,
+      "sha256": "45a67fb47168e41b70fd4d47e2c53afb15732ec3ae7ba03a5a6b7f22bb88cd26"
     },
     {
       "path": "cases/research/observed_queue.py",
@@ -274,13 +279,13 @@
     },
     {
       "path": "editorial_ui/observed_analytics.py",
-      "bytes": 16456,
-      "sha256": "306a5673abf4ac8c6f9d5f6d5026ba8f537476a0e23438002bdd6657df202297"
+      "bytes": 16638,
+      "sha256": "202028349daee777ec69c62ac87cd4edeb02b2a91e8544dd4cf967a3622837a5"
     },
     {
       "path": "editorial_ui/observed_research_render.py",
-      "bytes": 8746,
-      "sha256": "619ba06bf82d36ad69cebb91177d60ffd72603dfa0f82b46d770a955eaaeca78"
+      "bytes": 8970,
+      "sha256": "f9199509d6797b275dc81d1c10176e7960c93e4095d7729fbe3873f635561019"
     },
     {
       "path": "editorial_ui/radar_citations.py",
@@ -334,8 +339,8 @@
     },
     {
       "path": "editorial_ui/reply_change_render.py",
-      "bytes": 3220,
-      "sha256": "3bfcb47d2016b10477f4d573026cd9265a72725d6b348aa03a20dbfaee2306fe"
+      "bytes": 4455,
+      "sha256": "a1b2bb9e2a44e4982ec9a72790347dbfeae53f96cad4019cd75d6fa2284de28d"
     },
     {
       "path": "editorial_ui/review.py",
@@ -349,8 +354,8 @@
     },
     {
       "path": "editorial_ui/selection_render.py",
-      "bytes": 7948,
-      "sha256": "58f9c73953a6ae3aef2ed7013f7c5125a143da4908f6b0c56991d838780433e7"
+      "bytes": 8516,
+      "sha256": "2d890edbcc5283fa790e229b71e79e77af300ad5c1334089b9f649d07c0b0a8e"
     },
     {
       "path": "editorial_ui/tokens.py",
@@ -359,8 +364,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 40436,
-      "sha256": "52d5e7237330a0ac1f6366ec3dec13211e78565b3d90193d75ff874495cfc4c5"
+      "bytes": 40572,
+      "sha256": "904f40106bfec6bab04267b895c9c618a06ee9fb6da2ace8f11ccefda35bf3a9"
     },
     {
       "path": "events/__init__.py",
@@ -449,13 +454,13 @@
     },
     {
       "path": "quality/observed_analytics.py",
-      "bytes": 14041,
-      "sha256": "97ee717a04963b836474a1f67885165abc3bf303fa987f5c7063c10d6dd3f159"
+      "bytes": 14149,
+      "sha256": "06f497adc6cf4fc2d061f68da3bb56b479a5ce99c3fd7cace2abbe0633b9afe5"
     },
     {
       "path": "quality/observed_ranking.py",
-      "bytes": 22993,
-      "sha256": "0c739af4bfbe32d38ecbef55b7f39ad86a348f9047c6afef0b2ba04a0a47a2f7"
+      "bytes": 24517,
+      "sha256": "6df05bc11cc1429740c40f2327a7156faab398af8dd15222ac2b18812f04e786"
     },
     {
       "path": "quality/original_gap.py",
@@ -614,8 +619,8 @@
     },
     {
       "path": "radar_v1/rules/observed_readiness.py",
-      "bytes": 13134,
-      "sha256": "cda97af230dd738755d360f215906b5b7966b340c3f308313dafd60bc6393bf8"
+      "bytes": 13322,
+      "sha256": "d8ae13e8667899a1cba8fc8e151a510019314e2cb3ce09329231755bba50d3cb"
     },
     {
       "path": "radar_v1/rules/official.py",

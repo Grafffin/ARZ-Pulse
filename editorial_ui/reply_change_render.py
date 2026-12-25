@@ -24,3 +24,13 @@ def history_html(card):
     if x["long_observation_gap"]:
         out+='<p class="muted">Между сохранёнными наблюдениями прошло не менее суток. Это не доказательство отсутствия событий или момента правки.</p>'
     return out+'<a href="'+e(x["source_url"])+'" rel="noreferrer">Текущий точный пост</a> <small>Дата наблюдения не равна дате исправления.</small></div>'
+
+def selected_followup_html(card):
+    from cases.brief.selected_reply_followup import valid_followup
+    x=card.get("followup")
+    if not valid_followup(x,card):return ""
+    out='<div class="notice"><strong>Связанный новый ответ в этом же деле</strong><p>Два разных выбранных ответа в последовательных версиях одной темы. Это история источника, не установленный пересмотр решения.</p>'
+    for title,ts,groups,url in (("Исторический выбранный ответ",x["previous_observed_at"],x["before_groups"],x["previous_url"]),("Текущий выбранный ответ",x["current_observed_at"],x["after_groups"],x["current_url"])):
+        out+='<div class="fact"><small>'+e(title)+' · '+e(_stamp(ts))+'</small><p>'+e("; ".join(LABELS[g] for g in groups))+'</p><a href="'+e(url)+'" rel="noreferrer">Точный пост</a></div>'
+    if x["long_observation_gap"]:out+='<p class="muted">Между наблюдениями прошло не менее суток. Тишина в деле и смена наказания не доказаны.</p>'
+    return out+'</div>'

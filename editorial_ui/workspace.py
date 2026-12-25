@@ -97,6 +97,9 @@ def _detail(card,params,context=None,review=None,readiness=None,presentation=Non
     if card.get("change"):
         from .reply_change_render import history_html
         text+=history_html(card)
+    if card.get("followup"):
+        from .reply_change_render import selected_followup_html
+        text+=selected_followup_html(card)
     text+='</section>'
     text+=draft_html(draft,draft_error)+actual_context_html(observed_context)+case_reference_html(case_public_references)+plan_html(research_plan,plan_error)
     if queue_action:

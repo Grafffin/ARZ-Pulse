@@ -23,8 +23,8 @@ CASE=re.compile(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})")
 STORY=re.compile(r"[a-f0-9]{32}")
 UTILITY={"reported_start_price","reported_bid_step","reported_opening_schedule_not_final",
          "reported_patch_statement_not_implementation","announced_conditions_not_entitlement"}
-PRIORITIES={"correction_review":0,"deadline_review":1,"conflict_review":2,
-            "sanction_review":3,"reply_review":4,"auction_result_review":5,"announcement_review":6,"ordinary_review":7}
+PRIORITIES={"correction_review":0,"deadline_review":1,"conflict_review":2,"followup_review":3,
+            "sanction_review":4,"reply_review":5,"auction_result_review":6,"announcement_review":7,"ordinary_review":8}
 PER_KIND=24
 CORRECTION_POOL=20
 EDIT_OBSERVATION_SCAN=2000
@@ -81,6 +81,16 @@ def score_observed(card,now):
                              semantic_state=change["semantic_state"],observed_gap_seconds=change["observation_gap_seconds"])
                 # New typed words in the same source, not a proven reversal.
                 set_n("novelty",10,"current_source_version_changed",accepted,[change["source_url"]])
+    followup=None
+    observed_followup=card.get("followup") if complaint else None
+    if not changed and not conflict and observed_followup and observed_followup.get("long_observation_gap") is True:
+        from cases.brief.selected_reply_followup import valid_followup,PRIORITY_WINDOW
+        if valid_followup(observed_followup,card) and now-PRIORITY_WINDOW<observed_followup["current_observed_at"]<=now:
+            accepted=sorted(set(observed_followup["current_evidence_refs"])&set(refs))
+            if accepted:
+                followup=dict(current_token=observed_followup["current_token"],source_url=observed_followup["current_url"],
+                             observed_gap_seconds=observed_followup["observation_gap_seconds"],quiet_period_verified=False)
+                set_n("novelty",10,"current_linked_reply_observed_after_gap",accepted,[followup["source_url"]])
     utility=refs_of(UTILITY)
     if utility:set_n("utility",10,"stated_conditions_or_mechanic_not_execution",utility)
     n_lower=sum(x["points"] or 0 for x in n.values())
@@ -119,6 +129,7 @@ def score_observed(card,now):
     if changed:priority="correction_review";priority_refs=n["novelty"]["evidence_refs"]
     elif deadline:priority="deadline_review";priority_refs=deadline["refs"]
     elif conflict:priority="conflict_review";priority_refs=[]
+    elif followup:priority="followup_review";priority_refs=n["novelty"]["evidence_refs"]
     elif sanctions:priority="sanction_review";priority_refs=sanctions
     elif replies:priority="reply_review";priority_refs=replies
     elif reported_result:priority="auction_result_review";priority_refs=reported_result
@@ -141,7 +152,7 @@ def score_observed(card,now):
                 H=None,H_features={k:None for k in H_WEIGHTS},H_coverage=0,reference_attention=None,
                 evidence_time=evidence_time,source_urls=urls[:6],source_count_in_projection=len(set(deps["source_tokens"])),
                 typed_statement_count=len(refs),missing=sorted(set(draft["missing"])),
-                current_source_change=changed,reported_deadline=deadline,conflict=conflict,
+                current_source_change=changed,current_source_followup=followup,reported_deadline=deadline,conflict=conflict,
                 publication_ready=False,confirmed_event=False,model_used=False,independent_confirmation=False)
     result["digest"]=digest(result)
     return result
@@ -149,7 +160,7 @@ def score_observed(card,now):
 def _attention(row,group,limited):
     if not group or group["case_key"]!=row["event_id"] or str(group["case_revision"])!=row["revision"]:return row
     exact=sorted(set(group["target_urls"])&set(row["source_urls"]))
-    eligible=bool(exact and not limited and not row["conflict"] and not group["case_conflict"] and row["priority"] not in ("correction_review","deadline_review","conflict_review"))
+    eligible=bool(exact and not limited and not row["conflict"] and not group["case_conflict"] and row["priority"] not in ("correction_review","deadline_review","conflict_review","followup_review"))
     hint=dict(case_key=row["event_id"],case_revision=row["revision"],message_count=group["message_count"],channel_count=group["channel_count"],
               distinct_exact_text_count=group["distinct_exact_text_count"],supported_target_urls=exact,source_sample_limited=limited,case_conflict=bool(group["case_conflict"]),
               eligible_for_tie_break=eligible,independent_confirmation=False,hype_score=None)
@@ -163,7 +174,7 @@ def _tie_break(row):
     if not isinstance(x.get("supported_target_urls"),list) or not set(x["supported_target_urls"])<=set(row["source_urls"]):raise ValueError("rank_attention_targets")
     n=x.get("message_count");c=x.get("channel_count");d=x.get("distinct_exact_text_count")
     if any(type(y) is not int for y in (n,c,d)) or not 1<=c<=n<=1000 or not 1<=d<=n:raise ValueError("rank_attention_counts")
-    if x["eligible_for_tie_break"] and not (x["supported_target_urls"] and not x["source_sample_limited"] and not x["case_conflict"] and not row["conflict"] and row["priority"] not in ("correction_review","deadline_review","conflict_review")):raise ValueError("rank_attention_gate")
+    if x["eligible_for_tie_break"] and not (x["supported_target_urls"] and not x["source_sample_limited"] and not x["case_conflict"] and not row["conflict"] and row["priority"] not in ("correction_review","deadline_review","conflict_review","followup_review")):raise ValueError("rank_attention_gate")
     return -int(x["eligible_for_tie_break"])
 
 def rank_observed(rows,limit=MAX_SHOWN):
@@ -179,7 +190,7 @@ def rank_observed(rows,limit=MAX_SHOWN):
     ordered=sorted(unique,key=lambda x:(PRIORITIES[x["priority"]],-x["N_lower_bound"],_tie_break(x),-(x["evidence_time"] or 0),x["event_id"],x["revision"]))
     chosen=[];deferred=[];counts=Counter()
     for row in ordered:
-        if row["priority"] in ("correction_review","deadline_review") or counts[row["kind"]]<3:
+        if row["priority"] in ("correction_review","deadline_review","followup_review") or counts[row["kind"]]<3:
             chosen.append(row);counts[row["kind"]]+=1
         else:deferred.append(row)
     return (chosen+deferred)[:limit]
@@ -251,8 +262,10 @@ def read_observed_ranking(app,c,now,*,include_pool=False,intake=None):
           AND e.verification<>'unavailable'
           AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)
           AND NOT EXISTS(SELECT 1 FROM editorial_review r WHERE r.event_id=e.event_id AND r.state='dismissed')
-          AND EXISTS(SELECT 1 FROM knowledge_forum_observations p WHERE p.thread_id=o.thread_id AND p.provider=o.provider
+          AND (EXISTS(SELECT 1 FROM knowledge_forum_observations p WHERE p.thread_id=o.thread_id AND p.provider=o.provider
               AND p.source_revision=o.source_revision AND p.post_id=o.post_id AND p.role=o.role AND p.id<o.id)
+            OR EXISTS(SELECT 1 FROM forum_detail_history h WHERE h.thread_id=o.thread_id AND h.provider=o.provider
+              AND h.source_token=o.source_revision-1 AND h.phase='done' AND h.post_id<>o.post_id AND h.original_id=f.original_id))
           AND NOT EXISTS(SELECT 1 FROM knowledge_forum_observations n WHERE n.thread_id=o.thread_id AND n.provider=o.provider
               AND n.source_revision=o.source_revision AND n.post_id=o.post_id AND n.role=o.role AND n.id>o.id)
         ORDER BY o.observed DESC,e.event_id LIMIT ?""",(EDIT_OBSERVATION_SCAN,now-PRIORITY_WINDOW,now,CORRECTION_POOL+1)).fetchall()
@@ -295,7 +308,7 @@ def read_observed_ranking(app,c,now,*,include_pool=False,intake=None):
             if not card:drops["not_current_or_supported"]+=1;continue
             score=score_observed(card,now)
             if score is None:drops["no_supported_statement"]+=1;continue
-            if key in edit_only and not score["current_source_change"] and not score["conflict"] and (intake.get("source_selection_cap") or (key,score["revision"]) not in by_reference):
+            if key in edit_only and not score["current_source_change"] and not score["current_source_followup"] and not score["conflict"] and (intake.get("source_selection_cap") or (key,score["revision"]) not in by_reference):
                 drops["untyped_or_cosmetic_edit_only"]+=1;continue
             scored.append(_attention(score,by_reference.get((key,score["revision"])),ref_limited))
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError):drops["projection_invalid"]+=1
@@ -310,6 +323,7 @@ def read_observed_ranking(app,c,now,*,include_pool=False,intake=None):
                 common_new_order=[r["event_id"] for r in common_order],new_only_top=[r["event_id"] for r in chosen if (r["event_id"],r["revision"]) not in legacy_by],
                 top=chosen,correction_count=sum(r["priority"]=="correction_review" for r in scored),
                 selected_corrections=sum(r["priority"]=="correction_review" for r in chosen),
+                followup_count=sum(r["priority"]=="followup_review" for r in scored),selected_followups=sum(r["priority"]=="followup_review" for r in chosen),
                 qualification_counts=dict(sorted(Counter(r["kind"] for r in scored).items())),
                 reference_attention=dict(available=bool(activity.get("available")),sample_limited=ref_limited,case_count=activity.get("case_count"),
                                          qualified_with_pointer=sum(r["reference_attention"] is not None for r in scored),tie_break_eligible=sum(bool(r["reference_attention"] and r["reference_attention"]["eligible_for_tie_break"]) for r in scored),hype_known=False),

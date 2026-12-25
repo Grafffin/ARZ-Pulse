@@ -2,7 +2,8 @@
 from urllib.parse import urlencode
 from .tokens import e,badge,empty
 LABEL={"complaint":"Жалоба","auction":"Аукцион","official_update":"Обновление","official_story":"Событие"}
-WHY={"correction_review":"Текст или дата выбранного ответа изменились — перепроверить вывод",
+WHY={"correction_review":"Новая сопоставимая формулировка выбранного ответа — перепроверить вывод",
+     "followup_review":"В старом деле наблюдался другой выбранный ответ после длительного интервала — проверить новый контекст",
      "deadline_review":"В первом посте указан близкий срок — проверить актуальность",
      "conflict_review":"Источники расходятся — требуется сверка",
      "sanction_review":"В источнике упомянута санкция — установить обстоятельства",
@@ -14,7 +15,8 @@ FEATURES={"impact":"Последствия","novelty":"Новизна","utility"
 REASONS={"actual_consequences_not_verified":"Последствия не установлены","no_compared_prior_version":"Нет сопоставимой прошлой версии",
          "no_observed_explanatory_conditions":"Нет выделенных условий","no_comparable_population":"Нет сопоставимой выборки",
          "additional_case_context_not_assessed":"Дополнительный контекст не оценён",
-         "current_source_version_changed":"Зафиксировано изменение источника, не решения",
+         "current_source_version_changed":"Зафиксирована новая формулировка источника, не решение",
+         "current_linked_reply_observed_after_gap":"Новый выбранный ответ в той же теме; тишина и итог не доказаны",
          "stated_conditions_or_mechanic_not_execution":"Есть изложенные условия или изменение механики, не подтверждение реализации"}
 
 def _current_link(row):
@@ -23,7 +25,7 @@ def _current_link(row):
 def selection_html(view):
     if not view or view.get("schema")!="observed_selection_snapshot.v1":
         return empty("Подборка недоступна","Нет текущего локального снимка.")
-    out='<section class="card"><div class="row"><h2>Параллельная подборка · до 10 дел</h2>'+badge("research_only")+'</div><p class="muted">Сравнение с прежней лентой на одном локальном снимке. Основная выдача не изменена. Баллы — нижние границы поддержанных признаков, не вероятность истинности и не прогноз просмотров.</p><div class="row"><div><small>Проверено кандидатов</small><h2>'+e(view["candidate_pool"])+'</h2></div><div><small>Есть основание для проверки</small><h2>'+e(view["qualified"])+'</h2></div><div><small>Общие с прежней лентой</small><h2>'+e(view["legacy_common_count"])+'</h2></div><div><small>Изменения источника</small><h2>'+e(view["selected_corrections"])+'/'+e(view["correction_count"])+'</h2></div></div>'
+    out='<section class="card"><div class="row"><h2>Параллельная подборка · до 10 дел</h2>'+badge("research_only")+'</div><p class="muted">Сравнение с прежней лентой на одном локальном снимке. Основная выдача не изменена. Баллы — нижние границы поддержанных признаков, не вероятность истинности и не прогноз просмотров.</p><div class="row"><div><small>Проверено кандидатов</small><h2>'+e(view["candidate_pool"])+'</h2></div><div><small>Есть основание для проверки</small><h2>'+e(view["qualified"])+'</h2></div><div><small>Общие с прежней лентой</small><h2>'+e(view["legacy_common_count"])+'</h2></div><div><small>Изменения источника</small><h2>'+e(view["selected_corrections"])+'/'+e(view["correction_count"])+'</h2></div><div><small>Связанные новые ответы</small><h2>'+e(view.get("selected_followups",0))+'/'+e(view.get("followup_count",0))+'</h2></div></div>'
     if any(view["pool_limited"].values()):out+='<p class="warning">Достигнут предел проверки части кандидатов. Полнота базы и всех исправлений не установлена.</p>'
     if not view["video_cache_available"]:out+='<p class="muted">Локальный кэш видео недоступен; официальные объявления анализируются отдельно.</p>'
     out+='<p class="muted">Резонанс неизвестен: недостаточно нормированных независимых наблюдений; количество ссылок не считается доказательством.</p></section>'

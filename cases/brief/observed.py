@@ -241,7 +241,7 @@ def read_complaint_dto(app,c,event_id,revision,now):
                    if isinstance(app.EXT_FORUM_CONFIG.get(x[3],{}).get("server"),str)})
     case=app.forum_case_timeline(c,event_id,now)
     missing={"authority_at_decision_date","game_character_identity","rule_version_at_event","appeal_link","asset_or_list_context"}
-    facts=[];sources=[];checks=[];change=None
+    facts=[];sources=[];checks=[];change=None;followup=None
     seen=set()
     if case:
         if case.get("source_revision") not in {x[1] for x in records}:return None
@@ -283,6 +283,8 @@ def read_complaint_dto(app,c,event_id,revision,now):
         # Exact historical transition, not every text/date edit is a correction.
         from .reply_change import build_reply_change
         change=build_reply_change(c,event_id,case,sources,facts,now)
+        from .selected_reply_followup import build_selected_reply_followup
+        followup=build_selected_reply_followup(c,event_id,case,sources,facts,now)
     original=any(x["role"]=="original" for x in sources)
     selected=any(x["role"]=="current_reply" for x in sources)
     current_outcome=any(x["section"]=="current_reply" and (x["typed_kind"]=="outcome_phrase_mentioned" or
@@ -307,5 +309,6 @@ def read_complaint_dto(app,c,event_id,revision,now):
               next_check=action,sources=sources,facts=facts,review_checks=checks,change=change,missing=sorted(missing),
               source_server_labels=scopes,server_verified=False,authority_verified=False,
               sanction_verified=False,publication_ready=False,model_used=False,as_of=now)
+    if followup is not None:card["followup"]=followup
     card["digest"]=_digest(card)
     return card

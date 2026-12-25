@@ -42,6 +42,9 @@ def dependency_map(card):
     if change:
         from .reply_change import valid_reply_change
         if not valid_reply_change(change,card):raise ValueError("unbound_change")
+    if card.get("followup") is not None:
+        from .selected_reply_followup import valid_followup
+        if not valid_followup(card["followup"],card):raise ValueError("unbound_followup")
     # 'All' is a conservative dependency: even an empty original/answer can
     # change after a newly observed response. The whole source membership and
     # current revision are bound by the token, so absence is not a permanent fact.

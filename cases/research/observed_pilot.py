@@ -50,7 +50,7 @@ def discover_candidates(app,c,now,excluded,limit=6):
     candidates=[r for r in by.values() if (r["event_id"],r["projection_token"]) not in excluded]
     # Corrections and time-sensitive checks first; then one or two new exact
     # references from the radar before the general ranked remainder.
-    urgent=[r for r in candidates if r["priority"] in ("correction_review","deadline_review")]
+    urgent=[r for r in candidates if r["priority"] in ("correction_review","deadline_review","followup_review")]
     order=rank_observed(urgent,limit)
     used={r["event_id"] for r in order}
     if len(order)<limit:

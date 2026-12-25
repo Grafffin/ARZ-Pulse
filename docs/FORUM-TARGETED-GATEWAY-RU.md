@@ -1,0 +1,24 @@
+# ArizonaAI: пакетный целевой добор публичного игрового форума
+
+25.12.2026 13:19–13:23 UTC+04. Владелец требует не ручной браузерный поиск, а массированный сбор через ArizonaAI. Предыдущий браузерный контроль доказал ценность первичных источников, но не считается автономной API реализацией. См. TARGETED-CASE-REAL-REPLAY-2026-12-25-RU.md.
+
+## Реализация и статус
+- ops/forum_targeted_gateway.py commit b6d088513defb1998f860bcdb2af22eda412b723, stdlib only. Staged VPS /home/arzpulse-deploy/forum-targeted-gateway-v1.py.pending SHA256 d9a3518bb121b1bb94c9b7d6b9071c7b6f036b910878fb0c35e775a4fe613363. In-memory Python selftest и повторный selftest staged file на VPS: SELFTEST_OK, 32 root, 0 network calls. Не live API тест.
+- Fixed host https://arizona-ai.ru/api/v1/forum/, GET only, no redirects, no arbitrary URLs/uploads, no member/profile/private endpoints, no secret output. Discovery 32 известных PC roots incl children из research/forum-monitor-nodes.json; Home пока отсутствует в подтверждённом наборе, не придумывать root. Темы на выбор: пересмотр, разбан, ЧСП, аукцион, наказание снято, правила. Partition by server, per search keep up to 30 validated canonical source refs, track returned count and possible truncation, mark scope unverified until exact category.
+- Case mode: 1–3 точных thread IDs + declared server. Confirm category ID in known public game roots/complaint/auction nodes before reading body. Validate canonical URLs and post→thread relation, two edge pages and up to 4 replies, emit bounded game excerpts/types rather than entire raw body. If explicit game nickname from original form, narrow same-server thread search. Not personal account tracing; does not inspect private/hidden fields or extract contacts. Role and verdict require evidence, closed alone insufficient. Edge-page read incompleteness must be kept explicit: reply_pages_complete is a limited structural indicator, not authority or proof all replies are visible.
+- Shared budget uses same production table forum_calls and forum_budget via atomic BEGIN IMMEDIATE; 15s gap, respect cooldown, 429 with Retry-After, 401/403 stop; network error/5xx short backoff. Only operational reservation/cooldown production DB writes; 0 writes to collected/extracted content, no restarts. One in-flight helper via flock, own 40 requests/run and 160/rolling 24h cap; 1MiB response cap and 40 min deadline. Actual throughput depends on existing concurrent collector. Local ledger and last report in /var/lib/arzpulse-targeted-forum, mode0700, no raw external provider response saved. No paid models or Telegram RPC.
+- Existing authorized SSH deploy user cannot read service-owned forum-api.key; sudo list gives deploy/status, public metadata and fixed previous model replay only. No arbitrary sudo, do not misuse deploy helper; one-time root owner installs this fixed helper, future bounded plans stdin JSON. Installation staged and syntax checked, not executed by dot.
+- ops/setup_forum_targeted_v1.sh commit fad00dfdb833880b6765ed9977277e647886e6c9; staged /home/arzpulse-deploy/setup-forum-targeted-v1.sh.pending SHA256 4ddc87706835e7624a0911e54dff882d5003f7967315cca7dc1f1182cb9cfdba. Owner received one root command to verify and run, expected ARZPULSE_TARGETED_FORUM_READY. This installs exact root-owned executable and exact sudoers entries only, refuses occupied paths, no production restart or config change. Remove specific permission via owner root when no longer needed.
+
+## Real run sequence after owner installs
+1. Verify sudo -n -l lists exact (arzpulse) /usr/bin/python3 -I /usr/local/libexec/arzpulse-forum-targeted.py and --report; do not bypass if absent.
+2. First broad pass:
+```sh
+printf '%s\n' '{"mode":"discover","topic":"appeal","servers":"all"}' | sudo -n -u arzpulse /usr/bin/python3 -I /usr/local/libexec/arzpulse-forum-targeted.py
+```
+32 new targeted searches on all verified PC roots, up to 960 candidate pointers; no claims about count until actual report. Reserve shared gate and do not duplicate on timeout. Second separate pass: case mode selected high-value new findings, e.g. `{"mode":"case","cases":[{"server":"Yava","thread_id":11721273},{"server":"Space","thread_id":11722503}]}`, observed exact posts and related title search. Prefer targeted deeper author/search only with proved game scope. Do not claim complete parsing until API responses and category/identity shape validated.
+3. Report without new requests:
+```sh
+sudo -n -u arzpulse /usr/bin/python3 -I /usr/local/libexec/arzpulse-forum-targeted.py --report
+```
+Summarize actual provider successes, candidates, exact refs, missing scope, caps/errors, next evidence gain and time. If HTTP429/cooldown/permission block stop rather than bypass. User authorized new forum requests; paid model calls/new TG RPC remain unchanged. No false live status while awaiting owner installation.

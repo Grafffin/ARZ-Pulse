@@ -7722,9 +7722,9 @@ class Panel(BaseHTTPRequestHandler):
      elif p.get('section')=='investigations':
       from editorial_ui.investigations import read_view
       investigations=read_view(adapter,c,observed_queue_path,now,local_queue_enabled)
-     elif local_queue_enabled and fmt=='html' and view.get('research_plan'):
+     elif local_queue_enabled and view.get('research_plan'):
       from editorial_ui.investigations import queue_action as observed_queue_action
-      queue_action=observed_queue_action(observed_queue_path,view,CSRF)
+      queue_action=observed_queue_action(observed_queue_path,view,CSRF,now)
      review=None
      if fmt=='html' and view['card'] and view['dependencies']:
       rcard=view['card']
@@ -7737,7 +7737,7 @@ class Panel(BaseHTTPRequestHandler):
       from editorial_ui.review_targets import visible_link_states
       review=dict(rows=review_rows,projection=projection,csrf=CSRF,link_states=visible_link_states(adapter,c,review_rows,projection,now))
      c.rollback()
-    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],selection=view.get('selection'),investigations=investigations,observed_analytics=observed_analytics,draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],case_public_references=view.get('case_public_references'),research_plan=view['research_plan'],plan_error=view['plan_error'],primary_count=None if p.get('section') in ('radar','checks','selection','investigations','analytics') else len(view['desk']['primary']),research_count=None if p.get('section') in ('radar','checks','selection','investigations','analytics') else len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],selection=view.get('selection'),investigations=investigations,observed_analytics=observed_analytics,draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],case_public_references=view.get('case_public_references'),case_investigation=queue_action.get('status') if queue_action else None,research_plan=view['research_plan'],plan_error=view['plan_error'],primary_count=None if p.get('section') in ('radar','checks','selection','investigations','analytics') else len(view['desk']['primary']),research_count=None if p.get('section') in ('radar','checks','selection','investigations','analytics') else len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
     else:
      queue=None
      qp=DATA/'workspace-queue-fixture.db'

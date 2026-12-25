@@ -3,32 +3,54 @@ from urllib.parse import urlencode
 import sqlite3,re
 from datetime import datetime,timezone
 from cases.research.observed_basis import read_current_basis,basis_from_view
-from cases.research.observed_queue import ObservedQueue
+from cases.research.observed_queue import ObservedQueue,OPERATIONS,REVALIDATE,STATES
+from cases.research.observed_plan import safe_url
+from cases.research.observed_queue_status import current_status
 from .tokens import e,badge,empty
 from .observed_research_render import OP,REASON
 KEY_LABEL={"forum:":"Тема форума","official:":"Официальное обновление","story:":"Официальный сюжет"}
 STATE={"queued":"Готово к локальной проверке","running":"Локальная проверка","retry":"Ожидание локального повтора",
-       "done":"Локальный снимок перепроверен","blocked":"Нужно доказательство или разрешение","superseded":"Прежняя версия"}
+       "done":"Локальный снимок перепроверен","blocked":"Нужно доказательство или разрешение","superseded":"Прежняя версия","invalid_record":"Запись не прошла сверку","invalid_result":"Результат не прошёл сверку","expired_lease":"Аренда истекла"}
 LOCAL={"revalidate_case_projection":"Перепроверить текущую проекцию","review_local_mechanic_context":"Перепроверить локальный контекст механики"}
 WHY={"local_projection_recheck":"Проверяется актуальная проекция, а не истинность события.",
      "local_context_recheck":"Проверяются текущие ссылки, не причинность.","local_read_leased":"Аренда локальной проверки.",
      "local_snapshot_rechecked":"Снимок источников актуален. Решение не подтверждено.",
      "local_context_rechecked":"Контекст повторно соответствует текущим локальным данным. Не подтверждает жалобу.",
      "local_snapshot_error":"Локальное чтение недоступно.","lease_expired":"Аренда истекла.",
-     "current_case_basis_changed":"Проекция или план изменились.","current_basis_unavailable":"Текущая опора недоступна."}
+     "current_case_basis_changed":"Проекция или план изменились.","current_basis_unavailable":"Текущая опора недоступна.","missing_or_invalid_local_record":"Не хватает корректной записи текущего поколения.","invalid_local_result":"Записанный результат не соответствует текущему плану."}
 def human_time(value):
     try:return datetime.fromtimestamp(value,timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
     except (ValueError,TypeError,OverflowError,OSError):return "Неизвестно"
-def queue_action(path,view,csrf):
+def queue_action(path,view,csrf,now=None):
     plan=view.get("research_plan");card=view.get("card")
     if not plan or not card or view.get("plan_error"):return None
     basis=basis_from_view(card,view["dependencies"],view["readiness"],view["observed_context"],plan)
-    try:current=ObservedQueue(path,initialize=False).current(basis["case_key"]) if path.is_file() else None
-    except (sqlite3.Error,OSError,ValueError):
-        return dict(unavailable=True)
+    now=card["as_of"] if now is None else now
+    try:
+        snapshot=ObservedQueue(path,initialize=False).case_snapshot(basis["case_key"]) if path.is_file() else dict(case=None,jobs=[])
+        current=snapshot["case"];status=current_status(snapshot,basis,now)
+    except (sqlite3.Error,OSError,ValueError,TypeError,KeyError):
+        return dict(unavailable=True,status=dict(schema="case_investigation_status.v1",state="local_check_unavailable",jobs=[],publication_ready=False,confirmed_event=False))
+    if status["state"]=="local_check_unavailable":return dict(unavailable=True,status=status)
     return dict(csrf=csrf,case_key=basis["case_key"],revision=basis["revision"],projection=basis["projection"],
-                plan_digest=basis["plan_digest"],generation=current["generation"] if current else 0,
-                already_current=bool(current and current["state"]=="active" and current["fingerprint"]==basis["fingerprint"]))
+                plan_digest=basis["plan_digest"],generation=current["generation"] if current else 0,status=status,
+                already_current=status["state"]=="current")
+def _historical_job(job,status):
+    op=job.get("operation");recorded=job.get("state");attempts=job.get("attempts")
+    return dict(operation=op if op in OPERATIONS|{REVALIDATE} else "unknown",recorded_state=recorded if recorded in STATES else "unknown",
+                state="superseded",reason="current_basis_unavailable" if status=="source_unavailable" else "current_case_basis_changed",
+                due=None,attempts=attempts if type(attempts) is int and 0<=attempts<=100 else 0)
+
+def _historical_admission(row,now):
+    if not isinstance(row,dict) or type(row.get("observed_at")) is not int or not 1<=row["observed_at"]<=now:return None
+    kind=row.get("kind")
+    if kind in ("manual_case","ranked_case","local_refresh"):
+        return dict(kind=kind,observed_at=row["observed_at"])
+    url=row.get("source_url");rev=row.get("source_revision");target=row.get("target_url")
+    if kind=="exact_reference" and isinstance(url,str) and re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",url) and type(rev) is int and 1<=rev<=2**31-1 and safe_url(target):
+        return dict(kind=kind,source_url=url,source_revision=rev,target_url=target,observed_at=row["observed_at"])
+    return None
+
 def read_view(app,c,path,now,enabled):
     view=dict(schema="observed_investigation_view.v1",enabled=enabled,exists=False,cases=[],main_stream_writes=0,publication_ready=False)
     if not enabled or not path.is_file():return view
@@ -49,15 +71,16 @@ def read_view(app,c,path,now,enabled):
         except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):status="local_check_unavailable"
         jobs=[]
         try:
-            records=q.generation_rows(key,gen)
+            snapshot=q.case_snapshot(key)
+            if snapshot["case"] is None or snapshot["case"]["generation"]!=gen:status="local_check_unavailable"
+            records=snapshot["jobs"]
             if not records and old["state"]=="unavailable" and gen>1:records=q.generation_rows(key,gen-1)
-        except (sqlite3.Error,OSError,ValueError):records=[];status="local_check_unavailable"
-        for job in records:
-            # Stored jobs are not current if the source moved, regardless of
-            # their prior result; the read-only view never modifies either DB.
-            jobs.append(dict(operation=job["operation"],recorded_state=job["state"],state=job["state"] if status=="current" else "superseded",
-                             reason=job["reason"],due=job["due"] if status=="current" else None,attempts=job["attempts"]))
-        try:admission=q.admitted(key,gen if old["state"]!="unavailable" else max(0,gen-1))
+            if status=="current":
+                checked=current_status(snapshot,current,now);status=checked["state"];jobs=checked["jobs"]
+            if status!="current":
+                jobs=[_historical_job(j,status) for j in records]
+        except (sqlite3.Error,OSError,ValueError,TypeError,KeyError):jobs=[];status="local_check_unavailable"
+        try:admission=_historical_admission(q.admitted(key,gen if old["state"]!="unavailable" else max(0,gen-1)),now)
         except (sqlite3.Error,OSError,ValueError):admission=None
         view["cases"].append(dict(case_key=key,revision=old["revision"] if status=="current" else None,
                                  generation=gen,source_check=status,recorded_state=old["state"],jobs=jobs,admission=admission))
@@ -67,7 +90,19 @@ def action_html(info):
     if info.get("unavailable"):return '<section class="card"><h2>Локальная очередь недоступна</h2><p class="muted">Карточка остаётся доступной; журнал не изменён.</p></section>'
     values=dict(csrf=info["csrf"],action="enqueue",id=info["case_key"],revision=info["revision"],projection=info["projection"],plan_digest=info["plan_digest"],generation=info["generation"])
     fields="".join('<input type="hidden" name="'+e(k)+'" value="'+e(v)+'">' for k,v in values.items())
-    return '<section class="card"><h2>Локальная очередь расследования</h2><p class="muted">Только локальные проверки актуальности. Внешние операции остаются заблокированы; нет автоматической публикации.</p><form method="post" action="/editorial-workspace-queue">'+fields+'<div class="row"><button>'+("Повторно сверить план" if info["already_current"] else "Добавить точный план в очередь")+'</button><a class="button secondary" href="/editorial-workspace-v1?section=investigations">Расследования</a></div></form></section>'
+    return '<section class="card"><h2>Локальная очередь расследования</h2><p class="muted">Только локальные проверки актуальности. Внешние операции остаются заблокированы; нет автоматической публикации.</p>'+case_status_html(info.get("status"))+'<form method="post" action="/editorial-workspace-queue">'+fields+'<div class="row"><button>'+("Повторно сверить план" if info["already_current"] else "Добавить точный план в очередь")+'</button><a class="button secondary" href="/editorial-workspace-v1?section=investigations">Расследования</a></div></form></section>'
+def case_status_html(status):
+    if not status:return ""
+    state=status["state"]
+    if state=="not_queued":return '<p class="muted">Этот план пока не в локальной очереди.</p>'
+    if state=="basis_changed":return '<p class="warning">План изменился. Предыдущие результаты не относятся к этой версии.</p>'
+    if state!="current":return '<p class="warning">Состояние локальной очереди не установлено.</p>'
+    out='<div class="notice"><strong>Текущая версия · поколение '+e(status["generation"])+'</strong><p>Локально выполнено '+e(status["local_completed"])+' из '+e(status["local_expected"])+' · требуют внешнего основания '+e(status["blocked_external_or_proof"])+'</p>'
+    if status["invalid_records"]:out+='<p class="warning">Записи, не прошедшие сверку: '+e(status["invalid_records"])+'</p>'
+    out+='<details class="details"><summary>Статусы работ</summary>'
+    for job in status["jobs"]:
+        out+='<p>'+e(LOCAL.get(job["operation"],OP.get(job["operation"],"Проверка")))+': '+e(STATE[job["state"]])+'</p>'
+    return out+'</details></div>'
 def html(view,csrf=None):
     if not view or not view.get("enabled"):
         return empty("Локальная очередь пока отключена","Функция предусмотрена для отдельной проверки. Основная очередь сборщика не изменена.")

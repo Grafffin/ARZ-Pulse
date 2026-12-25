@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 732351,
-      "sha256": "ab8d123dabc8188e33324df43c3eeec19a2395364c98254781a48b47a0ecd943"
+      "bytes": 732411,
+      "sha256": "47458487ab5a189d3e5d18397181efc728db794ba41ab8c0d9e4bc34f4772f98"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -169,8 +169,13 @@
     },
     {
       "path": "cases/research/observed_queue.py",
-      "bytes": 26063,
-      "sha256": "393ad7c0758dd62abf8187001389a3ce3aa76c225160fc41dece0e152e7d97db"
+      "bytes": 27635,
+      "sha256": "c171fc6794069c5c2f7237499e065eef7f27ef19ffc34945ca7618b8470877c7"
+    },
+    {
+      "path": "cases/research/observed_queue_status.py",
+      "bytes": 4624,
+      "sha256": "b4b6b8b6ca51a1b2ae48fdf7da669c4320d1aa1642fdb79fdee547cae3433565"
     },
     {
       "path": "cases/research/plan.py",
@@ -234,8 +239,8 @@
     },
     {
       "path": "editorial_ui/investigations.py",
-      "bytes": 12872,
-      "sha256": "0a3ec90745ae6f124a080e41c829d559b8479bbb406332c86c6e95b3c8d71816"
+      "bytes": 16332,
+      "sha256": "0294eb4f44ef4dda80ab1c0e977a14d6c667360441af7497d457acb39f7bbc47"
     },
     {
       "path": "editorial_ui/observed_analytics.py",
@@ -404,8 +409,8 @@
     },
     {
       "path": "quality/observed_analytics.py",
-      "bytes": 14670,
-      "sha256": "db90124ae9b56f3d31a31a8efb825a95bea29af85cfee3cb7a43fb82fd86b275"
+      "bytes": 13513,
+      "sha256": "7b4bcf4c9906c5f5c99cd628ac66a07cb74b5109223eaf0abdcb1bc438ac8ab3"
     },
     {
       "path": "quality/observed_ranking.py",

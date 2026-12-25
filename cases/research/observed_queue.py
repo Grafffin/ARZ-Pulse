@@ -31,7 +31,11 @@ def _now(now):
 def _generation(n):
     if type(n) is not int or not 0<=n<=2**31-1:raise ValueError("queue_generation")
 def expected_jobs(basis):
-    b=verify_basis(basis);tasks=b["plan"]["tasks"]
+    return _expected_jobs_verified(verify_basis(basis))
+
+def _expected_jobs_verified(b):
+    """Internal: caller already reconstructed and verified this basis."""
+    tasks=b["plan"]["tasks"]
     if not isinstance(tasks,list) or len(tasks)>10:raise ValueError("task_bounds")
     result=[dict(operation=REVALIDATE,priority=110,state="queued",reason="local_projection_recheck")]
     seen=set()
@@ -43,6 +47,25 @@ def expected_jobs(basis):
         reason=task["reason"] if state=="blocked" else "local_context_recheck"
         result.append(dict(operation=op,priority=priority,state=state,reason=reason))
     return result
+
+def local_result(basis,operation):
+    """Canonical result shape shared by executor and every read-side view."""
+    if operation not in EXECUTABLE:return None
+    if operation=="review_local_mechanic_context" and (not basis["context"] or basis["context"]["state"]!="context_found"):return None
+    result=dict(status="local_snapshot_rechecked" if operation==REVALIDATE else "local_context_rechecked",
+                projection=basis["projection"],plan_digest=basis["plan_digest"],context_digest=basis["context"]["digest"] if basis["context"] else None,
+                typed_fact_count=len(basis["card"]["facts"]),context_count=len(basis["context"]["mechanic_context"]) if basis["context"] else 0,
+                publication_ready=False,confirmed_event=False)
+    if not 0<=result["typed_fact_count"]<=100 or not 0<=result["context_count"]<=3:raise ValueError("local_result_bounds")
+    return result
+
+def valid_recorded_result(job,basis):
+    if not isinstance(job.get("result"),str) or len(job["result"])>4096:return False
+    try:
+        expected=local_result(basis,job["operation"])
+        actual=json.loads(job["result"])
+        return expected is not None and isinstance(actual,dict) and type(actual.get("typed_fact_count")) is int and type(actual.get("context_count")) is int and actual.get("publication_ready") is False and actual.get("confirmed_event") is False and actual==expected
+    except (ValueError,TypeError,KeyError,AttributeError):return False
 
 def validate_trigger(basis,trigger):
     x=trigger if trigger is not None else {"kind":"manual_case"}
@@ -91,6 +114,15 @@ class ObservedQueue:
         with self._read() as c:
             row=c.execute("SELECT * FROM observed_cases WHERE case_key=?",(key,)).fetchone()
             return dict(row) if row else None
+    def case_snapshot(self,key):
+        """One queue DB read snapshot for the exact case generation."""
+        if not valid_key(key):raise ValueError("case_key")
+        with self._read() as c:
+            old=c.execute("SELECT * FROM observed_cases WHERE case_key=?",(key,)).fetchone()
+            if old is None:return dict(case=None,jobs=[])
+            rows=[dict(r) for r in c.execute("SELECT * FROM observed_jobs WHERE case_key=? AND generation=? ORDER BY priority DESC,id LIMIT 12",(key,old["generation"]))]
+            if len(rows)>11:raise QueueLimit("generation_bound")
+            return dict(case=dict(old),jobs=rows)
     def _next_check(self,c):
         return c.execute("SELECT coalesce(max(check_seq),0)+1 FROM observed_cases").fetchone()[0]
     def _supersede(self,c,key,now,reason):
@@ -98,7 +130,7 @@ class ObservedQueue:
         c.execute("UPDATE observed_jobs SET state='superseded',reason=?,due=NULL,lease=NULL,lease_until=NULL,result=NULL,updated=? WHERE case_key=? AND state<>'superseded'",(reason,now,key))
         for row in rows:self._log(c,row[0],"superseded",reason,now)
     def sync(self,basis,now,expected_generation,trigger=None):
-        _now(now);_generation(expected_generation);b=verify_basis(basis);jobs=expected_jobs(b);key=b["case_key"]
+        _now(now);_generation(expected_generation);b=verify_basis(basis);jobs=_expected_jobs_verified(b);key=b["case_key"]
         trigger=validate_trigger(b,trigger)
         with self._tx() as c:
             old=c.execute("SELECT * FROM observed_cases WHERE case_key=?",(key,)).fetchone()
@@ -155,13 +187,8 @@ class ObservedQueue:
         _now(now);b=verify_basis(basis)
         if job["case_key"]!=b["case_key"] or job["fingerprint"]!=b["fingerprint"] or job["revision"]!=b["revision"]:return False
         operation=job["operation"]
-        if operation not in EXECUTABLE:return False
-        if operation=="review_local_mechanic_context" and (not b["context"] or b["context"]["state"]!="context_found"):return False
-        result=dict(status="local_snapshot_rechecked" if operation==REVALIDATE else "local_context_rechecked",
-                    projection=b["projection"],plan_digest=b["plan_digest"],context_digest=b["context"]["digest"] if b["context"] else None,
-                    typed_fact_count=len(b["card"]["facts"]),context_count=len(b["context"]["mechanic_context"]) if b["context"] else 0,
-                    publication_ready=False,confirmed_event=False)
-        if not 0<=result["typed_fact_count"]<=100 or not 0<=result["context_count"]<=3:raise ValueError("local_result_bounds")
+        result=local_result(b,operation)
+        if result is None:return False
         with self._tx() as c:
             row=c.execute("""SELECT j.* FROM observed_jobs j JOIN observed_cases k ON j.case_key=k.case_key
                AND j.generation=k.generation AND j.fingerprint=k.fingerprint AND k.state='active'
@@ -257,7 +284,7 @@ class ObservedQueue:
                     combined.setdefault(r["case_key"],dict(r))
             jobs={};ids=[]
             for key,row in combined.items():
-                records=[dict(r) for r in c.execute("SELECT id,case_key,generation,revision,fingerprint,operation,priority,state,reason,due,attempts,lease_until,result,updated FROM observed_jobs WHERE case_key=? AND generation=? ORDER BY priority DESC,id LIMIT 12",(key,row["generation"]))]
+                records=[dict(r) for r in c.execute("SELECT id,case_key,generation,revision,fingerprint,operation,priority,state,reason,due,attempts,lease,lease_until,result,updated FROM observed_jobs WHERE case_key=? AND generation=? ORDER BY priority DESC,id LIMIT 12",(key,row["generation"]))]
                 if len(records)>11:raise QueueLimit("analytics_generation_bound")
                 jobs[key]=records;ids.extend(r["id"] for r in records)
             timing={}

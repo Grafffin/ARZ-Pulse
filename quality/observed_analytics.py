@@ -12,7 +12,9 @@ from pathlib import Path
 from statistics import median
 from cases.brief.observed import _require_snapshot
 from cases.research.observed_basis import read_current_basis
-from cases.research.observed_queue import ObservedQueue,EXECUTABLE,OPERATIONS,STATES,REVALIDATE
+from cases.research.observed_queue import ObservedQueue,EXECUTABLE,OPERATIONS,STATES,REVALIDATE,valid_recorded_result
+from cases.research.observed_queue_status import current_status
+from cases.brief.dependencies import digest
 from quality.observed_ranking import read_observed_ranking
 from editorial_ui.radar_intake import read_radar_intake
 
@@ -76,17 +78,7 @@ def _selection(s):
                 reference_attention=s.get("reference_attention"),true_precision=None,true_recall=None,publication_ready_count=None,coverage_complete=False)
 
 def _valid_result(job,basis):
-    # A recorded 'done' state alone is not sufficient. Current exact input,
-    # typed result shape and scope are checked before counting completion.
-    if job["operation"] not in EXECUTABLE or not isinstance(job.get("result"),str) or len(job["result"])>4096:return False
-    try:r=json.loads(job["result"])
-    except (ValueError,TypeError):return False
-    status="local_snapshot_rechecked" if job["operation"]==REVALIDATE else "local_context_rechecked"
-    expected=dict(status=status,projection=basis["projection"],plan_digest=basis["plan_digest"],
-                  context_digest=basis["context"]["digest"] if basis["context"] else None,
-                  typed_fact_count=len(basis["card"]["facts"]),context_count=len(basis["context"]["mechanic_context"]) if basis["context"] else 0,
-                  publication_ready=False,confirmed_event=False)
-    return r==expected
+    return valid_recorded_result(job,basis)
 
 def _last_cycle(row):
     if not isinstance(row,dict) or type(row.get("ts")) is not int:return None
@@ -126,31 +118,26 @@ def _queue(app,c,now,path,enabled,selection):
         jobs=stored["jobs"][key]
         if checks[key]!="current":noncurrent_jobs+=len(jobs);continue
         basis=fetched[key];old=stored["combined"][key]
-        planned={x["operation"]:x for x in basis["plan"]["tasks"]}
-        seen=set()
-        for job in jobs:
-            op=job["operation"];state=job["state"]
-            if (job["case_key"]!=key or job["generation"]!=old["generation"] or job["revision"]!=basis["revision"] or
-                job["fingerprint"]!=basis["fingerprint"] or type(job["updated"]) is not int or not 1<=job["updated"]<=now or op in seen or op not in OPERATIONS|{REVALIDATE} or
-                op!=REVALIDATE and op not in planned or state not in STATES):
-                job_states["invalid_record"]+=1;invalid+=1;continue
-            seen.add(op)
-            eligible=op==REVALIDATE or (op=="review_local_mechanic_context" and planned[op]["state"]=="local_ready")
-            if eligible:executable+=1
-            if not eligible and state not in ("blocked","superseded","done"):
-                job_states["invalid_record"]+=1;invalid+=1;continue
+        try:status=current_status(dict(case=old,jobs=jobs),basis,now)
+        except (ValueError,TypeError,KeyError,AttributeError,OverflowError):
+            noncurrent_jobs+=len(jobs);continue
+        if status["state"]!="current":
+            noncurrent_jobs+=len(jobs);continue
+        executable+=status["local_expected"];done+=status["local_completed"];invalid+=status["invalid_records"]
+        job_states.update(status["job_states"])
+        if status["extra_invalid_records"]:job_states["invalid_record"]+=status["extra_invalid_records"]
+        for checked in status["jobs"]:
+            op=checked["operation"];state=checked["state"]
             if state=="done":
-                if not eligible or not _valid_result(job,basis):
-                    job_states["invalid_result"]+=1;invalid+=1;continue
-                done+=1
-                qts,dts=stored["timing"].get(job["id"],(None,None))
+                # Canonical job identity is bound to the exact generation.
+                jid=digest([key,old["generation"],basis["fingerprint"],op])
+                qts,dts=stored["timing"].get(jid,(None,None))
                 if type(qts) is int and type(dts) is int and 0<qts<=dts<=now:elapsed.append(dts-qts)
                 else:elapsed_missing+=1
-            elif state=="running" and (type(job["lease_until"]) is not int or job["lease_until"]<=now):state="expired_lease"
             elif state=="blocked":
-                reason=planned.get(op,{}).get("reason") if not eligible else "local_retry_or_resource_block"
+                reason=checked["reason"]
+                if op in EXECUTABLE:reason="local_retry_or_resource_block"
                 blocked[reason if isinstance(reason,str) else "unknown"]+=1
-            job_states[state]+=1
     matched=Counter()
     for key,ranked in selected.items():
         if key not in stored["combined"]:matched["not_in_queue"]+=1;continue

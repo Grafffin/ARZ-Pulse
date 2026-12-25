@@ -8383,7 +8383,9 @@ async def main():
       found.add(entity.username.lower())
       await organize(entity,utils.get_peer_id(entity))
     with db() as c:c.executemany("INSERT OR REPLACE INTO subscriptions VALUES(?,?)",[(n,int(n in found)) for n in names])
-   except errors.FloodWaitError as e:pause_provider(e.seconds+5);await asyncio.sleep(e.seconds+5)
+   except errors.FloodWaitError as e:
+    print('Telegram subscriptions: FloodWait',int(e.seconds),flush=True)
+    pause_provider(e.seconds+5);await asyncio.sleep(e.seconds+5)
    except Exception as e:print('Subscriptions:',type(e).__name__,flush=True)
    await asyncio.sleep(120)
 
@@ -8517,6 +8519,14 @@ async def main():
  @client.on(events.NewMessage())
  async def receive(e):
   if e.chat_id in active:await store(e.chat_id,e.message)
+  else:
+   # Polling can be paused (for example after a provider FloodWait) or still
+   # be filling the in-memory active set after a restart. Events from a
+   # configured source are still valid and must not be dropped.
+   with db() as c:tracked=c.execute('SELECT 1 FROM sources WHERE peer=?',(e.chat_id,)).fetchone()
+   if tracked:
+    active.add(e.chat_id)
+    await store(e.chat_id,e.message)
  @client.on(events.MessageEdited())
  async def receive_edit(e):
   if type(e.chat_id) is int:
@@ -8583,10 +8593,12 @@ async def main():
        c.execute('UPDATE sources SET peer=?,status=?,checked=?,success=?,next_due=0 WHERE name=?',(peer,'Опрос OK',now,now,name))
      if official and not partial:await official_model_recheck(entity,peer)
     except errors.FloodWaitError as e:
+     flood_at=int(time.time())
      with db() as c:
       official_tg_observation_failed(c,name,int(time.time()))
       if name.lower()==EDITORIAL_OFFICIAL_TG_HANDLE and not c.execute('SELECT 1 FROM sources WHERE peer=? AND lower(name)<>?',(peer,EDITORIAL_OFFICIAL_TG_HANDLE)).fetchone():active.discard(peer)
-      c.execute('UPDATE sources SET status=? WHERE name=?',(f'FloodWait {e.seconds}s',name))
+      c.execute('UPDATE sources SET status=?,checked=?,next_due=? WHERE name=?',(f'FloodWait {e.seconds}s',flood_at,flood_at+int(e.seconds)+5,name))
+     print('Telegram poll: FloodWait',int(e.seconds),name,flush=True)
      pause_provider(e.seconds+5);await asyncio.sleep(e.seconds+5)
     except Exception as e:
      entities.pop(name,None)

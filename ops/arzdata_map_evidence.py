@@ -35,10 +35,13 @@ def static_business_reference(game_no,observations):
     for x in rows:
         if type(x.get("server")) is int:unique[x["server"]]=x
     if len(unique)<2:return {"state":"insufficient","game_no":game_no}
-    signatures={(r.get("object",{}).get("type_code"),r.get("object",{}).get("x"),r.get("object",{}).get("y")) for r in unique.values()}
-    if len(signatures)!=1 or None in next(iter(signatures)):
+    signatures=[(r.get("object",{}).get("type_code"),r.get("object",{}).get("x"),r.get("object",{}).get("y")) for r in unique.values()]
+    if any(None in s for s in signatures) or len({s[0] for s in signatures})!=1:
         return {"state":"conflict_or_unknown","game_no":game_no}
-    sig=next(iter(signatures));names={r.get("object",{}).get("type_name") for r in unique.values()}
+    # Public map coordinates are rounded; tolerate <=2 map units maximum distance.
+    delta=max(((a[1]-b[1])**2+(a[2]-b[2])**2)**0.5 for a in signatures for b in signatures)
+    if delta>2:return {"state":"conflict_or_unknown","game_no":game_no,"max_coordinate_difference":delta}
+    sig=signatures[0];names={r.get("object",{}).get("type_name") for r in unique.values()}
     return {"state":"cross_server_static_candidate","game_no":game_no,"servers":sorted(unique),
             "type_code":sig[0],"type_name":next(iter(names)) if len(names)==1 else None,
-            "x":sig[1],"y":sig[2],"owner_inferred":False,"custom_name_inferred":False,"authority_verified":False,"publication_ready":False}
+            "x":sig[1],"y":sig[2],"max_coordinate_difference":delta,"approximate_coordinates":delta>0,"owner_inferred":False,"custom_name_inferred":False,"authority_verified":False,"publication_ready":False}

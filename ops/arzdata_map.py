@@ -3,7 +3,7 @@
 One public HTML page per server, JSON literal only (never execute page JS).
 Staggered hourly checks, bounded storage and persistent provider backoff.
 """
-import argparse,collections,datetime,email.utils,hashlib,html,json,math,os,pathlib,re,sqlite3,time
+import argparse,collections,datetime,email.utils,hashlib,html,json,math,os,pathlib,re,sqlite3,time,shutil
 import urllib.error,urllib.request
 from html.parser import HTMLParser
 
@@ -75,7 +75,7 @@ def parse_map(raw,expected_server):
     matches=[(s,m) for s,m in matches if m is not None]
     if len(matches)!=1:raise ValueError("map literal missing/ambiguous")
     s,m=matches[0]
-    if int(m[1])!=expected_server or json.loads(m[2]).casefold()!=SERVERS[expected_server].casefold():raise ValueError("server mismatch")
+    if int(m[1])!=expected_server or re.sub(r'[-\s]+','',json.loads(m[2]).casefold())!=re.sub(r'[-\s]+','',SERVERS[expected_server].casefold()):raise ValueError("server mismatch")
     data,end=json.JSONDecoder().raw_decode(s[m.end():])
     tail=s[m.end()+end:];tm=BTYPES.match(tail)
     if not tm:raise ValueError("business types missing")
@@ -157,6 +157,7 @@ def retry_seconds(value,now):
         try:return max(3600,int(email.utils.parsedate_to_datetime(value).timestamp())-now)
         except Exception:return 3600
 def poll(db,path,now):
+    if shutil.disk_usage(path.parent).free<8*1024**3:return {"state":"disk_reserve"}
     if path.is_symlink() or sum(p.stat().st_size for p in (path,pathlib.Path(str(path)+"-wal"),pathlib.Path(str(path)+"-journal")) if p.is_file())>MAX_DB-2*1024**2:return {"state":"storage_cap"}
     row=reserve(db,now)
     if row is None:return {"state":"idle_or_backoff"}
@@ -172,7 +173,8 @@ def poll(db,path,now):
             with db:db.execute("UPDATE map_server SET status='not_modified',last_success=? WHERE server=?",(int(time.time()),server))
             return {"state":"not_modified","server":server}
         if e.code in (403,429):
-            fail(db,server,now,"http_"+str(e.code),retry_seconds(e.headers.get("Retry-After"),now),True)
+            delay=retry_seconds(e.headers.get("Retry-After"),now)
+            fail(db,server,now,"http_"+str(e.code),max(86400,delay) if e.code==403 else delay,True)
         else:fail(db,server,now,"http_"+str(e.code),900)
         return {"state":"http_"+str(e.code),"server":server}
     except Exception as exc:

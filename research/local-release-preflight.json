@@ -1,0 +1,120 @@
+{
+  "schema": "local_release_preflight.v1",
+  "reviewed_at": 1798162587,
+  "candidate_archive_sha256": "678591420628b87275dc50a184cc50289516aec2644c9ee13ae6c587bd15b20c",
+  "candidate_manifest_sha256": "0140e61d55515390544458c84f89e4d78d963cc01a5add3154d12c6783e121bd",
+  "input_mode": "no_live_input",
+  "technical_state": "incomplete",
+  "gates": {
+    "candidate": {
+      "state": "pass",
+      "reason": "source_only_candidate_report_shape_and_flags_off"
+    },
+    "snapshot_freshness": {
+      "state": "unknown",
+      "reason": "live_evidence_missing"
+    },
+    "baseline_identity": {
+      "state": "unknown",
+      "reason": "live_evidence_missing"
+    },
+    "service_health": {
+      "state": "unknown",
+      "reason": "live_evidence_missing"
+    },
+    "legacy_contract": {
+      "state": "unknown",
+      "reason": "live_evidence_missing"
+    },
+    "flags_off": {
+      "state": "unknown",
+      "reason": "live_evidence_missing"
+    },
+    "memory": {
+      "state": "unknown",
+      "reason": "live_evidence_missing"
+    },
+    "storage": {
+      "state": "unknown",
+      "reason": "live_evidence_missing"
+    },
+    "queue_row_bounds": {
+      "state": "unknown",
+      "reason": "live_evidence_missing"
+    },
+    "retro_documented": {
+      "state": "unknown",
+      "reason": "live_evidence_missing"
+    },
+    "backup": {
+      "state": "unknown",
+      "reason": "live_evidence_missing"
+    }
+  },
+  "shadow_capacity": {
+    "schema": "local_pilot_capacity_envelope.v1",
+    "days": 7,
+    "interval_seconds": 900,
+    "scheduled_cycle_upper_bound": 672,
+    "max_manual_passes_assumed": 0,
+    "rows": {
+      "cases": {
+        "current": null,
+        "growth_upper_bound": null,
+        "hard_limit": 200,
+        "headroom_limit": 180,
+        "projected_upper_bound": null,
+        "remaining_headroom": null,
+        "status": "unknown"
+      },
+      "jobs": {
+        "current": null,
+        "growth_upper_bound": null,
+        "hard_limit": 10000,
+        "headroom_limit": 9000,
+        "projected_upper_bound": null,
+        "remaining_headroom": null,
+        "status": "unknown"
+      },
+      "log": {
+        "current": null,
+        "growth_upper_bound": null,
+        "hard_limit": 50000,
+        "headroom_limit": 45000,
+        "projected_upper_bound": null,
+        "remaining_headroom": null,
+        "status": "unknown"
+      },
+      "cycles": {
+        "current": null,
+        "growth_upper_bound": 672,
+        "hard_limit": 1000,
+        "headroom_limit": 900,
+        "projected_upper_bound": null,
+        "remaining_headroom": null,
+        "status": "unknown"
+      },
+      "reference_runs": {
+        "current": null,
+        "growth_upper_bound": 672,
+        "hard_limit": 2000,
+        "headroom_limit": 1800,
+        "projected_upper_bound": null,
+        "remaining_headroom": null,
+        "status": "unknown"
+      }
+    },
+    "state": "unknown_inputs",
+    "byte_limits_verified": false,
+    "live_counts_verified": false,
+    "production_deploy_authorized": false,
+    "publication_ready": false
+  },
+  "proposed_thresholds_not_approved": true,
+  "live_verification_performed_by_this_tool": false,
+  "external_calls": 0,
+  "owner_go_ahead_required": true,
+  "production_deploy_authorized": false,
+  "shadow_activation_authorized": false,
+  "publication_ready": false
+}

@@ -116,6 +116,55 @@ class RadarIntake(unittest.TestCase):
   g=self.read()["reference_activity"]["groups"][0];self.assertEqual((g["message_count"],g["channel_count"]),(2,1))
   with m.db() as c:c.execute("UPDATE external_sources SET enabled=0 WHERE id='forum.3630'")
   self.assertEqual(self.read()["reference_activity"]["repeated_target_count"],0)
+ def test_missing_exact_sources_are_research_hints_not_cases(self):
+  m=self.m;now=self.now;f["setup"](m,2,10)
+  target="https://forum.arizona-rp.com/threads/999999999/"
+  post="https://forum.arizona-rp.com/threads/9000/post-911111"
+  known="https://forum.arizona-rp.com/threads/9000/post-910009"
+  with m.db() as c:
+   message(c,P1,40,now,target);message(c,P2,41,now,target)
+   message(c,P1,42,now,target,deleted=1);message(c,P3,43,now,target)
+   message(c,P1,44,now,post);message(c,P2,45,now,known)
+   message(c,P1,46,now,"https://forum.arizona-rp.com/posts/7777777/")
+   message(c,P2,47,now,"https://forum.arizona-rp.com.evil.invalid/threads/999999999/")
+   before=c.execute("SELECT count(*) FROM editorial_events").fetchone()[0]
+  r=self.read()["missing_exact_refs"];by={x["target_url"]:x for x in r["rows"]}
+  self.assertEqual(by[target]["message_count"],2);self.assertEqual(by[target]["channel_count"],2)
+  self.assertEqual(by[target]["reason"],"local_case_absent");self.assertEqual(by[post]["reason"],"post_not_in_current_evidence")
+  self.assertEqual(by["https://forum.arizona-rp.com/posts/7777777/"]["reason"],"post_thread_unknown")
+  self.assertNotIn(known,by);self.assertTrue(all(not z["case_created"] and not z["external_execution_allowed"] and not z["event_merge_allowed"] for z in by.values()))
+  self.assertEqual(r["external_calls"],0);self.assertFalse(r["publication_ready"])
+  from editorial_ui.radar_render import radar_html
+  h=radar_html(self.read());self.assertIn("Недостающие первоисточники",h);self.assertIn("Открыть источник вручную",h)
+  with m.db() as c:
+   c.execute("UPDATE message_lifecycle SET revision=2,deleted=1 WHERE chat=? AND id=41",(P2,))
+   c.execute("UPDATE external_sources SET enabled=0 WHERE id='forum.3630'")
+  r=self.read()["missing_exact_refs"];by={x["target_url"]:x for x in r["rows"]}
+  self.assertEqual(by[target]["message_count"],1);self.assertNotIn(post,by);self.assertNotIn(known,by)
+  self.assertGreaterEqual(r["skipped"]["current_case_unavailable"],2)
+  with m.db() as c:self.assertEqual(before,c.execute("SELECT count(*) FROM editorial_events").fetchone()[0])
+ def test_waiting_pointer_resolves_only_after_actual_local_ingest(self):
+  target="https://forum.arizona-rp.com/threads/9000/post-910009"
+  with self.m.db() as c:message(c,P1,60,self.now,target)
+  r=self.read();by={x["target_url"]:x for x in r["missing_exact_refs"]["rows"]}
+  self.assertEqual(by[target]["reason"],"local_case_absent")
+  # A subsequently observed local post has exact ID and current enabled source.
+  f["setup"](self.m,1,10)
+  r=self.read();self.assertNotIn(target,{x["target_url"] for x in r["missing_exact_refs"]["rows"]})
+  row=next(x for x in r["rows"] if x["url"].endswith("/60"))
+  self.assertEqual(row["citations"][0]["relationship"],"same_known_post")
+  self.assertEqual(row["citations"][0]["case_key"],"forum:9000")
+  from cases.research.observed_pilot import discover_candidates,read_admission_basis
+  with self.m.workspace_read_db() as c:
+   self.m.workspace_read_yt_attach(c);c.execute("PRAGMA query_only=ON");c.execute("BEGIN")
+   lead=next(x for x in discover_candidates(self.m,c,self.now,set(),6) if x["case_key"]=="forum:9000")
+   self.assertEqual(lead["trigger"]["kind"],"exact_reference");self.assertIsNotNone(read_admission_basis(self.m,c,lead,self.now))
+ def test_lookup_limit_is_not_a_missing_primary(self):
+  with self.m.db() as c:
+   for i in range(81):message(c,P1,100+i,self.now,"https://forum.arizona-rp.com/threads/"+str(80000000+i)+"/")
+  r=self.read()["missing_exact_refs"]
+  self.assertEqual(r["target_count"],80);self.assertEqual(r["skipped"],{"lookup_limit":1})
+  self.assertTrue(r["source_sample_limited"]);self.assertTrue(r["display_limited"]);self.assertEqual(len(r["rows"]),20)
  def test_bounded_and_no_fuzzy_identity(self):
   with self.m.db() as c:
    for i in range(1000,2200):message(c,P1,i,self.now,"Бан")

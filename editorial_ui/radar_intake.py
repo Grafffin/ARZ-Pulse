@@ -8,6 +8,7 @@ import json
 import re
 from .radar_citations import CitationLookup
 from .radar_reference_activity import activity
+from .radar_missing_refs import missing_refs
 PATTERNS={
  "moderation":re.compile(r"(?i)(?<!\w)(?:бан(?:а|ом|ы)?|забан[а-яё]*|заблокир[а-яё]*|блокиров[а-яё]*|блокнул[аи]?|разбан[а-яё]*|жалоб[а-яё]*|апелляци[а-яё]*)(?!\w)"),
  "outage":re.compile(r"(?i)(?<!\w)(?:сбой|откат|краш[а-яё]*|фриз[а-яё]*|дюп[а-яё]*|уязвим[а-яё]*|лаг(?:и|ает|ают|ал|ало|ать|ов)?|(?:сервер[ыа]?|серваки?)\s+(?:упал[аи]?|легл[аи]|лежит|лежат|не\s+работает|не\s+работают)|не\s+работает|техработ[а-яё]*)(?!\w)"),
@@ -25,7 +26,7 @@ ATTENTION_ORDER={"explicit_reference":0,"short_watch":1,"topic_watch":2,"questio
 HANDLE=re.compile(r"[A-Za-z][A-Za-z0-9_]{3,31}")
 MAX_ROWS=1000
 def _empty(now,reason,window):
- return dict(schema="observed_radar_intake.v1",as_of=now,available=False,reason=reason,eligible_sources=0,examined=0,short_leads=0,lead_count=0,legacy_current_groups=0,legacy_stale_groups=0,copy_count_sample=0,attention_counts={},reference_activity=activity([],now,window,limited=False),rows=[],sample_complete=False,publication_ready=False,proof_count=None,main_stream_writes=0)
+ return dict(schema="observed_radar_intake.v1",as_of=now,available=False,reason=reason,eligible_sources=0,examined=0,short_leads=0,lead_count=0,legacy_current_groups=0,legacy_stale_groups=0,copy_count_sample=0,attention_counts={},reference_activity=activity([],now,window,limited=False),missing_exact_refs=missing_refs([],now,window,limited=False),rows=[],sample_complete=False,publication_ready=False,proof_count=None,main_stream_writes=0)
 def unique_public_peers(app,c):
  """One verified public handle per peer, identical discovery/admission rule."""
  by_peer=collections.defaultdict(list)
@@ -96,4 +97,4 @@ def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS):
  # Do not present this as editorial importance or probability.
  records.sort(key=lambda x:(ATTENTION_ORDER[x["attention"]],-x["source_date"],x["url"]))
  reference_activity=activity(records,now,window,limited=bounded or lookup.truncated)
- return dict(schema="observed_radar_intake.v1",as_of=now,available=True,reason=None,window_seconds=window,eligible_sources=len(peers),examined=len(rows),short_leads=sum(x["short"] for x in records),lead_count=len(records),legacy_current_groups=groups_current,legacy_stale_groups=groups_stale,legacy_group_scan_truncated=group_truncated,copy_count_sample=sum(max(0,n-1) for n in counts.values()),attention_counts=dict(sorted(collections.Counter(x["attention"] for x in records).items())),reference_activity=reference_activity,rows=records[:100],citation_scan_truncated=lookup.truncated,sample_complete=False,examined_limit_reached=bounded,diagnostics=dict(diagnostics),publication_ready=False,proof_count=None,main_stream_writes=0)
+ return dict(schema="observed_radar_intake.v1",as_of=now,available=True,reason=None,window_seconds=window,eligible_sources=len(peers),examined=len(rows),short_leads=sum(x["short"] for x in records),lead_count=len(records),legacy_current_groups=groups_current,legacy_stale_groups=groups_stale,legacy_group_scan_truncated=group_truncated,copy_count_sample=sum(max(0,n-1) for n in counts.values()),attention_counts=dict(sorted(collections.Counter(x["attention"] for x in records).items())),reference_activity=reference_activity,missing_exact_refs=missing_refs(records,now,window,limited=bounded or lookup.truncated),rows=records[:100],citation_scan_truncated=lookup.truncated,sample_complete=False,examined_limit_reached=bounded,diagnostics=dict(diagnostics),publication_ready=False,proof_count=None,main_stream_writes=0)

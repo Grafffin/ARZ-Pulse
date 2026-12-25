@@ -10,7 +10,7 @@ def radar_html(view):
   return empty("Нет доступных источников для ранней проверки","Нужны актуальные публичные каналы и сохранённые наблюдения. Отсутствие источников не означает отсутствие новостей.")+'<a class="button secondary" href="/?page=radar">Прежний радар</a>'
  out='<section class="card"><div class="row"><h2>Открытые сигналы · 15 минут</h2>'+badge("research_only")+'</div><p class="muted">Это направления для исследования. Сначала точные ссылки, затем короткие сигналы; вопросы отделены. Сервер, факты и независимость сообщений не установлены.</p><div class="row"><div><small>Проверено сообщений</small><h2>'+e(view["examined"])+'</h2></div><div><small>Сигналы</small><h2>'+e(view["lead_count"])+'</h2></div><div><small>Короткие</small><h2>'+e(view["short_leads"])+'</h2></div><div><small>Совпадающие копии</small><h2>'+e(view["copy_count_sample"])+'</h2></div></div><p class="muted">В выборке '+e(view["eligible_sources"])+' разрешённых публичных источников. Это не полный охват игры.</p>'
  if view.get("examined_limit_reached"):out+='<p class="warning">Достигнут предел выборки. Старые сигналы могут не попасть в окно.</p>'
- out+='</section>'+reference_activity_html(view.get('reference_activity'))+'<section class="card"><h2>Свежие ссылки для проверки</h2>'
+ out+='</section>'+reference_activity_html(view.get('reference_activity'))+missing_refs_html(view.get('missing_exact_refs'))+'<section class="card"><h2>Свежие ссылки для проверки</h2>'
  if not view["rows"]:out+=empty("Нет отобранных сигналов","При следующей проверке список может измениться.")
  for r in view["rows"]:
   url=r.get("url","")
@@ -22,7 +22,8 @@ def radar_html(view):
   for q in r.get("citations",[]):
    target=q.get("target_url","")
    if not re.fullmatch(r"https://(?:forum\.arizona-rp\.com/(?:threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|posts/[1-9][0-9]{0,19}/)|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+|t\.me/arizona_rpcom/[1-9][0-9]{0,9})",target):continue
-   out+='<div class="notice"><small>'+e(labels.get(q["relationship"],"Ссылка для проверки"))+' · не независимое подтверждение</small><p><a href="'+e(target)+'" rel="noreferrer">Точный первоисточник</a></p>'
+   label={"lookup_limit":"Предел локальной сверки","current_case_unavailable":"Текущее дело недоступно","post_not_in_current_evidence":"Пост не входит в текущие опоры темы","article_url_not_in_current_evidence":"Точная ссылка не совпала с текущей карточкой"}.get(q.get("resolution"),labels.get(q["relationship"],"Ссылка для проверки"))
+   out+='<div class="notice"><small>'+e(label)+' · не независимое подтверждение</small><p><a href="'+e(target)+'" rel="noreferrer">Точный первоисточник</a></p>'
    key=q.get("case_key");rev=q.get("case_revision")
    if isinstance(key,str) and re.fullmatch(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})",key) and type(rev) is int and rev>0:
     href="/editorial-workspace-v1?"+urlencode(dict(id=key,revision=rev,entry="radar"))
@@ -60,4 +61,18 @@ def reference_activity_html(data):
     out+='<p><a rel="noreferrer" href="'+e(link)+'">'+e(link)+'</a></p>'
   out+='</details></div>'
  if data["source_sample_limited"] or data["group_limit_reached"] or len(data["groups"])>8:out+='<p class="muted">Показана ограниченная выборка.</p>'
+ return out+'</section>'
+
+
+def missing_refs_html(data):
+ if not data or data.get("schema")!="missing_exact_reference_worklist.v1":return ""
+ from .radar_missing_refs import TARGET
+ labels={"local_case_absent":"Нет текущего дела в локальном снимке","post_thread_unknown":"Тема поста неизвестна","post_not_in_current_evidence":"Пост не входит в текущие опоры темы","article_url_not_in_current_evidence":"Точная ссылка не совпала с текущей карточкой","official_post_body_unchecked":"Текст официального поста не проверен"}
+ out='<section class="card"><h2>Недостающие первоисточники</h2><p class="muted">Точные ссылки для дальнейшей проверки, не новые дела. Автоматический внешний запрос отключён. Повторы не доказывают событие.</p><p>Различных указателей: '+e(data["target_count"])+'</p>'
+ if not data["rows"]:out+=empty("Нет указателей в этой выборке","Не означает, что все материалы доступны.")
+ for row in data["rows"][:8]:
+  if not TARGET.fullmatch(row["target_url"]):continue
+  out+='<div class="fact"><strong>'+e(labels.get(row["reason"],"Требуется сверка"))+'</strong><p>'+e(row["message_count"])+' сообщений · '+e(row["channel_count"])+' каналов</p><a rel="noreferrer" href="'+e(row["target_url"])+'">Открыть источник вручную</a></div>'
+ if data["skipped"]:out+='<p class="muted">Недоступные или не проверенные в пределах лимита ссылки не включены в этот список.</p>'
+ if data["source_sample_limited"] or data["display_limited"] or len(data["rows"])>8:out+='<p class="muted">Отображена ограниченная выборка.</p>'
  return out+'</section>'

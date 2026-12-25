@@ -1,0 +1,16 @@
+{
+  "mode": "synthetic_observations_actual_local_sqlite",
+  "sources": 128,
+  "stored_posts": 1536,
+  "examined": 1000,
+  "known_bounded_missing_targets": 80,
+  "displayed": 20,
+  "skipped": {
+    "lookup_limit": 190
+  },
+  "median_ms": 16.982,
+  "max_ms": 19.587,
+  "external_calls": 0,
+  "publication_ready": false,
+  "real_vps_measurement": false
+}

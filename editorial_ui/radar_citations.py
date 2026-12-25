@@ -7,11 +7,12 @@ THREAD=re.compile(r"[1-9][0-9]{0,19}")
 HELP=re.compile(r"https://chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/([0-9]{6,20})-[A-Za-z0-9_-]+")
 class CitationLookup:
  def __init__(self,app,c):
-  self.app=app;self.c=c;self.cache={};self.truncated=False
+  self.app=app;self.c=c;self.cache={};self.states={};self.truncated=False
  def _current(self,eid):
   if eid in self.cache:return self.cache[eid]
   if len(self.cache)>=80:self.truncated=True;return None
   c=self.c;row=c.execute("SELECT revision,kind,verification FROM editorial_events WHERE event_id=?",(eid,)).fetchone();data=None
+  state="local_case_absent" if row is None else "current_case_unavailable"
   if row and row[1] in ("complaint","auction","official_update") and row[2]!="unavailable" and not c.execute("SELECT 1 FROM editorial_review WHERE event_id=? AND state='dismissed'",(eid,)).fetchone():
    try:
     _,_,_,_,raw=self.app.editorial_current_for_relation(c,eid,row[0]);evidence=json.loads(raw)
@@ -23,31 +24,32 @@ class CitationLookup:
        WHERE e.provider=? AND e.remote_id=? AND e.url=? AND e.revision=? LIMIT 1""",(x["provider"],x["id"],x["url"],x["revision"])).fetchone():raise ValueError("not_current_source")
      for q in (x.get("url"),x.get("reply_url")):
       if isinstance(q,str):urls.add(q)
-    data=dict(revision=row[0],kind=row[1],verification=row[2],urls=urls)
+    data=dict(revision=row[0],kind=row[1],verification=row[2],urls=urls);state="current_case_available"
    except (ValueError,TypeError,KeyError,sqlite3.Error):pass
-  self.cache[eid]=data
+  self.cache[eid]=data;self.states[eid]=state
   return data
  def extract(self,body):
   if not isinstance(body,str) or len(body)>16000:return []
   results=[]
   for tid,pid in sorted(self.app.editorial_forum_references(body),key=lambda q:(q[0] or "",q[1] or "")):
    if tid is None:
-    if isinstance(pid,str) and THREAD.fullmatch(pid):results.append(dict(target_url="https://forum.arizona-rp.com/posts/"+pid+"/",relationship="unresolved_post",case_key=None,case_revision=None,independent_confirmation=False))
+    if isinstance(pid,str) and THREAD.fullmatch(pid):results.append(dict(target_url="https://forum.arizona-rp.com/posts/"+pid+"/",relationship="unresolved_post",resolution="post_thread_unknown",case_key=None,case_revision=None,independent_confirmation=False))
     continue
    if not isinstance(tid,str) or not THREAD.fullmatch(tid) or pid is not None and (not isinstance(pid,str) or not THREAD.fullmatch(pid)):continue
    root="https://forum.arizona-rp.com/threads/"+tid+"/";url=root+"post-"+pid if pid else root
    eid="forum:"+tid;data=self._current(eid)
    rel="same_known_post" if data and pid and url in data["urls"] else "same_thread_reference" if data else "current_case_missing"
-   results.append(dict(target_url=url,relationship=rel,case_key=eid if data else None,case_revision=data["revision"] if data else None,case_conflict=data["verification"]=="conflict" if data else None,independent_confirmation=False))
+   resolution=("exact_current" if rel=="same_known_post" else "known_thread_only" if data and not pid else "post_not_in_current_evidence" if data else self.states.get(eid,"lookup_limit"))
+   results.append(dict(target_url=url,relationship=rel,resolution=resolution,case_key=eid if data else None,case_revision=data["revision"] if data else None,case_conflict=data["verification"]=="conflict" if data else None,independent_confirmation=False))
   for provider,url in self.app.official_direct_reference(body):
    m=HELP.fullmatch(url)
    if provider=="official_help" and m:
     eid="official:"+m[1];data=self._current(eid)
     known=data and url in data["urls"]
-    results.append(dict(target_url=url,relationship="exact_official_card_reference" if known else "current_case_missing",case_key=eid if known else None,case_revision=data["revision"] if known else None,case_conflict=data["verification"]=="conflict" if known else None,independent_confirmation=False))
+    results.append(dict(target_url=url,relationship="exact_official_card_reference" if known else "current_case_missing",resolution="exact_current" if known else "article_url_not_in_current_evidence" if data else self.states.get(eid,"lookup_limit"),case_key=eid if known else None,case_revision=data["revision"] if known else None,case_conflict=data["verification"]=="conflict" if known else None,independent_confirmation=False))
    elif provider=="official_tg" and re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",url):
     # Link only: no assertion that the article or the post body is current.
-    results.append(dict(target_url=url,relationship="official_post_pointer",case_key=None,case_revision=None,independent_confirmation=False))
+    results.append(dict(target_url=url,relationship="official_post_pointer",resolution="official_post_body_unchecked",case_key=None,case_revision=None,independent_confirmation=False))
   order={"same_known_post":0,"exact_official_card_reference":0,"same_thread_reference":1,"official_post_pointer":2,"current_case_missing":3,"unresolved_post":4}
   found={}
   for r in results:

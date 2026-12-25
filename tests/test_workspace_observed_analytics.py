@@ -24,7 +24,7 @@ class Analytics(unittest.TestCase):
   r=d["radar"];s=d["ranking"]
   self.assertEqual(r["unit"],"messages");self.assertEqual(s["unit"],"case_versions")
   self.assertEqual(r["inspected_messages"],4);self.assertEqual(r["displayed_exact_reference_messages"],1)
-  self.assertEqual(r["displayed_distinct_current_case_versions"],1)
+  self.assertEqual(r["displayed_distinct_current_case_versions"],1);self.assertEqual(r["missing_exact_targets"],1)
   self.assertIsNone(r["confirmed_events"]);self.assertIsNone(s["true_precision"]);self.assertIsNone(d["cost"]["live_24h_usd"])
   self.assertEqual(s["candidate_pool"],28);self.assertEqual(s["qualified"],28);self.assertEqual(s["top_count"],10)
   q=ObservedQueue(self.path);self.cycle(q)

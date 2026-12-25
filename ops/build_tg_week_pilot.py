@@ -17,7 +17,7 @@ def once(source, needle, replacement):
 GLOBAL = """
 def _tg_week_history_module():
 {module}
- return __import__('types').SimpleNamespace(begin=begin,step=step,status=status,MAX_BYTES=MAX_BYTES)
+ return __import__('types').SimpleNamespace(begin=begin,step=step,status=status,trace=trace,MAX_BYTES=MAX_BYTES)
 _tg_week_history=_tg_week_history_module()
 _TG_WEEK_START={start}
 _TG_WEEK_END={end}
@@ -72,10 +72,13 @@ WORKER = """
     if not sources:return
     _tg_week_history.begin(spool,sources,_TG_WEEK_START)
     while _TG_WEEK_START<=int(time.time())<_TG_WEEK_END:
-     if not week_capacity():await asyncio.sleep(30);continue
+     if not week_capacity():
+      await asyncio.sleep(30);continue
      try:
       state,n=await asyncio.wait_for(_tg_week_history.step(spool,client,eligible,wait_provider,pause_provider,week_capacity,utils.get_peer_id,errors.FloodWaitError),timeout=90)
      except asyncio.TimeoutError:
+      phase=spool.execute('SELECT phase FROM progress WHERE id=1').fetchone()
+      _tg_week_history.trace(spool,'timeout',('Timeout_'+phase[0]) if phase else 'Timeout')
       await asyncio.sleep(30);continue
      if state=='idle':break
      data_capacity_invalidate()

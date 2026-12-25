@@ -71,13 +71,15 @@ def score_observed(card,now):
                      source_urls=sorted({by_ref[r]["source_url"] for r in proof}|{u for u in urls if safe_url(u)}))
     change=card.get("change") if complaint else None
     changed=None
-    if isinstance(change,dict) and change.get("kind") in ("observed_source_edit","source_date_changed") and change.get("history_only") is True and change.get("authority_verified") is False:
-        old,current=change.get("previous_token"),change.get("current_token")
-        source=next((s for s in card["sources"] if s["source_token"]==current and s["role"]=="current_reply" and s["url"]==change.get("source_url")),None)
-        if source and isinstance(old,str) and TOKEN.fullmatch(old) and old!=current and safe_url(source["url"]):
-            changed=dict(kind=change["kind"],source_url=source["url"],current_token=current,previous_token=old)
-            # A change in the observed source itself, NOT a ruling reversal.
-            set_n("novelty",10,"current_source_version_changed",[r for r in refs if by_ref[r]["source_token"]==current],[source["url"]])
+    if change and not conflict and change.get("semantic_state")=="typed_statement_changed":
+        from cases.brief.reply_change import valid_reply_change
+        if valid_reply_change(change,card):
+            accepted=sorted(set(change["current_evidence_refs"])&set(refs))
+            if accepted:
+                changed=dict(kind=change["kind"],source_url=change["source_url"],current_token=change["current_token"],previous_token=change["previous_token"],
+                             semantic_state=change["semantic_state"],observed_gap_seconds=change["observation_gap_seconds"])
+                # New typed words in the same source, not a proven reversal.
+                set_n("novelty",10,"current_source_version_changed",accepted,[change["source_url"]])
     utility=refs_of(UTILITY)
     if utility:set_n("utility",10,"stated_conditions_or_mechanic_not_execution",utility)
     n_lower=sum(x["points"] or 0 for x in n.values())
@@ -240,6 +242,7 @@ def read_observed_ranking(app,c,now,*,include_pool=False,intake=None):
               GROUP BY o.thread_id HAVING count(*)>=2)
         ORDER BY f.updated DESC,e.event_id LIMIT ?""",(now-7*86400,now,CORRECTION_POOL+1)).fetchall()
     limits["possible_source_edits"]=len(edit_rows)>CORRECTION_POOL
+    edit_only={key for key,_,_ in edit_rows[:CORRECTION_POOL] if key not in pool}
     for key,rev,k in edit_rows[:CORRECTION_POOL]:pool[key]=(rev,k)
     stories=c.execute("""SELECT story_id FROM knowledge_story_candidates
         WHERE state='proposed' AND last_publication BETWEEN ? AND ? ORDER BY last_publication DESC,story_id LIMIT ?""",
@@ -250,7 +253,9 @@ def read_observed_ranking(app,c,now,*,include_pool=False,intake=None):
     # Include previously visible exact rows for an explicit common-pool comparison.
     for row in legacy:
         key=row["event_id"]
-        if key in pool:continue
+        if key in pool:
+            if str(pool[key][0])==str(row["revision"]):edit_only.discard(key)
+            continue
         if key.startswith("story:"):
             pool[key]=(None,"official_story")
         elif row["kind"] in GENRES[:3]:
@@ -275,6 +280,8 @@ def read_observed_ranking(app,c,now,*,include_pool=False,intake=None):
             if not card:drops["not_current_or_supported"]+=1;continue
             score=score_observed(card,now)
             if score is None:drops["no_supported_statement"]+=1;continue
+            if key in edit_only and not score["current_source_change"] and not score["conflict"] and (intake.get("source_selection_cap") or (key,score["revision"]) not in by_reference):
+                drops["untyped_or_cosmetic_edit_only"]+=1;continue
             scored.append(_attention(score,by_reference.get((key,score["revision"])),ref_limited))
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError):drops["projection_invalid"]+=1
     chosen=rank_observed(scored)

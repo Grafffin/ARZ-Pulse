@@ -39,8 +39,9 @@ def dependency_map(card):
         if not set(check["source_tokens"])<=set(sources):
             raise ValueError("unbound_review_check")
     change=card["change"]
-    if change and change["current_token"] not in sources:
-        raise ValueError("unbound_change")
+    if change:
+        from .reply_change import valid_reply_change
+        if not valid_reply_change(change,card):raise ValueError("unbound_change")
     # 'All' is a conservative dependency: even an empty original/answer can
     # change after a newly observed response. The whole source membership and
     # current revision are bound by the token, so absence is not a permanent fact.

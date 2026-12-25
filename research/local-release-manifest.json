@@ -34,8 +34,8 @@
     },
     {
       "path": "cases/brief/dependencies.py",
-      "bytes": 3087,
-      "sha256": "d8b67d0b82a8e039d0e37407bc181f9964f39cd29256ea38c2881fcda24723fc"
+      "bytes": 3136,
+      "sha256": "64167e3c98fa52659706959e317b878badcac497253d83d030d127ccb0c58cfb"
     },
     {
       "path": "cases/brief/drafts.py",
@@ -49,8 +49,8 @@
     },
     {
       "path": "cases/brief/observed.py",
-      "bytes": 21326,
-      "sha256": "aa619bbe4a1bc11b36baea4caf31624982303454e8b872bcd99f7eb486634045"
+      "bytes": 21148,
+      "sha256": "c30a7342dd2ae8e67b5c7f8b4814a25da273af8e1731158ba7cc67c68ff610c6"
     },
     {
       "path": "cases/brief/observed_context.py",
@@ -71,6 +71,11 @@
       "path": "cases/brief/render.py",
       "bytes": 7431,
       "sha256": "060fa5a2b4eaae91818e26f50524c147d8aaf6991ed41161fe747805c9c9faa2"
+    },
+    {
+      "path": "cases/brief/reply_change.py",
+      "bytes": 8662,
+      "sha256": "3a2a55dbfe21e1968ca462666e1c1b1fd842c439619d6dbded1ab8f8c49ef12d"
     },
     {
       "path": "cases/brief/store.py",
@@ -174,13 +179,13 @@
     },
     {
       "path": "cases/research/observed_plan.py",
-      "bytes": 8671,
-      "sha256": "855c70ac4328237c5c141e5dd976785eb86bb4aa0cddd0b716a8565900487c51"
+      "bytes": 8948,
+      "sha256": "d2a503f33d66fdf8eb36d5bb40325fe05bb02ec72e7ec0a52a9721253e27c918"
     },
     {
       "path": "cases/research/observed_queue.py",
-      "bytes": 28407,
-      "sha256": "0793ebd92a8c99e9c65132bb9bb37a20a6369c1583cd2939ecf7e6596cedac8f"
+      "bytes": 28429,
+      "sha256": "6c24e54cd48bc3df327b1da0d5bbdb1f238ee9ad8421cbe7422ce7396249ec01"
     },
     {
       "path": "cases/research/observed_queue_status.py",
@@ -204,8 +209,8 @@
     },
     {
       "path": "cases/research/reference_research_queue.py",
-      "bytes": 19734,
-      "sha256": "3e9b656c7938d5b5498140ca25d4868d40affcf6a719ba0289d5d4f57d53a07f"
+      "bytes": 19756,
+      "sha256": "b87446e8498720bfd2acb887c505396d98d9b5bca6c247937d90234d6408236f"
     },
     {
       "path": "cases/research/reference_scan_result.py",
@@ -269,13 +274,13 @@
     },
     {
       "path": "editorial_ui/observed_analytics.py",
-      "bytes": 16414,
-      "sha256": "cae59007e8ddceb148323a801b8ec220e3df8e3571548a031dd1d1942fffe83d"
+      "bytes": 16456,
+      "sha256": "306a5673abf4ac8c6f9d5f6d5026ba8f537476a0e23438002bdd6657df202297"
     },
     {
       "path": "editorial_ui/observed_research_render.py",
-      "bytes": 8438,
-      "sha256": "f3151f758cb2aa26a5859cd9ae18cc0d9b193359446e8f4e917e856cf2386e18"
+      "bytes": 8746,
+      "sha256": "619ba06bf82d36ad69cebb91177d60ffd72603dfa0f82b46d770a955eaaeca78"
     },
     {
       "path": "editorial_ui/radar_citations.py",
@@ -328,6 +333,11 @@
       "sha256": "3cf7f8baa05b3df9709373ef1813241e3c3620e64f9262d8e6b2f2faa27a34f0"
     },
     {
+      "path": "editorial_ui/reply_change_render.py",
+      "bytes": 2879,
+      "sha256": "a4c5405c651b088e951ad908ccf0b7945bf051f873ffe9618da789b6206cc028"
+    },
+    {
       "path": "editorial_ui/review.py",
       "bytes": 4934,
       "sha256": "950845914ca5071e438e0d8854a94e4cd87462f383602e5e45252ec226b6d238"
@@ -349,8 +359,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 39488,
-      "sha256": "ab884e9ae10cc3a98439fad3594991a38f937a1a00724af276fc0b503c302d0f"
+      "bytes": 40436,
+      "sha256": "52d5e7237330a0ac1f6366ec3dec13211e78565b3d90193d75ff874495cfc4c5"
     },
     {
       "path": "events/__init__.py",
@@ -444,8 +454,8 @@
     },
     {
       "path": "quality/observed_ranking.py",
-      "bytes": 21362,
-      "sha256": "1191ce1a8901eb9dab6e55281df1205776597b2255841de62f20b0d4906bc880"
+      "bytes": 21691,
+      "sha256": "8afc1a3b0855a36730ca3c30a9e80c6e12ae61bcd62ffb212559bfcc7e1c5f3f"
     },
     {
       "path": "quality/original_gap.py",
@@ -604,8 +614,8 @@
     },
     {
       "path": "radar_v1/rules/observed_readiness.py",
-      "bytes": 12591,
-      "sha256": "0102e0b98a3e01701a608f30402ac7ea71ba92b5a748dddf47192f01ae9aa917"
+      "bytes": 13134,
+      "sha256": "cda97af230dd738755d360f215906b5b7966b340c3f308313dafd60bc6393bf8"
     },
     {
       "path": "radar_v1/rules/official.py",

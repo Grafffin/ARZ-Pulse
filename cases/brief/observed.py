@@ -280,11 +280,9 @@ def read_complaint_dto(app,c,event_id,revision,now):
             refs=[x for x in check.get("source_tokens",[]) if x in seen]
             checks.append(dict(reason=check["reason"],source_tokens=refs,
                                source_urls=[s["url"] for s in sources if s["source_token"] in refs]))
-        # P12 change is a historical observation separate from current facts.
-        old=case.get("selected_reply_change")
-        if old and old.get("current_token") in seen:
-            change=dict(kind=old["kind"],source_url=old["url"],current_token=old["current_token"],
-                        previous_token=old["previous_token"],history_only=True,authority_verified=False)
+        # Exact historical transition, not every text/date edit is a correction.
+        from .reply_change import build_reply_change
+        change=build_reply_change(c,event_id,case,sources,facts,now)
     original=any(x["role"]=="original" for x in sources)
     selected=any(x["role"]=="current_reply" for x in sources)
     current_outcome=any(x["section"]=="current_reply" and (x["typed_kind"]=="outcome_phrase_mentioned" or

@@ -138,11 +138,15 @@ def read_complaint_readiness(app,c,event_id,revision,now):
   for p in case.get("posts",[]):
    if p.get("selected_reply") and p["source_token"] in current_tokens and p["shape"]=="both" and p["status_crosscheck"]=="same":
     procedure.extend(f["ref"] for f in p["facts"] if f["kind"]=="administrative_statement_mentioned" and f["value"]=="procedural_review")
+ change=card.get("change")
+ typed_change=bool(change and change.get("semantic_state")=="typed_statement_changed")
+ new_refs=change["current_evidence_refs"] if typed_change else []
+ long_gap=bool(typed_change and change["long_observation_gap"])
  rules=[
   _rule("A01",ban,["game_character_identity","sanction_execution_unverified"]),
   _rule("A02",duration+rule,["effective_rule_at_event_missing","repeat_or_exception_unknown"]),
   _rule("A03",(),["exact_alleged_and_answer_reason_missing"]),
-  _rule("A04",outcome if card.get("change") else (),["exact_cross_decision_replacement_and_authority_missing"]),
+  _rule("A04",new_refs,["exact_cross_decision_replacement_and_authority_missing"]),
   _rule("A05",admin({"penalty_error"}),["correction_execution_unverified"]),
   _rule("A06",admin({"penalty_removed"}),["sanction_episode_and_execution_unverified"]),
   _rule("A07",duration+reply_duration if duration and reply_duration else (),["same_measure_and_start_time_unverified"]),
@@ -154,6 +158,9 @@ def read_complaint_readiness(app,c,event_id,revision,now):
   _rule("A14",rule,["comparable_case_baseline_missing"]),
   _rule("A15",admin({"staff_action"}),["separate_staff_subject_and_measure_unverified"]),
   _rule("A16",(),["compensation_announcement_receipt_binding_missing"]),
+  _rule("K01",new_refs if long_gap else (),["quiet_period_not_verified","new_game_fact_not_verified"] if long_gap else ["no_comparable_long_gap_statement_change"]),
+  _rule("K08",new_refs,["explicit_correction_relation_missing","authority_and_execution_unverified"] if typed_change else ["no_comparable_new_typed_statement"]),
+
  ]
  if conflict:
   for r in rules:

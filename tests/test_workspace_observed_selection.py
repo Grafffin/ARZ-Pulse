@@ -11,7 +11,7 @@ class ObservedSelection(unittest.TestCase):
   # reply outside the ordinary per-kind recent scan. All are synthetic.
   F["setup"](m,26,10)
   tid="9025";pid="912509"
-  body="Наказание сняли."
+  body="Наказание снято."
   # Use actual source ingestion and current paired reply; old body retained.
   with m.db() as c:
    data=dict(text_content="Жалоба отклонена. Наказание выдано верно.",html_content="<p>Жалоба отклонена. Наказание выдано верно.</p>",create_date=now-991)

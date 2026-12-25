@@ -1,0 +1,118 @@
+{
+  "mode": "fixed_synthetic_actual_ingest",
+  "cases": 12,
+  "expected": 3,
+  "previous_criterion": "any_exact_source_edit_or_date_change",
+  "previous": {
+    "true_hints": 3,
+    "noise_hints": 7,
+    "missed_expected": 0
+  },
+  "current": {
+    "true_hints": 3,
+    "noise_hints": 0,
+    "missed_expected": 0
+  },
+  "findings": [
+    {
+      "case": "new_outcome",
+      "expected": true,
+      "old_edit_hint": true,
+      "new_typed_hint": true,
+      "semantic_state": "typed_statement_changed",
+      "current_conflict": false
+    },
+    {
+      "case": "new_penalty",
+      "expected": true,
+      "old_edit_hint": true,
+      "new_typed_hint": true,
+      "semantic_state": "typed_statement_changed",
+      "current_conflict": false
+    },
+    {
+      "case": "new_review",
+      "expected": false,
+      "old_edit_hint": true,
+      "new_typed_hint": false,
+      "semantic_state": "not_comparable",
+      "current_conflict": false
+    },
+    {
+      "case": "new_accepted",
+      "expected": true,
+      "old_edit_hint": true,
+      "new_typed_hint": true,
+      "semantic_state": "typed_statement_changed",
+      "current_conflict": false
+    },
+    {
+      "case": "alias",
+      "expected": false,
+      "old_edit_hint": true,
+      "new_typed_hint": false,
+      "semantic_state": "same_typed_statement",
+      "current_conflict": false
+    },
+    {
+      "case": "punctuation",
+      "expected": false,
+      "old_edit_hint": true,
+      "new_typed_hint": false,
+      "semantic_state": "same_typed_statement",
+      "current_conflict": false
+    },
+    {
+      "case": "punctuation_penalty",
+      "expected": false,
+      "old_edit_hint": true,
+      "new_typed_hint": false,
+      "semantic_state": "same_typed_statement",
+      "current_conflict": false
+    },
+    {
+      "case": "not_recognized",
+      "expected": false,
+      "old_edit_hint": true,
+      "new_typed_hint": false,
+      "semantic_state": "not_comparable",
+      "current_conflict": false
+    },
+    {
+      "case": "greeting_only",
+      "expected": false,
+      "old_edit_hint": true,
+      "new_typed_hint": false,
+      "semantic_state": "not_comparable",
+      "current_conflict": false
+    },
+    {
+      "case": "source_date_shift",
+      "expected": false,
+      "old_edit_hint": true,
+      "new_typed_hint": false,
+      "semantic_state": "not_comparable",
+      "current_conflict": false
+    },
+    {
+      "case": "other_post",
+      "expected": false,
+      "old_edit_hint": false,
+      "new_typed_hint": false,
+      "semantic_state": null,
+      "current_conflict": true
+    },
+    {
+      "case": "identical_retry",
+      "expected": false,
+      "old_edit_hint": false,
+      "new_typed_hint": false,
+      "semantic_state": null,
+      "current_conflict": false
+    }
+  ],
+  "median_card_and_rank_ms": 0.314,
+  "real_accuracy_known": false,
+  "external_calls": 0,
+  "publication_ready": false
+}

@@ -1,0 +1,67 @@
+{
+  "mode": "previous_locked_synthetic_cohorts_unmodified",
+  "cohorts": [
+    {
+      "cohort": "diagnostic_a",
+      "inputs_sha256": "7f1ccc807f7204862af1a2a9946e0bbe4750cf026c26fbafb0773776cb20e532",
+      "labels_sha256": "110850abb130e704efa1a913540b1557874f7292e53af2d8652e38ef876a67da",
+      "mode": "synthetic_local_actual_ingest",
+      "labels_not_passed_to_detector": true,
+      "pilot_admission": {
+        "expected": 8,
+        "found": 8,
+        "misses": [],
+        "extra": [],
+        "predicted": 8
+      },
+      "attributed_summary": {
+        "expected": 7,
+        "found": 7,
+        "misses": [],
+        "extra": [],
+        "predicted": 7
+      },
+      "correction_admission": true,
+      "activity": {
+        "cycles": 3,
+        "unique_admissions": 8,
+        "candidate_pool": 13,
+        "qualified": 8,
+        "top_count": 8
+      },
+      "publication_ready": false,
+      "live_accuracy_known": false
+    },
+    {
+      "cohort": "holdout_b",
+      "inputs_sha256": "7f1ccc807f7204862af1a2a9946e0bbe4750cf026c26fbafb0773776cb20e532",
+      "labels_sha256": "110850abb130e704efa1a913540b1557874f7292e53af2d8652e38ef876a67da",
+      "mode": "synthetic_local_actual_ingest",
+      "labels_not_passed_to_detector": true,
+      "pilot_admission": {
+        "expected": 6,
+        "found": 6,
+        "misses": [],
+        "extra": [],
+        "predicted": 6
+      },
+      "attributed_summary": {
+        "expected": 6,
+        "found": 6,
+        "misses": [],
+        "extra": [],
+        "predicted": 6
+      },
+      "correction_admission": true,
+      "activity": {
+        "cycles": 3,
+        "unique_admissions": 6,
+        "candidate_pool": 12,
+        "qualified": 6,
+        "top_count": 6
+      },
+      "publication_ready": false,
+      "live_accuracy_known": false
+    }
+  ]
+}

@@ -49,6 +49,9 @@ def build_plan(card,deps,readiness=None,context=None):
             refs=sorted({q for x in card.get("conflicts",[]) for q in x.get("refs",[]) if q in factmap});urls=[]
         add("review_conflict",100,"manual_review","current_sources_disagree",refs,support_urls=urls)
     elif complaint:
+        change=card.get("change")
+        if change and change.get("semantic_state")=="typed_statement_changed":
+            add("review_reply_change",97,"manual_review","new_typed_statement_not_verified_correction",change["current_evidence_refs"],target=change["source_url"])
         check=card["next_check"]
         if check=="obtain_original":
             target=rules.get("A12",{}).get("original_post") or card["source_url"]

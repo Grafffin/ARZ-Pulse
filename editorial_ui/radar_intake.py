@@ -10,6 +10,8 @@ from .radar_citations import CitationLookup
 from .radar_reference_activity import activity
 from .radar_missing_refs import missing_refs
 from .radar_topic_activity import topic_activity
+from .radar_source_health import read_source_health
+from .radar_topic_comparison import window_summary,compare_windows
 PATTERNS={
  "moderation":re.compile(r"(?i)(?<!\w)(?:бан(?:а|ом|ы)?|забан[а-яё]*|заблокир[а-яё]*|блокиров[а-яё]*|блокнул[аи]?|разбан[а-яё]*|жалоб[а-яё]*|апелляци[а-яё]*)(?!\w)"),
  "outage":re.compile(r"(?i)(?<!\w)(?:сбой|откат|краш[а-яё]*|фриз[а-яё]*|дюп[а-яё]*|уязвим[а-яё]*|лаг(?:и|ает|ают|ал|ало|ать|ов)?|(?:сервер[ыа]?|серваки?)\s+(?:упал[аи]?|легл[аи]|лежит|лежат|не\s+работает|не\s+работают)|не\s+работает|техработ[а-яё]*)(?!\w)"),
@@ -28,32 +30,37 @@ HANDLE=re.compile(r"[A-Za-z][A-Za-z0-9_]{3,31}")
 MAX_ROWS=1000
 def _empty(now,reason,window):
  return dict(schema="observed_radar_intake.v1",as_of=now,available=False,reason=reason,eligible_sources=0,examined=0,short_leads=0,lead_count=0,legacy_current_groups=0,legacy_stale_groups=0,copy_count_sample=0,attention_counts={},reference_activity=activity([],now,window,limited=False),missing_exact_refs=missing_refs([],now,window,limited=False),topic_activity=topic_activity([],now,window,available=False,limited=False),rows=[],sample_complete=False,publication_ready=False,proof_count=None,main_stream_writes=0)
-def unique_public_peers(app,c):
- """One verified public handle per peer, identical discovery/admission rule."""
+def public_peer_selection(app,c):
+ """One current exact public handle per peer; expose a sentinel for source cap."""
  by_peer=collections.defaultdict(list)
- for handle in app.editorial_observed_tg_handles(c,512):
+ handles=app.editorial_observed_tg_handles(c,513)
+ for handle in handles[:512]:
   if not isinstance(handle,str) or not HANDLE.fullmatch(handle):continue
   p=app.editorial_tg_public_peer(c,handle)
   if type(p) is int:by_peer[p].append(handle)
- # In an ambiguous alias case don't generate a potentially wrong public URL.
- return {p:sorted(set(h))[0] for p,h in by_peer.items() if len(set(h))==1}
-def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS):
- if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0]!=1:raise ValueError("read_only_snapshot")
- if type(now) is not int or not 1<=now<=4102444800 or window not in (900,3600,86400) or type(limit) is not int or not 1<=limit<=MAX_ROWS:raise ValueError("bounded_radar_intake")
- peers=unique_public_peers(app,c)
- if not peers:return _empty(now,"no_current_public_sources",window)
+ peers={p:sorted(set(h))[0] for p,h in by_peer.items() if len(set(h))==1}
+ return peers,len(handles)>512,sum(len(set(h))>1 for h in by_peer.values())
+def unique_public_peers(app,c):
+ peers,capped,_=public_peer_selection(app,c)
+ return {} if capped else peers
+
+def _scan_window(app,c,peers,now,window,limit):
  marks=",".join("?" for _ in peers)
  rows=c.execute(f"""SELECT m.chat,m.id,m.ts,substr(coalesce(m.text,''),1,16001),m.media,l.revision,l.deleted,l.edit_ts
  FROM messages m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
  WHERE m.chat IN ({marks}) AND m.ts>? AND m.ts<=?
  ORDER BY m.ts DESC,m.chat,m.id LIMIT ?""",(*sorted(peers),now-window,now,limit+1)).fetchall()
- bounded=len(rows)>limit;rows=rows[:limit];counts=collections.Counter();records=[];lookup=CitationLookup(app,c)
+ bounded=len(rows)>limit;rows=rows[:limit];counts=collections.Counter();records=[];lookup=CitationLookup(app,c);temporal=collections.Counter();content_gaps=0;valid_texts=0
  diagnostics=collections.Counter()
  for peer,mid,ts,body,media,rev,deleted,edit in rows:
-  if type(mid) is not int or not 1<=mid<=2**31-1 or type(ts) is not int or not now-window<ts<=now:diagnostics["invalid_message"]+=1;continue
-  if deleted==1:diagnostics["withdrawn"]+=1;continue
-  if type(rev) is not int or not 1<=rev<=2**31-1 or deleted!=0 or type(edit) is not int or edit>now or edit<0:diagnostics["no_current_revision"]+=1;continue
-  if not isinstance(body,str) or not body.strip() or len(body)>16000:diagnostics["unsupported_or_truncated_text"]+=1;continue
+  if type(mid) is not int or not 1<=mid<=2**31-1 or type(ts) is not int or not now-window<ts<=now:diagnostics["invalid_message"]+=1;content_gaps+=1;continue
+  if deleted==1:diagnostics["withdrawn"]+=1;temporal["withdrawn_current"]+=1;continue
+  if type(rev) is not int or not 1<=rev<=2**31-1 or deleted!=0 or type(edit) is not int or edit<0:diagnostics["no_current_revision"]+=1;temporal["revision_unknown"]+=1;continue
+  if edit>now:diagnostics["no_current_revision"]+=1;temporal["edit_after_window"]+=1;continue
+  if not isinstance(body,str) or not body.strip() or len(body)>16000:diagnostics["unsupported_or_truncated_text"]+=1;content_gaps+=1;continue
+  exclusion="edit_timestamp_unknown" if rev>1 and (edit==0 or edit<ts) else None
+  if exclusion:temporal[exclusion]+=1
+  else:valid_texts+=1
   normalized=" ".join(body.casefold().split())
   categories=sorted(k for k,pat in PATTERNS.items() if pat.search(normalized))
   citations=lookup.extract(body) if "https://" in body else []
@@ -69,11 +76,33 @@ def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS):
   url=f"https://t.me/{peers[peer]}/{mid}"
   try:
    if app.editorial_tg_url(url)!=(peers[peer].lower(),mid):raise ValueError("url")
-  except ValueError:diagnostics["invalid_url"]+=1;continue
+  except ValueError:diagnostics["invalid_url"]+=1;content_gaps+=1;continue
   counts[digest]+=1
   # Scope remains unknown; identical phrases are propagation only. No raw text,
   # no channel title/person inference, no claim of independent witnesses.
-  records.append(dict(url=url,revision=rev,source_date=ts,categories=categories,short=len(normalized)<20,media_present=bool(media),citations=citations,attention=attention,hash=digest))
+  records.append(dict(url=url,revision=rev,source_date=ts,categories=categories,short=len(normalized)<20,media_present=bool(media),citations=citations,attention=attention,hash=digest,comparison_exclusion=exclusion))
+ return records,counts,diagnostics,dict(inspected=len(rows),limited=bounded or lookup.truncated,examined_limit_reached=bounded,citation_scan_truncated=lookup.truncated,valid_texts=valid_texts,temporal_exclusions=dict(temporal),content_gaps=content_gaps)
+
+def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS,compare=False):
+ if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0]!=1:raise ValueError("read_only_snapshot")
+ if type(now) is not int or not 1<=now<=4102444800 or window not in (900,3600,86400) or type(limit) is not int or not 1<=limit<=MAX_ROWS or type(compare) is not bool:raise ValueError("bounded_radar_intake")
+ peers,capped,ambiguous=public_peer_selection(app,c)
+ selection_limited=capped or ambiguous>0
+ if not peers:
+  out=_empty(now,"no_current_public_sources",window)
+  out["source_selection_limited"]=selection_limited;out["source_selection_cap"]=capped;out["ambiguous_peer_count"]=ambiguous
+  if compare:
+   out["collector_health"]=read_source_health(c,peers,now,selection_limited=selection_limited)
+   out["topic_comparison"]=compare_windows(None,None,out["collector_health"],available=False,window=window,now=now,selection_limited=selection_limited)
+  return out
+ records,counts,diagnostics,meta=_scan_window(app,c,peers,now,window,limit)
+ bounded=meta["examined_limit_reached"];citation_truncated=meta["citation_scan_truncated"]
+ comp=None;health=None
+ if compare:
+  health=read_source_health(c,peers,now,selection_limited=selection_limited)
+  previous,_,_,prev_meta=_scan_window(app,c,peers,now-window,window,limit)
+  comp=compare_windows(window_summary(records,now,window,meta),window_summary(previous,now-window,window,prev_meta),
+                       health,available=True,window=window,now=now,selection_limited=selection_limited)
  # Recheck legacy group membership against current revision/all members, not cached summaries.
  groups_current=groups_stale=0;group_truncated=False
  if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='radar_events'").fetchone():
@@ -91,12 +120,13 @@ def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS):
     if not current or type(current[0]) is not int or current[0]<1 or type(current[1]) is not int or current[1]>updated or (current[0]>1 and current[1]==0) or current[2]!=0 or current[3]>updated:valid=False;break
    if valid:groups_current+=1
    else:groups_stale+=1
- topics=topic_activity(records,now,window,available=True,limited=bounded or lookup.truncated)
+ topics=topic_activity(records,now,window,available=True,limited=bounded or citation_truncated or selection_limited)
  for x in records:
   x["same_text_sample_count"]=counts[x.pop("hash")]
+  x.pop("comparison_exclusion",None)
   x.update(scope=None,claim_verified=False,independent_confirmation=False)
  # Exact pointers first, short early watches next, uncertainty last.
  # Do not present this as editorial importance or probability.
  records.sort(key=lambda x:(ATTENTION_ORDER[x["attention"]],-x["source_date"],x["url"]))
- reference_activity=activity(records,now,window,limited=bounded or lookup.truncated)
- return dict(schema="observed_radar_intake.v1",as_of=now,available=True,reason=None,window_seconds=window,eligible_sources=len(peers),examined=len(rows),short_leads=sum(x["short"] for x in records),lead_count=len(records),legacy_current_groups=groups_current,legacy_stale_groups=groups_stale,legacy_group_scan_truncated=group_truncated,copy_count_sample=sum(max(0,n-1) for n in counts.values()),attention_counts=dict(sorted(collections.Counter(x["attention"] for x in records).items())),reference_activity=reference_activity,missing_exact_refs=missing_refs(records,now,window,limited=bounded or lookup.truncated),topic_activity=topics,rows=records[:100],citation_scan_truncated=lookup.truncated,sample_complete=False,examined_limit_reached=bounded,diagnostics=dict(diagnostics),publication_ready=False,proof_count=None,main_stream_writes=0)
+ reference_activity=activity(records,now,window,limited=bounded or citation_truncated or selection_limited)
+ return dict(schema="observed_radar_intake.v1",as_of=now,available=True,reason=None,window_seconds=window,eligible_sources=len(peers),examined=meta["inspected"],short_leads=sum(x["short"] for x in records),lead_count=len(records),legacy_current_groups=groups_current,legacy_stale_groups=groups_stale,legacy_group_scan_truncated=group_truncated,copy_count_sample=sum(max(0,n-1) for n in counts.values()),attention_counts=dict(sorted(collections.Counter(x["attention"] for x in records).items())),reference_activity=reference_activity,missing_exact_refs=missing_refs(records,now,window,limited=bounded or citation_truncated or selection_limited),topic_activity=topics,rows=records[:100],citation_scan_truncated=citation_truncated,source_selection_limited=selection_limited,source_selection_cap=capped,ambiguous_peer_count=ambiguous,collector_health=health,topic_comparison=comp,sample_complete=False,examined_limit_reached=bounded,diagnostics=dict(diagnostics),publication_ready=False,proof_count=None,main_stream_writes=0)

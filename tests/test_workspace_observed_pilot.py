@@ -90,6 +90,13 @@ class Pilot(unittest.TestCase):
   result=pilot_cycle(q,lambda *args:[lead],self.read,lambda:self.now,read_admission=self.admission)
   self.assertEqual(result["admission_states"],{"source_changed_before_admission":1})
   self.assertIsNone(q.current(KEY))
+ def test_capped_public_handle_selection_does_not_admit_reference(self):
+  lead=next(x for x in self.discover(set(),self.now,6) if x["case_key"]==KEY)
+  handles=[HANDLE]+[f"fixture_dummy_{i}" for i in range(512)]
+  with patch.object(self.m,"editorial_observed_tg_handles",return_value=handles):
+   self.assertIsNone(self.admission(lead,self.now))
+   result=self.discover(set(),self.now,6)
+   self.assertTrue(result);self.assertTrue(all(x["trigger"]["kind"]=="ranked_case" for x in result))
  def test_capacity_limits_do_not_delete_or_misclassify(self):
   from cases.research.observed_queue import QueueLimit,work_one
   from editorial_ui.investigations import read_view,html

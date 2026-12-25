@@ -25,7 +25,7 @@ def discover_candidates(app,c,now,excluded,limit=6):
     intake=read_radar_intake(app,c,now)
     triggers={};looked=set();bases={}
     # Reserve a small number of exact-reference leads, not fuzzy phrases.
-    for source in intake["rows"]:
+    for source in ([] if intake.get("source_selection_cap") else intake["rows"]):
         for ref in source.get("citations",[]):
             if ref.get("relationship") not in ("same_known_post","exact_official_card_reference"):continue
             key,rev=ref.get("case_key"),ref.get("case_revision")

@@ -55,7 +55,7 @@ def _radar(r):
                 exact_reference_ratio_in_displayed=ratio(len(refs),len(r["rows"])) if r["available"] else None,
                 displayed_distinct_current_case_versions=len(distinct),same_text_copy_count=r["copy_count_sample"],
                 excluded_message_reasons=r.get("diagnostics",{}),repeated_known_targets=r["reference_activity"]["repeated_target_count"],
-                observed_topic_count=topics["topic_count"] if topics else None,missing_exact_targets=missing["target_count"] if missing and r["available"] else None,missing_exact_skipped=missing["skipped"] if missing and r["available"] else None,
+                observed_topic_count=topics["topic_count"] if topics else None,topic_comparison=r.get("topic_comparison"),collector_health=r.get("collector_health"),missing_exact_targets=missing["target_count"] if missing and r["available"] else None,missing_exact_skipped=missing["skipped"] if missing and r["available"] else None,
                 bounded_scan=r.get("examined_limit_reached",False),citation_scan_truncated=r.get("citation_scan_truncated",False),
                 coverage_complete=False,confirmed_events=None,independent_confirmations=None)
 
@@ -174,7 +174,7 @@ def _queue(app,c,now,path,enabled,selection):
 def read_observed_analytics(app,c,now,queue_path,queue_enabled):
     _require_snapshot(c,now)
     if type(queue_enabled) is not bool:raise ValueError("queue_enabled")
-    radar=read_radar_intake(app,c,now)
+    radar=read_radar_intake(app,c,now,compare=True)
     selection=read_observed_ranking(app,c,now,include_pool=True)
     return dict(schema=SCHEMA,mode="local_fixture_snapshot",as_of=now,production_data=False,main_snapshot_query_only=True,separate_queue_snapshot=True,
                 source_coverage=_source_coverage(app,c,now),radar=_radar(radar),ranking=_selection(selection),

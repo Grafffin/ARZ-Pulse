@@ -7,10 +7,10 @@ ATTENTION={"explicit_reference":"Есть точная ссылка","short_watc
 LABEL={"moderation":"Жалобы и наказания","outage":"Сбои","auction":"Аукционы","update":"Обновления и события","economy":"Экономика","source_reference":"Ссылка на источник","community":"Игровое сообщество и мероприятия"}
 def radar_html(view):
  if not view or view.get("schema")!="observed_radar_intake.v1" or not view.get("available"):
-  return empty("Нет доступных источников для ранней проверки","Нужны актуальные публичные каналы и сохранённые наблюдения. Отсутствие источников не означает отсутствие новостей.")+'<a class="button secondary" href="/?page=radar">Прежний радар</a>'
+  return empty("Нет доступных источников для ранней проверки","Нужны актуальные публичные каналы и сохранённые наблюдения. Отсутствие источников не означает отсутствие новостей.")+collector_health_html(view.get('collector_health') if view else None)+topic_comparison_html(view.get('topic_comparison') if view else None)+'<a class="button secondary" href="/?page=radar">Прежний радар</a>'
  out='<section class="card"><div class="row"><h2>Открытые сигналы · 15 минут</h2>'+badge("research_only")+'</div><p class="muted">Это направления для исследования. Сначала точные ссылки, затем короткие сигналы; вопросы отделены. Сервер, факты и независимость сообщений не установлены.</p><div class="row"><div><small>Проверено сообщений</small><h2>'+e(view["examined"])+'</h2></div><div><small>Сигналы</small><h2>'+e(view["lead_count"])+'</h2></div><div><small>Короткие</small><h2>'+e(view["short_leads"])+'</h2></div><div><small>Совпадающие копии</small><h2>'+e(view["copy_count_sample"])+'</h2></div></div><p class="muted">В выборке '+e(view["eligible_sources"])+' разрешённых публичных источников. Это не полный охват игры.</p>'
  if view.get("examined_limit_reached"):out+='<p class="warning">Достигнут предел выборки. Старые сигналы могут не попасть в окно.</p>'
- out+='</section>'+topic_activity_html(view.get('topic_activity'))+reference_activity_html(view.get('reference_activity'))+missing_refs_html(view.get('missing_exact_refs'))+'<section class="card"><h2>Свежие ссылки для проверки</h2>'
+ out+='</section>'+topic_activity_html(view.get('topic_activity'))+topic_comparison_html(view.get('topic_comparison'))+collector_health_html(view.get('collector_health'))+reference_activity_html(view.get('reference_activity'))+missing_refs_html(view.get('missing_exact_refs'))+'<section class="card"><h2>Свежие ссылки для проверки</h2>'
  if not view["rows"]:out+=empty("Нет отобранных сигналов","При следующей проверке список может измениться.")
  for r in view["rows"]:
   url=r.get("url","")
@@ -85,4 +85,29 @@ def topic_activity_html(data):
  for row in data["rows"]:
   out+='<div class="fact"><div class="row"><strong>'+e(LABEL.get(row["topic"],"Неизвестно"))+'</strong><small>'+e(row["channels"])+' каналов</small></div><p>'+e(row["messages"])+' сообщений · '+e(row["distinct_exact_texts"])+' различных текстов · '+e(row["short_messages"])+' коротких</p><p class="muted">От старого к свежему (сообщения): '+e(" → ".join(str(x["messages"]) for x in row["intervals"]))+'</p></div>'
  if data["source_sample_limited"]:out+='<p class="warning">Выборка ограничена. Не сравнивать с полной активностью.</p>'
+ return out+'</section>'
+
+HEALTH_LABELS={"fresh_recorded_success":"Недавний сохранённый успешный опрос","stale_success":"Успех давно не обновлялся","partial_poll":"Незавершённый опрос","provider_pause":"Ожидание провайдера","identity_unavailable":"Нет текущего подтверждения канала","collector_error_recorded":"Записана ошибка сборщика","unknown_mapping":"Неоднозначная запись источника","unknown_stamp":"Неизвестны корректные отметки времени","unknown_status":"Нет точного состояния"}
+COMPARE_LABELS={"no_current_public_sources":"Нет текущих разрешённых источников","source_selection_limited":"Не полностью сверена выборка источников","collector_freshness_incomplete":"Не у всех источников есть недавний успешный опрос","current_sample_limited":"Ограничено свежее окно","previous_sample_limited":"Ограничено предыдущее окно","current_no_valid_observations":"Нет корректных наблюдений в свежем окне","previous_no_valid_observations":"Нет корректных наблюдений в предыдущем окне","current_observation_gaps":"Пробелы в свежих сообщениях","previous_observation_gaps":"Пробелы в предыдущих сообщениях"}
+def collector_health_html(data):
+ if not data or data.get("schema")!="local_radar_collector_health.v1":return ""
+ out='<section class="card"><h2>Состояние локального сбора</h2><p class="muted">Последние сохранённые отметки опроса разрешённых каналов, не проверка доступности игровых серверов. Даже недавний успех не доказывает непрерывный сбор.</p>'
+ if not data["eligible_channels"]:out+=empty("Нет текущих разрешённых каналов","Состояние игры неизвестно.")
+ for k,n in data["states"].items():out+='<div class="row"><small>'+e(HEALTH_LABELS.get(k,"Неизвестно"))+'</small><strong>'+e(n)+'</strong></div>'
+ if data["selection_limited"] or data["registry_scan_limited"]:out+='<p class="warning">Сверена ограниченная выборка источников.</p>'
+ return out+'</section>'
+def topic_comparison_html(data):
+ if not data or data.get("schema")!="retained_topic_comparison.v1":return ""
+ out='<section class="card"><h2>Соседние окна · сохранённые сообщения</h2><p class="muted">Два равных окна времени создания поста; один и тот же текущий список каналов. Это сегодняшний снимок сохранившихся ревизий, не восстановленная история и не доказательство роста новостей.</p>'
+ if data["reasons"]:out+='<p class="warning">Разница не вычисляется: '+e("; ".join(COMPARE_LABELS.get(k,"Неизвестно") for k in data["reasons"]))+'.</p>'
+ if not data["available"]:return out+'</section>'
+ def stamp(t):return dt.datetime.fromtimestamp(t,dt.timezone.utc).strftime("%d.%m %H:%M UTC")
+ for label,key in (("Предыдущее","previous"),("Свежее","current")):
+  w=data[key];out+='<p><strong>'+e(label)+'</strong> · '+e(stamp(w["start_exclusive"]))+' – '+e(stamp(w["end_inclusive"]))+' · просмотрено '+e(w["inspected"])+' · пригодных текстов '+e(w["valid_texts"])+'</p>'
+ for row in data["rows"]:
+  prev=row["previous"];cur=row["current"];delta=row["delta_observed_messages"]
+  out+='<div class="fact"><strong>'+e(LABEL.get(row["topic"],"Неизвестно"))+'</strong><p>Сообщения: '+e(prev["messages"])+' → '+e(cur["messages"])+' · различные тексты: '+e(prev["distinct_exact_texts"])+' → '+e(cur["distinct_exact_texts"])+' · каналы: '+e(prev["channels"])+' → '+e(cur["channels"])+'</p>'
+  if delta is not None:out+='<small>Разница только среди сохранённых наблюдений: '+e(f"{delta:+d}")+'</small>'
+  out+='</div>'
+ if not data["rows"]:out+='<p class="muted">Тематических указателей в этих выборках нет.</p>'
  return out+'</section>'

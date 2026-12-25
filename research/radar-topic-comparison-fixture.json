@@ -1,0 +1,39 @@
+[
+  {
+    "mode": "synthetic_observations_actual_local_sqlite",
+    "sources": 128,
+    "posts_per_window": 768,
+    "inspected_per_window": 768,
+    "capped": false,
+    "comparison_available": true,
+    "reasons": [],
+    "topic_count": 2,
+    "baseline_current_only_median_ms": 8.364,
+    "comparison_median_ms": 14.868,
+    "comparison_max_ms": 24.273,
+    "peak_python_bytes": 1135029,
+    "current_rows_unchanged": true,
+    "external_calls": 0,
+    "real_vps_measurement": false
+  },
+  {
+    "mode": "synthetic_observations_actual_local_sqlite",
+    "sources": 128,
+    "posts_per_window": 1536,
+    "inspected_per_window": 1000,
+    "capped": true,
+    "comparison_available": false,
+    "reasons": [
+      "current_sample_limited",
+      "previous_sample_limited"
+    ],
+    "topic_count": 2,
+    "baseline_current_only_median_ms": 10.303,
+    "comparison_median_ms": 18.288,
+    "comparison_max_ms": 19.081,
+    "peak_python_bytes": 1460805,
+    "current_rows_unchanged": true,
+    "external_calls": 0,
+    "real_vps_measurement": false
+  }
+]

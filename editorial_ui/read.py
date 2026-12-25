@@ -16,7 +16,7 @@ def read_workspace(app,c,params,now):
         # Separate bounded read path: do not rebuild editorial/official views
         # or scan queue/storage on every early radar refresh.
         from .radar_intake import read_radar_intake
-        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=read_radar_intake(app,c,now),forum_worklist=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None)
+        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=read_radar_intake(app,c,now,compare=True),forum_worklist=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None)
     if params.get("section")=="checks":
         # The checks page consumes only its bounded current worklist and the
         # separate fixture queue; don't rebuild the desk or source coverage.

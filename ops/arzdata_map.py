@@ -101,7 +101,7 @@ def parse_map(raw,expected_server):
 def init(db,now):
     db.executescript(SCHEMA)
     with db:
-        db.executemany("INSERT OR IGNORE INTO map_server(server,next_due) VALUES(?,?)",[(i,now+(i-1)*109) for i in SERVERS])
+        db.executemany("INSERT OR IGNORE INTO map_server(server,next_due) VALUES(?,?)",[(i,now+j*109) for j,i in enumerate((32,31,*[k for k in SERVERS if k not in (31,32)]))])
 def reserve(db,now):
     db.execute("BEGIN IMMEDIATE")
     try:

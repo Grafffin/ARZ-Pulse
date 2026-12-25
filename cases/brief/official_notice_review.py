@@ -6,6 +6,7 @@ from .observed import _fact,_digest,TOKEN,TG
 CORRECTION_PREFIX="notice_correction_"
 POINTER_SECTION="notice_correction_pointer"
 POINTER_REASONS={"current_wording_unsupported","target_edited_after_correction","correction_lookup_limited"}
+LINKED_REASONS={"linked_followup_review","linked_followup_prior_version_unknown","linked_followup_wording_unsupported","linked_followup_lookup_limited"}
 FLAGS={"authority_verified","correction_verified","independent_confirmation","publication_ready"}
 ROW_KEYS={"case_key","rule_id","old_url","old_revision","old_source_date","old_source_token",
           "current_url","current_revision","current_source_date","current_edit_date","current_source_token",
@@ -109,13 +110,34 @@ def correction_components(key,rule,original,original_facts,review,as_of):
             by_field.setdefault(field,{x["ref"]}).add(ref)
             new_values.setdefault(field,set()).add(b)
         if [x["field"] for x in fields]!=sorted(seen_fields):raise ValueError("notice_correction_field_order")
+    direct_by_url={r["current_url"]:r for r in rows}
+    linked_via_refs=set()
     for row in pointers:
-        if not isinstance(row,dict) or set(row)!=POINTER_KEYS or row["reason"] not in POINTER_REASONS:raise ValueError("invalid_notice_correction_pointer")
+        if not isinstance(row,dict):raise ValueError("invalid_notice_correction_pointer")
+        reason=row.get("reason")
+        linked=reason in LINKED_REASONS
+        if set(row)!=(POINTER_KEYS|{"via"} if linked else POINTER_KEYS) or not linked and reason not in POINTER_REASONS:
+            raise ValueError("invalid_notice_correction_pointer")
         url,token,date=unique(row)
+        if linked:
+            via=row["via"]
+            if not isinstance(via,dict) or set(via)!={"url","revision","source_date","source_token","edit_date"}:
+                raise ValueError("invalid_notice_correction_bridge")
+            bridge=direct_by_url.get(via["url"])
+            if not bridge or any(via[k]!=bridge["current_"+k] for k in via) or type(via["revision"]) is not int or type(via["source_date"]) is not int:
+                raise ValueError("unbound_notice_correction_bridge")
+            if via["source_date"]>=row["current_source_date"] or int(via["url"].rsplit("/",1)[1])>=int(url.rsplit("/",1)[1]):
+                raise ValueError("invalid_notice_correction_bridge_order")
+            prior_unknown=via["edit_date"] is not None and via["edit_date"]>=row["current_source_date"]
+            if reason=="linked_followup_prior_version_unknown" and not prior_unknown or reason=="linked_followup_review" and prior_unknown:
+                raise ValueError("invalid_notice_correction_bridge_chronology")
+            linked_via_refs.update(f["ref"] for f in new_facts if f["source_token"]==via["source_token"])
         if row["reason"]=="target_edited_after_correction" and (original["edit_date"] is None or original["edit_date"]<row["current_source_date"]):
             raise ValueError("invalid_notice_correction_pointer_chronology")
         ref=_digest([token,"explicit_correction_pointer",original["source_token"],row["reason"]])[:24]
-        new_facts.append(_fact(ref,POINTER_SECTION,"Есть прямая ссылка на уточнение, сопоставление прежней и новой формулировки не установлено.",url,token,date,"source_post_date"))
+        text=("Есть точная ссылка на ранее связанное уточнение, цепочка требует отдельной сверки."
+              if linked else "Есть прямая ссылка на уточнение, сопоставление прежней и новой формулировки не установлено.")
+        new_facts.append(_fact(ref,POINTER_SECTION,text,url,token,date,"source_post_date"))
         unresolved_refs.append(ref)
     if rows!=sorted(rows,key=lambda r:(r["current_source_date"],r["current_url"])) or pointers!=sorted(pointers,key=lambda r:(r["current_source_date"],r["current_url"])):
         raise ValueError("notice_correction_order")
@@ -123,7 +145,7 @@ def correction_components(key,rule,original,original_facts,review,as_of):
     for field,refs in sorted(by_field.items()):
         conflicts.append(dict(kind="notice_corrections_disagree" if len(new_values[field])>1 else "notice_explicit_correction_review",field=field,refs=sorted(refs)))
     if unresolved_refs:
-        conflicts.append(dict(kind="notice_correction_unresolved",refs=sorted(set(unresolved_refs)|{old["notice_announcement"]["ref"]})))
+        conflicts.append(dict(kind="notice_correction_unresolved",refs=sorted(set(unresolved_refs)|linked_via_refs|{old["notice_announcement"]["ref"]})))
     missing=[]
     if conflicts:missing.append("notice_correction_authority_and_execution_unverified")
     if review["scan_limited"]:missing.append("notice_correction_scan_limited")

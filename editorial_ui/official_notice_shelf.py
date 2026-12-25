@@ -19,6 +19,10 @@ def read_notice_shelf(app,c,now,intake):
     pointers={}
     for r in notice_index.fresh_comparisons():
         pointers.setdefault((r["case_key"],r["old_revision"]),dict(reasons=["explicit_recent_correction"],candidate_date=r["current_source_date"],url=r["old_url"]))
+    for r in notice_index.fresh_followups():
+        k=(r["case_key"],r["old_revision"])
+        if k in pointers:pointers[k]["reasons"].append("linked_recent_followup")
+        else:pointers[k]=dict(reasons=["linked_recent_followup"],candidate_date=r["current_source_date"],url=r["old_url"])
     refs=intake.get("notice_reference_activity",{})
     if not intake.get("source_selection_cap"):
         for r in refs.get("representatives",[]):
@@ -37,7 +41,7 @@ def read_notice_shelf(app,c,now,intake):
     # Balance the shelf so a burst of old citations does not hide every
     # newly announced item. One current version appears once, even if it
     # has both admission reasons. No score or significance is inferred.
-    cited=[k for k,m in pointers.items() if "explicit_recent_correction" in m["reasons"] or "exact_recent_pointer" in m["reasons"]]
+    cited=[k for k,m in pointers.items() if any(x in m["reasons"] for x in ("explicit_recent_correction","linked_recent_followup","exact_recent_pointer"))]
     direct=[k for k,m in pointers.items() if "direct_recent_statement" in m["reasons"]]
     selected=list(dict.fromkeys(cited[:4]+[k for k in direct if k not in cited[:4]][:4]))
     for k in pointers:

@@ -272,7 +272,9 @@ def notice_correction_html(card):
             out+='<p>'+e(FIELD_NAMES[key])+': <span class="muted">прежнее заявление — '+e(field_value(key,field["previous_value"]))+'</span><br>Связанное уточнение — '+e(field_value(key,field["current_value"]))+'</p>'
         out+='<a href="'+e(row["old_url"])+'" rel="noreferrer">Исходная публикация</a> · <a href="'+e(row["current_url"])+'" rel="noreferrer">Точное уточнение</a></div>'
     for row in review["unresolved"]:
-        out+='<div class="fact"><p>Точная ссылка на уточнение, сопоставимые сведения недоступны.</p><a href="'+e(row["current_url"])+'" rel="noreferrer">Проверить публикацию</a></div>'
+        if row.get("via"):
+            out+='<div class="fact"><p>Уточнение к уже связанному уточнению. Новые значения не присвоены; необходима сверка цепочки.</p><a href="'+e(row["via"]["url"])+'" rel="noreferrer">Промежуточный пост</a> · <a href="'+e(row["current_url"])+'" rel="noreferrer">Следующий пост</a></div>'
+        else:out+='<div class="fact"><p>Точная ссылка на уточнение, сопоставимые сведения недоступны.</p><a href="'+e(row["current_url"])+'" rel="noreferrer">Проверить публикацию</a></div>'
     return out+'</section>'
 
 def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None,queue_action=None,case_public_references=None):

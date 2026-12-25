@@ -212,6 +212,66 @@ class CorrectionReview(unittest.TestCase):
         b=self.read();self.assertEqual(b["card"]["notice_correction_review"]["state"],"review_required")
         self.assertEqual(build_observed_draft(b["card"],b["dependencies"])["state"],"blocked")
         self.assertNotIn(KEY,{x["case_key"] for x in self.p.discovery(set(),self.now,6)})
+    def _chain(self,child=None):
+        with self.m.db() as c:
+            c.execute("UPDATE messages SET ts=? WHERE chat=? AND id=10",(self.now-48*3600,PEER))
+            MSG(c,PEER,11,self.now-36*3600,HEADER+NEW)
+            MSG(c,PEER,12,self.now-2*3600,child if child is not None else HEADER.replace("/10\n","/11\n")+NEW.replace("12-27","12-28"))
+    def test_exact_second_level_chain_pointer_only_and_admission(self):
+        self._chain()
+        b=self.read();c=b["card"];r=c["notice_correction_review"]
+        self.assertEqual(len(r["rows"]),1);self.assertEqual(len(r["unresolved"]),1)
+        p=r["unresolved"][0];self.assertEqual(p["reason"],"linked_followup_review")
+        self.assertEqual(p["via"]["url"],"https://t.me/arizona_rpcom/11");self.assertEqual(p["current_url"],"https://t.me/arizona_rpcom/12")
+        self.assertEqual(p["via"]["source_token"],r["rows"][0]["current_source_token"])
+        self.assertEqual(len(c["timeline"]),3);self.assertEqual(len(b["dependencies"]["source_tokens"]),3)
+        values=[x["attributed_text"] for x in c["facts"]]
+        self.assertFalse(any("2026-12-28" in x for x in values)) # chain pointer, not a new factual value
+        self.assertEqual(build_observed_draft(c,b["dependencies"])["sentences"],[])
+        self.assertEqual(len(b["plan"]["tasks"][0]["source_urls"]),3);self.assertEqual(verify_basis(b),b)
+        self.assertIsNone(self.read(notice_key(PEER,11)));self.assertIsNone(self.read(notice_key(PEER,12)))
+        leads=self.p.discovery(set(),self.now,6);lead=next(x for x in leads if x["case_key"]==KEY)
+        self.assertEqual(lead["trigger"]["kind"],"official_notice_linked_followup")
+        self.assertEqual(lead["trigger"]["source_url"],"https://t.me/arizona_rpcom/12");self.assertTrue(self.p.admission(lead,self.now))
+        from editorial_ui.read import read_workspace
+        shelf=self.p.snapshot(read_workspace,{"section":"selection"},self.now)["selection"]["official_notice_shelf"]
+        self.assertIn("linked_recent_followup",next(x for x in shelf["rows"] if x["case_key"]==KEY)["reasons"])
+        q=ObservedQueue(self.p.path)
+        result=pilot_cycle(q,self.p.discovery,self.p.read,lambda:self.now,read_admission=self.p.admission)
+        self.assertEqual(q.admitted(KEY,1)["kind"],"official_notice_linked_followup")
+    def test_chain_wrong_scope_same_utc_or_deeper_not_attached(self):
+        self._chain(HEADER.replace("/10\n","/11\n")+NEW.replace("Drake","Mesa"))
+        base=self.read();self.assertEqual(base["card"]["notice_correction_review"]["unresolved"],[])
+        with self.m.db() as c:
+            c.execute("UPDATE messages SET text=? WHERE chat=? AND id=12",(HEADER.replace("/10\n","/11\n")+NEW.replace("20:00 UTC+04:00","16:00 UTC+00:00"),PEER))
+        same=self.read();self.assertEqual(same["projection"],base["projection"])
+        with self.m.db() as c:
+            c.execute("UPDATE messages SET text=? WHERE chat=? AND id=12",(HEADER.replace("/10\n","/11\n")+NEW.replace("12-27","12-28"),PEER))
+            MSG(c,PEER,13,self.now,HEADER.replace("/10\n","/12\n")+NEW.replace("12-27","12-29"))
+        b=self.read();self.assertEqual(len(b["card"]["notice_correction_review"]["unresolved"]),1)
+        self.assertNotIn("https://t.me/arizona_rpcom/13",{x["source_url"] for x in b["card"]["timeline"]})
+    def test_chain_bridge_edit_and_withdrawal_fail_closed(self):
+        self._chain();lead=next(x for x in self.p.discovery(set(),self.now,6) if x["case_key"]==KEY)
+        with self.m.db() as c:
+            c.execute("UPDATE message_lifecycle SET revision=2,edit_ts=? WHERE chat=? AND id=11",(self.now-10,PEER))
+        b=self.read();p=b["card"]["notice_correction_review"]["unresolved"][0]
+        self.assertEqual(p["reason"],"linked_followup_prior_version_unknown")
+        self.assertIsNone(self.p.admission(lead,self.now))
+        with self.m.db() as c:c.execute("UPDATE message_lifecycle SET deleted=1 WHERE chat=? AND id=11",(PEER,))
+        b=self.read();self.assertEqual(b["card"]["notice_correction_review"]["rows"],[])
+        self.assertEqual(b["card"]["notice_correction_review"]["unresolved"],[])
+        self.assertFalse(b["card"]["publication_ready"]);self.assertNotIn(KEY,{x["case_key"] for x in self.p.discovery(set(),self.now,6)})
+    def test_chain_bridge_tampering_rejected_and_http_visible(self):
+        self._chain();b=self.read()
+        for change in (lambda c:c["notice_correction_review"]["unresolved"][0]["via"].update(revision=99),
+                       lambda c:c["notice_correction_review"]["unresolved"][0]["via"].update(url="https://t.me/arizona_rpcom/999"),
+                       lambda c:c["notice_correction_review"]["unresolved"][0]["via"].update(source_token="0"*64)):
+            card=copy.deepcopy(b["card"]);change(card);card["digest"]=digest({k:v for k,v in card.items() if k!="digest"})
+            with self.assertRaises(ValueError):observed_dependency_map(card)
+        from editorial_ui.workspace import notice_correction_html
+        h=notice_correction_html(b["card"]);self.assertIn("Уточнение к уже связанному уточнению",h)
+        self.assertIn("https://t.me/arizona_rpcom/11",h);self.assertIn("https://t.me/arizona_rpcom/12",h)
+        self.assertIn("Промежуточный пост",h)
     def test_http_radar_shelf_case_and_queue(self):
         self.add();m=self.m
         server=m.ThreadingHTTPServer(("127.0.0.1",0),m.Panel);t=threading.Thread(target=server.serve_forever,daemon=True);t.start()

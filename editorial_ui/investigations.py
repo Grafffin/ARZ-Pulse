@@ -55,7 +55,7 @@ def _historical_admission(row,now):
     url=row.get("source_url");rev=row.get("source_revision");target=row.get("target_url")
     if kind=="official_notice" and isinstance(url,str) and re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",url) and type(rev) is int and 1<=rev<=2**31-1:
         return dict(kind=kind,source_url=url,source_revision=rev,observed_at=row["observed_at"])
-    if kind=="official_notice_correction" and all(isinstance(x,str) and re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",x) for x in (url,target)) and url!=target and type(rev) is int and 1<=rev<=2**31-1:
+    if kind in ("official_notice_correction","official_notice_linked_followup") and all(isinstance(x,str) and re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",x) for x in (url,target)) and url!=target and type(rev) is int and 1<=rev<=2**31-1:
         return dict(kind=kind,source_url=url,source_revision=rev,target_url=target,observed_at=row["observed_at"])
     if kind=="exact_reference" and isinstance(url,str) and re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",url) and type(rev) is int and 1<=rev<=2**31-1 and safe_url(target):
         return dict(kind=kind,source_url=url,source_revision=rev,target_url=target,observed_at=row["observed_at"])
@@ -159,6 +159,8 @@ def html(view,csrf=None):
             link=trigger.get("source_url")
             if isinstance(link,str) and re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",link):
                 out+='<p><a rel="noreferrer" href="'+e(link)+'">Цитирующее сообщение на момент отбора</a></p>'
+        elif trigger.get("kind")=="official_notice_linked_followup":
+            out+='<p class="muted">Основание постановки: точная цепочка уточнений, значения не присвоены. <a href="'+e(trigger["source_url"])+'" rel="noreferrer">Точный пост</a></p>'
         elif trigger.get("kind")=="official_notice_correction":
             out+='<p class="muted">Основание постановки: явное связанное уточнение, не подтверждение действующих условий. <a href="'+e(trigger["source_url"])+'" rel="noreferrer">Точный пост</a></p>'
         elif trigger.get("kind")=="official_notice":out+='<p class="muted">Основание постановки: точная формулировка текущего официального поста. Не подтверждение события.</p>'

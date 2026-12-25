@@ -100,7 +100,7 @@ class NoticeCorrectionIndex:
         self.scanned=True
 
     def _build(self):
-        from .official_notice import MAX_SCAN,notice_key,HANDLE
+        from .official_notice import MAX_SCAN,notice_key,HANDLE,parse_notice
         from cases.brief.official_notice import _read_notice_observation
         if self.reason:return
         # The existing native PK bounds the row read before filtering.
@@ -113,6 +113,7 @@ class NoticeCorrectionIndex:
         self.scan_limited=len(rows)>MAX_SCAN
         self.coverage_floor=rows[MAX_SCAN-1][0] if self.scan_limited else None
         groups=collections.defaultdict(list)
+        native_corrections={}
         for mid,ts,body,rev,deleted,edit in rows[:MAX_SCAN]:
             if (type(mid) is not int or not 1<=mid<=2**31-1 or type(ts) is not int
                 or not self.now-RETENTION<ts<=self.now or type(rev) is not int or not 1<=rev<=2**31-1
@@ -123,11 +124,13 @@ class NoticeCorrectionIndex:
             url=f"https://t.me/{HANDLE}/{mid}"
             if self.app.editorial_tg_url(url)!=(HANDLE,mid):continue
             groups[notice_key(self.peer,target)].append((mid,ts,body,rev,edit))
+            native_corrections[mid]=(mid,ts,body,rev,edit)
         self.groups=dict(groups)
         servers={r["server"] for r in self.app.EXT_FORUM_CONFIG.values() if isinstance(r,dict) and isinstance(r.get("server"),str)}
         # One per target first; repeated copies cannot exhaust all slots
         # before another target has its first opportunity.
         pending=[(key,collections.deque(group)) for key,group in self.groups.items()]
+        attempted_chain=[]
         while pending and self.lookups<MAX_LOOKUPS:
             later=[]
             for key,group in pending:
@@ -139,22 +142,85 @@ class NoticeCorrectionIndex:
                 if key not in self.old:
                     self.old[key]=_read_notice_observation(self.app,self.c,key,None,self.now,self.peer)
                 old=self.old[key]
-                if not old or old["source_date"]>=ts:continue
+                if not old:
+                    if int(key.rsplit(":",1)[1]) in native_corrections:attempted_chain.append((key,(mid,ts,body,rev,edit)))
+                    continue
+                if old["source_date"]>=ts:continue
                 item,why=inspect_correction(self.app,self.c,self.now,self.peer,mid,ts,rev,body,servers,edit=edit,old=old)
                 if item:self.reviews[key].append(item)
                 elif why in ("current_wording_unsupported","target_edited_after_correction"):
                     self.unresolved[key].append(self._pointer(mid,ts,rev,edit,body,why))
             pending=later
-        # At most one explicit uninspected pointer per target. The target's
-        # draft will be held, even when other comparable rows were found.
+        # Second-level exact links may point to a correction, not an
+        # announcement. Only an already accepted current direct correction
+        # can act as a bridge. Do not assign new values or recurse; retain
+        # a separately labelled pointer for the original case. Comparisons
+        # share the same 12-row budget, even if the child was seen first.
+        accepted={int(r["current_url"].rsplit("/",1)[1]):(key,r)
+                  for key,values in self.reviews.items() for r in values}
+        for target,candidate in attempted_chain:
+            via=accepted.get(int(target.rsplit(":",1)[1]))
+            if not via:continue
+            key,bridge=via;mid,ts,body,rev,edit=candidate
+            if ts<=bridge["current_source_date"]:continue
+            new=parse_notice("\n".join(body.strip(" \t\r\n").splitlines()[1:]),servers)
+            original=self.old[key]["parsed"]
+            if new and (new["rule_id"],new["label"],new["server"])!=(original["rule_id"],original["label"],original["server"]):continue
+            if bridge["current_edit_date"] is not None and bridge["current_edit_date"]>=ts:
+                why="linked_followup_prior_version_unknown"
+            elif not new:why="linked_followup_wording_unsupported"
+            else:
+                prior_body=native_corrections[int(bridge["current_url"].rsplit("/",1)[1])][2]
+                prior=parse_notice("\n".join(prior_body.strip(" \t\r\n").splitlines()[1:]),servers)
+                if not prior:continue
+                def value(field,item):
+                    v=item["reported_fields"][field]["value"]
+                    return v["utc"] if field=="deadline" else v
+                comparable=set(prior["reported_fields"])&set(new["reported_fields"])
+                if not any(value(field,prior)!=value(field,new) for field in comparable):continue
+                why="linked_followup_review"
+            self.unresolved[key].append(self._linked_pointer(candidate,bridge,why))
+        # At most one explicit uninspected pointer per ORIGINAL case, even
+        # when several later messages target its accepted corrections.
+        limited=set()
         for key,group in pending:
-            mid,ts,body,rev,edit=group[0]
-            self.unresolved[key].append(self._pointer(mid,ts,rev,edit,body,"correction_lookup_limited"))
+            if key.rsplit(":",1)[1].isdigit() and int(key.rsplit(":",1)[1]) not in native_corrections:
+                if key in limited:continue
+                mid,ts,body,rev,edit=group[0]
+                self.unresolved[key].append(self._pointer(mid,ts,rev,edit,body,"correction_lookup_limited"));limited.add(key)
+        for target,group in pending:
+            via=accepted.get(int(target.rsplit(":",1)[1]))
+            if not via:continue
+            key,bridge=via
+            if key in limited or group[0][1]<=bridge["current_source_date"]:continue
+            self.unresolved[key].append(self._linked_pointer(group[0],bridge,"linked_followup_lookup_limited"));limited.add(key)
 
     def _pointer(self,mid,ts,rev,edit,body,reason):
         return dict(current_url=f"https://t.me/arizona_rpcom/{mid}",current_revision=rev,
                     current_source_date=ts,current_edit_date=edit or None,
                     current_source_token=source_token(self.peer,mid,ts,rev,edit,body),reason=reason)
+
+    def _linked_pointer(self,candidate,bridge,why):
+        mid,ts,body,rev,edit=candidate
+        row=self._pointer(mid,ts,rev,edit,body,why)
+        row["via"]={k:bridge["current_"+k] for k in ("url","revision","source_date","source_token","edit_date")}
+        return row
+
+    def fresh_followups(self):
+        """One current linked pointer per original case, never a new value."""
+        self._scan()
+        result=[]
+        for key,values in self.unresolved.items():
+            direct=self.reviews.get(key,[])
+            if not direct:continue
+            old=direct[0]
+            for p in values:
+                if p["reason"] not in ("linked_followup_review","linked_followup_prior_version_unknown") or not self.now-86400<p["current_source_date"]<=self.now:continue
+                result.append(dict(p,case_key=key,old_url=old["old_url"],old_revision=old["old_revision"]))
+        result.sort(key=lambda r:(-r["current_source_date"],r["current_url"]))
+        by={}
+        for row in result:by.setdefault(row["case_key"],row)
+        return list(by.values())
 
     def fresh_comparisons(self):
         """One representative exact comparable correction per case, 24h.

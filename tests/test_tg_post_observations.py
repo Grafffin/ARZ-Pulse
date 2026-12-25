@@ -31,6 +31,22 @@ class Observations(unittest.TestCase):
             o.ingest_comments(self.db,**self.kw,rows=[self.row(20,"фикс"),self.row(21,"фикс",thread_mid=999)])
         self.assertEqual(o.lead_inventory(self.db)["comment_leads"],0)
         self.assertEqual(o.lead_inventory(self.db)["comments_observed"],0)
+    def test_scan_baseline_partial_restart_unknown(self):
+        o.note_comment_count(self.db,P,11,None,True,True)
+        self.assertIsNone(o.comment_watch(self.db,P,11)["first_known_reply_count"])
+        o.note_comment_count(self.db,P,11,0,True,True)
+        o.note_comment_count(self.db,P,11,1,True,True)
+        self.assertEqual(o.comment_watch(self.db,P,11)["first_known_reply_count"],0)
+        o.begin_comment_scan(self.db,P,11,3,NOW,True,True)
+        o.ingest_comments(self.db,**self.kw,rows=[self.row(20,"фикс")],page_size=1)
+        self.assertTrue(o.comment_watch(self.db,P,11)["scan_in_progress"])
+        o.init(self.db) # same persistent schema after restart
+        o.begin_comment_scan(self.db,P,11,5,NOW+10,True,True)
+        self.assertEqual(o.comment_watch(self.db,P,11)["scan_target_count"],3)
+        o.ingest_comments(self.db,**self.kw,rows=[],page_size=1)
+        w=o.comment_watch(self.db,P,11)
+        self.assertEqual(w["last_completed_reply_count"],3)
+        self.assertFalse(w["scan_in_progress"])
     def test_thread_change(self):
         o.ingest_comments(self.db,**self.kw,rows=[self.row(20,"фикс")])
         r=o.ingest_comments(self.db,**dict(self.kw,thread_mid=13),rows=[])

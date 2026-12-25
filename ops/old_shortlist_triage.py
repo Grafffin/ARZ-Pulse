@@ -8,8 +8,9 @@ OTHER=re.compile(r"(?i)\b(?:majestic\s*rp|россия\s*онлайн|матр[�
 ADJACENT=re.compile(r"(?i)\b(?:родин[аы]\s*онлайн|rodina\s*rp)\b")
 ARZ=re.compile(r"(?i)\b(?:arizona|аризон\w*|arz|prescott|vice\s+city|space|drake|scottdale|faraway)\b")
 FOOTER=re.compile(r"(?i)\s*(?:мы\s+в\s+вк\b|предложить\s+(?:пост|новость)\b|написать\s+редактору\b).*$",re.S)
-BAN=re.compile(r"(?i)\b(?:бан(?:а|е|у|ом|ы|ов|ить|ит|ят|или)?|(?:за|раз)бан(?:ил(?:а|и)?|ить|ят|ен\w*|а|у)?|блокиров\w*|заблокир\w*|разблокир\w*|наказан\w*|мут\w*)\b")
-COMPLAINT=re.compile(r"(?i)\b(?:жалоб\w*|апелляц\w*|чсп|чс|выговор\w*|снят\w*|снял\w*)\b")
+BAN=re.compile(r"(?i)\b(?:бан(?:а|е|у|ом|ы|ов|ить|ит|ят|или)?|(?:за|раз)бан(?:ил(?:а|и)?|ить|ят|ен\w*|а|у)?|блокиров\w*|заблокир\w*|разблокир\w*|наказан\w*|мут(?:а|е|ом|ов|ить|или)?)\b")
+COMPLAINT=re.compile(r"(?i)\b(?:жалоб\w*|апелляц\w*|чсп|чс|выговор\w*)\b")
+ADMIN_CHANGE=re.compile(r"(?i)(?:\b(?:куратор|администратор|руководител\w*|губернатор|лидер)\w*\b.{0,100}\bснят\w*\b|\bснял\w*\b.{0,100}\b(?:куратор|администратор|руководител\w*|губернатор|лидер)\w*\b)")
 RULE=re.compile(r"(?i)(?:\bправил\w*\b.{0,160}\b(?:ранее|теперь|измен\w*|расшир\w*|запрет\w*)\b|\b(?:будут|станут)\s+банить\b.{0,200}\bранее\b)")
 ACTION=re.compile(r"(?i)\b(?:снят\w*|потерял\w*|изъял\w*|забрал\w*|забанил\w*|заблокировал\w*|разбанил\w*|разблокировал\w*|продан\w*|продали|купили|выключен\w*|вышел|запустил\w*|появится|добавят|исправил\w*|отменил\w*|закроют|начали|будут\s+банить)\b")
 AUCTION=re.compile(r"(?i)\bаукцион\w*\b")
@@ -29,7 +30,7 @@ def evaluate(record):
     if scope=="other_project":return {"lane":"separate","reason":"other_project","scope":scope,"topics":[]}
     topics=[]
     if BAN.search(text):topics.append("sanction")
-    if COMPLAINT.search(text):topics.append("complaint")
+    if COMPLAINT.search(text) or ADMIN_CHANGE.search(text):topics.append("complaint")
     if AUCTION.search(text) and AMOUNT.search(text):topics.append("property")
     if UPDATE.search(text):topics.append("game_event")
     if REQUEST_COMPLAINT.search(text):return {"lane":"hold","reason":"request_not_event","scope":scope,"topics":[]}
@@ -37,7 +38,7 @@ def evaluate(record):
     if text.endswith(":") or VAGUE.search(text):return {"lane":"context","reason":"incomplete_or_vague","scope":scope,"topics":topics}
     if ACTION.search(text) and AUCTION.search(text) and AMOUNT.search(text):
         return {"lane":"research","reason":"auction_outcome_claim","scope":scope,"topics":["property"]}
-    if ACTION.search(text) and (BAN.search(text) or COMPLAINT.search(text)):
+    if ACTION.search(text) and (BAN.search(text) or COMPLAINT.search(text) or ADMIN_CHANGE.search(text)):
         return {"lane":"research","reason":"sanction_or_admin_claim","scope":scope,"topics":topics}
     if ACTION.search(text) and UPDATE.search(text):
         return {"lane":"research","reason":"update_or_service_claim","scope":scope,"topics":topics}

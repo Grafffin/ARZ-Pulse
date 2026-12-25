@@ -32,7 +32,7 @@ def _notice_shelf(view):
     for row in view["rows"]:
         key=row["case_key"]
         if not re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",key) or type(row["revision"]) is not int or row["revision"]<1:continue
-        title={"G01":"Новый автомобиль","I01":"Локальная акция","G03":"Изменение свойства предмета","F06":"Расхождение описаний в одной версии","G04":"Возможные награды","F11":"Заявленное исправление","F12":"Сезонный прогресс","G02":"Заявленный рекорд скорости"}[row["rule"]]+" · "+row["label"]
+        title={"G01":"Новый автомобиль","I01":"Локальная акция","G03":"Изменение свойства предмета","F06":"Расхождение описаний в одной версии","G04":"Возможные награды","F11":"Заявленное исправление","F12":"Сезонный прогресс","G02":"Заявленный рекорд скорости","G05":"Игровой рейтинг"}[row["rule"]]+" · "+row["label"]
         why=[{"exact_recent_pointer":"Новая точная ссылка на сохранённое объявление","explicit_recent_correction":"Явное связанное уточнение за сутки","linked_recent_followup":"Точная цепочка уточнений за сутки","reward_report_recent":"Новое связанное сообщение о награде за сутки","direct_recent_statement":"Свежая явная формулировка объявления"}.get(k,"Нужна сверка") for k in row["reasons"]]
         if row["rule"]=="F06":why=["Свежая сопоставимая пара описаний" if x=="Свежая явная формулировка объявления" else x for x in why]
         href="/editorial-workspace-v1?"+urlencode(dict(id=key,revision=row["revision"],entry="radar"))

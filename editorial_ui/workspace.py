@@ -292,6 +292,12 @@ FIX_MISSING={"notice_f11_independent_proof_missing":"Нужна независи
 MISSING.update(FIX_MISSING);READINESS_MISSING.update(FIX_MISSING)
 READINESS_MISSING.update({"f10_independent_matching_observations_missing":"Нужны независимые сопоставимые наблюдения","f10_actual_state_unverified":"Фактическое состояние игры не проверено","f10_scope_unverified":"Применимость заявленных условий ещё не подтверждена"})
 
+from .notice_ranking import NAMES as RANK_FIELDS
+SECTION_LABELS.update({"notice_"+k:v for k,v in RANK_FIELDS.items()})
+READINESS_MISSING.update({"notice_missing_"+k:"Не указано: "+v for k,v in RANK_FIELDS.items()})
+READINESS_MISSING["notice_g05_independent_proof_missing"]="Нужны независимые данные об игровом рейтинге"
+MISSING.update({"notice_missing_"+k:"Не указано: "+v for k,v in RANK_FIELDS.items()})
+MISSING["notice_g05_independent_proof_missing"]="Нужны независимые данные об игровом рейтинге"
 from .notice_speed import NAMES as SPEED_FIELDS
 SECTION_LABELS.update({"notice_"+k:v for k,v in SPEED_FIELDS.items()})
 READINESS_MISSING.update({"notice_missing_"+k:"Не указано: "+v for k,v in SPEED_FIELDS.items()})
@@ -452,6 +458,22 @@ def statement_discrepancy_html(card):
     out+='</div><div><strong>Что сообщено в сопоставимых текстах</strong>'+''.join(_fact(f) for f in right)+'</div></div><p class="muted">Открытый вопрос: воспроизводится ли расхождение в той же версии и при тех же игровых условиях?</p></section>'
     return out
 
+def ranking_table_html(card):
+    from .notice_ranking import card_values,summary,field_value,NAMES
+    vals=card_values(card);r=summary(vals,card["notice_source"]["source_date"])
+    out='<section class="card"><h3>Опубликованный игровой рейтинг</h3><p class="muted">Игровые обозначения из одной точной публикации. Не профиль человека, не подтверждение глобального места или награды.</p>'
+    if card["state"]!="research_only" or card["notice_correction_review"]["scan_limited"]:
+        return out+'<p class="warning">Вывод о месте скрыт до сверки уточнений.</p></section>'
+    if r["state"]=="table_statement_only":
+        return out+'<p>Приведено '+e(len(vals["rank_table"]))+' строк. Для оценки положения не хватает: '+e(", ".join(NAMES[k] for k in r["missing"]))+'.</p></section>'
+    if r["state"]=="stated_final_before_cutoff":
+        out+='<p class="warning">Источник назвал таблицу итоговой до указанного конца периода. Итоговое место не установлено.</p>'
+    elif r["state"]=="stated_final_table":out+='<p class="notice">Таблица названа итоговой, фактическое завершение не проверено.</p>'
+    else:out+='<p class="notice">Таблица названа промежуточной; это не итог сезона.</p>'
+    a=r["first_in_stated_table"]
+    out+='<div class="more-grid"><div class="fact"><small>Первая строка опубликованной таблицы</small><h3>'+e(a["game_name"])+'</h3><p>Игровой ID '+e(a["game_id"])+' · '+e(r["metric"])+' '+e(a["value"])+'</p></div><div class="fact"><small>Заявленный охват таблицы</small><h3>'+e(r["shown"])+' из '+e(r["total_reported"])+'</h3><p>'+e("Частичная таблица." if r["shown"]<r["total_reported"] else "По словам источника, показан весь указанный объём.")+' Полнота не проверена.</p></div></div><p>Период: '+e(field_value("rank_period",vals["rank_period"]))+'</p><p class="muted">Не связываем это обозначение с другими аккаунтами, серверами или реальной личностью.</p>'
+    return out+'</section>'
+
 def speed_reports_html(card):
     from .notice_speed import number_text
     review=card["notice_speed_review"]
@@ -514,6 +536,7 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F11":out+=notice_fix_test_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F12":out+=season_scenario_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="G02":out+=speed_protocol_html(card)+speed_reports_html(card)
+    if card.get("kind")=="official_notice" and card.get("notice_rule")=="G05":out+=ranking_table_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F06":
         from .notice_item_descriptions import measurement_value
         difference=card["notice_item_difference_review"];old,new=difference["observations"]

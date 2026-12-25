@@ -16,7 +16,7 @@ ROW_KEYS={"case_key","rule_id","old_url","old_revision","old_source_date","old_s
 POINTER_KEYS={"current_url","current_revision","current_source_date","current_edit_date","current_source_token","reason"}
 FIELD_KEYS={"field","previous_value","current_value","previous_line","current_line"}
 ALLOWED={"G01":{"specification","availability","acquisition","scope"},
-         "I01":{"responsible_authority","deadline","eligibility","application_form"}, "G03":set(item.NEEDED_FIELDS),"G04":{"reward_list"},"F11":set(),"F12":set(),"G02":set()}
+         "I01":{"responsible_authority","deadline","eligibility","application_form"}, "G03":set(item.NEEDED_FIELDS),"G04":{"reward_list"},"F11":set(),"F12":set(),"G02":set(),"G05":set()}
 
 def _stamp(t):
     return dt.datetime.fromtimestamp(t,dt.timezone.utc).isoformat()

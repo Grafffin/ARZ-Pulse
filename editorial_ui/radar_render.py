@@ -122,6 +122,8 @@ from .notice_season import NAMES as SEASON_FIELDS
 NOTICE_FIELDS.update(SEASON_FIELDS)
 from .notice_speed import NAMES as SPEED_FIELDS
 NOTICE_FIELDS.update(SPEED_FIELDS)
+from .notice_ranking import NAMES as RANK_FIELDS
+NOTICE_FIELDS.update(RANK_FIELDS)
 NOTICE_VALUES={"base":"базовая","sport":"спортивная","premium":"премиальная","dealership":"автосалон","auction":"аукцион","game_shop":"игровой магазин","event_reward":"награда за событие","available_stated":"указано, что доступен","announced":"анонсирован","upcoming_stated":"скоро","server_staff_stated":"администрация сервера (указано)"}
 def _notice_value(key,value):
  from . import notice_item_change as item
@@ -129,6 +131,8 @@ def _notice_value(key,value):
  from . import notice_patch_fix as fix
  from . import notice_season as season
  from . import notice_speed as speed
+ from . import notice_ranking as rank
+ if key in rank.FIELDS:return rank.field_value(key,value)
  if key in speed.FIELDS:return speed.field_value(key,value)
  if key in season.FIELDS:return season.field_value(key,value)
  if key in fix.FIELDS:return fix.field_value(key,value)
@@ -154,7 +158,7 @@ def official_notice_html(data):
    old,new=row["item_difference_review"]["observations"]
    out+='<div class="fact"><strong>Расхождение описаний в одной версии · '+e(new["label"])+'</strong><p>Сервер '+e(new["server"])+' · версия '+e(new["version"])+'</p><p>'+e(measurement_value(old["property"]))+' → '+e(measurement_value(new["property"]))+'</p><p class="muted">Два текста одного источника. Факт игрового изменения и наличие анонса не установлены.</p><a href="'+e(old["url"])+'" rel="noreferrer">Описание до</a> · <a href="'+e(new["url"])+'" rel="noreferrer">Описание после</a> · <a class="button secondary" href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=row["case_key"],revision=row["revision"],entry="radar")))+'">Открыть расследование</a></div>'
    continue
-  label={"G01":"Новый автомобиль","I01":"Локальная акция","G03":"Изменение свойства предмета","G04":"Возможные награды","F11":"Заявленное исправление","F12":"Сезонный прогресс","G02":"Заявленный рекорд скорости"}[row["rule_id"]]
+  label={"G01":"Новый автомобиль","I01":"Локальная акция","G03":"Изменение свойства предмета","G04":"Возможные награды","F11":"Заявленное исправление","F12":"Сезонный прогресс","G02":"Заявленный рекорд скорости","G05":"Игровой рейтинг"}[row["rule_id"]]
   out+='<div class="fact"><div class="row"><strong>'+e(label)+' · '+e(row["label"])+'</strong><small>Ревизия '+e(row["revision"])+'</small></div><p class="muted">'+e("Указан сервер: "+row["server"] if row["server"] else "Сервер не указан")+'</p>'
   for key,field in row.get("reported_fields",{}).items():
    if key not in NOTICE_FIELDS:continue
@@ -165,6 +169,8 @@ def official_notice_html(data):
    elif key=="description_links":
     from .notice_item_change import valid_links
     if valid_links(value):out+='<a href="'+e(value["before"])+'" rel="noreferrer">Описание до</a> · <a href="'+e(value["after"])+'" rel="noreferrer">Описание после</a>'
+   elif key=="rank_table":
+    out+=e(str(len(value))+" строк игрового рейтинга (подробности в карточке)")
    elif key=="reward_list":
     from .notice_rewards import valid_rewards
     if valid_rewards(value):out+='<ul class="mutedlist">'+''.join('<li>'+e(r["label"])+(' · ID '+e(r["item_id"]) if r["item_id"] is not None else '')+'</li>' for r in value)+'</ul>'
@@ -183,7 +189,7 @@ def official_notice_html(data):
   if row["rule_id"]=="G03":
    from .notice_item_change import practical_question
    out+='<p class="notice"><strong>Сценарий проверки, не результат:</strong> '+e(practical_question(row["reported_fields"]["property_change"]["value"]))+'</p>'
-  out+='<p>'+e({"G01":"Уточнить комплектацию, доступность и способ получения.","I01":"Уточнить ответственного, сроки, условия и форму заявки.","G03":"Сопоставить версии описаний, активацию и ограничения; действие в игре пока не доказано.","G04":"Это заявленные возможные награды, не наблюдавшееся выпадение. Получение, полнота списка и вероятность не подтверждены.","F11":"Сверить версию, сценарий и фактический независимый результат; заявление об исправлении не подтверждает внедрение.","F12":"Проверить период, начисление очков, суточный сброс и условия доступности; расчёт не подтверждает достижение уровней.","G02":"Заявленные результаты требуют сравнимых повторных замеров и прежнего рекорда; это не подтверждённое достижение."}[row["rule_id"]])+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a> <a class="button secondary" href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=row["case_key"],revision=row["revision"],entry="radar")))+'">Открыть расследование</a></div>'
+  out+='<p>'+e({"G01":"Уточнить комплектацию, доступность и способ получения.","I01":"Уточнить ответственного, сроки, условия и форму заявки.","G03":"Сопоставить версии описаний, активацию и ограничения; действие в игре пока не доказано.","G04":"Это заявленные возможные награды, не наблюдавшееся выпадение. Получение, полнота списка и вероятность не подтверждены.","F11":"Сверить версию, сценарий и фактический независимый результат; заявление об исправлении не подтверждает внедрение.","F12":"Проверить период, начисление очков, суточный сброс и условия доступности; расчёт не подтверждает достижение уровней.","G02":"Заявленные результаты требуют сравнимых повторных замеров и прежнего рекорда; это не подтверждённое достижение.","G05":"Проверить период и охват; игровая таблица не подтверждает глобальное место или получение награды."}[row["rule_id"]])+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a> <a class="button secondary" href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=row["case_key"],revision=row["revision"],entry="radar")))+'">Открыть расследование</a></div>'
  if not data["rows"]:out+=empty("Точных формулировок не найдено","Неполные, условные и неоднозначные фразы не классифицируются.")
  if data.get("correction_count"):
   out+='<h3>Явные уточнения к прежним анонсам · '+e(data["correction_count"])+' постов / '+e(data["correction_case_count"])+' дел</h3><p class="muted">Указан точный прежний пост и изменены сопоставимые поля. Это заявления источника; итог и действующие условия ещё не подтверждены. Прежняя карточка сохраняет историю и блокирует черновик до сверки связанных уточнений.</p>'
@@ -209,6 +215,6 @@ def official_notice_html(data):
   for row in data["unresolved"]:
    url=row["url"]
    if re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",url):
-    label=" · ".join({"vehicle_wording":"Транспорт","server_promotion_wording":"Акция и название сервера","item_property_wording":"Свойство предмета","reward_list_wording":"Возможные награды","fix_wording":"Исправление механики","season_progress_wording":"Сезонный прогресс","speed_record_wording":"Рекорд скорости"}.get(x,"") for x in row["topics"])
+    label=" · ".join({"vehicle_wording":"Транспорт","server_promotion_wording":"Акция и название сервера","item_property_wording":"Свойство предмета","reward_list_wording":"Возможные награды","fix_wording":"Исправление механики","season_progress_wording":"Сезонный прогресс","speed_record_wording":"Рекорд скорости","ranking_wording":"Игровой рейтинг"}.get(x,"") for x in row["topics"])
     out+='<div class="fact"><strong>'+e(label)+'</strong><p><a href="'+e(url)+'" rel="noreferrer">Проверить формулировку</a></p></div>'
  return out+'</section>'

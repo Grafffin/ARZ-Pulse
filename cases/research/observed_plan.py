@@ -109,6 +109,11 @@ def build_plan(card,deps,readiness=None,context=None):
                 add("verify_item_property",90,"needs_proof","item_same_version_text_difference_not_game_observation",refs)
                 add("verify_item_official_comment",85,"needs_proof","item_unannounced_status_unknown",refs)
                 add("verify_item_scenario",80,"needs_proof","item_practical_result_unverified",refs)
+            elif card["notice_rule"]=="G05":
+                add("verify_rank_period",95,"needs_proof","rank_period_and_final_status_unverified",refs)
+                add("verify_rank_coverage",90,"needs_proof","rank_table_coverage_unverified",refs)
+                add("verify_rank_metric",85,"needs_proof","rank_metric_and_game_scope_unverified",refs)
+                add("verify_rank_result",80,"needs_proof","rank_game_placement_not_independently_verified",refs)
             elif card["notice_rule"]=="G02":
                 add("verify_speed_protocol",95,"needs_proof","speed_protocol_not_independently_verified",refs)
                 add("verify_speed_scope",90,"needs_proof","speed_track_configuration_version_unverified",refs)

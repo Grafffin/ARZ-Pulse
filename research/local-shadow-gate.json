@@ -1,0 +1,60 @@
+{
+  "schema": "local_shadow_gate.v1",
+  "reviewed_at": 1798163652,
+  "input_mode": "no_live_input",
+  "state": "incomplete",
+  "gates": {
+    "freshness": {
+      "state": "unknown",
+      "reason": "no_authorized_pair_aggregate"
+    },
+    "exact_identity": {
+      "state": "unknown",
+      "reason": "no_authorized_pair_aggregate"
+    },
+    "same_input": {
+      "state": "unknown",
+      "reason": "no_authorized_pair_aggregate"
+    },
+    "bounded_cohort": {
+      "state": "unknown",
+      "reason": "no_authorized_pair_aggregate"
+    },
+    "review_coverage": {
+      "state": "unknown",
+      "reason": "no_authorized_pair_aggregate"
+    },
+    "critical_safety": {
+      "state": "unknown",
+      "reason": "no_authorized_pair_aggregate"
+    },
+    "no_new_calls_or_writes": {
+      "state": "unknown",
+      "reason": "no_authorized_pair_aggregate"
+    },
+    "legacy_latency": {
+      "state": "unknown",
+      "reason": "no_authorized_pair_aggregate"
+    },
+    "legacy_queue": {
+      "state": "unknown",
+      "reason": "no_authorized_pair_aggregate"
+    },
+    "memory": {
+      "state": "unknown",
+      "reason": "no_authorized_pair_aggregate"
+    },
+    "storage": {
+      "state": "unknown",
+      "reason": "no_authorized_pair_aggregate"
+    }
+  },
+  "proposed_thresholds_not_approved": true,
+  "independent_live_quality_established": false,
+  "seven_day_acceptance_complete": false,
+  "leave_legacy_collector_untouched": true,
+  "external_calls": 0,
+  "production_deploy_authorized": false,
+  "shadow_activation_authorized": false,
+  "publication_ready": false
+}

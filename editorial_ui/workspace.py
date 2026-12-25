@@ -37,8 +37,22 @@ def visible_rows(desk,params):
 
 def _nav(section):
     lines=[("desk","Сегодня","/editorial-workspace-v1"),("radar","Радар","/editorial-workspace-v1?section=radar"),("checks","Проверки","/editorial-workspace-v1?section=checks"),
-           ("sources","Ещё","/editorial-workspace-v1?section=sources"),("all","Все истории","/?page=editorial"),("sourceadmin","Источники","/?page=sources"),("analytics","Аналитика","/editorial-workspace-v1?section=analytics"),("selection","Подборка","/editorial-workspace-v1?section=selection"),("investigations","Расследования","/editorial-workspace-v1?section=investigations"),("system","Система","/editorial-model-state")]
-    return '<nav class="nav" aria-label="Основная навигация"><div class="brand">ARZ <b>Pulse</b><p class="muted">Редакция</p></div>'+''.join('<a '+('class="desktop-only" ' if i in ("all","sourceadmin","system","analytics","selection","investigations") else '')+('aria-current="page" ' if i==section else '')+'href="'+e(url)+'">'+e(label)+'</a>' for i,label,url in lines)+'</nav>'
+           ("sources","Покрытие","/editorial-workspace-v1?section=sources"),("all","Все истории","/?page=editorial"),("sourceadmin","Источники","/?page=sources"),("analytics","Аналитика","/editorial-workspace-v1?section=analytics"),("selection","Подборка","/editorial-workspace-v1?section=selection"),("investigations","Расследования","/editorial-workspace-v1?section=investigations"),("system","Система","/editorial-model-state")]
+    desktop={"sources","all","sourceadmin","system","analytics","selection","investigations"}
+    more_current=' aria-current="page"' if section=="sources" else ' aria-current="location"' if section in ("analytics","selection","investigations") else ''
+    return '<nav class="nav" aria-label="Основная навигация"><div class="brand">ARZ <b>Pulse</b><p class="muted">Редакция</p></div>'+''.join('<a '+('class="desktop-only" ' if i in desktop else '')+('aria-current="page" ' if i==section else '')+'href="'+e(url)+'">'+e(label)+'</a>' for i,label,url in lines)+'<a class="mobile-only"'+more_current+' aria-label="Ещё: разделы редакции и источники" href="/editorial-workspace-v1?section=sources">Ещё</a></nav>'
+
+def more_sections_html():
+    """Always reachable from the four-item mobile navigation, even if source diagnostics fail."""
+    entries=(
+        ("Подборка","Отобранные дела и основания для проверки","/editorial-workspace-v1?section=selection"),
+        ("Расследования","Локальная очередь, недостающие доказательства","/editorial-workspace-v1?section=investigations"),
+        ("Аналитика","Качество, покрытие и заполнение журнала","/editorial-workspace-v1?section=analytics"),
+        ("Управление источниками","Прежняя панель сбора","/?page=sources"),
+        ("Все истории","Прежняя редакционная лента","/?page=editorial"),
+        ("Состояние системы","Прежняя диагностика моделей","/editorial-model-state"),
+    )
+    return '<section class="card more-sections"><h2>Разделы редакции</h2><div class="more-grid">'+''.join('<a class="more-link" href="'+e(url)+'"><strong>'+e(title)+'</strong><small>'+e(detail)+'</small></a>' for title,detail,url in entries)+'</div></section>'
 
 def _filter(p):
     def options(vals,key):
@@ -135,7 +149,7 @@ def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=N
     elif section=="checks":
         from .forum_worklist_render import html as forum_worklist_html
         body+=forum_worklist_html(forum_worklist)+checks_html(queue)+'<a class="button secondary" href="/editorial-workspace-v1?section=investigations">Локальная очередь расследований</a>'
-    elif section=="sources":body+=sources_html(sources,diagnostics)
+    elif section=="sources":body+=more_sections_html()+sources_html(sources,diagnostics)
     elif section=="analytics":
         from .analytics import analytics_html
         from .observed_analytics import html as observed_analytics_html

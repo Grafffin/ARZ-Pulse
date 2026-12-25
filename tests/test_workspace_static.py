@@ -22,6 +22,34 @@ class Static(unittest.TestCase):
         self.assertEqual(h.count('<form '),h.count('</form>'))
         for fragment in ("@media(min-width:1320px)","@media(max-width:1319px)","@media(max-width:767px)","overflow-wrap:anywhere",":focus-visible","min-height:44px","safe-area-inset-bottom"):
             self.assertIn(fragment,CSS)
+    def test_mobile_more_menu_keeps_all_core_sections_reachable(self):
+        from html.parser import HTMLParser
+        class NavLinks(HTMLParser):
+            def __init__(self,body):
+                super().__init__();self.nav=False;self.link=None;self.links=[];self.feed(body)
+            def handle_starttag(self,tag,attrs):
+                attrs=dict(attrs)
+                if tag=="nav" and attrs.get("class")=="nav":self.nav=True
+                if self.nav and tag=="a":self.link=[attrs,""]
+            def handle_data(self,data):
+                if self.link is not None:self.link[1]+=data
+            def handle_endtag(self,tag):
+                if tag=="a" and self.link is not None:self.links.append(self.link);self.link=None
+                if tag=="nav":self.nav=False
+        h=render({},dict(section="sources"))
+        nav=NavLinks(h).links
+        mobile=[a for a in nav if "desktop-only" not in a[0].get("class","").split()]
+        self.assertEqual([x[1] for x in mobile],["Сегодня","Радар","Проверки","Ещё"])
+        self.assertEqual(mobile[-1][0].get("aria-current"),"page")
+        more=h.split('<section class="card more-sections">',1)[1].split('</section>',1)[0]
+        self.assertEqual(more.count('<a class="more-link"'),6)
+        for key in ("analytics","selection","investigations"):
+            self.assertIn('href="/editorial-workspace-v1?section='+key+'"',more)
+            page=NavLinks(render({},dict(section=key))).links
+            self.assertEqual(next(x[0] for x in page if x[0].get("class")=="mobile-only").get("aria-current"),"location")
+        self.assertIn("Диагностика недоступна",h)
+        self.assertIn("scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom))",CSS)
+        self.assertIn("button:disabled",CSS)
     def test_empty_filter_health_budget(self):
         self.assertIn("Нет новых проверяемых историй",render(dict(primary=[],research=[]),{}))
         x=render(dict(primary=[],research=[dict(title="Другой",kind="complaint")]),dict(q="нет"))

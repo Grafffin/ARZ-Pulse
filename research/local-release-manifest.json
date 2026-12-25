@@ -279,13 +279,13 @@
     },
     {
       "path": "editorial_ui/tokens.py",
-      "bytes": 6723,
-      "sha256": "7f68084d6298c514e81609409a0dfe8d00e20bfbe80a9c11bb7ca1959fec7e5e"
+      "bytes": 7300,
+      "sha256": "eb64c67ffdbafa738b68eef46388bcba78510d7648c02d2c6a3687b72496abba"
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 37557,
-      "sha256": "0d1a22b47a7ab3e18aa10d145f1c0c40422aa8cf0ac04b6fa0c76d8a80346f69"
+      "bytes": 39200,
+      "sha256": "7d049f20acd29e39a1dbfd1a046f9a5d5ff93ed686f00c9a9fd049bf06306afa"
     },
     {
       "path": "events/__init__.py",

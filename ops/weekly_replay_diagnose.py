@@ -7,6 +7,8 @@ from urllib.parse import urlsplit,parse_qs
 DAY=86400
 GENERIC=set("аризона arizona rp samp игра игрок игроки игрока сервер серверах новая новый новое новые этого этот день сегодня вчера завтра скоро совсем рублей миллиардов миллиарды миллиард млрд цена стоимость было были можно имеет получить получит получат итоги розыгрыш розыгрыша набор бонус видео ролик обзор топовые предметы предметов игровых обновление правило правила аукцион открытие онлайн мобильный третий".split())
 VIDEO=re.compile(r"[A-Za-z0-9_-]{11}")
+CLOCK=re.compile(r"(?<!\d)([01]?\d|2[0-3])[:\-]([0-5]\d)(?!\d)")
+EVENT_FAMILIES={"server_open":(r"(?i)откры\w*",r"(?i)сервер\w*"),"auction":(r"(?i)аукцион\w*",r"(?i)ставк\w*|продан\w*|бизнес\w*"),"update":(r"(?i)обновлен\w*|патч\w*|фикс\w*",r"(?i)игр\w*|сервер\w*")}
 
 def video_id(url):
     if not isinstance(url,str):return None
@@ -45,6 +47,19 @@ def fresh(candidate,benchmark_ts):
 def anchors(c):
     return sorted({str(x).casefold() for x in c.get("shared_terms",[]) if isinstance(x,str) and len(x)>=3 and not x.isdigit() and x.casefold() not in GENERIC})
 
+def structured_match(benchmark,candidate):
+    """Two independent slots plus one uncommon shared entity; still a lead, not fact."""
+    a=benchmark.get("excerpt") or "";b=candidate.get("excerpt") or ""
+    if not anchors(candidate):return None
+    times_a={(int(x),int(y)) for x,y in CLOCK.findall(a)}
+    times_b={(int(x),int(y)) for x,y in CLOCK.findall(b)}
+    common=times_a&times_b
+    if not common:return None
+    for name,patterns in EVENT_FAMILIES.items():
+        if all(re.search(p,a) and re.search(p,b) for p in patterns):
+            return {"family":name,"clock_slots":[f"{h:02d}:{m:02d}" for h,m in sorted(common)]}
+    return None
+
 def diagnose(report):
     cases=report.get("cases")
     if not isinstance(cases,list) or not 0<len(cases)<=1000:raise ValueError("bounded audit cases")
@@ -67,8 +82,9 @@ def diagnose(report):
             timing=observation(c,ts)
             if timing in ("observed_before","archive_proxy_before"):
                 before.append(c)
-                if fresh(c,ts) is True and len(anchors(c))>=2:
-                    near.append(dict(url=c["source_url"],timing=timing,anchors=anchors(c),published_ts=c.get("published_ts"),observed_by_ts=c.get("observed_by_ts")))
+                structured=structured_match(row,c)
+                if fresh(c,ts) is True and (len(anchors(c))>=2 or structured):
+                    near.append(dict(url=c["source_url"],timing=timing,anchors=anchors(c),structured_slots=structured,published_ts=c.get("published_ts"),observed_by_ts=c.get("observed_by_ts")))
         if before:
             counts["lexical_pre_or_proxy_cases"]+=1
             if all(fresh(x,ts) is False for x in before):counts["only_stale_pre_candidates"]+=1

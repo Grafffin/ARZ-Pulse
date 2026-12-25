@@ -1,0 +1,17 @@
+{
+  "mode": "synthetic_local_actual_ingest",
+  "retained_observations": 2501,
+  "observation_scan_limit": 2000,
+  "cap_explicit": true,
+  "old_listing_outside_window": true,
+  "fresh_exact_semantic_change_selected": true,
+  "candidate_pool": 44,
+  "qualified": 44,
+  "top_count": 10,
+  "median_selection_ms": 45.592,
+  "max_selection_ms": 57.496,
+  "repeats": 7,
+  "external_calls": 0,
+  "real_vps_measurement": false,
+  "publication_ready": false
+}

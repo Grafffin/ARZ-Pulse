@@ -80,6 +80,16 @@ class ReplyChange(unittest.TestCase):
   for k,v in (("current_evidence_refs",[]),("previous_token","x"*64),("quiet_period_verified",True),("observation_gap_seconds",9999)):
    bad=copy.deepcopy(card);bad["change"][k]=v;bad["digest"]=digest({a:b for a,b in bad.items() if a!="digest"})
    with self.assertRaises(ValueError):dependency_map(bad)
+ def test_old_semantic_change_remains_history_not_permanent_priority(self):
+  end=self.edit("Наказание снято.");later=end+86400
+  with self.m.db() as c:
+   c.execute("UPDATE forum_details SET updated=? WHERE thread_id='9000'",(later,))
+   c.execute("UPDATE editorial_events SET updated=? WHERE event_id='forum:9000'",(later,))
+  card,ready,basis,score=self.check(later,"typed_statement_changed")
+  self.assertIsNone(score["current_source_change"]);self.assertNotEqual(score["priority"],"correction_review")
+  self.assertIsNone(score["N_features"]["novelty"]["points"])
+  from editorial_ui.reply_change_render import history_html
+  self.assertIn("приоритет свежей правки не начисляется",history_html(card))
  def test_08_read_http_history_no_raw_and_current_source_link(self):
   # HTTP fixture clock remains self.now; move the two observation timestamps
   # back in this isolated data so the edit is already visible at that clock.
@@ -100,6 +110,20 @@ class ReplyChange(unittest.TestCase):
   finally:server.shutdown();server.server_close();t.join()
 
 class EditPool(unittest.TestCase):
+ def test_recent_observation_reserves_old_case_even_if_listing_not_refreshed(self):
+  x=S["ObservedSelection"]("test_rare_edit_and_genre_diversity");x.setUp()
+  try:
+   with x.m.db() as c:
+    c.execute("UPDATE editorial_events SET updated=? WHERE event_id='forum:9025'",(x.now-8*86400,))
+    c.execute("UPDATE forum_details SET updated=? WHERE thread_id='9025'",(x.now-8*86400,))
+   r=x.read();self.assertEqual(r["top"][0]["event_id"],"forum:9025");self.assertEqual(r["top"][0]["priority"],"correction_review")
+  finally:x.tearDown()
+ def test_edit_observation_scan_limit_is_explicit(self):
+  x=S["ObservedSelection"]("test_rare_edit_and_genre_diversity");x.setUp()
+  try:
+   with patch("quality.observed_ranking.EDIT_OBSERVATION_SCAN",1):
+    r=x.read();self.assertTrue(r["pool_limited"]["edit_observation_scan"]);self.assertFalse(r["sample_complete"])
+  finally:x.tearDown()
  def test_untyped_rare_edit_only_does_not_enter_qualified_pool(self):
   x=S["ObservedSelection"]("test_rare_edit_and_genre_diversity");x.setUp()
   try:

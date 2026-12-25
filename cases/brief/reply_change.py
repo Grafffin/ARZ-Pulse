@@ -9,6 +9,7 @@ from .dependencies import TOKEN,REF
 
 URL=re.compile(r"https://forum\.arizona-rp\.com/threads/([1-9][0-9]{0,19})/post-([1-9][0-9]{0,19})")
 NOTICE_GAP=86400
+PRIORITY_WINDOW=86400
 OUTCOMES={"accepted_mentioned":"outcome_accepted","approved_mentioned":"outcome_accepted",
           "rejected_mentioned":"outcome_rejected","denied_mentioned":"outcome_rejected"}
 ADMIN={"penalty_correct","penalty_removed","penalty_error","staff_action","review_closed","partial","procedural_review","review_no_violation"}

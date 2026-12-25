@@ -1,6 +1,6 @@
 """Private current complaint history: typed observations, never a verdict."""
 from datetime import datetime,timezone
-from cases.brief.reply_change import valid_reply_change
+from cases.brief.reply_change import valid_reply_change,PRIORITY_WINDOW
 from .tokens import e
 LABELS={
 "outcome_accepted":"Упомянуто принятие жалобы","outcome_rejected":"Упомянуто отклонение жалобы",
@@ -19,6 +19,8 @@ def history_html(card):
     out+='<p><strong>'+e(labels[state])+'</strong></p>'
     for title,ts,groups in (("Предыдущее наблюдение",x["previous_observed_at"],x["before_groups"]),("Последнее наблюдение",x["current_observed_at"],x["after_groups"])):
         out+='<div class="fact"><small>'+e(title)+' · '+e(_stamp(ts))+'</small><p>'+e("; ".join(LABELS[g] for g in groups))+'</p></div>'
+    if card["as_of"]-x["current_observed_at"]>=PRIORITY_WINDOW:
+        out+='<p class="muted">Последняя сопоставимая смена наблюдалась более суток назад: история сохраняется, приоритет свежей правки не начисляется.</p>'
     if x["long_observation_gap"]:
         out+='<p class="muted">Между сохранёнными наблюдениями прошло не менее суток. Это не доказательство отсутствия событий или момента правки.</p>'
     return out+'<a href="'+e(x["source_url"])+'" rel="noreferrer">Текущий точный пост</a> <small>Дата наблюдения не равна дате исправления.</small></div>'

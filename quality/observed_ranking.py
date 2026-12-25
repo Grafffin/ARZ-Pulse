@@ -27,6 +27,7 @@ PRIORITIES={"correction_review":0,"deadline_review":1,"conflict_review":2,
             "sanction_review":3,"reply_review":4,"auction_result_review":5,"announcement_review":6,"ordinary_review":7}
 PER_KIND=24
 CORRECTION_POOL=20
+EDIT_OBSERVATION_SCAN=2000
 STORY_POOL=20
 MAX_POOL=150
 MAX_SHOWN=10
@@ -72,8 +73,8 @@ def score_observed(card,now):
     change=card.get("change") if complaint else None
     changed=None
     if change and not conflict and change.get("semantic_state")=="typed_statement_changed":
-        from cases.brief.reply_change import valid_reply_change
-        if valid_reply_change(change,card):
+        from cases.brief.reply_change import valid_reply_change,PRIORITY_WINDOW
+        if valid_reply_change(change,card) and now-PRIORITY_WINDOW<change["current_observed_at"]<=now:
             accepted=sorted(set(change["current_evidence_refs"])&set(refs))
             if accepted:
                 changed=dict(kind=change["kind"],source_url=change["source_url"],current_token=change["current_token"],previous_token=change["previous_token"],
@@ -231,16 +232,30 @@ def read_observed_ranking(app,c,now,*,include_pool=False,intake=None):
         for key,rev,k in rows[:PER_KIND]:pool[key]=(rev,k)
     # Reserve a separate bounded set of possible edits on exact selected post.
     # Actual source change is still validated from the current card.
-    edit_rows=c.execute("""SELECT e.event_id,e.revision,e.kind FROM forum_details f
-        JOIN editorial_events e ON e.event_id='forum:'||f.thread_id AND e.kind='complaint'
-        WHERE f.phase='done' AND f.post_id<>'' AND f.updated BETWEEN ? AND ?
+    from cases.brief.reply_change import PRIORITY_WINDOW
+    # Freshness belongs to the actual retained selected-post observation,
+    # not a listing refresh. Exact content checks occur on the current card.
+    # Bounded by append order, so a large historic table never becomes a
+    # full aggregate scan on every panel request. A cap is explicit unknown
+    # coverage; actual current source membership remains validated below.
+    limits["edit_observation_scan"]=c.execute("SELECT count(*) FROM (SELECT id FROM knowledge_forum_observations ORDER BY id DESC LIMIT ?)",(EDIT_OBSERVATION_SCAN+1,)).fetchone()[0]>EDIT_OBSERVATION_SCAN
+    edit_rows=c.execute("""WITH recent_rows AS (
+        SELECT id,thread_id,provider,source_revision,post_id,role,observed
+        FROM knowledge_forum_observations ORDER BY id DESC LIMIT ?
+      )
+      SELECT e.event_id,e.revision,e.kind FROM recent_rows o
+        JOIN forum_details f ON f.thread_id=o.thread_id AND f.provider=o.provider AND f.revision=o.source_revision
+          AND f.post_id=o.post_id AND f.phase='done'
+        JOIN editorial_events e ON e.event_id='forum:'||o.thread_id AND e.kind='complaint'
+        WHERE o.role='reply_statement' AND o.observed>? AND o.observed<=?
           AND e.verification<>'unavailable'
           AND NOT EXISTS(SELECT 1 FROM editorial_dirty d WHERE d.event_id=e.event_id)
           AND NOT EXISTS(SELECT 1 FROM editorial_review r WHERE r.event_id=e.event_id AND r.state='dismissed')
-          AND EXISTS(SELECT 1 FROM knowledge_forum_observations o WHERE o.thread_id=f.thread_id AND o.provider=f.provider
-              AND o.source_revision=f.revision AND o.post_id=f.post_id AND o.role='reply_statement'
-              GROUP BY o.thread_id HAVING count(*)>=2)
-        ORDER BY f.updated DESC,e.event_id LIMIT ?""",(now-7*86400,now,CORRECTION_POOL+1)).fetchall()
+          AND EXISTS(SELECT 1 FROM knowledge_forum_observations p WHERE p.thread_id=o.thread_id AND p.provider=o.provider
+              AND p.source_revision=o.source_revision AND p.post_id=o.post_id AND p.role=o.role AND p.id<o.id)
+          AND NOT EXISTS(SELECT 1 FROM knowledge_forum_observations n WHERE n.thread_id=o.thread_id AND n.provider=o.provider
+              AND n.source_revision=o.source_revision AND n.post_id=o.post_id AND n.role=o.role AND n.id>o.id)
+        ORDER BY o.observed DESC,e.event_id LIMIT ?""",(EDIT_OBSERVATION_SCAN,now-PRIORITY_WINDOW,now,CORRECTION_POOL+1)).fetchall()
     limits["possible_source_edits"]=len(edit_rows)>CORRECTION_POOL
     edit_only={key for key,_,_ in edit_rows[:CORRECTION_POOL] if key not in pool}
     for key,rev,k in edit_rows[:CORRECTION_POOL]:pool[key]=(rev,k)

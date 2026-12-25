@@ -74,8 +74,8 @@
     },
     {
       "path": "cases/brief/reply_change.py",
-      "bytes": 8662,
-      "sha256": "3a2a55dbfe21e1968ca462666e1c1b1fd842c439619d6dbded1ab8f8c49ef12d"
+      "bytes": 8684,
+      "sha256": "251d7c436e76ed882296fdbbe7886998e4d5b43175eb11b243af21c81c9bbcbb"
     },
     {
       "path": "cases/brief/store.py",
@@ -334,8 +334,8 @@
     },
     {
       "path": "editorial_ui/reply_change_render.py",
-      "bytes": 2879,
-      "sha256": "a4c5405c651b088e951ad908ccf0b7945bf051f873ffe9618da789b6206cc028"
+      "bytes": 3220,
+      "sha256": "3bfcb47d2016b10477f4d573026cd9265a72725d6b348aa03a20dbfaee2306fe"
     },
     {
       "path": "editorial_ui/review.py",
@@ -454,8 +454,8 @@
     },
     {
       "path": "quality/observed_ranking.py",
-      "bytes": 21691,
-      "sha256": "8afc1a3b0855a36730ca3c30a9e80c6e12ae61bcd62ffb212559bfcc7e1c5f3f"
+      "bytes": 22993,
+      "sha256": "0c739af4bfbe32d38ecbef55b7f39ad86a348f9047c6afef0b2ba04a0a47a2f7"
     },
     {
       "path": "quality/original_gap.py",

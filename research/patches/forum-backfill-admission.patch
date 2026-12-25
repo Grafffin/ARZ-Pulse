@@ -1,0 +1,52 @@
+--- a/app.py
++++ b/app.py
+@@ -6287,7 +6287,7 @@
+  completed_hour=c.execute("""SELECT count(*),coalesce(sum(CASE WHEN d.reply_url<>'' THEN 1 ELSE 0 END),0)
+   FROM forum_details d JOIN external_entries e ON e.provider=d.provider AND e.remote_id=d.thread_id AND e.revision=d.revision
+   WHERE d.phase='done' AND d.updated BETWEEN ? AND ?""",(now-3600,now)).fetchone()
+- return dict(primary_context=forum_primary_quality(c),original_recovery=forum_original_metrics(c),manual_complaint_review=forum_manual_complaint_counts(c),reply_quality=forum_detail_quality(c,now),recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
++ return dict(primary_context=forum_primary_quality(c),original_recovery=forum_original_metrics(c),manual_complaint_review=forum_manual_complaint_counts(c),reply_quality=forum_detail_quality(c,now),recent_detail_backfill_eligible=forum_recent_detail_candidates(c,now,None),recent_detail_admitted_while_due=c.execute("SELECT coalesce((SELECT value FROM counters WHERE name='forum_backfill_while_due'),0)").fetchone()[0],states=states,auction_states=auction,auction_without_check=missing_auction,auction_backfill_eligible=eligible_auction,completed_hour=completed_hour[0],replies_hour=completed_hour[1],triage=forum_detail_triage(c,now),timing=external_timing_summary(c,now),ready=sum(states.get(k,0) for k in ('thread','posts','post')),in_progress=states.get('posts',0)+states.get('post',0),updated=now)
+ 
+ def forum_requeue_closed_unrecognized(c,now):
+  # One revision-specific second look, only within existing recheck budget.
+@@ -6366,20 +6366,32 @@
+   knowledge_forum_ingest(c,provider,tid,orig,rev,'original_statement',data,now)
+   editorial_mark_post(c,provider,tid,now)
+ 
++def forum_detail_select_for_tick(c,now,allow_backfill=False):
++ # Admission is local queue maintenance, not an HTTP dispatch. A nonempty
++ # due-start queue must not prevent recent unqueued topics from filling a
++ # vacant slot. Keep the cap, existing wheel and continuation-first policy.
++ row,planned,lane=forum_detail_select_policy(c,now)
++ room=allow_backfill and (not row or (row[4]=='thread' and c.execute("SELECT count(*) FROM forum_details WHERE phase IN ('thread','posts','post')").fetchone()[0]<512))
++ if room:
++  c.execute('BEGIN IMMEDIATE')
++  # Recheck after obtaining the write lock; continuations still go first.
++  row,planned,lane=forum_detail_select_policy(c,now)
++  was_due=bool(row and row[4]=='thread')
++  if (not row or was_due) and external_forum_detail_backfill(c,now):
++   if was_due:c.execute("INSERT INTO counters VALUES('forum_backfill_while_due',1) ON CONFLICT(name) DO UPDATE SET value=value+1")
++   row,planned,lane=forum_detail_select_policy(c,now)
++  if not row:
++   row=forum_cached_review(c,now)
++   if row:planned=lane='recheck'
++ return row,planned,lane
++
+ def external_forum_detail_primary_tick(now):return external_forum_detail_tick(now,allow_backfill=True)
+ def external_forum_detail_tick(now,allow_backfill=False):
+  if not capacity():return False
+  key=external_forum_key()
+  if not key:return False
+  with db() as c:
+-  row,planned,lane=forum_detail_select_policy(c,now)
+-  if not row and allow_backfill:
+-   c.execute('BEGIN IMMEDIATE')
+-   row,planned,lane=forum_detail_select_policy(c,now)
+-   if not row and external_forum_detail_backfill(c,now):row,planned,lane=forum_detail_select_policy(c,now)
+-   if not row:
+-    row=forum_cached_review(c,now)
+-    if row:planned=lane='recheck'
++  row,planned,lane=forum_detail_select_for_tick(c,now,allow_backfill)
+  if planned=='recheck' and lane!='recheck':
+   # No extra polling cadence; replace a fallback fresh start with one
+   # unsuccessful closed topic from the previous classifier version.

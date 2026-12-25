@@ -60,7 +60,7 @@ class PatchChangeReview(unittest.TestCase):
         self.assertEqual(validate_review(c),r)
     def test_legacy_outline_draft_and_global_score_unchanged(self):
         b=self.read();c=b["card"]
-        oldfacts=[f for f in c["facts"] if f["section"]!="patch_selection"]
+        oldfacts=[f for f in c["facts"] if f["section"] not in ("patch_selection","patch_fix_statement","patch_fix_version")]
         old=_card(c["key"],c["revision"],c["kind"],oldfacts,c["missing"],c["conflicts"],c["as_of"],c["server_source_labels"],c["video_pointers"])
         before=build_observed_draft(old,observed_dependency_map(old));after=build_observed_draft(c,b["dependencies"])
         self.assertEqual(before["sentences"],after["sentences"])

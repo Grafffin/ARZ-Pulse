@@ -59,8 +59,8 @@
     },
     {
       "path": "cases/brief/observed.py",
-      "bytes": 22295,
-      "sha256": "9c3397092890c27dc756a02e71d5d9c7ad76e37a2a2086c8ae0f03c8685f2663"
+      "bytes": 22785,
+      "sha256": "76bb663fe705bcd537e9e04ff43ad8f0b8ffecf87fd5a0d1c99cd4771dcc3335"
     },
     {
       "path": "cases/brief/observed_context.py",
@@ -69,8 +69,8 @@
     },
     {
       "path": "cases/brief/observed_drafts.py",
-      "bytes": 30071,
-      "sha256": "8e1a5f00d3b47e8ac0846a34853356ffc2ce27c4ff33b2397ab66297a6105902"
+      "bytes": 30768,
+      "sha256": "da35a1521ef95bfd565f398a2fd5d70a30ae68ce1d55d35bf5acf8ec830b47e6"
     },
     {
       "path": "cases/brief/observed_public_references.py",
@@ -91,6 +91,11 @@
       "path": "cases/brief/patch_change_review.py",
       "bytes": 10733,
       "sha256": "6b1facf99b2fa72a6b9ac71bf90d1029db3010af557d466d361c6417e02ea4be"
+    },
+    {
+      "path": "cases/brief/patch_fix_review.py",
+      "bytes": 4439,
+      "sha256": "d7f0e75570f9ba40feea8a6ee17c6c1d4459f2ae48e66456cd5facc57535b963"
     },
     {
       "path": "cases/brief/render.py",
@@ -214,13 +219,13 @@
     },
     {
       "path": "cases/research/observed_plan.py",
-      "bytes": 13704,
-      "sha256": "5bc80bbc7f680f10deeb8cf82414434ac0b8c3d33517e455d84cf0f3df23b911"
+      "bytes": 13915,
+      "sha256": "973806610f5c1babf2a42da85f69f1f56642be24c3fa33e19b0a98e6c246b21b"
     },
     {
       "path": "cases/research/observed_queue.py",
-      "bytes": 31507,
-      "sha256": "3e150c57cef72462e96342139ee0dfbf715263d436d77e9821ad3ccd987f452c"
+      "bytes": 31533,
+      "sha256": "df7324998a7ac07b95f4c95a0dc6b287a5d08c9899b92c5ae16e654de0e19bfa"
     },
     {
       "path": "cases/research/observed_queue_status.py",
@@ -344,8 +349,8 @@
     },
     {
       "path": "editorial_ui/observed_research_render.py",
-      "bytes": 14909,
-      "sha256": "62f30c1f94b369e982c947faa962af0941926a87eeedb67e978fdf65d6f5225d"
+      "bytes": 15265,
+      "sha256": "9056f0f395729b24db3d15bbfefc27ca9b694d921bcd0e03ec82f55c2fbd356b"
     },
     {
       "path": "editorial_ui/official_notice.py",
@@ -444,8 +449,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 62357,
-      "sha256": "76fc0b8e4b32bca930e7baf0bfe0879f99c349c9266e1db76cbd0e10684f722f"
+      "bytes": 64074,
+      "sha256": "d759753df6f321503d212b2d77340c468b57be1e58c8313ac1863c47d824a043"
     },
     {
       "path": "events/__init__.py",
@@ -699,8 +704,8 @@
     },
     {
       "path": "radar_v1/rules/observed_readiness.py",
-      "bytes": 13344,
-      "sha256": "a10a2975b36c6919ec81fa32906d1ed44cd13fee7a8ea2f3b70cac117de19a58"
+      "bytes": 13734,
+      "sha256": "8a649e13c790940d73116b44e8da4c8c7e4ad5ba5c62a9bd32ca61d40fc2fa24"
     },
     {
       "path": "radar_v1/rules/official.py",

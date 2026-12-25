@@ -179,7 +179,12 @@ def read_official_update_readiness(app,c,event_id,revision,now):
  if not card or card["kind"]!="official_update":return None
  changes=[f["ref"] for f in card["facts"] if f["section"] in ("changes","patch_selection")]
  date=[f["ref"] for f in card["facts"] if f["section"]=="date"]
+ fix=card.get("patch_fix_review")
+ fixed=[f["ref"] for f in card["facts"] if f["section"] in ("patch_fix_statement","patch_fix_version")]
+ fix_missing=["original_article_not_independently_checked","execution_not_verified","independent_matching_observations_missing"]
+ if not fix or not fix["version_claim"]:fix_missing.append("versioned_patch_and_result_missing")
+ elif fix["version_claim"]["before"] is None:fix_missing.append("prior_patch_version_missing")
  return _base(card,[_rule("F05",changes+date,["publication_date_unknown","original_article_not_independently_checked","execution_not_verified"]),
                     _rule("F06",(),["comparable_mechanic_versions_missing"]),
                     _rule("F10",(),["independent_matching_observations_missing"]),
-                    _rule("F11",(),["versioned_patch_and_result_missing","original_article_not_independently_checked"])])
+                    _rule("F11",fixed,fix_missing)])

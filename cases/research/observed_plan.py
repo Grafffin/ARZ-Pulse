@@ -127,6 +127,8 @@ def build_plan(card,deps,readiness=None,context=None):
             selected=card.get("patch_change_review",{}).get("selected",[])
             if selected:
                 add("review_patch_selected_changes",90,"manual_review","patch_shortlist_requires_editorial_verification",[x["evidence_ref"] for x in selected])
+            if card.get("patch_fix_review"):
+                add("verify_patch_fix_result",89,"needs_proof","patch_fix_not_independent_result",rule_refs("F11") or ref("patch_fix_statement","patch_fix_version"))
             add("verify_original_article",85,"needs_proof","listing_card_not_independent_article",ref("date","changes","patch_selection"))
         elif rule_refs("F02","F03","F13"):
             add("verify_effective_execution",95,"needs_proof","announcement_or_effective_date_not_execution",rule_refs("F02","F03","F13"))

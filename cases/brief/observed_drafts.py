@@ -15,7 +15,7 @@ GROUPS={
  "complaint":("original","current_reply","other_reply"),
  "auction":("opening","result"),
  "official_story":("announced_start_date","announced_end_date","bonus_rule","reward_vehicle_mentioned","channel_promo_teaser_level","promo_code_issued"),
- "official_update":("date","changes","patch_selection"),
+ "official_update":("date","changes","patch_selection","patch_fix_statement","patch_fix_version"),
  "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_version_pair","notice_property_change","notice_activation","notice_restriction","notice_item_id","notice_description_links","notice_item_description_before","notice_item_description_after","notice_reward_container_id","notice_reward_version","notice_reward_list","notice_reward_observation","notice_reward_observation_pointer","notice_correction_reward_list","notice_correction_version_pair","notice_correction_property_change","notice_correction_activation","notice_correction_restriction","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
 }
 MAX_SENTENCES=24
@@ -159,6 +159,13 @@ def observed_dependency_map(card):
         validate_review(card)
     elif "patch_change_review" in card or any(f["section"]=="patch_selection" for f in facts):
         raise ValueError("unbound_patch_selection")
+    if kind=="official_update" and "patch_fix_review" in card:
+        from .patch_fix_review import validate_review as validate_fix_review
+        validate_fix_review(card)
+    elif "patch_fix_review" in card or any(f["section"] in ("patch_fix_statement","patch_fix_version") for f in facts):
+        raise ValueError("unbound_patch_fix_review")
+    elif kind=="official_update" and card.get("patch_change_review") and any(r["action"]=="fixed" for r in card["patch_change_review"]["candidate_rows"]) and "patch_fix_review_unavailable" not in card["missing"]:
+        raise ValueError("missing_patch_fix_review")
     if not isinstance(card.get("conflicts"),list) or not isinstance(card.get("missing"),list) or not all(isinstance(x,str) for x in card["missing"]):raise ValueError("invalid_missing_or_conflict")
     all_refs={f["ref"] for f in facts}
     for x in card["conflicts"]:
@@ -327,7 +334,7 @@ def build_observed_draft(card,dependencies):
         for f in facts:
             # Patch shortlist is a parallel research worklist. Preserve old
             # outline/draft and global N/C/H scoring exactly.
-            if f["section"] in ("patch_selection","notice_reward_observation_pointer"):continue
+            if f["section"] in ("patch_selection","patch_fix_statement","patch_fix_version","notice_reward_observation_pointer"):continue
             parsed=builder(f)
             if not parsed:unsupported+=1;continue
             chunk=[]

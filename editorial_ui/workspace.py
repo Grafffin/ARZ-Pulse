@@ -217,7 +217,7 @@ def diagnostics_html(d):
 RULE_LABELS={"A01":"Заявление о блокировке","A02":"Сверка действовавшего правила","A03":"Разница оснований","A04":"Пересмотр решения","A05":"Признание ошибки","A06":"Снятие ограничения","A07":"Изменение срока","A08":"Отдельные пункты жалобы","A09":"Противоречивые сведения","A10":"Процедурный ответ","A11":"Связанное дело","A12":"Закрытая тема без установленного ответа","A13":"Связанный инцидент","A14":"Скачок жалоб","A15":"Мера в отношении сотрудника","A16":"Компенсация"}
 READINESS_MISSING={"game_character_identity":"Подтвердить игровой идентификатор в этом деле","sanction_execution_unverified":"Фактическое исполнение не подтверждено","effective_rule_at_event_missing":"Нужна редакция правила на дату решения","repeat_or_exception_unknown":"Повторность или исключение неизвестны","resolve_current_source_conflict":"Сопоставить актуальные противоречащие источники","direct_reply_not_established":"Нет установленного прямого ответа","availability_of_post_unknown":"Доступность поста не проверена","same_measure_and_start_time_unverified":"Связь сроков с одной мерой и дата начала не подтверждены","future_review_deadline_unverified":"Срок проверки неизвестен","sanction_episode_and_execution_unverified":"Не подтверждена связь с мерой и её исполнение","correction_execution_unverified":"Исполнение исправления не подтверждено"}
 RULE_LABELS.update({"C01":"Условия аукциона","C02":"Время до закрытия","C03":"Динамика ставок","C04":"Объявленные итоги","C05":"Переторжка и отмена","C06":"Сравнение с аналогичными торгами","C07":"Максимум за период","C08":"Связанные лоты","C09":"Освобождение объектов","C10":"Альтернативная валюта","C11":"Процедурная апелляция","C12":"Передача имущества",
-"F01":"Тизер","F02":"Дорожная карта и сроки","F03":"Анонс или старт ивента","F04":"Условия участия","F05":"Изменения обновления","F06":"Сравнение версий","F07":"Аналог другого проекта","F08":"Подарок или промокод","F09":"Изменение сроков","F10":"Сверка с наблюдениями","F11":"Фактическое исправление","F12":"Сезонный прогресс","F13":"Окончание акции","F14":"Ответы разработчиков"})
+"F01":"Тизер","F02":"Дорожная карта и сроки","F03":"Анонс или старт ивента","F04":"Условия участия","F05":"Изменения обновления","F06":"Сравнение версий","F07":"Аналог другого проекта","F08":"Подарок или промокод","F09":"Изменение сроков","F10":"Сверка с наблюдениями","F11":"Заявленное исправление и проверка результата","F12":"Сезонный прогресс","F13":"Окончание акции","F14":"Ответы разработчиков"})
 READINESS_MISSING.update({
 "lot_object_id_unverified":"Нет подтверждённого ID игрового лота","round_unverified":"Не установлен раунд торгов","authority_unverified":"Нужны полномочия автора на дату сообщения","in_game_address_unverified":"Адрес объекта не подтверждён","schedule_timezone_unverified":"Не установлен точный часовой пояс","eligibility_unverified":"Условия участия неизвестны","rarity_unverified":"Редкость объекта не установлена","opening_statement_missing":"Нет исходных условий","deadline_unverified":"Точная дата закрытия не установлена","last_extension_unverified":"Не проверено продление","sequential_valid_bid_timestamps_missing":"Нет последовательности проверенных ставок","winner_game_id_unverified":"Игровой ID победителя неизвестен","ownership_not_inferred":"Передача собственности не подтверждена","explicit_result_incomplete":"Неполный текст итогов","currency_type_unspecified":"Тип валюты неизвестен","explicit_prior_round_or_cancellation_missing":"Нет связанного раунда или акта отмены","verified_comparable_final_results_missing":"Нет сопоставимых подтверждённых итогов","bounded_period_unknown":"Границы выборки неизвестны","exact_case_relation_to_distinct_lots_missing":"Нет точной связи с отдельными лотами","explicit_return_acts_missing":"Нет актов возврата","current_and_previous_property_states_missing":"Нет двух сопоставимых состояний имущества","currency_terms_and_round_unverified":"Условия альтернативной валюты и раунд не подтверждены","exact_bid_time_and_procedure_decision_missing":"Нужны точное время ставки и решение по процедуре","explicit_asset_transfer_act_missing":"Нет прямого акта передачи",
 "developer_role_unverified":"Полномочия автора не подтверждены","media_observation_unverified":"Содержание медиа не проверено","roadmap_milestone_identity_unknown":"Не установлены конкретные этапы дорожной карты","exact_deadline_timezone_unverified":"Не указаны точное время и часовой пояс","actual_event_execution_unverified":"Фактический запуск не подтверждён","exact_scope_unverified":"Точная область действия неизвестна","joint_eligibility_conditions_unverified":"Совместное выполнение условий не проверено","patchnote_individual_change_records_unavailable":"Нет отдельных утверждений патчноута","comparable_mechanic_versions_missing":"Нет сопоставимых версий механики","exact_cross_project_statement_missing":"Нет прямого заявления о связи проектов","promo_validity_platform_limit_unknown":"Срок, платформа и лимит не установлены","official_redemption_method_unknown":"Не указан точный официальный способ получения","explicit_deadline_revision_missing":"Нет прямого изменения даты","independent_matching_observations_missing":"Нет независимых сопоставимых наблюдений","versioned_patch_and_result_missing":"Нужны версия патча и результат проверки","season_points_limits_and_end_missing":"Не установлены очки, лимиты и срок","eligibility_and_no_extension_unverified":"Не подтверждены условия и отсутствие продления","full_question_answer_and_authorized_media_pointer_missing":"Нет полного вопроса, ответа и проверяемой записи","publication_date_unknown":"Дата публикации неизвестна","original_article_not_independently_checked":"Полная статья отдельно не проверена","execution_not_verified":"Фактическое внедрение не подтверждено"})
@@ -258,6 +258,8 @@ MISSING.update({"notice_explicit_correction_review":"Явное связанно
 READINESS_MISSING.update({"notice_correction_authority_and_execution_unverified":MISSING["notice_correction_authority_and_execution_unverified"],
 "notice_correction_scan_limited":MISSING["notice_correction_scan_limited"]})
 MISSING["patch_selection_unavailable"]="Метаданные отбора фрагментов патчноута недоступны"
+MISSING["patch_fix_review_unavailable"]="Метаданные заявленных исправлений недоступны"
+READINESS_MISSING["prior_patch_version_missing"]="Предыдущая версия исправления не указана"
 SECTION_LABELS["patch_selection"]="Дополнительный приоритетный фрагмент"
 SECTION_LABELS.update({"notice_announcement":"Исходный анонс","notice_correction_pointer":"Неразобранное точное уточнение"})
 ITEM_NOTICE_MISSING={
@@ -382,6 +384,19 @@ def reward_report_html(card):
         out+='<div class="fact"><p>Точный указатель, сопоставимость не установлена.</p><a href="'+e(r["url"])+'" rel="noreferrer">Проверить сообщение</a></div>'
     return out+'</section>'
 
+def patch_fix_html(card):
+    review=card.get("patch_fix_review")
+    if not review:return ""
+    out='<section class="card"><h3>Заявленные исправления · результат не проверен</h3><p class="muted">Из '+e(review["candidate_fix_count"])+' сохранённых фрагментов с формулировкой исправления выделено '+e(len(review["selected"]))+'. Ни патчноут, ни заголовок не подтверждают фактическое внедрение.</p>'
+    version=review["version_claim"]
+    if version:out+='<p class="notice">Версия из заголовка: '+e((version["before"]+" → " if version["before"] else "")+version["after"])+'. '+e("Предыдущая версия не указана." if version["before"] is None else "Совместимость и результат не проверены.")+'</p>'
+    else:out+='<p class="notice">Точная версия в известном заголовке не указана.</p>'
+    facts={f["ref"]:f for f in card["facts"]}
+    for x in review["selected"]:
+        f=facts[x["evidence_ref"]]
+        out+='<div class="fact"><p>'+e(f["attributed_text"])+'</p><a href="'+e(f["source_url"])+'" rel="noreferrer">Точная карточка</a></div>'
+    return out+'</section>'
+
 def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None,queue_action=None,case_public_references=None):
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
@@ -417,11 +432,11 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
     if card["state"]=="conflict_review":
         title="Уточнение требует редакторской сверки." if card.get("kind")=="official_notice" else "Сведения противоречат друг другу."
         out+='<div class="warning" role="alert"><strong>'+e(title)+'</strong><p>Общий вывод не установлен.</p></div>'
-    if card.get("kind")=="official_update":out+=patch_change_html(card)
+    if card.get("kind")=="official_update":out+=patch_change_html(card)+patch_fix_html(card)
     if card.get("kind")=="official_notice":
         out+=notice_correction_html(card)
         if card.get("notice_rule")!="F06":out+='<p class="muted">Отсутствие действующего уточнения не подтверждает прежние условия или их исполнение.</p>'
-    display_facts=[f for f in card["facts"] if f["section"]!="patch_selection"]
+    display_facts=[f for f in card["facts"] if f["section"] not in ("patch_selection","patch_fix_statement","patch_fix_version")]
     out+='<section class="card"><h2>Главное из источников</h2>'+''.join(_fact(f) for f in display_facts[:3])
     if len(display_facts)>3:out+='<details class="details"><summary>Остальные сведения ('+str(len(display_facts)-3)+')</summary>'+''.join(_fact(f) for f in display_facts[3:])+'</details>'
     out+='</section><section class="card"><h2>Что ещё проверить</h2><ul class="mutedlist">'+''.join('<li>'+e(MISSING.get(x,"Нужна дополнительная проверка"))+'</li>' for x in card["missing"])+'</ul>'

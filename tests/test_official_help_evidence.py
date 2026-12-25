@@ -72,7 +72,8 @@ with tempfile.TemporaryDirectory() as tmp:
    from cases.brief.dependencies import digest
    assert data['card']['digest']==digest({k:v for k,v in data['card'].items() if k!='digest'})
    assert 'publication_date_unknown' in next(x for x in data['readiness']['rules'] if x['rule']=='F05')['missing']
-   assert next(x for x in data['readiness']['rules'] if x['rule']=='F11')['state']=='blocked'
+   assert next(x for x in data['readiness']['rules'] if x['rule']=='F11')['state']=='observed_partial'
+   assert not data['card']['patch_fix_review']['implementation_verified']
    h=get(q);assert '10 000 000 000 VC$' in h and 'Изменения обновления' in h and 'Дата публикации неизвестна' in h and 'publication_date_unknown' not in h
    from editorial_ui.review import ReviewJournal
    review_key='official:123456';review_revision=rev;review_token=data['dependencies']['projection_token']

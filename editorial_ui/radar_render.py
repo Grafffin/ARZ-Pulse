@@ -157,6 +157,17 @@ def official_notice_html(data):
    out+='</ul></details>'
   out+='<p>'+e("Уточнить комплектацию, доступность и способ получения." if row["rule_id"]=="G01" else "Уточнить ответственного, сроки, условия и форму заявки.")+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a> <a class="button secondary" href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=row["case_key"],revision=row["revision"],entry="radar")))+'">Открыть расследование</a></div>'
  if not data["rows"]:out+=empty("Точных формулировок не найдено","Неполные, условные и неоднозначные фразы не классифицируются.")
+ if data.get("correction_count"):
+  out+='<h3>Явные уточнения к прежним анонсам · '+e(data["correction_count"])+' постов / '+e(data["correction_case_count"])+' дел</h3><p class="muted">Указан точный прежний пост и изменены сопоставимые поля. Это заявления источника; итог и действующие условия ещё не подтверждены. Прежняя карточка не перезаписана.</p>'
+  for row in data["correction_reviews"]:
+   old,new=row["old_url"],row["current_url"]
+   if not all(re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",x) for x in (old,new)):continue
+   out+='<div class="fact"><strong>'+e("Уточнение срока или условий акции" if row["rule_id"]=="I01" else "Уточнение параметров автомобиля")+'</strong>'
+   for v in row["changed_fields"]:
+    k=v["field"]
+    out+='<p>'+e(NOTICE_FIELDS[k])+': '+e(_notice_value(k,v["previous_value"]))+' → '+e(_notice_value(k,v["current_value"]))+'</p>'
+   out+='<a href="'+e(old)+'" rel="noreferrer">Прежний пост</a> · <a href="'+e(new)+'" rel="noreferrer">Уточнение</a></div>'
+ if data.get("correction_lookup_limited"):out+='<p class="warning">Достигнут предел проверки уточнений.</p>'
  if data.get("unresolved_count"):
   out+='<h3>Неоднозначные упоминания · '+e(data["unresolved_count"])+'</h3><p class="muted">Слова совпали, но структура или смысл не установлены. Это только указатели для проверки.</p>'
   for row in data["unresolved"]:

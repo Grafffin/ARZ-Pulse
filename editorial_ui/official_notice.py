@@ -147,7 +147,7 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
         raise ValueError("bounded_official_notice")
     result = dict(schema="official_notice_preview.v1", as_of=now, window_seconds=WINDOW,
                   available=False, reason="official_source_unavailable",
-                  rows=[], unresolved=[], unresolved_count=None, examined=0, matched=None, scan_limited=False,
+                  rows=[], unresolved=[], unresolved_count=None, correction_reviews=[],correction_count=None,correction_case_count=None,correction_lookup_limited=False, examined=0, matched=None, scan_limited=False,
                   sample_complete=False, diagnostics={}, publication_ready=False,
                   production_enabled=False, main_stream_writes=0)
     peer,proof_kind,reason=current_source(app,c,now)
@@ -168,6 +168,8 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
     matched_rules=collections.Counter()
     missing_fields=collections.Counter()
     eligible_texts=0
+    correction_lookups=0
+    from .official_notice_corrections import HEADER,inspect_correction
     for mid, ts, body, rev, deleted, edit in rows[:limit]:
         result["examined"] += 1
         if type(mid) is not int or not 1 <= mid <= 2**31-1 or type(ts) is not int or not now-WINDOW < ts <= now:
@@ -188,6 +190,19 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
             counts["unsupported_or_truncated_text"]+=1
             continue
         eligible_texts+=1
+        # The internal admission path already uses exact source links and
+        # does not need the correction detail scan until basis integration.
+        if not include_internal_candidates and HEADER.fullmatch(body.strip(" \t\r\n").splitlines()[0]):
+            if correction_lookups>=12:
+                result["correction_lookup_limited"]=True
+                counts["correction_lookup_limit"]+=1
+            else:
+                correction_lookups+=1
+                item,why=inspect_correction(app,c,now,peer,mid,ts,rev,body,servers)
+                counts[why]+=1
+                if item:result["correction_reviews"].append(item)
+            # Do not mistake the correction post for a new direct event.
+            continue
         match = parse_notice(body, servers)
         if not match:
             counts["unsupported_or_no_explicit_statement"] += 1
@@ -206,6 +221,9 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
     result["eligible_current_texts"]=eligible_texts
     result["matched_rules"]=dict(sorted(matched_rules.items()))
     result["missing_field_counts"]=dict(sorted(missing_fields.items()))
+    result["correction_count"]=len(result["correction_reviews"]) if not include_internal_candidates else None
+    result["correction_case_count"]=len({x["case_key"] for x in result["correction_reviews"]}) if not include_internal_candidates else None
+    result["correction_reviews"].sort(key=lambda row:(-row["current_source_date"],row["current_url"]))
     result["diagnostics"] = dict(sorted(counts.items()))
     result["unresolved"].sort(key=lambda row:(-row["source_date"],row["url"]))
     result["unresolved_count"]=len(result["unresolved"])
@@ -242,11 +260,11 @@ def aggregate_notice_preview(data):
     """No titles, pointers, peer IDs or rows in analytics; unknown != zero."""
     if not data or data.get("schema")!="official_notice_preview.v1" or not data.get("available"):
         return dict(available=False,reason=data.get("reason") if data else "local_read_unavailable",
-                    eligible_current_texts=None,matched=None,unresolved=None,
+                    eligible_current_texts=None,matched=None,unresolved=None,correction_review_count=None,correction_case_count=None,correction_lookup_limited=None,
                     matched_ratio=None,confirmed_events=None,coverage_complete=False)
     n=data["eligible_current_texts"]
     return dict(available=True,reason=None,window_seconds=data["window_seconds"],
                 eligible_current_texts=n,examined=data["examined"],matched=data["matched"],
-                unresolved=data["unresolved_count"],matched_ratio=data["matched"]/n if n else None,
+                unresolved=data["unresolved_count"],correction_review_count=data["correction_count"],correction_case_count=data["correction_case_count"],correction_lookup_limited=data["correction_lookup_limited"],matched_ratio=data["matched"]/n if n else None,
                 matched_rules=data["matched_rules"],missing_field_counts=data["missing_field_counts"],
                 bounded_scan=data["scan_limited"],confirmed_events=None,coverage_complete=False)

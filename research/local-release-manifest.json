@@ -284,8 +284,8 @@
     },
     {
       "path": "editorial_ui/observed_analytics.py",
-      "bytes": 18573,
-      "sha256": "31156f1f25c88204340438d292b208f34f8889fdf35a01ef5fc2a3c78375578e"
+      "bytes": 19006,
+      "sha256": "b6a941a1625d0d86786b94925df1337c4b8475d031abd5b41fd2d130f0342370"
     },
     {
       "path": "editorial_ui/observed_research_render.py",
@@ -294,13 +294,18 @@
     },
     {
       "path": "editorial_ui/official_notice.py",
-      "bytes": 14559,
-      "sha256": "45fdae0fc35df122bf38405f98ce5715d7e95074886278c45cf7eb1481ca9174"
+      "bytes": 16094,
+      "sha256": "78ecb5201b4cc0e4d467cc7cb9baaf0dfae8a89d59cff2335cecc52948408d81"
     },
     {
       "path": "editorial_ui/official_notice_context.py",
       "bytes": 3973,
       "sha256": "1b53f4ae4ed42c50ef22038fcae060411ccd56771ef81c9f4ad79a98ceec7632"
+    },
+    {
+      "path": "editorial_ui/official_notice_corrections.py",
+      "bytes": 2503,
+      "sha256": "82df1e677368c519af0093261371a2dce710f5883952ad56da5872007fe96a94"
     },
     {
       "path": "editorial_ui/official_notice_shelf.py",
@@ -329,8 +334,8 @@
     },
     {
       "path": "editorial_ui/radar_render.py",
-      "bytes": 25074,
-      "sha256": "315eeedd87462712c7e521be717b3afc26b3d04a9e4d8019a35f0cec5bcf4f39"
+      "bytes": 26480,
+      "sha256": "cdbc49cf4d8e8829cb584f7fdb3d6357ae8498e31ca3ae6be82157589e5bb91c"
     },
     {
       "path": "editorial_ui/radar_source_health.py",

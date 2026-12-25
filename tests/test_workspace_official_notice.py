@@ -149,6 +149,54 @@ class OfficialNotice(unittest.TestCase):
             row=next(x for x in d["rows"] if x["url"].endswith("/3"))
             self.assertEqual(row["form_context"]["local_state"],"local_read_unavailable")
             self.assertNotIn("PRIVATE_DB_ERROR",repr(d))
+    def test_explicit_correction_deadline_exact_old_scope(self):
+        old=PROMO+"\nДедлайн: 2026-12-26 20:00 UTC+04:00"
+        new=PROMO+"\nДедлайн: 2026-12-27 20:00 UTC+04:00"
+        with self.m.db() as c:
+            F["message"](c,PEER,10,self.now-100,old)
+            F["message"](c,PEER,11,self.now,"Исправление к сообщению: https://t.me/arizona_rpcom/10\n"+new)
+        d=self.read();self.assertEqual(d["correction_count"],1)
+        r=d["correction_reviews"][0]
+        self.assertEqual(r["old_url"],"https://t.me/arizona_rpcom/10")
+        self.assertEqual(r["current_url"],"https://t.me/arizona_rpcom/11")
+        self.assertEqual(r["changed_fields"][0]["field"],"deadline")
+        self.assertEqual(r["changed_fields"][0]["current_value"]["utc"]-r["changed_fields"][0]["previous_value"]["utc"],86400)
+        self.assertFalse(r["authority_verified"]);self.assertFalse(r["correction_verified"]);self.assertFalse(r["old_case_projection_changed"])
+        self.assertNotIn(new,repr(d));self.assertNotIn(old,repr(d))
+        self.assertIn("Явные уточнения",official_notice_html(d))
+        self.assertNotIn("https://t.me/arizona_rpcom/11",{x["url"] for x in d["rows"]})
+    def test_correction_abstains_on_wrong_scope_order_or_unknown(self):
+        old=PROMO+"\nДедлайн: 2026-12-26 20:00 UTC+04:00"
+        header="Исправление к сообщению: https://t.me/arizona_rpcom/10\n"
+        with self.m.db() as c:
+            F["message"](c,PEER,10,self.now-100,old)
+            F["message"](c,PEER,11,self.now,header+old.replace("Drake","Mesa").replace("12-26","12-27"))
+            F["message"](c,PEER,12,self.now,header+old.replace("20:00 UTC+04:00","16:00 UTC+00:00"))
+            F["message"](c,PEER,13,self.now,header.replace("/10","/900")+old)
+            F["message"](c,PEER,14,self.now,"Возможно "+header+old)
+            F["message"](c,PEER,15,self.now-200,header+old.replace("12-26","12-27"))
+        d=self.read();self.assertEqual(d["correction_count"],0)
+        self.assertEqual(d["diagnostics"]["different_or_unestablished_subject"],1)
+        self.assertEqual(d["diagnostics"]["no_comparable_changed_field"],1)
+        self.assertEqual(d["diagnostics"]["target_unavailable"],1);self.assertEqual(d["diagnostics"]["target_not_earlier"],1)
+        with self.m.db() as c:
+            F["message"](c,PEER,16,self.now,header+old.replace("12-26","12-27"))
+            c.execute("UPDATE message_lifecycle SET deleted=1 WHERE chat=? AND id=10",(PEER,))
+        self.assertEqual(self.read()["correction_count"],0)
+    def test_correction_cap_and_exact_statement_not_new_case(self):
+        with self.m.db() as c:
+            F["message"](c,PEER,10,self.now-100,PROMO+"\nДедлайн: 2026-12-26 20:00 UTC+04:00")
+            for mid in range(20,35):
+                F["message"](c,PEER,mid,self.now,"Уточнение к публикации: https://t.me/arizona_rpcom/10\n"+PROMO+"\nДедлайн: 2026-12-27 20:00 UTC+04:00")
+        d=self.read();self.assertEqual(d["correction_count"],12);self.assertTrue(d["correction_lookup_limited"])
+        self.assertEqual(d["diagnostics"]["correction_lookup_limit"],3);self.assertEqual(d["matched"],3)
+    def test_correction_not_compare_target_edited_after_statement(self):
+        old=PROMO+"\nДедлайн: 2026-12-26 20:00 UTC+04:00"
+        with self.m.db() as c:
+            F["message"](c,PEER,10,self.now-100,old,rev=2,edit=self.now-1)
+            F["message"](c,PEER,11,self.now,"Исправление к сообщению: https://t.me/arizona_rpcom/10\n"+old.replace("12-26","12-27"))
+        d=self.read();self.assertEqual(d["correction_count"],0)
+        self.assertEqual(d["diagnostics"]["target_edited_after_correction"],1)
     def test_exact_pointers_no_proven_event(self):
         d=self.read();self.assertTrue(d["available"])
         by={x["rule_id"]:x for x in d["rows"]}

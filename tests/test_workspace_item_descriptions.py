@@ -70,7 +70,8 @@ class ItemDescriptions(unittest.TestCase):
         self.assertEqual(c["state"],"conflict_review");self.assertEqual(len(c["conflicts"]),1)
         self.assertEqual(c["conflicts"][0]["kind"],"item_description_comparison_disagrees")
         self.assertEqual(len(c["conflicts"][0]["refs"]),3)
-        self.assertEqual({x["rule"] for x in b["readiness"]["rules"]},{"G03"})
+        self.assertEqual({x["rule"] for x in b["readiness"]["rules"]},{"G03","F10"})
+        f10=next(x for x in b["readiness"]["rules"] if x["rule"]=="F10");self.assertEqual(f10["state"],"conflict_review");self.assertEqual(f10["evidence_refs"],c["conflicts"][0]["refs"]);self.assertFalse(f10["publication_ready"])
         self.assertEqual(build_observed_draft(c,b["dependencies"])["sentences"],[])
         task=b["plan"]["tasks"][0];self.assertEqual(task["operation"],"review_item_description_conflict")
         self.assertEqual(len(task["source_urls"]),3);self.assertFalse(task["external_execution_allowed"])
@@ -177,7 +178,7 @@ class ItemDescriptions(unittest.TestCase):
         try:
             with patch.dict(os.environ,{"ARZPULSE_EDITORIAL_WORKSPACE":"local-db-fixture-v1","ARZPULSE_OBSERVED_QUEUE_PREVIEW":"local-db-fixture-v1"}):
                 data=json.loads(get(direct+"&format=json"));self.assertEqual(data["draft"]["state"],"blocked")
-                html=get(direct);self.assertIn("Сравнение двух описаний",html);self.assertIn("расходятся с заявленными числами",html)
+                html=get(direct);self.assertIn("Сравнение двух описаний",html);self.assertIn("расходятся с заявленными числами",html);self.assertIn("Что заявлено",html);self.assertIn("Что сообщено в сопоставимых текстах",html);self.assertIn("Открытый вопрос",html)
                 self.assertIn("https://t.me/arizona_rpcom/8",html);self.assertIn("https://t.me/arizona_rpcom/9",html)
                 self.assertIn("Сопоставить заявленное изменение",html)
                 self.assertIn("Описание до",get("/editorial-workspace-v1?section=radar"))

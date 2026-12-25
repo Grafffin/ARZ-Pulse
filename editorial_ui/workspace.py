@@ -287,6 +287,8 @@ FIX_MISSING={"notice_f11_independent_proof_missing":"Нужна независи
 "fix_test_scan_limited":"Охват связанных отчётов ограничен",
 "fix_reported_reproduction_unresolved":"В сопоставимом по формулировке отчёте сообщено о воспроизведении ошибки"}
 MISSING.update(FIX_MISSING);READINESS_MISSING.update(FIX_MISSING)
+READINESS_MISSING.update({"f10_independent_matching_observations_missing":"Нужны независимые сопоставимые наблюдения","f10_actual_state_unverified":"Фактическое состояние игры не проверено","f10_scope_unverified":"Применимость заявленных условий ещё не подтверждена"})
+
 SECTION_LABELS.update({"notice_fix_versions":"Заявленные версии исправления","notice_fix_scenario":"Сценарий","notice_fix_problem":"Описанная ошибка","notice_fix_test":"Сообщение о проверке","notice_fix_test_pointer":"Указатель на отчёт о проверке"})
 
 REWARD_MISSING={"notice_g04_independent_proof_missing":"Нужна независимая сверка списка",
@@ -420,6 +422,18 @@ def notice_fix_test_html(card):
     for r in review["unresolved"]:out+='<div class="fact"><p>Точный указатель, условия несопоставимы или неизвестны.</p><a href="'+e(r["url"])+'" rel="noreferrer">Проверить отчёт</a></div>'
     return out+'</section>'
 
+def statement_discrepancy_html(card):
+    kinds={"item_description_comparison_disagrees","fix_reported_reproduction_unresolved"}
+    refs={r for x in card.get("conflicts",[]) if x["kind"] in kinds for r in x["refs"]}
+    if not refs:return ""
+    left=[f for f in card["facts"] if f["ref"] in refs and not f["section"].startswith(("notice_item_description_","notice_fix_test"))]
+    right=[f for f in card["facts"] if f["ref"] in refs and f["section"].startswith(("notice_item_description_","notice_fix_test"))]
+    if not left or not right:return ""
+    out='<section class="card"><h3>Сопоставление заявленных сведений · F10</h3><p class="warning">Различие требует проверки. Независимость, применимость и фактическое состояние игры не установлены.</p><div class="more-grid"><div><strong>Что заявлено</strong>'
+    out+=''.join(_fact(f) for f in left)
+    out+='</div><div><strong>Что сообщено в сопоставимых текстах</strong>'+''.join(_fact(f) for f in right)+'</div></div><p class="muted">Открытый вопрос: воспроизводится ли расхождение в той же версии и при тех же игровых условиях?</p></section>'
+    return out
+
 def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None,queue_action=None,case_public_references=None):
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
@@ -454,8 +468,9 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
             if parsed and parsed[0]=="property_change":
                 out+='<section class="card"><h3>Практический сценарий проверки</h3><p>'+e(practical_question(parsed[1]))+'</p><p class="muted">Это вопрос для проверки, не подтверждённая механика или совет игроку.</p></section>'
     if card["state"]=="conflict_review":
-        title="Уточнение требует редакторской сверки." if card.get("kind")=="official_notice" else "Сведения противоречат друг другу."
+        title="Сопоставимые заявления расходятся." if any(x["kind"] in ("item_description_comparison_disagrees","fix_reported_reproduction_unresolved") for x in card["conflicts"]) else "Уточнение требует редакторской сверки." if card.get("kind")=="official_notice" else "Сведения противоречат друг другу."
         out+='<div class="warning" role="alert"><strong>'+e(title)+'</strong><p>Общий вывод не установлен.</p></div>'
+    out+=statement_discrepancy_html(card)
     if card.get("kind")=="official_update":out+=patch_change_html(card)+patch_fix_html(card)
     if card.get("kind")=="official_notice":
         out+=notice_correction_html(card)

@@ -84,8 +84,8 @@
     },
     {
       "path": "cases/brief/official_notice.py",
-      "bytes": 11408,
-      "sha256": "67db8b2ce7882840732529d75bf7b9e2e52fe6ceff980e2abfd10fc82a5a90b1"
+      "bytes": 11947,
+      "sha256": "13df7bfe4c26bc2960aa902af81fe04dcb92fceec335c6f4653cd99cee87bd1c"
     },
     {
       "path": "cases/brief/official_notice_review.py",
@@ -464,8 +464,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 67466,
-      "sha256": "9e2e0f0b2d4557daf6193a8c42d5eeb250c802036aa9e783820e138a213a6dbc"
+      "bytes": 69453,
+      "sha256": "c7fbaf44311de81a897db82337fe73ee8e600f270f6a8da62c37998d8108e88c"
     },
     {
       "path": "events/__init__.py",

@@ -62,11 +62,12 @@ class FixNoticeTests(unittest.TestCase):
         self.add();self.public(REPORT.replace("ошибки: 0","ошибки: 1"))
         b=self.read();c=b["card"];r=c["notice_fix_review"];self.assertEqual(r["state"],"reported_reproduction_after_fix_claim")
         self.assertEqual(c["state"],"conflict_review");self.assertFalse(r["implementation_verified"])
+        f10=next(x for x in b["readiness"]["rules"] if x["rule"]=="F10");self.assertEqual(f10["state"],"conflict_review");self.assertEqual(f10["evidence_refs"],c["conflicts"][0]["refs"]);self.assertIn("f10_independent_matching_observations_missing",f10["missing"])
         self.assertEqual(build_observed_draft(c,b["dependencies"])["sentences"],[])
         task=b["plan"]["tasks"][0];self.assertEqual(task["operation"],"review_fix_reported_reproduction");self.assertEqual(len(task["source_urls"]),2)
         self.assertFalse(task["external_execution_allowed"])
         with self.m.db() as conn:conn.execute("UPDATE messages SET text=? WHERE chat=? AND id=10",(BODY.replace("заявлено об исправлении","анонсировано исправление"),PEER))
-        b=self.read();self.assertEqual(b["card"]["notice_fix_review"]["state"],"reported_tests");self.assertEqual(b["card"]["state"],"research_only")
+        b=self.read();self.assertEqual(b["card"]["notice_fix_review"]["state"],"reported_tests");self.assertEqual(b["card"]["state"],"research_only");self.assertNotIn("F10",{x["rule"] for x in b["readiness"]["rules"]})
     def test_wrong_version_scenario_prior_edit_pointer_only(self):
         self.add();self.public(REPORT.replace("Версия: 1.1","Версия: 1.0"))
         r=self.read()["card"]["notice_fix_review"];self.assertEqual(r["rows"],[]);self.assertEqual(r["unresolved"][0]["reason"],"test_conditions_mismatch")
@@ -120,7 +121,7 @@ class FixNoticeTests(unittest.TestCase):
         try:
             with patch.dict(os.environ,{"ARZPULSE_EDITORIAL_WORKSPACE":"local-db-fixture-v1","ARZPULSE_OBSERVED_QUEUE_PREVIEW":"local-db-fixture-v1"}):
                 data=json.loads(get(direct+"&format=json"));self.assertEqual(data["draft"]["state"],"blocked")
-                html=get(direct);self.assertIn("Отчёты о проверке исправления",html);self.assertIn("Сообщено о воспроизведении",html)
+                html=get(direct);self.assertIn("Отчёты о проверке исправления",html);self.assertIn("Сообщено о воспроизведении",html);self.assertIn("Сопоставление заявленных сведений · F10",html);self.assertIn("Открытый вопрос",html)
                 self.assertIn("https://t.me/fixture_fix_blog/1",html);self.assertIn("Сверить заявление об исправлении",html)
                 self.assertIn("Заявленное исправление",get("/editorial-workspace-v1?section=radar"))
                 self.assertIn("Заявленное исправление",get("/editorial-workspace-v1?section=selection"))

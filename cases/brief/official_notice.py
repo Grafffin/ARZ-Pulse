@@ -142,6 +142,12 @@ def read_notice_card(app,c,key,revision,now,*,correction_index=None):
 def notice_readiness(card):
     refs=[f["ref"] for f in card["facts"] if not f["section"].startswith("notice_correction_")]
     rules=[_rule(card["notice_rule"],refs,card["missing"],"conflict_review" if card["conflicts"] else "observed_partial")]
+    # F10 is a cross-cutting investigation lens, not a second event or job.
+    # An attributed discrepancy is not verified implementation evidence.
+    discrepancy=[x for x in card["conflicts"] if x["kind"] in ("item_description_comparison_disagrees","fix_reported_reproduction_unresolved")]
+    if discrepancy:
+        refs=sorted({r for x in discrepancy for r in x["refs"]})
+        rules.append(_rule("F10",refs,["f10_independent_matching_observations_missing","f10_actual_state_unverified","f10_scope_unverified"],"conflict_review"))
     correction_conflicts=[x for x in card["conflicts"] if x["kind"].startswith("notice_")]
     if correction_conflicts:
         refs=sorted({r for x in correction_conflicts for r in x["refs"]})

@@ -4,7 +4,7 @@ from cases.brief.dependencies import dependency_map
 from cases.brief.observed_drafts import observed_dependency_map,build_observed_draft
 from .workspace import visible_rows,identify
 from urllib.parse import urlsplit,parse_qs
-import re
+import re,sqlite3
 def read_workspace(app,c,params,now):
     if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0]!=1:raise ValueError("read_only_snapshot")
     if params.get("section") in ("investigations","analytics"):
@@ -23,7 +23,7 @@ def read_workspace(app,c,params,now):
         from .forum_worklist import read_forum_worklist
         return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=None,forum_worklist=read_forum_worklist(app,c,now),draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None)
     desk=app.editorial_newsdesk_read(c,now)
-    card=None;deps=None;readiness=None;presentation=None;draft=None;draft_error=None;selected=None;observed_context=None;research_plan=None;plan_error=None
+    card=None;deps=None;readiness=None;presentation=None;draft=None;draft_error=None;selected=None;observed_context=None;research_plan=None;plan_error=None;case_public_references=None
     # Current story revision is its exact review token, not a guessed integer.
     # This is local projection metadata only. The original href remains intact.
     for _,row in visible_rows(desk,params):
@@ -108,6 +108,10 @@ def read_workspace(app,c,params,now):
         from cases.research.observed_plan import build_plan
         try:research_plan=build_plan(card,deps,readiness,observed_context)
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError):plan_error="source_projection_invalid"
+    if card is not None and deps is not None:
+        from cases.brief.observed_public_references import read_case_public_references
+        try:case_public_references=read_case_public_references(app,c,card,deps,now)
+        except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):case_public_references=dict(schema="case_public_reference_context.v1",state="local_read_unavailable",rows=[],matching_messages=None,publication_ready=False)
     sources=[]
     for sid,enabled,status,last_success,failures in c.execute("SELECT id,enabled,status,last_success,failures FROM external_sources ORDER BY id LIMIT 500"):
         state="Отключён" if not enabled else "Ошибка сбора" if failures else "Ещё нет подтверждённого чтения" if not last_success else "Последняя проверка сохранена"
@@ -116,4 +120,4 @@ def read_workspace(app,c,params,now):
     if params.get("section")=="sources":
         coverage=app.forum_coverage_matrix(c,now);queue=app.forum_queue_dashboard(c,now)
         diagnostics=dict(coverage=coverage,queue=queue.get("states",{}),auction=queue.get("auction_states",{}))
-    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,presentation=presentation,sources=sources,diagnostics=diagnostics,intake=None,forum_worklist=None,draft=draft,draft_error=draft_error,observed_context=observed_context,research_plan=research_plan,plan_error=plan_error)
+    return dict(desk=desk,card=card,dependencies=deps,readiness=readiness,presentation=presentation,sources=sources,diagnostics=diagnostics,intake=None,forum_worklist=None,draft=draft,draft_error=draft_error,observed_context=observed_context,research_plan=research_plan,plan_error=plan_error,case_public_references=case_public_references)

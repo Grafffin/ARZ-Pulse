@@ -1,0 +1,17 @@
+{
+  "mode": "synthetic_local_sqlite_current_card",
+  "sources": 128,
+  "stored_posts": 5120,
+  "inspected": 4000,
+  "exact_messages": 256,
+  "thread_only_messages": 128,
+  "matched_channels": 128,
+  "displayed": 20,
+  "baseline_card_median_ms": 11.761,
+  "card_with_citations_median_ms": 22.771,
+  "card_with_citations_max_ms": 24.143,
+  "peak_python_bytes": 231044,
+  "unchanged_projection_plan_draft": true,
+  "external_calls": 0,
+  "real_vps_measurement": false
+}

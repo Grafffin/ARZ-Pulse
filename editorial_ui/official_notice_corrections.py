@@ -87,6 +87,7 @@ class NoticeCorrectionIndex:
         self.reviews=collections.defaultdict(list)
         self.unresolved=collections.defaultdict(list)
         self.lookups=0
+        self.item_differences={}
 
     def _scan(self):
         from cases.brief.observed import _require_snapshot
@@ -113,6 +114,8 @@ class NoticeCorrectionIndex:
             FROM recent m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
             ORDER BY m.id DESC""",(self.peer,MAX_SCAN+1)).fetchall()
         self.scan_limited=len(rows)>MAX_SCAN
+        from .notice_item_differences import find_differences
+        self.item_differences=find_differences(self.app,self.peer,self.now,rows[:MAX_SCAN],limited=self.scan_limited)
         self.coverage_floor=rows[MAX_SCAN-1][0] if self.scan_limited else None
         groups=collections.defaultdict(list)
         native_corrections={}
@@ -237,6 +240,12 @@ class NoticeCorrectionIndex:
         by={}
         for row in rows:by.setdefault(row["case_key"],row)
         return list(by.values())
+
+    def difference_for_case(self,key,revision=None):
+        self._scan()
+        data=self.item_differences.get(key)
+        if not data or revision is not None and (type(revision) is not int or data["observations"][1]["revision"]!=revision):return None
+        return data
 
     def for_case(self,key,old):
         self._scan()

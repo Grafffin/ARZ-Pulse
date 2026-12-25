@@ -17,7 +17,7 @@ OPERATIONS=frozenset(("review_patch_selected_changes","review_item_description_c
     "verify_latest_deadline","verify_lot_and_round","verify_patch_implementation","verify_original_article",
     "verify_effective_execution","verify_conditions","review_video_pointer","verify_notice_availability","verify_notice_acquisition",
     "verify_notice_specification","verify_notice_scope","verify_notice_authority","verify_notice_form",
-    "verify_item_versions","verify_item_property","verify_item_conditions","verify_item_scenario"))
+    "verify_item_versions","verify_item_property","verify_item_conditions","verify_item_scenario","verify_item_official_comment"))
 REVALIDATE="revalidate_case_projection"
 EXECUTABLE=frozenset((REVALIDATE,"review_local_mechanic_context"))
 STATES=("queued","running","retry","done","blocked","superseded")

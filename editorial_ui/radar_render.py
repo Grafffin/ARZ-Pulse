@@ -137,6 +137,11 @@ def official_notice_html(data):
  for row in data["rows"]:
   url=row["url"]
   if not re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",url):continue
+  if row["rule_id"]=="F06":
+   from .notice_item_descriptions import measurement_value
+   old,new=row["item_difference_review"]["observations"]
+   out+='<div class="fact"><strong>Расхождение описаний в одной версии · '+e(new["label"])+'</strong><p>Сервер '+e(new["server"])+' · версия '+e(new["version"])+'</p><p>'+e(measurement_value(old["property"]))+' → '+e(measurement_value(new["property"]))+'</p><p class="muted">Два текста одного источника. Факт игрового изменения и наличие анонса не установлены.</p><a href="'+e(old["url"])+'" rel="noreferrer">Описание до</a> · <a href="'+e(new["url"])+'" rel="noreferrer">Описание после</a> · <a class="button secondary" href="'+e("/editorial-workspace-v1?"+urlencode(dict(id=row["case_key"],revision=row["revision"],entry="radar")))+'">Открыть расследование</a></div>'
+   continue
   label={"G01":"Новый автомобиль","I01":"Локальная акция","G03":"Изменение свойства предмета"}[row["rule_id"]]
   out+='<div class="fact"><div class="row"><strong>'+e(label)+' · '+e(row["label"])+'</strong><small>Ревизия '+e(row["revision"])+'</small></div><p class="muted">'+e("Указан сервер: "+row["server"] if row["server"] else "Сервер не указан")+'</p>'
   for key,field in row.get("reported_fields",{}).items():

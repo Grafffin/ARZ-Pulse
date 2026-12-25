@@ -219,6 +219,11 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
             # Do not mistake the correction post for a new direct event.
             continue
         match = parse_notice(body, servers)
+        if not match and "описание предмета" in body:
+            from .notice_item_descriptions import parse_description
+            if parse_description(body,servers):
+                counts["item_description_observation"]+=1
+                continue
         if not match:
             counts["unsupported_or_no_explicit_statement"] += 1
             topics=unresolved_topics(body,server_pattern)
@@ -231,6 +236,16 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
         missing_fields.update(match["rule_id"]+":"+field for field in match["missing"])
         result["rows"].append(dict(match, case_key=notice_key(peer,mid), url=url, source_date=ts, revision=rev,
                                   edit_date=edit or None, source_proof=proof_kind))
+    from .notice_item_differences import find_differences,fresh_representatives
+    diffs=find_differences(app,peer,now,rows[:limit],limited=len(rows)>limit)
+    for key,review in fresh_representatives(diffs,now):
+        old,new=review["observations"]
+        matched_rules["F06"]+=1
+        counts["same_version_description_difference"]+=1
+        result["rows"].append(dict(rule_id="F06",label=new["label"],server=new["server"],statement_kind="same_version_description_difference",
+            statement_line=None,reported_fields={},missing=[],needs_verification=[],verified=False,authorship_verified=False,
+            independent_confirmation=False,publication_ready=False,case_key=key,url=new["url"],source_date=new["source_date"],
+            revision=new["revision"],edit_date=new["edit_date"],source_proof=proof_kind,item_difference_review=review))
     result["rows"].sort(key=lambda row:(-row["source_date"],row["url"]))
     result["matched"] = len(result["rows"])
     result["eligible_current_texts"]=eligible_texts

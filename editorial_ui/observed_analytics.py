@@ -59,7 +59,7 @@ def html(report):
             out+='<div class="row">'+_number("Актуальных текстов",notice["eligible_current_texts"])+_number("Точных формулировок",notice["matched"])+_number("Неоднозначных",notice["unresolved"])+'</div>'
             out+='<p class="muted">Доля точных формулировок среди проверенных текстов: '+e(_pct(notice["matched_ratio"]))+'. Это не точность распознавания событий и не оценка охвата.</p>'
             if notice["bounded_scan"]:out+='<p class="warning">Достигнут предел выборки.</p>'
-            out+=_rows(notice["matched_rules"],{"G01":"Новые автомобили","I01":"Локальные акции","G03":"Изменения свойств предметов"})
+            out+=_rows(notice["matched_rules"],{"G01":"Новые автомобили","I01":"Локальные акции","G03":"Изменения свойств предметов","F06":"Расхождения описаний в одной версии"})
             out+='<p>Сопоставимых явных уточнений: '+e(_value(notice.get("correction_review_count")))+' постов / '+e(_value(notice.get("correction_case_count")))+' дел. Истинность изменений не установлена.</p>'
             if notice.get("correction_lookup_limited"):out+='<p class="warning">Достигнут предел проверки уточнений.</p>' 
         out+='<a class="button secondary" href="/editorial-workspace-v1?section=radar">Открыть анонсы</a></section>'

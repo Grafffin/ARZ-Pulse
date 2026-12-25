@@ -68,7 +68,11 @@ def read_notice_card(app,c,key,revision,now,*,correction_index=None):
     peer=index.peer
     if index.reason:return None
     observation=_read_notice_observation(app,c,key,revision,now,peer)
-    if not observation:return None
+    if not observation:
+        review=index.difference_for_case(key,revision)
+        if review is None:return None
+        from .item_difference_review import build_card
+        return build_card(key,review,now)
     parsed=observation["parsed"];url=observation["url"];rev=observation["revision"]
     token=observation["source_token"];ts=observation["source_date"];edit=observation["edit_date"]
     date=dt.datetime.fromtimestamp(ts,dt.timezone.utc).isoformat()

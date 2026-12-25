@@ -274,6 +274,9 @@ ITEM_NOTICE_MISSING={
 MISSING.update(ITEM_NOTICE_MISSING)
 READINESS_MISSING.update(ITEM_NOTICE_MISSING)
 RULE_LABELS["G03"]="Изменение свойства предмета"
+MISSING.update({"item_same_version_independent_observations_missing":"Нужны независимые сравнимые наблюдения в той же версии","item_official_comment_missing":"Не найден официальный комментарий к расхождению","item_unannounced_status_unknown":"Не установлено, было ли изменение анонсировано"})
+READINESS_MISSING.update({k:MISSING[k] for k in ("item_same_version_independent_observations_missing","item_official_comment_missing","item_unannounced_status_unknown")})
+
 SECTION_LABELS.update({"notice_version_pair":"Заявленные версии","notice_property_change":"Заявленное изменение свойства","notice_activation":"Условия активации","notice_restriction":"Ограничение","notice_correction_property_change":"Связанное уточнение свойства","notice_item_id":"Указанный ID игрового предмета","notice_description_links":"Точные описания до и после","notice_item_description_before":"Сохранённое описание до","notice_item_description_after":"Сохранённое описание после"})
 
 def notice_correction_html(card):
@@ -349,6 +352,14 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
     out='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(presentation.get("headline",LABEL.get(card["kind"],"История")))+'</h2><p class="muted">Только датированные, текущие наблюдения. Итог и фактическое исполнение отдельно.</p></div>'
+    if card.get("kind")=="official_notice" and card.get("notice_rule")=="F06":
+        from .notice_item_descriptions import measurement_value
+        difference=card["notice_item_difference_review"];old,new=difference["observations"]
+        out+='<section class="card"><h3>Два описания в одной версии</h3><p class="notice">Указанные значения различаются при одинаковом игровом ID, версии, сервере и условиях.</p><p class="muted">Оба текста одного источника. Не установлено, менялось ли свойство в игре или было ли это анонсировано.</p>'
+        for row in (old,new):
+            out+='<div class="fact"><strong>'+e("До" if row["role"]=="before" else "После")+' · '+e(row["version"])+'</strong><p>'+e(measurement_value(row["property"]))+'</p><a href="'+e(row["url"])+'" rel="noreferrer">Точное описание</a> · ревизия '+e(row["revision"])+'</div>'
+        if difference["scan_limited"]:out+='<p class="muted">Охват сохранённых описаний ограничен.</p>'
+        out+='</section>'
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="G03":
         out+=item_description_html(card)
         from .notice_item_change import parse_field,practical_question
@@ -365,7 +376,7 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
     if card.get("kind")=="official_update":out+=patch_change_html(card)
     if card.get("kind")=="official_notice":
         out+=notice_correction_html(card)
-        out+='<p class="muted">Отсутствие действующего уточнения не подтверждает прежние условия или их исполнение.</p>'
+        if card.get("notice_rule")!="F06":out+='<p class="muted">Отсутствие действующего уточнения не подтверждает прежние условия или их исполнение.</p>'
     display_facts=[f for f in card["facts"] if f["section"]!="patch_selection"]
     out+='<section class="card"><h2>Главное из источников</h2>'+''.join(_fact(f) for f in display_facts[:3])
     if len(display_facts)>3:out+='<details class="details"><summary>Остальные сведения ('+str(len(display_facts)-3)+')</summary>'+''.join(_fact(f) for f in display_facts[3:])+'</details>'

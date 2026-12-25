@@ -97,6 +97,11 @@ def build_plan(card,deps,readiness=None,context=None):
             if card["notice_rule"]=="G01":
                 for op,priority in (("verify_notice_availability",95),("verify_notice_acquisition",90),("verify_notice_specification",85),("verify_notice_scope",80)):
                     add(op,priority,"needs_proof","announcement_detail_not_independently_verified",refs)
+            elif card["notice_rule"]=="F06":
+                add("verify_item_versions",95,"needs_proof","item_same_version_independent_observations_missing",refs)
+                add("verify_item_property",90,"needs_proof","item_same_version_text_difference_not_game_observation",refs)
+                add("verify_item_official_comment",85,"needs_proof","item_unannounced_status_unknown",refs)
+                add("verify_item_scenario",80,"needs_proof","item_practical_result_unverified",refs)
             elif card["notice_rule"]=="G03":
                 add("verify_item_versions",95,"needs_proof","item_versioned_descriptions_same_source_not_independent" if card["notice_item_description_review"]["state"]=="paired_statements_agree" else "item_comparable_versioned_observations_missing",refs)
                 add("verify_item_property",90,"needs_proof","item_property_statement_not_independent_observation",refs)

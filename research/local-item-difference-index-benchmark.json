@@ -1,0 +1,44 @@
+{
+  "schema": "local_item_difference_index_bench.v1",
+  "fixture_only": true,
+  "runs": 10,
+  "peer_messages": 200,
+  "exact_same_version_pairs": 50,
+  "case_bases": 20,
+  "identical_full_bases": true,
+  "external_calls": 0,
+  "model_calls": 0,
+  "publication_ready": false,
+  "one_index_per_case": {
+    "p50_ms": 52.32,
+    "p95_ms": 55.764,
+    "index_builds_per_run": [
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20
+    ]
+  },
+  "one_index_per_snapshot": {
+    "p50_ms": 14.122,
+    "p95_ms": 15.567,
+    "index_builds_per_run": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+    ]
+  }
+}

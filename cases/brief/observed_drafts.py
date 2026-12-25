@@ -91,7 +91,7 @@ def observed_dependency_map(card):
         from editorial_ui.official_notice import LABEL,BAD_LABEL
         if not isinstance(source,dict) or set(source)!={"url","native_scope","revision","source_token","source_date","edit_date","statement_only"} or source["statement_only"] is not True or type(source["revision"]) is not int or source["revision"]!=rev or not 1<=rev<=2**31-1 or source["source_token"] not in sources or source["url"]!="https://t.me/arizona_rpcom/"+key.rsplit(":",1)[1]:
             raise ValueError("invalid_notice_source")
-        if not re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",key) or int(key.rsplit(":",1)[1])>2**31-1 or source["native_scope"]!=key.split(":")[1] or rule not in ("G01","I01","G03"):raise ValueError("invalid_notice_key")
+        if not re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",key) or int(key.rsplit(":",1)[1])>2**31-1 or source["native_scope"]!=key.split(":")[1] or rule not in ("G01","I01","G03","F06"):raise ValueError("invalid_notice_key")
         stamp=source["source_date"];edit=source["edit_date"]
         if type(stamp) is not int or not 1<=stamp<=4102444800 or edit is not None and (type(edit) is not int or not stamp<=edit<=4102444800) or rev>1 and edit is None:
             raise ValueError("invalid_notice_time")
@@ -100,40 +100,45 @@ def observed_dependency_map(card):
             raise ValueError("unbound_notice_source")
         if not isinstance(label,str) or not re.fullmatch(LABEL,label) or BAD_LABEL.search(label) or not isinstance(scope,list) or len(scope)>1 or any(not isinstance(x,str) or not re.fullmatch(r"[A-Za-z][A-Za-z -]{0,39}",x) for x in scope) or card.get("server_verified") is not False:
             raise ValueError("invalid_notice_label_or_scope")
-        original_facts=[f for f in facts if not f["section"].startswith(("notice_correction_","notice_item_description_"))]
-        pair_facts=[f for f in facts if f["section"].startswith("notice_item_description_")]
-        correction_facts=[f for f in facts if f["section"].startswith("notice_correction_")]
-        if not original_facts or any(f["source_token"]!=source["source_token"] or f["source_url"]!=source["url"] for f in original_facts):
-            raise ValueError("unbound_notice_original_facts")
-        main=[f for f in original_facts if f["section"]=="notice_announcement"]
-        from .official_notice import announcement_text
-        from editorial_ui import notice_item_change as item
-        expected_text=announcement_text(rule,label,scope[0] if scope else None)
-        if len(main)!=1 or main[0]["attributed_text"]!=expected_text:raise ValueError("invalid_notice_announcement")
-        fields=card.get("notice_fields")
-        allowed={"G01":{"specification","availability","acquisition","scope"},"I01":{"responsible_authority","deadline","eligibility","application_form"},"G03":set(item.FIELDS)}[rule]
-        if not isinstance(fields,list) or fields!=sorted(f["section"].removeprefix("notice_") for f in original_facts if f["section"]!="notice_announcement") or len(set(fields))!=len(fields) or not set(fields)<=allowed:
-            raise ValueError("invalid_notice_fields")
-        if rule=="G03" and ("property_change" not in fields or len(scope)!=1):
-            raise ValueError("invalid_item_notice_basis")
-        if any(not _official_notice(f) for f in original_facts):raise ValueError("invalid_notice_statement")
-        if "scope" in fields and (not scope or not any(f["section"]=="notice_scope" and f["attributed_text"]=="В публикации указано: сервер — "+scope[0]+"." for f in facts)):
-            raise ValueError("unbound_notice_scope")
-        form=card.get("notice_form")
-        if ("application_form" in fields)!=(form is not None):raise ValueError("unbound_notice_form")
-        if form is not None:
-            if not isinstance(form,dict) or form.get("form_verified") is not False or not re.fullmatch(r"https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/",form.get("url","")) or not any(f["section"]=="notice_application_form" and f["attributed_text"]=="В публикации указано: указанная форма — "+form["url"]+"." for f in facts):raise ValueError("unbound_notice_form")
-        from .official_notice_review import correction_components
-        expected_facts,expected_conflicts,expected_missing=correction_components(key,rule,source,original_facts,card.get("notice_correction_review"),card.get("as_of"))
-        if correction_facts!=expected_facts:raise ValueError("unbound_notice_correction_projection")
-        if rule=="G03":
-            from .item_description_review import comparison_components,MISSING_PAIR
-            pf,pc,pm=comparison_components(source,label,scope[0],original_facts,card.get("notice_item_description_review"),card.get("as_of"))
-            if pair_facts!=pf or (MISSING_PAIR in card["missing"])!=(MISSING_PAIR in pm):raise ValueError("unbound_item_description_projection")
-            expected_conflicts+=pc;expected_missing+=pm
-        elif pair_facts or "notice_item_description_review" in card:raise ValueError("unexpected_item_description_projection")
-        if card["conflicts"]!=expected_conflicts or not set(expected_missing)<=set(card["missing"]) or card["state"]!=("conflict_review" if expected_conflicts else "research_only"):
-            raise ValueError("unbound_notice_correction_projection")
+        if rule=="F06":
+            from .item_difference_review import validate_card
+            validate_card(card)
+        else:
+            if "notice_item_difference_review" in card:raise ValueError("unexpected_same_version_review")
+            original_facts=[f for f in facts if not f["section"].startswith(("notice_correction_","notice_item_description_"))]
+            pair_facts=[f for f in facts if f["section"].startswith("notice_item_description_")]
+            correction_facts=[f for f in facts if f["section"].startswith("notice_correction_")]
+            if not original_facts or any(f["source_token"]!=source["source_token"] or f["source_url"]!=source["url"] for f in original_facts):
+                raise ValueError("unbound_notice_original_facts")
+            main=[f for f in original_facts if f["section"]=="notice_announcement"]
+            from .official_notice import announcement_text
+            from editorial_ui import notice_item_change as item
+            expected_text=announcement_text(rule,label,scope[0] if scope else None)
+            if len(main)!=1 or main[0]["attributed_text"]!=expected_text:raise ValueError("invalid_notice_announcement")
+            fields=card.get("notice_fields")
+            allowed={"G01":{"specification","availability","acquisition","scope"},"I01":{"responsible_authority","deadline","eligibility","application_form"},"G03":set(item.FIELDS)}[rule]
+            if not isinstance(fields,list) or fields!=sorted(f["section"].removeprefix("notice_") for f in original_facts if f["section"]!="notice_announcement") or len(set(fields))!=len(fields) or not set(fields)<=allowed:
+                raise ValueError("invalid_notice_fields")
+            if rule=="G03" and ("property_change" not in fields or len(scope)!=1):
+                raise ValueError("invalid_item_notice_basis")
+            if any(not _official_notice(f) for f in original_facts):raise ValueError("invalid_notice_statement")
+            if "scope" in fields and (not scope or not any(f["section"]=="notice_scope" and f["attributed_text"]=="В публикации указано: сервер — "+scope[0]+"." for f in facts)):
+                raise ValueError("unbound_notice_scope")
+            form=card.get("notice_form")
+            if ("application_form" in fields)!=(form is not None):raise ValueError("unbound_notice_form")
+            if form is not None:
+                if not isinstance(form,dict) or form.get("form_verified") is not False or not re.fullmatch(r"https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/",form.get("url","")) or not any(f["section"]=="notice_application_form" and f["attributed_text"]=="В публикации указано: указанная форма — "+form["url"]+"." for f in facts):raise ValueError("unbound_notice_form")
+            from .official_notice_review import correction_components
+            expected_facts,expected_conflicts,expected_missing=correction_components(key,rule,source,original_facts,card.get("notice_correction_review"),card.get("as_of"))
+            if correction_facts!=expected_facts:raise ValueError("unbound_notice_correction_projection")
+            if rule=="G03":
+                from .item_description_review import comparison_components,MISSING_PAIR
+                pf,pc,pm=comparison_components(source,label,scope[0],original_facts,card.get("notice_item_description_review"),card.get("as_of"))
+                if pair_facts!=pf or (MISSING_PAIR in card["missing"])!=(MISSING_PAIR in pm):raise ValueError("unbound_item_description_projection")
+                expected_conflicts+=pc;expected_missing+=pm
+            elif pair_facts or "notice_item_description_review" in card:raise ValueError("unexpected_item_description_projection")
+            if card["conflicts"]!=expected_conflicts or not set(expected_missing)<=set(card["missing"]) or card["state"]!=("conflict_review" if expected_conflicts else "research_only"):
+                raise ValueError("unbound_notice_correction_projection")
     if kind=="official_update" and "patch_change_review" in card:
         from .patch_change_review import validate_review
         validate_review(card)

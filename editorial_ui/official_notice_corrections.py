@@ -44,6 +44,7 @@ def inspect_correction(app,c,now,peer,mid,ts,rev,body,servers,*,edit=0,old=None)
         return None,"different_or_unestablished_subject"
     if p["rule_id"]=="G03" and not item_change.correction_comparable(p,new):return None,"current_wording_unsupported"
     if p["rule_id"]=="G04" and not reward.same_identity(p,new):return None,"current_wording_unsupported"
+    if p["rule_id"]=="F11":return None,"current_wording_unsupported"
     if old["edit_date"] is not None and old["edit_date"]>=ts:return None,"target_edited_after_correction"
     def equivalent(field,a,b):
         if field=="deadline":return a["utc"]==b["utc"]
@@ -93,6 +94,7 @@ class NoticeCorrectionIndex:
         self.item_differences={}
         self.reward_reports={}
         self.public_reward_reports=None
+        self.fix_test_reports=None
 
     def _scan(self):
         from cases.brief.observed import _require_snapshot
@@ -251,6 +253,13 @@ class NoticeCorrectionIndex:
         by={}
         for row in rows:by.setdefault(row["case_key"],row)
         return list(by.values())
+
+    def fix_for_case(self,key,observation):
+        self._scan()
+        from .notice_fix_tests import collect,for_case
+        if self.fix_test_reports is None:self.fix_test_reports=collect(self.app,self.c,self.now,self.peer)
+        by,limited=self.fix_test_reports
+        return for_case(by,key,observation,limited)
 
     def reward_for_case(self,key,observation):
         self._scan()

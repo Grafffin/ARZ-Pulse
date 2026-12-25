@@ -277,6 +277,18 @@ MISSING.update(ITEM_NOTICE_MISSING)
 READINESS_MISSING.update(ITEM_NOTICE_MISSING)
 RULE_LABELS["G03"]="Изменение свойства предмета"
 RULE_LABELS["G04"]="Список возможных наград"
+FIX_MISSING={"notice_f11_independent_proof_missing":"Нужна независимая проверка исправления",
+"notice_missing_fix_versions":"Не указана пара версий",
+"notice_missing_fix_scenario":"Не указан сценарий",
+"notice_missing_fix_problem":"Не указана ошибка",
+"fix_implementation_unverified":"Фактическое внедрение не подтверждено",
+"fix_independent_test_missing":"Нет независимого проверенного теста",
+"fix_test_scope_unresolved":"Условия связанного отчёта не сопоставлены",
+"fix_test_scan_limited":"Охват связанных отчётов ограничен",
+"fix_reported_reproduction_unresolved":"В сопоставимом по формулировке отчёте сообщено о воспроизведении ошибки"}
+MISSING.update(FIX_MISSING);READINESS_MISSING.update(FIX_MISSING)
+SECTION_LABELS.update({"notice_fix_versions":"Заявленные версии исправления","notice_fix_scenario":"Сценарий","notice_fix_problem":"Описанная ошибка","notice_fix_test":"Сообщение о проверке","notice_fix_test_pointer":"Указатель на отчёт о проверке"})
+
 REWARD_MISSING={"notice_g04_independent_proof_missing":"Нужна независимая сверка списка",
  "notice_missing_reward_container_id":"Не указан точный игровой ID кейса или события",
  "notice_missing_reward_version":"Не указана версия списка",
@@ -397,6 +409,17 @@ def patch_fix_html(card):
         out+='<div class="fact"><p>'+e(f["attributed_text"])+'</p><a href="'+e(f["source_url"])+'" rel="noreferrer">Точная карточка</a></div>'
     return out+'</section>'
 
+def notice_fix_test_html(card):
+    review=card["notice_fix_review"]
+    out='<section class="card"><h3>Отчёты о проверке исправления</h3><p class="muted">Это заявления источников, а не наблюдения системы. Не объединяем попытки разных отчётов и не утверждаем исправление или дефект.</p>'
+    if review["state"]=="reported_reproduction_after_fix_claim":out+='<p class="warning">При заявленной исправленной версии и том же описанном сценарии сообщено о воспроизведении ошибки. Итог требует проверки; черновик скрыт.</p>'
+    if review["scan_limited"]:out+='<p class="notice">Охват отчётов ограничен.</p>'
+    if not review["rows"]:out+='<p>Сопоставимых сообщений о тестах пока нет.</p>'
+    for r in review["rows"]:
+        out+='<div class="fact"><strong>'+e("Сообщено о воспроизведении" if r["failures"] else "Сообщено, что ошибка не воспроизвелась")+'</strong><p>Версия '+e(r["version"])+' · попыток '+e(r["attempts"])+' · воспроизведений '+e(r["failures"])+' (заявлено)</p><p class="muted">'+e("Публичный канал, независимость неизвестна" if r["source_class"]=="public_channel_report" else "Тот же официальный источник")+'</p><a href="'+e(r["url"])+'" rel="noreferrer">Точный отчёт</a></div>'
+    for r in review["unresolved"]:out+='<div class="fact"><p>Точный указатель, условия несопоставимы или неизвестны.</p><a href="'+e(r["url"])+'" rel="noreferrer">Проверить отчёт</a></div>'
+    return out+'</section>'
+
 def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None,queue_action=None,case_public_references=None):
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
@@ -411,6 +434,7 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
             if parsed:
                 out+='<section class="card"><h3>Возможные награды из списка</h3><p class="muted">Указано источником. Получение, исчерпывающий состав и вероятность неизвестны.</p><ul class="mutedlist">'+''.join('<li>'+e(r["label"])+(' · ID '+e(r["item_id"]) if r["item_id"] is not None else '')+'</li>' for r in parsed[1])+'</ul><a href="'+e(f["source_url"])+'" rel="noreferrer">Точная публикация</a></section>'
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="G04":out+=reward_report_html(card)
+    if card.get("kind")=="official_notice" and card.get("notice_rule")=="F11":out+=notice_fix_test_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F06":
         from .notice_item_descriptions import measurement_value
         difference=card["notice_item_difference_review"];old,new=difference["observations"]

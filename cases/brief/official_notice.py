@@ -11,6 +11,7 @@ from editorial_ui.official_notice import current_source,parse_notice,HANDLE,NOTI
 from editorial_ui.official_notice_context import FormContext
 from editorial_ui import notice_item_change as item
 from editorial_ui import notice_rewards as reward
+from editorial_ui import notice_patch_fix as fix
 from editorial_ui.official_notice_corrections import NoticeCorrectionIndex,source_token
 from .official_notice_review import make_review,correction_components
 from radar_v1.rules.observed_readiness import _rule,_base
@@ -20,7 +21,7 @@ FIELD_NAMES={"specification":"комплектация","availability":"дост
              "scope":"сервер","responsible_authority":"ответственный","deadline":"дедлайн",
              "eligibility":"условия участия","application_form":"указанная форма",
              "version_pair":"заявленные версии","property_change":"заявленное изменение свойства","activation":"условия активации","restriction":"ограничение","item_id":"ID игрового предмета","description_links":"точные описания до и после",
-             "reward_container_id":"ID игрового кейса или события","reward_version":"заявленная версия списка","reward_list":"возможные награды"}
+             "reward_container_id":"ID игрового кейса или события","reward_version":"заявленная версия списка","reward_list":"возможные награды","fix_versions":"заявленные версии исправления","fix_scenario":"сценарий проверки","fix_problem":"описанная ошибка"}
 VALUES={"base":"базовая","sport":"спортивная","premium":"премиальная",
         "dealership":"автосалон","auction":"аукцион","game_shop":"игровой магазин","event_reward":"награда за событие",
         "available_stated":"доступен (заявлено)","announced":"анонсирован","upcoming_stated":"скоро",
@@ -29,15 +30,17 @@ VALUES={"base":"базовая","sport":"спортивная","premium":"пре
 def field_value(key,v):
     if key in item.FIELDS:return item.field_value(key,v)
     if key in reward.FIELDS:return reward.field_value(key,v)
+    if key in fix.FIELDS:return fix.field_value(key,v)
     if key=="deadline":return dt.datetime.fromtimestamp(v["utc"],dt.timezone.utc).isoformat()
     if key=="eligibility":return "всем игрокам" if v["kind"]=="all_players_stated" else "от "+str(v["level"])+" уровня"
     return VALUES.get(v,v)
 
-def announcement_text(rule,label,server,reward_kind=None):
+def announcement_text(rule,label,server,reward_kind=None,fix_state=None):
     if rule=="G01":return "В публикации заявлено о добавлении нового автомобиля «"+label+"»."
     if rule=="I01" and server:return "В публикации объявлена акция «"+label+"» на сервере "+server+"."
     if rule=="G03" and server:return "В публикации заявлено об изменении свойства предмета «"+label+"» на сервере "+server+"."
     if rule=="G04" and server and isinstance(reward_kind,str) and reward_kind in reward.KIND_TEXT:return "В публикации указан список возможных наград "+reward.KIND_TEXT[reward_kind]+" «"+label+"» на сервере "+server+"."
+    if rule=="F11" and server and fix_state in ("planned","claimed_fixed"):return "В публикации "+("анонсировано исправление" if fix_state=="planned" else "заявлено об исправлении")+" механики «"+label+"» на сервере "+server+"."
     raise ValueError("invalid_notice_announcement_scope")
 
 def _read_notice_observation(app,c,key,revision,now,peer):
@@ -81,7 +84,7 @@ def read_notice_card(app,c,key,revision,now,*,correction_index=None):
     token=observation["source_token"];ts=observation["source_date"];edit=observation["edit_date"]
     date=dt.datetime.fromtimestamp(ts,dt.timezone.utc).isoformat()
     rule=parsed["rule_id"]
-    text=announcement_text(rule,parsed["label"],parsed["server"],parsed.get("reward_kind"))
+    text=announcement_text(rule,parsed["label"],parsed["server"],parsed.get("reward_kind"),parsed.get("fix_state"))
     facts=[_fact(_digest([token,"announcement"])[:24],"notice_announcement",text,url,token,date,"source_post_date")]
     for field,d in sorted(parsed["reported_fields"].items()):
         v=field_value(field,d["value"])
@@ -106,7 +109,13 @@ def read_notice_card(app,c,key,revision,now,*,correction_index=None):
         from .reward_report_review import components
         reward_review=index.reward_for_case(key,observation)
         reward_facts,reward_conflicts,reward_missing=components(source,parsed["label"],parsed["server"],parsed["reward_kind"],facts,reward_review,now)
-    card=_card(key,rev,"official_notice",facts+correction_facts+pair_facts+reward_facts,missing+extra_missing+pair_missing+reward_missing,conflicts+pair_conflicts+reward_conflicts,now,[parsed["server"]] if parsed["server"] else [])
+    fix_review=None;fix_facts=[];fix_conflicts=[];fix_missing=[]
+    if rule=="F11":
+        from .fix_test_review import components
+        fix_review=index.fix_for_case(key,observation)
+        fix_facts,fix_conflicts,fix_missing=components(source,parsed["label"],parsed["server"],parsed["fix_state"],facts,fix_review,now)
+    card=_card(key,rev,"official_notice",facts+correction_facts+pair_facts+reward_facts+fix_facts,missing+extra_missing+pair_missing+reward_missing+fix_missing,conflicts+pair_conflicts+reward_conflicts+fix_conflicts,now,[parsed["server"]] if parsed["server"] else [])
+    if fix_review is not None:card.update(notice_fix_review=fix_review,notice_fix_state=parsed["fix_state"])
     if reward_review is not None:card["notice_reward_review"]=reward_review
     if pair_review is not None:card["notice_item_description_review"]=pair_review
     if rule=="G04":card["notice_reward_kind"]=parsed["reward_kind"]

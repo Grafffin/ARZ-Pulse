@@ -11,14 +11,14 @@ from pathlib import Path
 import sqlite3,secrets,json,re
 from cases.brief.dependencies import digest,TOKEN
 from .observed_basis import verify_basis,valid_key,valid_revision,read_current_basis
-OPERATIONS=frozenset(("review_reward_report_conflict","review_patch_selected_changes","review_item_description_conflict","review_notice_correction","review_conflict","review_reply_change","obtain_original","obtain_reply","resolve_reply_id","review_current_reply",
+OPERATIONS=frozenset(("review_fix_reported_reproduction","review_reward_report_conflict","review_patch_selected_changes","review_item_description_conflict","review_notice_correction","review_conflict","review_reply_change","obtain_original","obtain_reply","resolve_reply_id","review_current_reply",
     "verify_authority","check_rule_version","review_local_mechanic_context","check_local_mechanic_context",
     "verify_case_local_game_scope","verify_auction_result","verify_transfer","verify_auction_stage",
     "verify_latest_deadline","verify_lot_and_round","verify_patch_implementation","verify_original_article",
     "verify_effective_execution","verify_conditions","review_video_pointer","verify_notice_availability","verify_notice_acquisition",
     "verify_notice_specification","verify_notice_scope","verify_notice_authority","verify_notice_form",
     "verify_item_versions","verify_item_property","verify_item_conditions","verify_item_scenario","verify_item_official_comment",
-    "verify_reward_list","verify_reward_observations","verify_reward_scope","verify_reward_sample","verify_patch_fix_result"))
+    "verify_reward_list","verify_reward_observations","verify_reward_scope","verify_reward_sample","verify_patch_fix_result","verify_fix_versions","verify_fix_scenario","verify_fix_result"))
 REVALIDATE="revalidate_case_projection"
 EXECUTABLE=frozenset((REVALIDATE,"review_local_mechanic_context"))
 STATES=("queued","running","retry","done","blocked","superseded")

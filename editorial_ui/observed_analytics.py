@@ -59,7 +59,7 @@ def html(report):
             out+='<div class="row">'+_number("Актуальных текстов",notice["eligible_current_texts"])+_number("Точных формулировок",notice["matched"])+_number("Неоднозначных",notice["unresolved"])+'</div>'
             out+='<p class="muted">Доля точных формулировок среди проверенных текстов: '+e(_pct(notice["matched_ratio"]))+'. Это не точность распознавания событий и не оценка охвата.</p>'
             if notice["bounded_scan"]:out+='<p class="warning">Достигнут предел выборки.</p>'
-            out+=_rows(notice["matched_rules"],{"G01":"Новые автомобили","I01":"Локальные акции","G03":"Изменения свойств предметов","F06":"Расхождения описаний в одной версии","G04":"Списки возможных наград"})
+            out+=_rows(notice["matched_rules"],{"G01":"Новые автомобили","I01":"Локальные акции","G03":"Изменения свойств предметов","F06":"Расхождения описаний в одной версии","G04":"Списки возможных наград","F11":"Заявленные исправления"})
             out+='<p>Сопоставимых явных уточнений: '+e(_value(notice.get("correction_review_count")))+' постов / '+e(_value(notice.get("correction_case_count")))+' дел. Истинность изменений не установлена.</p>'
             out+='<p>Связанных сообщений о наградах (официальный канал): '+e(_value(notice.get("reward_report_count")))+' постов / '+e(_value(notice.get("reward_report_case_count")))+' дел. Это не число подтверждённых получений и не выборка вероятностей.</p>'
             if notice.get("reward_report_lookup_limited"):out+='<p class="warning">Достигнут предел проверки сообщений о наградах.</p>'

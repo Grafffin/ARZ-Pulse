@@ -80,6 +80,9 @@ def _field(rule, line, servers):
 def parse_notice(body, servers):
     if not isinstance(body, str) or not 1 <= len(body) <= 16000:
         return None
+    if "исправление механики" in body or "исправлении механики" in body:
+        from .notice_patch_fix import parse_notice as parse_fix
+        if (fix:=parse_fix(body,servers)) is not None:return fix
     if "возможных наград" in body or "возможные награды" in body:
         from .notice_rewards import parse_notice as parse_rewards
         if (reward:=parse_rewards(body,servers)) is not None:return reward
@@ -129,6 +132,7 @@ def parse_notice(body, servers):
 
 VEHICLE_WATCH=re.compile(r"(?i)\b(?:нов[а-яё]*\s+(?:автомобил[а-яё]*|машин[а-яё]*)|добав[а-яё]*\s+(?:автомобил[а-яё]*|машин[а-яё]*))")
 ITEM_WATCH=re.compile(r"(?i)\b(?:предмет[а-яё]*|аксессуар[а-яё]*)\b[^\n]{0,120}\b(?:свойств[а-яё]*|бонус[а-яё]*|эффект[а-яё]*)\b|\b(?:свойств[а-яё]*|бонус[а-яё]*|эффект[а-яё]*)\b[^\n]{0,120}\b(?:предмет[а-яё]*|аксессуар[а-яё]*)\b")
+FIX_WATCH=re.compile(r"(?i)\b(?:исправлен[а-яё]*|исправлени[а-яё]*)\b[^\n]{0,80}\bмеханик[а-яё]*\b")
 REWARD_WATCH=re.compile(r"(?i)\b(?:кейс[а-яё]*|событи[а-яё]*)\b[^\n]{0,120}\b(?:наград[а-яё]*|выпад[а-яё]*)\b|\b(?:наград[а-яё]*|выпад[а-яё]*)\b[^\n]{0,120}\b(?:кейс[а-яё]*|событи[а-яё]*)\b")
 PROMOTION_WATCH=re.compile(r"(?i)\b(?:акци[яиюей]|акции)\b")
 def unresolved_topics(body, server_pattern):
@@ -138,6 +142,7 @@ def unresolved_topics(body, server_pattern):
     if VEHICLE_WATCH.search(body):tags.append("vehicle_wording")
     if ITEM_WATCH.search(body):tags.append("item_property_wording")
     if REWARD_WATCH.search(body):tags.append("reward_list_wording")
+    if FIX_WATCH.search(body):tags.append("fix_wording")
     if PROMOTION_WATCH.search(body) and server_pattern is not None and server_pattern.search(body):tags.append("server_promotion_wording")
     return tags
 

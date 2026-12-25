@@ -35,7 +35,7 @@ def build_plan(card,deps,readiness=None,context=None):
         refs=sorted(set(refs))
         if not set(refs)<=set(factmap):raise ValueError("unknown_plan_ref")
         urls={factmap[q]["source_url"] for q in refs}
-        public_urls={factmap[q]["source_url"] for q in refs if kind=="official_notice" and factmap[q]["section"] in ("notice_reward_observation","notice_reward_observation_pointer") and public_report_url(factmap[q]["source_url"])}
+        public_urls={factmap[q]["source_url"] for q in refs if kind=="official_notice" and factmap[q]["section"] in ("notice_reward_observation","notice_reward_observation_pointer","notice_fix_test","notice_fix_test_pointer") and public_report_url(factmap[q]["source_url"])}
         urls.update(v for v in support_urls if safe_url(v))
         if target is not None and not safe_url(target):raise ValueError("invalid_plan_target")
         if target is not None:urls.add(target)
@@ -57,7 +57,9 @@ def build_plan(card,deps,readiness=None,context=None):
             if pair_refs:add("review_item_description_conflict",99,"manual_review","item_description_disagreement_unresolved",pair_refs)
             reward_refs=sorted({q for x in card["conflicts"] if x["kind"]=="reward_report_disagreement" for q in x["refs"]})
             if reward_refs:add("review_reward_report_conflict",98,"manual_review","reward_report_disagreement_unresolved",reward_refs)
-            if not correction_refs and not pair_refs and not reward_refs:add("review_conflict",100,"manual_review","current_sources_disagree",refs,support_urls=urls)
+            fix_refs=sorted({q for x in card["conflicts"] if x["kind"]=="fix_reported_reproduction_unresolved" for q in x["refs"]})
+            if fix_refs:add("review_fix_reported_reproduction",97,"manual_review","fix_reported_reproduction_unresolved",fix_refs)
+            if not correction_refs and not pair_refs and not reward_refs and not fix_refs:add("review_conflict",100,"manual_review","current_sources_disagree",refs,support_urls=urls)
         else:add("review_conflict",100,"manual_review","current_sources_disagree",refs,support_urls=urls)
     elif kind=="official_notice" and card["notice_correction_review"]["scan_limited"]:
         add("review_notice_correction",100,"manual_review","notice_correction_coverage_limited",ref("notice_announcement"))
@@ -107,6 +109,10 @@ def build_plan(card,deps,readiness=None,context=None):
                 add("verify_item_property",90,"needs_proof","item_same_version_text_difference_not_game_observation",refs)
                 add("verify_item_official_comment",85,"needs_proof","item_unannounced_status_unknown",refs)
                 add("verify_item_scenario",80,"needs_proof","item_practical_result_unverified",refs)
+            elif card["notice_rule"]=="F11":
+                add("verify_fix_versions",95,"needs_proof","fix_independent_test_missing",refs)
+                add("verify_fix_scenario",90,"needs_proof","fix_conditions_not_independently_verified",refs)
+                add("verify_fix_result",85,"needs_proof","fix_implementation_unverified",refs)
             elif card["notice_rule"]=="G04":
                 add("verify_reward_list",95,"needs_proof","reward_list_implementation_unverified",refs)
                 add("verify_reward_observations",90,"needs_proof","reward_observation_independent_verification_missing" if card["notice_reward_review"]["rows"] else "reward_observation_missing",refs)

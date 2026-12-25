@@ -1,0 +1,23 @@
+{
+  "mode": "disposable_synthetic_copy_only",
+  "source_cycles": 288,
+  "simulated_cycle_cap": 288,
+  "source_hit_capacity": true,
+  "archive_rows": 287,
+  "archive_batches": 3,
+  "archive_verified": true,
+  "copy_rows_before_resume": 1,
+  "copy_rows_after_resume": 2,
+  "latest_schedule_anchor_retained": true,
+  "new_cycle_sequence": 289,
+  "resume_state": "completed",
+  "source_cycles_deleted": 0,
+  "copy_cycles_removed": 287,
+  "source_tables_unchanged": true,
+  "other_copy_tables_preserved_before_resume": true,
+  "integrity_check": "ok",
+  "reservation_snapshot_simulated": true,
+  "external_calls": 0,
+  "publication_ready": false,
+  "production_deploy_authorized": false
+}

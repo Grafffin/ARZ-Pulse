@@ -188,6 +188,11 @@
       "sha256": "420106b68104e80051e2bb84219504ce870387bb076339626681fe17af360509"
     },
     {
+      "path": "cases/research/reference_scan_result.py",
+      "bytes": 11193,
+      "sha256": "700478648418117665e670ea5fa646b5dd2e3188941838100daa97645d049ab4"
+    },
+    {
       "path": "contracts/case_v1.schema.json",
       "bytes": 45188,
       "sha256": "76e741bc7b93e66efc6acb4475e2efcf3a73415a22df387527414cb1af998f12"

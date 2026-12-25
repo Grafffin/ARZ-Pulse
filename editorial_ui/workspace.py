@@ -293,6 +293,9 @@ from .notice_speed import NAMES as SPEED_FIELDS
 SECTION_LABELS.update({"notice_"+k:v for k,v in SPEED_FIELDS.items()})
 READINESS_MISSING.update({"notice_missing_"+k:"Не указано: "+v for k,v in SPEED_FIELDS.items()})
 READINESS_MISSING["notice_g02_independent_proof_missing"]="Нужны независимые сопоставимые замеры и прежний рекорд"
+SPEED_REPORT_MISSING={"speed_actual_record_unverified":"Фактический рекорд не подтверждён","speed_independent_repeats_missing":"Нужны независимые повторы","speed_comparable_reports_missing":"Нет сопоставимых связанных сообщений","speed_report_scope_unresolved":"Условия связанного отчёта не сопоставлены","speed_report_scan_limited":"Охват связанных отчётов ограничен","speed_higher_report_requires_review":"Сообщён более высокий максимум; нужно проверить условия и показания"}
+MISSING.update(SPEED_REPORT_MISSING);READINESS_MISSING.update(SPEED_REPORT_MISSING)
+SECTION_LABELS.update({"notice_speed_report":"Заявленные повторные замеры","notice_speed_report_pointer":"Точный указатель на замеры"})
 MISSING.update({"notice_missing_"+k:"Не указано: "+v for k,v in SPEED_FIELDS.items()})
 MISSING["notice_g02_independent_proof_missing"]="Нужны независимые сопоставимые замеры и прежний рекорд"
 from .notice_season import NAMES as SEASON_FIELDS
@@ -446,6 +449,19 @@ def statement_discrepancy_html(card):
     out+='</div><div><strong>Что сообщено в сопоставимых текстах</strong>'+''.join(_fact(f) for f in right)+'</div></div><p class="muted">Открытый вопрос: воспроизводится ли расхождение в той же версии и при тех же игровых условиях?</p></section>'
     return out
 
+def speed_reports_html(card):
+    from .notice_speed import number_text
+    review=card["notice_speed_review"]
+    out='<section class="card"><h3>Связанные сообщения о повторных замерах</h3><p class="muted">Отдельные отчёты, не подтверждённые системой измерения. Не суммируем серии и не считаем авторов независимыми.</p>'
+    if review["scan_limited"]:out+='<p class="notice">Охват ограничен.</p>'
+    if review["state"]=="reported_higher_maximum":out+='<p class="warning">В сопоставимом по заявленным условиям тексте сообщено о более высокой скорости. Рекорд не установлен.</p>'
+    if not review["rows"]:out+='<p>Сопоставимых сообщений пока нет.</p>'
+    for r in review["rows"]:
+        a=r["speed_runs"]
+        out+='<div class="fact"><strong>'+e(number_text(min(a)))+' – '+e(number_text(max(a)))+'</strong><p>Заявлено '+e(len(a))+' замера(ов) · '+e("публичный канал, независимость неизвестна" if r["source_class"]=="public_channel_report" else "тот же официальный источник")+'</p><p>'+e("; ".join(number_text(x) for x in a))+'</p><a href="'+e(r["url"])+'" rel="noreferrer">Точный отчёт</a></div>'
+    for r in review["unresolved"]:out+='<div class="fact"><p>Условия несопоставимы или неизвестны.</p><a href="'+e(r["url"])+'" rel="noreferrer">Проверить сообщение</a></div>'
+    return out+'</section>'
+
 def speed_protocol_html(card):
     from .notice_speed import card_values,summary,number_text,field_value,NAMES
     vals=card_values(card);r=summary(vals)
@@ -494,7 +510,7 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="G04":out+=reward_report_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F11":out+=notice_fix_test_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F12":out+=season_scenario_html(card)
-    if card.get("kind")=="official_notice" and card.get("notice_rule")=="G02":out+=speed_protocol_html(card)
+    if card.get("kind")=="official_notice" and card.get("notice_rule")=="G02":out+=speed_protocol_html(card)+speed_reports_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F06":
         from .notice_item_descriptions import measurement_value
         difference=card["notice_item_difference_review"];old,new=difference["observations"]

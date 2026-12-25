@@ -103,3 +103,34 @@ def summary(v):
     return dict(state="reported_protocol",missing=[],claim=claim,minimum=min(a),maximum=max(a),run_count=len(a),
                 claim_relation="above_reported_range" if claim>max(a) else "below_reported_range" if claim<min(a) else "within_reported_range",
                 exact_claim_in_runs=claim in a,protocol_verified=False,record_verified=False,independent_confirmation=False)
+
+SPEED_REPORT_HEADER=re.compile(r"Замеры к публикации: https://t\.me/arizona_rpcom/([1-9][0-9]{0,9})")
+CONDITIONS=("speed_track","speed_configuration","speed_version","speed_method")
+def header_target(body):
+    if not isinstance(body,str) or not 1<=len(body)<=16000:return None
+    lines=body.strip(" \t\r\n").splitlines()
+    m=SPEED_REPORT_HEADER.fullmatch(lines[0]) if lines else None
+    return int(m[1]) if m and int(m[1])<=2**31-1 else None
+
+def parse_report(body,servers):
+    from .official_notice import LABEL
+    if header_target(body) is None:return None
+    lines=body.strip(" \t\r\n").splitlines()
+    if len(lines)!=7 or any(not 1<=len(x)<=180 for x in lines):return None
+    m=re.fullmatch(rf"На сервере ([A-Za-z][A-Za-z -]{{0,39}}) опубликованы повторные замеры автомобиля «({LABEL})»\.?",lines[1])
+    if not m or m[1] not in servers or not label_ok(m[2]):return None
+    vals={}
+    for line in lines[2:]:
+        f=parse_field(line)
+        if not f or f[0] in vals:return None
+        vals[f[0]]=f[1]
+    if set(vals)!={*CONDITIONS,"speed_runs"}:return None
+    return dict(server=m[1],label=m[2],**vals)
+
+def compare_report(base,report):
+    if not all(k in base for k in CONDITIONS):return "speed_conditions_missing"
+    if any(base[k]!=report[k] for k in CONDITIONS):return "speed_conditions_mismatch"
+    return None
+
+def report_relation(claim,values):
+    return "reported_above_claim" if max(values)>claim else "reported_equal_maximum" if max(values)==claim else "reported_below_claim"

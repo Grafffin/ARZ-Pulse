@@ -35,7 +35,7 @@ def build_plan(card,deps,readiness=None,context=None):
         refs=sorted(set(refs))
         if not set(refs)<=set(factmap):raise ValueError("unknown_plan_ref")
         urls={factmap[q]["source_url"] for q in refs}
-        public_urls={factmap[q]["source_url"] for q in refs if kind=="official_notice" and factmap[q]["section"] in ("notice_reward_observation","notice_reward_observation_pointer","notice_fix_test","notice_fix_test_pointer") and public_report_url(factmap[q]["source_url"])}
+        public_urls={factmap[q]["source_url"] for q in refs if kind=="official_notice" and factmap[q]["section"] in ("notice_reward_observation","notice_reward_observation_pointer","notice_fix_test","notice_fix_test_pointer","notice_speed_report","notice_speed_report_pointer") and public_report_url(factmap[q]["source_url"])}
         urls.update(v for v in support_urls if safe_url(v))
         if target is not None and not safe_url(target):raise ValueError("invalid_plan_target")
         if target is not None:urls.add(target)
@@ -112,7 +112,7 @@ def build_plan(card,deps,readiness=None,context=None):
             elif card["notice_rule"]=="G02":
                 add("verify_speed_protocol",95,"needs_proof","speed_protocol_not_independently_verified",refs)
                 add("verify_speed_scope",90,"needs_proof","speed_track_configuration_version_unverified",refs)
-                add("verify_speed_repeats",85,"needs_proof","speed_independent_repeats_missing",refs)
+                add("verify_speed_repeats",85,"needs_proof","speed_higher_report_requires_review" if card["notice_speed_review"]["state"]=="reported_higher_maximum" else "speed_independent_repeats_missing",refs)
                 add("verify_speed_record",80,"needs_proof","speed_record_comparable_baseline_missing",refs)
             elif card["notice_rule"]=="F12":
                 add("verify_season_period",95,"needs_proof","season_period_not_independently_verified",refs)

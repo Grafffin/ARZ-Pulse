@@ -122,7 +122,13 @@ def read_notice_card(app,c,key,revision,now,*,correction_index=None):
         from .fix_test_review import components
         fix_review=index.fix_for_case(key,observation)
         fix_facts,fix_conflicts,fix_missing=components(source,parsed["label"],parsed["server"],parsed["fix_state"],facts,fix_review,now)
-    card=_card(key,rev,"official_notice",facts+correction_facts+pair_facts+reward_facts+fix_facts,missing+extra_missing+pair_missing+reward_missing+fix_missing,conflicts+pair_conflicts+reward_conflicts+fix_conflicts,now,[parsed["server"]] if parsed["server"] else [])
+    speed_review=None;speed_facts=[];speed_missing=[]
+    if rule=="G02":
+        from .speed_report_review import components
+        speed_review=index.speed_for_case(key,observation)
+        speed_facts,speed_missing=components(source,parsed["label"],parsed["server"],facts,speed_review,now)
+    card=_card(key,rev,"official_notice",facts+correction_facts+pair_facts+reward_facts+fix_facts+speed_facts,missing+extra_missing+pair_missing+reward_missing+fix_missing+speed_missing,conflicts+pair_conflicts+reward_conflicts+fix_conflicts,now,[parsed["server"]] if parsed["server"] else [])
+    if speed_review is not None:card["notice_speed_review"]=speed_review
     if fix_review is not None:card.update(notice_fix_review=fix_review,notice_fix_state=parsed["fix_state"])
     if reward_review is not None:card["notice_reward_review"]=reward_review
     if pair_review is not None:card["notice_item_description_review"]=pair_review

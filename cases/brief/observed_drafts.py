@@ -16,7 +16,7 @@ GROUPS={
  "auction":("opening","result"),
  "official_story":("announced_start_date","announced_end_date","bonus_rule","reward_vehicle_mentioned","channel_promo_teaser_level","promo_code_issued"),
  "official_update":("date","changes","patch_selection","patch_fix_statement","patch_fix_version"),
- "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_version_pair","notice_property_change","notice_activation","notice_restriction","notice_item_id","notice_description_links","notice_item_description_before","notice_item_description_after","notice_reward_container_id","notice_reward_version","notice_reward_list","notice_reward_observation","notice_reward_observation_pointer","notice_fix_versions","notice_fix_scenario","notice_fix_problem","notice_season_start","notice_season_end","notice_season_award","notice_season_daily_cap","notice_season_level_cost","notice_season_reset","notice_speed_claim","notice_speed_track","notice_speed_configuration","notice_speed_version","notice_speed_method","notice_speed_runs","notice_fix_test","notice_fix_test_pointer","notice_correction_reward_list","notice_correction_version_pair","notice_correction_property_change","notice_correction_activation","notice_correction_restriction","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
+ "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_version_pair","notice_property_change","notice_activation","notice_restriction","notice_item_id","notice_description_links","notice_item_description_before","notice_item_description_after","notice_reward_container_id","notice_reward_version","notice_reward_list","notice_reward_observation","notice_reward_observation_pointer","notice_fix_versions","notice_fix_scenario","notice_fix_problem","notice_season_start","notice_season_end","notice_season_award","notice_season_daily_cap","notice_season_level_cost","notice_season_reset","notice_speed_claim","notice_speed_track","notice_speed_configuration","notice_speed_version","notice_speed_method","notice_speed_runs","notice_speed_report","notice_speed_report_pointer","notice_fix_test","notice_fix_test_pointer","notice_correction_reward_list","notice_correction_version_pair","notice_correction_property_change","notice_correction_activation","notice_correction_restriction","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
 }
 MAX_SENTENCES=24
 AMOUNT=r"[1-9][0-9]{0,2}(?: [0-9]{3}){0,6}"
@@ -53,11 +53,11 @@ def _valid_fact(f,kind,key):
         m=HELP.fullmatch(url)
         return bool(m and key=="official:"+m[1] and f.get("date_kind")=="explicit_effective_date" and _date(f["source_date"]))
     if kind=="official_notice":
-        if f["section"].startswith(("notice_reward_observation","notice_fix_test")):
+        if f["section"].startswith(("notice_reward_observation","notice_fix_test","notice_speed_report")):
             from .reward_report_review import PUBLIC_TG
             return bool(PUBLIC_TG.fullmatch(url) and key.startswith("notice:") and f.get("date_kind")=="source_post_date")
         return bool(TG.fullmatch(url) and key.startswith("notice:") and
-                    (f["section"].startswith(("notice_correction_","notice_item_description_","notice_reward_observation","notice_fix_test")) or key.rsplit(":",1)[1]==url.rsplit("/",1)[1])
+                    (f["section"].startswith(("notice_correction_","notice_item_description_","notice_reward_observation","notice_fix_test","notice_speed_report")) or key.rsplit(":",1)[1]==url.rsplit("/",1)[1])
                     and f.get("date_kind")=="source_post_date")
     return bool(TG.fullmatch(url) and f.get("date_kind")=="source_post_date")
 
@@ -105,14 +105,15 @@ def observed_dependency_map(card):
             raise ValueError("invalid_notice_label_or_scope")
         if rule=="F06":
             from .item_difference_review import validate_card
-            if "notice_reward_kind" in card or "notice_reward_review" in card or "notice_fix_state" in card or "notice_fix_review" in card:raise ValueError("unexpected_reward_kind")
+            if "notice_reward_kind" in card or "notice_reward_review" in card or "notice_fix_state" in card or "notice_fix_review" in card or "notice_speed_review" in card or any(f["section"].startswith("notice_speed_report") for f in facts):raise ValueError("unexpected_reward_kind")
             validate_card(card)
         else:
             if "notice_item_difference_review" in card:raise ValueError("unexpected_same_version_review")
-            original_facts=[f for f in facts if not f["section"].startswith(("notice_correction_","notice_item_description_","notice_reward_observation","notice_fix_test"))]
+            original_facts=[f for f in facts if not f["section"].startswith(("notice_correction_","notice_item_description_","notice_reward_observation","notice_fix_test","notice_speed_report"))]
             pair_facts=[f for f in facts if f["section"].startswith("notice_item_description_")]
             reward_facts=[f for f in facts if f["section"].startswith("notice_reward_observation")]
             fix_facts=[f for f in facts if f["section"].startswith("notice_fix_test")]
+            speed_facts=[f for f in facts if f["section"].startswith("notice_speed_report")]
             correction_facts=[f for f in facts if f["section"].startswith("notice_correction_")]
             if not original_facts or any(f["source_token"]!=source["source_token"] or f["source_url"]!=source["url"] for f in original_facts):
                 raise ValueError("unbound_notice_original_facts")
@@ -126,6 +127,7 @@ def observed_dependency_map(card):
             reward_kind=card.get("notice_reward_kind")
             if rule!="G04" and ("notice_reward_kind" in card or "notice_reward_review" in card or reward_facts):raise ValueError("unexpected_reward_kind")
             fix_state=card.get("notice_fix_state")
+            if rule!="G02" and ("notice_speed_review" in card or speed_facts):raise ValueError("unexpected_speed_review")
             if rule!="F11" and ("notice_fix_state" in card or "notice_fix_review" in card or fix_facts):raise ValueError("unexpected_fix_review")
             expected_text=announcement_text(rule,label,scope[0] if scope else None,reward_kind,fix_state)
             if len(main)!=1 or main[0]["attributed_text"]!=expected_text:raise ValueError("invalid_notice_announcement")
@@ -171,6 +173,11 @@ def observed_dependency_map(card):
                 ff,fc,fm=fix_components(source,label,scope[0],fix_state,original_facts,card.get("notice_fix_review"),card.get("as_of"))
                 if ff!=fix_facts:raise ValueError("unbound_fix_test_projection")
                 expected_conflicts+=fc;expected_missing+=fm
+            if rule=="G02":
+                from .speed_report_review import components as speed_components
+                sf,sm=speed_components(source,label,scope[0],original_facts,card.get("notice_speed_review"),card.get("as_of"))
+                if sf!=speed_facts:raise ValueError("unbound_speed_report_projection")
+                expected_missing+=sm
             if card["conflicts"]!=expected_conflicts or not set(expected_missing)<=set(card["missing"]) or card["state"]!=("conflict_review" if expected_conflicts else "research_only"):
                 raise ValueError("unbound_notice_correction_projection")
     if kind=="official_update" and "patch_change_review" in card:
@@ -284,6 +291,7 @@ def _official_story(f):
 def _official_notice(f):
     from editorial_ui.official_notice import LABEL
     text=f["attributed_text"];group=f["section"]
+    if group=="notice_speed_report":return [(text,"speed_repeat_report_not_independent_measurement")]
     if group=="notice_fix_test":return [(text,"fix_test_reported_not_independent_result")]
     if group=="notice_reward_observation":
         return [(text,"reward_reported_occurrence_not_confirmed")]
@@ -366,7 +374,7 @@ def build_observed_draft(card,dependencies):
         for f in facts:
             # Patch shortlist is a parallel research worklist. Preserve old
             # outline/draft and global N/C/H scoring exactly.
-            if f["section"] in ("patch_selection","patch_fix_statement","patch_fix_version","notice_reward_observation_pointer","notice_fix_test_pointer"):continue
+            if f["section"] in ("patch_selection","patch_fix_statement","patch_fix_version","notice_reward_observation_pointer","notice_fix_test_pointer","notice_speed_report_pointer"):continue
             parsed=builder(f)
             if not parsed:unsupported+=1;continue
             chunk=[]

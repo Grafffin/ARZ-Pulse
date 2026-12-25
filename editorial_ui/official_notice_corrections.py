@@ -94,7 +94,7 @@ class NoticeCorrectionIndex:
         self.item_differences={}
         self.reward_reports={}
         self.public_reward_reports=None
-        self.fix_test_reports=None
+        self.fix_test_reports=None;self.speed_reports=None;self.linked_report_pool=None
 
     def _scan(self):
         from cases.brief.observed import _require_snapshot
@@ -256,9 +256,19 @@ class NoticeCorrectionIndex:
 
     def fix_for_case(self,key,observation):
         self._scan()
-        from .notice_fix_tests import collect,for_case
-        if self.fix_test_reports is None:self.fix_test_reports=collect(self.app,self.c,self.now,self.peer)
+        from .notice_fix_tests import collect,for_case,scan_public_linked_posts
+        if self.linked_report_pool is None:self.linked_report_pool=scan_public_linked_posts(self.app,self.c,self.now,self.peer)
+        if self.fix_test_reports is None:self.fix_test_reports=collect(self.app,self.c,self.now,self.peer,snapshot=self.linked_report_pool)
         by,limited=self.fix_test_reports
+        return for_case(by,key,observation,limited)
+
+    def speed_for_case(self,key,observation):
+        self._scan()
+        from .notice_fix_tests import collect,scan_public_linked_posts
+        from .notice_speed_reports import for_case
+        if self.linked_report_pool is None:self.linked_report_pool=scan_public_linked_posts(self.app,self.c,self.now,self.peer)
+        if self.speed_reports is None:self.speed_reports=collect(self.app,self.c,self.now,self.peer,kind="G02",snapshot=self.linked_report_pool)
+        by,limited=self.speed_reports
         return for_case(by,key,observation,limited)
 
     def reward_for_case(self,key,observation):

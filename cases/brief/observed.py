@@ -28,7 +28,7 @@ def _require_snapshot(c,now):
         raise ValueError("read_only_transaction_required")
 
 def _fact(ref,section,text,url,token,date,date_kind):
-    public_reward=(section in ("notice_reward_observation","notice_reward_observation_pointer","notice_fix_test","notice_fix_test_pointer")
+    public_reward=(section in ("notice_reward_observation","notice_reward_observation_pointer","notice_fix_test","notice_fix_test_pointer","notice_speed_report","notice_speed_report_pointer")
                    and isinstance(url,str) and re.fullmatch(r"https://t\.me/[a-z][a-z0-9_]{3,31}/[1-9][0-9]{0,9}",url))
     if not isinstance(url,str) or not (any(p.fullmatch(url) for p in (FORUM,HELP,TG)) or public_reward):
         raise ValueError("invalid_source")

@@ -1,0 +1,21 @@
+{
+  "method": "paired_synthetic_current_snapshot",
+  "channels": 33,
+  "public_posts": 576,
+  "paired_runs": 15,
+  "identical": true,
+  "scans_per_pair": {
+    "two_scans": 2,
+    "one_shared": 1
+  },
+  "p50_ms": {
+    "two_scans": 3.906,
+    "one_shared": 2.128
+  },
+  "p95_ms": {
+    "two_scans": 4.424,
+    "one_shared": 2.488
+  },
+  "speedup_p50": 1.84,
+  "external_calls": 0
+}

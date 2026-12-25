@@ -1,5 +1,6 @@
 """F11 exact same-version/scenario test reports from retained public text."""
 import collections
+from dataclasses import dataclass
 from .notice_patch_fix import header_target,parse_test
 from .notice_reward_public import public_scope
 from .radar_intake import public_peer_selection
@@ -8,17 +9,27 @@ MAX_LOOKUPS=12
 RETENTION=3*86400
 POINTER_REASONS={"test_wording_unsupported","fix_version_unverified","test_conditions_mismatch","prior_fix_revision_unknown","test_lookup_limited"}
 
-def collect(app,c,now,anchor_peer):
+@dataclass(frozen=True)
+class LinkedReportPool:
+    app: object
+    connection: object
+    now: int
+    anchor_peer: int
+    targets: dict
+    limited: bool
+
+def scan_public_linked_posts(app,c,now,anchor_peer):
     from cases.brief.observed import _require_snapshot
     from cases.brief.official_notice import _read_notice_observation
     from .official_notice import notice_key,HANDLE
     from .official_notice_corrections import source_token
+    from .notice_speed import header_target as speed_header
     _require_snapshot(c,now)
     peers,capped,ambiguous=public_peer_selection(app,c)
     limited=bool(capped or ambiguous)
     if capped:peers={anchor_peer:HANDLE}
-    if not peers:return {},limited
-    per,extra=divmod(MAX_SCAN,len(peers));targets=collections.defaultdict(list)
+    if not peers:return LinkedReportPool(app,c,now,anchor_peer,{"F11":{},"G02":{}},limited)
+    per,extra=divmod(MAX_SCAN,len(peers));targets={"F11":collections.defaultdict(list),"G02":collections.defaultdict(list)}
     for i,(peer,handle) in enumerate(sorted(peers.items())):
         budget=per+int(i<extra)
         if not budget:limited=True;continue
@@ -30,7 +41,8 @@ def collect(app,c,now,anchor_peer):
             if (type(mid) is not int or not 1<=mid<=2**31-1 or type(ts) is not int or not now-RETENTION<ts<=now
                 or type(rev) is not int or not 1<=rev<=2**31-1 or type(deleted) is not int or deleted!=0
                 or type(edit) is not int or not 0<=edit<=now or edit and edit<ts or rev>1 and not edit):continue
-            target=header_target(body)
+            kind="F11";target=header_target(body)
+            if target is None:kind="G02";target=speed_header(body)
             if target is None or peer==anchor_peer and target>=mid:continue
             url=f"https://t.me/{handle.casefold()}/{mid}"
             if app.editorial_tg_url(url)!=(handle.casefold(),mid):continue
@@ -38,8 +50,19 @@ def collect(app,c,now,anchor_peer):
             meta=dict(url=url,revision=rev,source_token=source_token(peer,mid,ts,rev,edit,body),source_date=ts,edit_date=edit or None,
                       source_class="official_peer" if peer==anchor_peer else "public_channel_report",
                       source_scope=key.split(":")[1] if peer==anchor_peer else public_scope(peer))
-            targets[key].append((meta,body))
+            targets[kind][key].append((meta,body))
         batch.close()
+    return LinkedReportPool(app,c,now,anchor_peer,targets,limited)
+
+def collect(app,c,now,anchor_peer,*,kind="F11",snapshot=None):
+    from cases.brief.observed import _require_snapshot
+    from cases.brief.official_notice import _read_notice_observation
+    from . import notice_speed as speed
+    _require_snapshot(c,now)
+    if kind not in ("F11","G02"):raise ValueError("invalid_linked_report_kind")
+    pool=scan_public_linked_posts(app,c,now,anchor_peer) if snapshot is None else snapshot
+    if not isinstance(pool,LinkedReportPool) or pool.app is not app or pool.connection is not c or pool.now!=now or pool.anchor_peer!=anchor_peer:raise ValueError("unbound_linked_report_pool")
+    targets=pool.targets[kind];limited=pool.limited
     queues=[(key,collections.deque(sorted(values,key=lambda x:(-x[0]["source_date"],x[0]["url"]))))
         for key,values in sorted(targets.items(),key=lambda x:(-max(r[0]["source_date"] for r in x[1]),x[0]))]
     by={};old={};attempts=0
@@ -53,17 +76,22 @@ def collect(app,c,now,anchor_peer):
             attempts+=1
             if key not in old:old[key]=_read_notice_observation(app,c,key,None,now,anchor_peer)
             a=old[key]
-            if not a or a["parsed"]["rule_id"]!="F11" or a["source_date"]>=meta["source_date"]:continue
-            p=a["parsed"];f={k:x["value"] for k,x in p["reported_fields"].items()};report=parse_test(body,servers);why=None
+            if not a or a["parsed"]["rule_id"]!=kind or a["source_date"]>=meta["source_date"]:continue
+            p=a["parsed"];f={k:x["value"] for k,x in p["reported_fields"].items()};report=(parse_test(body,servers) if kind=="F11" else speed.parse_report(body,servers));why=None
             if report and (report["server"],report["label"])!=(p["server"],p["label"]):continue
-            if a["edit_date"] is not None and a["edit_date"]>=meta["source_date"]:why="prior_fix_revision_unknown"
-            elif not report:why="test_wording_unsupported"
-            elif "fix_versions" not in f:why="fix_version_unverified"
-            elif report["version"]!=f["fix_versions"]["after"] or any(report[k]!=f[k] for k in ("fix_scenario","fix_problem")):why="test_conditions_mismatch"
+            if kind=="F11":
+                if a["edit_date"] is not None and a["edit_date"]>=meta["source_date"]:why="prior_fix_revision_unknown"
+                elif not report:why="test_wording_unsupported"
+                elif "fix_versions" not in f:why="fix_version_unverified"
+                elif report["version"]!=f["fix_versions"]["after"] or any(report[k]!=f[k] for k in ("fix_scenario","fix_problem")):why="test_conditions_mismatch"
+            elif a["edit_date"] is not None and a["edit_date"]>=meta["source_date"]:why="prior_speed_revision_unknown"
+            elif not report:why="speed_wording_unsupported"
+            else:why=speed.compare_report(f,report)
             val=by.setdefault(key,dict(rows=[],unresolved=[],lookup_limited=False))
             s=dict(meta,target_revision=a["revision"],target_source_token=a["source_token"])
             if why:val["unresolved"].append(dict(s,reason=why))
-            else:val["rows"].append(dict(s,**report,outcome="reported_reproduction" if report["failures"] else "reported_no_reproduction"))
+            elif kind=="F11":val["rows"].append(dict(s,**report,outcome="reported_reproduction" if report["failures"] else "reported_no_reproduction"))
+            else:val["rows"].append(dict(s,**report,relation=speed.report_relation(f["speed_claim"],report["speed_runs"])))
         queues=later
     for key,q in queues:
         val=by.setdefault(key,dict(rows=[],unresolved=[],lookup_limited=False))

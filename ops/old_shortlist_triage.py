@@ -40,7 +40,7 @@ def evaluate(record):
         return {"lane":"research","reason":"auction_outcome_claim","scope":scope,"topics":["property"]}
     if ACTION.search(text) and (BAN.search(text) or COMPLAINT.search(text) or ADMIN_CHANGE.search(text)):
         return {"lane":"research","reason":"sanction_or_admin_claim","scope":scope,"topics":topics}
-    if ACTION.search(text) and UPDATE.search(text):
+    if any(ACTION.search(part) and UPDATE.search(part) for part in re.split(r"[.!?\n]+",text)):
         return {"lane":"research","reason":"update_or_service_claim","scope":scope,"topics":topics}
     if PROMO.search(text):return {"lane":"context","reason":"promo_or_reward_needs_event_context","scope":scope,"topics":topics}
     if not topics:return {"lane":"hold","reason":"no_concrete_game_event","scope":scope,"topics":[]}

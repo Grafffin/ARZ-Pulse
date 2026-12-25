@@ -145,11 +145,15 @@ async def step(db, client, resolve_public, wait_provider, pause_provider, capaci
             mark(db,row,"access_changed",now)
             return "access_changed",0
         await wait_provider()
+        if not capacity():
+            return "capacity",0
         entity=await client.get_entity(handle)
         if getattr(entity,"broadcast",False) is not True or (getattr(entity,"username",None) or "").lower()!=handle or peer_id(entity)!=peer or resolve_public(handle)!=peer:
             mark(db,row,"access_changed",now)
             return "access_changed",0
         await wait_provider()
+        if not capacity():
+            return "capacity",0
         messages=await client.get_messages(entity,limit=PAGE,offset_id=offset)
         if resolve_public(handle)!=peer:
             mark(db,row,"access_changed",now)

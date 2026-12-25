@@ -77,7 +77,7 @@ def read_workspace(app,c,params,now):
             card=read_notice_card(app,c,id,int(rev),now,correction_index=notice_index)
             if card:
                 deps=observed_dependency_map(card);readiness=notice_readiness(card)
-                presentation=dict(headline=("Новый автомобиль · " if card["notice_rule"]=="G01" else "Локальная акция · ")+card["notice_label"],legacy_href=None)
+                presentation=dict(headline={"G01":"Новый автомобиль · ","I01":"Локальная акция · ","G03":"Изменение свойства предмета · "}[card["notice_rule"]]+card["notice_label"],legacy_href=None)
         if selected:
             kind=selected.get("kind")
             if kind=="complaint":

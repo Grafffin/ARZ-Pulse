@@ -1,4 +1,4 @@
-"""Conservative G01/I01 preview over retained public project-channel posts.
+"""Conservative G01/I01/G03 preview over retained public project-channel posts.
 
 This is a research pointer, not a proof of availability, administration,
 authorship, or independent verification. No source requests or writes.
@@ -9,6 +9,7 @@ import hashlib
 import re
 import sqlite3
 from .official_notice_context import FormContext, build_tasks
+from . import notice_item_change as item
 
 HANDLE = "arizona_rpcom"
 NOTICE_KEY=re.compile(r"notice:([a-f0-9]{32}):([1-9][0-9]{0,9})")
@@ -25,6 +26,7 @@ WINDOW = 86400
 LABEL = r"[A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9 .-]{0,62}[A-Za-zА-Яа-яЁё0-9]|[A-Za-zА-Яа-яЁё0-9]"
 VEHICLE = re.compile(rf"(?:В игру добавлен|Добавлен) новый автомобиль «({LABEL})»\.?")
 PROMOTION = re.compile(rf"На сервере ([A-Za-z][A-Za-z -]{{0,39}}) объявлена акция «({LABEL})»\.?")
+ITEM_CHANGE=re.compile(rf"На сервере ([A-Za-z][A-Za-z -]{{0,39}}) (?:изменено свойство предмета «({LABEL})»|предмет «({LABEL})» получил новое свойство)\.?")
 # Reject tokens characteristic of numeric account IDs or communications,
 # and uncertainty/negation inside a would-be label.
 BAD_LABEL = re.compile(r"(?i)(?:\b(?:слух|возможно|наверное|не|нет|если|цитата)\b|\d{7,}|\.\.|\s{2,})")
@@ -41,6 +43,7 @@ LEVEL = re.compile(r"игрокам от ([1-9][0-9]{0,3}) уровня")
 
 
 def _field(rule, line, servers):
+    if rule=="G03":return item.parse_field(line)
     if ": " not in line:
         return None
     key, value = line.split(": ",1)
@@ -82,6 +85,7 @@ def parse_notice(body, servers):
         return None
     vehicle = VEHICLE.fullmatch(lines[0])
     promotion = PROMOTION.fullmatch(lines[0])
+    item_change=ITEM_CHANGE.fullmatch(lines[0])
     if vehicle:
         label = vehicle[1]
         rule, server = "G01", None
@@ -92,6 +96,11 @@ def parse_notice(body, servers):
             return None
         rule, server = "I01", promotion[1]
         missing = ["responsible_authority", "deadline", "eligibility", "application_form"]
+    elif item_change:
+        if item_change[1] not in servers:return None
+        label=item_change[2] or item_change[3]
+        rule,server="G03",item_change[1]
+        missing=list(item.FIELDS)
     else:
         return None
     if BAD_LABEL.search(label) or not any(ch.isalpha() for ch in label):
@@ -102,6 +111,9 @@ def parse_notice(body, servers):
         if not parsed or parsed[0] in fields:
             return None
         fields[parsed[0]]={"value":parsed[1],"line":lineno,"modality":"source_statement","verified":False}
+    if rule=="G03":
+        if "property_change" not in fields:return None
+        if item_change[3] and fields["property_change"]["value"]["before"]!=0:return None
     if "scope" in fields:server=fields["scope"]["value"]
     return dict(rule_id=rule, label=label, server=server,
                 statement_kind="explicit_announcement_wording", statement_line=1,
@@ -112,12 +124,14 @@ def parse_notice(body, servers):
 
 
 VEHICLE_WATCH=re.compile(r"(?i)\b(?:нов[а-яё]*\s+(?:автомобил[а-яё]*|машин[а-яё]*)|добав[а-яё]*\s+(?:автомобил[а-яё]*|машин[а-яё]*))")
+ITEM_WATCH=re.compile(r"(?i)\b(?:предмет[а-яё]*|аксессуар[а-яё]*)\b[^\n]{0,120}\b(?:свойств[а-яё]*|бонус[а-яё]*|эффект[а-яё]*)\b|\b(?:свойств[а-яё]*|бонус[а-яё]*|эффект[а-яё]*)\b[^\n]{0,120}\b(?:предмет[а-яё]*|аксессуар[а-яё]*)\b")
 PROMOTION_WATCH=re.compile(r"(?i)\b(?:акци[яиюей]|акции)\b")
 def unresolved_topics(body, server_pattern):
     """Broad watch only: no inferred event, label, scope or factual claim."""
     if not isinstance(body,str) or not 1<=len(body)<=16000:return []
     tags=[]
     if VEHICLE_WATCH.search(body):tags.append("vehicle_wording")
+    if ITEM_WATCH.search(body):tags.append("item_property_wording")
     if PROMOTION_WATCH.search(body) and server_pattern is not None and server_pattern.search(body):tags.append("server_promotion_wording")
     return tags
 

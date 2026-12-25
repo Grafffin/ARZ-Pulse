@@ -9,6 +9,7 @@ import sqlite3
 from .observed import _require_snapshot,_fact,_card,_digest
 from editorial_ui.official_notice import current_source,parse_notice,HANDLE,NOTICE_KEY,notice_key
 from editorial_ui.official_notice_context import FormContext
+from editorial_ui import notice_item_change as item
 from editorial_ui.official_notice_corrections import NoticeCorrectionIndex,source_token
 from .official_notice_review import make_review,correction_components
 from radar_v1.rules.observed_readiness import _rule,_base
@@ -16,16 +17,24 @@ KEY=NOTICE_KEY
 RETENTION=3*86400
 FIELD_NAMES={"specification":"комплектация","availability":"доступность","acquisition":"способ получения",
              "scope":"сервер","responsible_authority":"ответственный","deadline":"дедлайн",
-             "eligibility":"условия участия","application_form":"указанная форма"}
+             "eligibility":"условия участия","application_form":"указанная форма",
+             "version_pair":"заявленные версии","property_change":"заявленное изменение свойства","activation":"условия активации","restriction":"ограничение"}
 VALUES={"base":"базовая","sport":"спортивная","premium":"премиальная",
         "dealership":"автосалон","auction":"аукцион","game_shop":"игровой магазин","event_reward":"награда за событие",
         "available_stated":"доступен (заявлено)","announced":"анонсирован","upcoming_stated":"скоро",
         "server_staff_stated":"администрация сервера (заявлено)"}
 
 def field_value(key,v):
+    if key in item.FIELDS:return item.field_value(key,v)
     if key=="deadline":return dt.datetime.fromtimestamp(v["utc"],dt.timezone.utc).isoformat()
     if key=="eligibility":return "всем игрокам" if v["kind"]=="all_players_stated" else "от "+str(v["level"])+" уровня"
     return VALUES.get(v,v)
+
+def announcement_text(rule,label,server):
+    if rule=="G01":return "В публикации заявлено о добавлении нового автомобиля «"+label+"»."
+    if rule=="I01" and server:return "В публикации объявлена акция «"+label+"» на сервере "+server+"."
+    if rule=="G03" and server:return "В публикации заявлено об изменении свойства предмета «"+label+"» на сервере "+server+"."
+    raise ValueError("invalid_notice_announcement_scope")
 
 def _read_notice_observation(app,c,key,revision,now,peer):
     """Internal exact lookup after current_source on the same held snapshot."""
@@ -64,8 +73,7 @@ def read_notice_card(app,c,key,revision,now,*,correction_index=None):
     token=observation["source_token"];ts=observation["source_date"];edit=observation["edit_date"]
     date=dt.datetime.fromtimestamp(ts,dt.timezone.utc).isoformat()
     rule=parsed["rule_id"]
-    text=("В публикации заявлено о добавлении нового автомобиля «"+parsed["label"]+"»." if rule=="G01" else
-          "В публикации объявлена акция «"+parsed["label"]+"» на сервере "+parsed["server"]+".")
+    text=announcement_text(rule,parsed["label"],parsed["server"])
     facts=[_fact(_digest([token,"announcement"])[:24],"notice_announcement",text,url,token,date,"source_post_date")]
     for field,d in sorted(parsed["reported_fields"].items()):
         v=field_value(field,d["value"])
@@ -73,6 +81,7 @@ def read_notice_card(app,c,key,revision,now,*,correction_index=None):
                           "В публикации указано: "+FIELD_NAMES[field]+" — "+v+".",
                           url,token,date,"source_post_date"))
     missing=["event_execution_not_verified","notice_"+rule.lower()+"_independent_proof_missing"]+["notice_missing_"+f for f in parsed["missing"]]
+    if rule=="G03":missing+=["item_comparable_versioned_observations_missing","item_practical_result_unverified"]
     source={"url":url,"native_scope":key.split(":")[1],"revision":rev,"source_token":token,"source_date":ts,
             "edit_date":edit or None,"statement_only":True}
     review=make_review(index.for_case(key,observation))

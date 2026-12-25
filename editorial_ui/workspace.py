@@ -258,6 +258,20 @@ MISSING.update({"notice_explicit_correction_review":"Явное связанно
 READINESS_MISSING.update({"notice_correction_authority_and_execution_unverified":MISSING["notice_correction_authority_and_execution_unverified"],
 "notice_correction_scan_limited":MISSING["notice_correction_scan_limited"]})
 SECTION_LABELS.update({"notice_announcement":"Исходный анонс","notice_correction_pointer":"Неразобранное точное уточнение"})
+ITEM_NOTICE_MISSING={
+    "notice_g03_independent_proof_missing":"Нужна независимая сверка изменения предмета",
+    "notice_missing_version_pair":"Не указаны обе версии",
+    "notice_missing_property_change":"Не указано сопоставимое свойство",
+    "notice_missing_activation":"Не указана активация",
+    "notice_missing_restriction":"Не указано ограничение",
+    "item_comparable_versioned_observations_missing":"Нужны два сравнимых описания или наблюдения с точными версиями",
+    "item_practical_result_unverified":"Практический результат не проверен",
+}
+MISSING.update(ITEM_NOTICE_MISSING)
+READINESS_MISSING.update(ITEM_NOTICE_MISSING)
+RULE_LABELS["G03"]="Изменение свойства предмета"
+SECTION_LABELS.update({"notice_version_pair":"Заявленные версии","notice_property_change":"Заявленное изменение свойства","notice_activation":"Условия активации","notice_restriction":"Ограничение","notice_correction_property_change":"Связанное уточнение свойства"})
+
 def notice_correction_html(card):
     from cases.brief.official_notice import FIELD_NAMES,field_value
     review=card.get("notice_correction_review")
@@ -281,6 +295,15 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
     out='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(presentation.get("headline",LABEL.get(card["kind"],"История")))+'</h2><p class="muted">Только датированные, текущие наблюдения. Итог и фактическое исполнение отдельно.</p></div>'
+    if card.get("kind")=="official_notice" and card.get("notice_rule")=="G03":
+        from .notice_item_change import parse_field,practical_question
+        for fact in card["facts"]:
+            if fact["section"]!="notice_property_change":continue
+            prefix="В публикации указано: заявленное изменение свойства — "
+            if not fact["attributed_text"].startswith(prefix):continue
+            parsed=parse_field(fact["attributed_text"][len(prefix):-1])
+            if parsed and parsed[0]=="property_change":
+                out+='<section class="card"><h3>Практический сценарий проверки</h3><p>'+e(practical_question(parsed[1]))+'</p><p class="muted">Это вопрос для проверки, не подтверждённая механика или совет игроку.</p></section>'
     if card["state"]=="conflict_review":
         title="Уточнение требует редакторской сверки." if card.get("kind")=="official_notice" else "Сведения противоречат друг другу."
         out+='<div class="warning" role="alert"><strong>'+e(title)+'</strong><p>Общий вывод не установлен.</p></div>'

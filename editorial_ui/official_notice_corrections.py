@@ -7,6 +7,7 @@ import collections
 import hashlib
 import re
 from cases.brief.dependencies import digest
+from . import notice_item_change as item_change
 
 HEADER=re.compile(r"(?:Исправление к сообщению|Уточнение к публикации): https://t\.me/arizona_rpcom/([1-9][0-9]{0,9})")
 MAX_LOOKUPS=12
@@ -40,6 +41,7 @@ def inspect_correction(app,c,now,peer,mid,ts,rev,body,servers,*,edit=0,old=None)
     p=old["parsed"]
     if (p["rule_id"],p["label"],p["server"])!=(new["rule_id"],new["label"],new["server"]):
         return None,"different_or_unestablished_subject"
+    if p["rule_id"]=="G03" and not item_change.same_property(p,new):return None,"current_wording_unsupported"
     if old["edit_date"] is not None and old["edit_date"]>=ts:return None,"target_edited_after_correction"
     def equivalent(field,a,b):
         if field=="deadline":return a["utc"]==b["utc"]
@@ -173,6 +175,8 @@ class NoticeCorrectionIndex:
                 prior_body=native_corrections[int(bridge["current_url"].rsplit("/",1)[1])][2]
                 prior=parse_notice("\n".join(prior_body.strip(" \t\r\n").splitlines()[1:]),servers)
                 if not prior:continue
+                if original["rule_id"]=="G03" and not item_change.same_property(prior,new):
+                    self.unresolved[key].append(self._linked_pointer(candidate,bridge,"linked_followup_wording_unsupported"));continue
                 def value(field,item):
                     v=item["reported_fields"][field]["value"]
                     return v["utc"] if field=="deadline" else v

@@ -93,6 +93,11 @@ def build_plan(card,deps,readiness=None,context=None):
             if card["notice_rule"]=="G01":
                 for op,priority in (("verify_notice_availability",95),("verify_notice_acquisition",90),("verify_notice_specification",85),("verify_notice_scope",80)):
                     add(op,priority,"needs_proof","announcement_detail_not_independently_verified",refs)
+            elif card["notice_rule"]=="G03":
+                add("verify_item_versions",95,"needs_proof","item_comparable_versioned_observations_missing",refs)
+                add("verify_item_property",90,"needs_proof","item_property_statement_not_independent_observation",refs)
+                add("verify_item_conditions",85,"needs_proof","item_activation_and_scope_unverified",refs)
+                add("verify_item_scenario",80,"needs_proof","item_practical_result_unverified",refs)
             else:
                 add("verify_notice_authority",95,"needs_proof","announcement_detail_not_independently_verified",refs)
                 add("verify_latest_deadline",90,"needs_proof","announcement_detail_not_independently_verified",refs)

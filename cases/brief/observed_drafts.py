@@ -16,7 +16,7 @@ GROUPS={
  "auction":("opening","result"),
  "official_story":("announced_start_date","announced_end_date","bonus_rule","reward_vehicle_mentioned","channel_promo_teaser_level","promo_code_issued"),
  "official_update":("date","changes"),
- "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
+ "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_version_pair","notice_property_change","notice_activation","notice_restriction","notice_correction_version_pair","notice_correction_property_change","notice_correction_activation","notice_correction_restriction","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
 }
 MAX_SENTENCES=24
 AMOUNT=r"[1-9][0-9]{0,2}(?: [0-9]{3}){0,6}"
@@ -91,7 +91,7 @@ def observed_dependency_map(card):
         from editorial_ui.official_notice import LABEL,BAD_LABEL
         if not isinstance(source,dict) or set(source)!={"url","native_scope","revision","source_token","source_date","edit_date","statement_only"} or source["statement_only"] is not True or type(source["revision"]) is not int or source["revision"]!=rev or not 1<=rev<=2**31-1 or source["source_token"] not in sources or source["url"]!="https://t.me/arizona_rpcom/"+key.rsplit(":",1)[1]:
             raise ValueError("invalid_notice_source")
-        if not re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",key) or int(key.rsplit(":",1)[1])>2**31-1 or source["native_scope"]!=key.split(":")[1] or rule not in ("G01","I01"):raise ValueError("invalid_notice_key")
+        if not re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",key) or int(key.rsplit(":",1)[1])>2**31-1 or source["native_scope"]!=key.split(":")[1] or rule not in ("G01","I01","G03"):raise ValueError("invalid_notice_key")
         stamp=source["source_date"];edit=source["edit_date"]
         if type(stamp) is not int or not 1<=stamp<=4102444800 or edit is not None and (type(edit) is not int or not stamp<=edit<=4102444800) or rev>1 and edit is None:
             raise ValueError("invalid_notice_time")
@@ -105,13 +105,16 @@ def observed_dependency_map(card):
         if not original_facts or any(f["source_token"]!=source["source_token"] or f["source_url"]!=source["url"] for f in original_facts):
             raise ValueError("unbound_notice_original_facts")
         main=[f for f in original_facts if f["section"]=="notice_announcement"]
-        expected_text=("В публикации заявлено о добавлении нового автомобиля «"+label+"»." if rule=="G01" else
-                       "В публикации объявлена акция «"+label+"» на сервере "+scope[0]+"." if scope else "")
+        from .official_notice import announcement_text
+        from editorial_ui import notice_item_change as item
+        expected_text=announcement_text(rule,label,scope[0] if scope else None)
         if len(main)!=1 or main[0]["attributed_text"]!=expected_text:raise ValueError("invalid_notice_announcement")
         fields=card.get("notice_fields")
-        allowed={"specification","availability","acquisition","scope"} if rule=="G01" else {"responsible_authority","deadline","eligibility","application_form"}
+        allowed={"G01":{"specification","availability","acquisition","scope"},"I01":{"responsible_authority","deadline","eligibility","application_form"},"G03":set(item.FIELDS)}[rule]
         if not isinstance(fields,list) or fields!=sorted(f["section"].removeprefix("notice_") for f in original_facts if f["section"]!="notice_announcement") or len(set(fields))!=len(fields) or not set(fields)<=allowed:
             raise ValueError("invalid_notice_fields")
+        if rule=="G03" and ("property_change" not in fields or len(scope)!=1 or not {"item_comparable_versioned_observations_missing","item_practical_result_unverified"}<=set(card["missing"])):
+            raise ValueError("invalid_item_notice_basis")
         if any(not _official_notice(f) for f in original_facts):raise ValueError("invalid_notice_statement")
         if "scope" in fields and (not scope or not any(f["section"]=="notice_scope" and f["attributed_text"]=="В публикации указано: сервер — "+scope[0]+"." for f in facts)):
             raise ValueError("unbound_notice_scope")
@@ -225,6 +228,8 @@ def _official_notice(f):
     if group=="notice_announcement":
         if re.fullmatch(rf"В публикации заявлено о добавлении нового автомобиля «({LABEL})»\.",text) or re.fullmatch(rf"В публикации объявлена акция «({LABEL})» на сервере [A-Za-z][A-Za-z -]{{0,39}}\.",text):
             return [(text,"official_notice_statement_unverified")]
+        if re.fullmatch(rf"В публикации заявлено об изменении свойства предмета «({LABEL})» на сервере [A-Za-z][A-Za-z -]{{0,39}}\.",text):
+            return [(text,"item_property_change_statement_not_implementation")]
         return None
     from .official_notice import FIELD_NAMES
     field=group.removeprefix("notice_")
@@ -236,6 +241,9 @@ def _official_notice(f):
            "availability":{"доступен (заявлено)","анонсирован","скоро"},
            "acquisition":{"автосалон","аукцион","игровой магазин","награда за событие"},
            "responsible_authority":{"администрация сервера (заявлено)"}}
+    from editorial_ui import notice_item_change as item
+    if field in item.FIELDS:
+        return [(text,"item_property_comparison_stated_not_observed" if field=="property_change" else "item_condition_statement_unverified")] if item.valid_field_text(field,value) else None
     if field in enums:ok=value in enums[field]
     elif field=="scope":ok=bool(re.fullmatch(r"[A-Za-z][A-Za-z -]{0,39}",value))
     elif field=="application_form":ok=bool(re.fullmatch(r"https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/",value))

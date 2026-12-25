@@ -10,6 +10,8 @@ def radar_html(view):
   return empty("Нет доступных источников для ранней проверки","Нужны актуальные публичные каналы и сохранённые наблюдения. Отсутствие источников не означает отсутствие новостей.")+collector_health_html(view.get('collector_health') if view else None)+topic_comparison_html(view.get('topic_comparison') if view else None)+'<a class="button secondary" href="/?page=radar">Прежний радар</a>'
  out='<section class="card"><div class="row"><h2>Открытые сигналы · 15 минут</h2>'+badge("research_only")+'</div><p class="muted">Это направления для исследования. Сначала точные ссылки, затем короткие сигналы; вопросы отделены. Сервер, факты и независимость сообщений не установлены.</p><div class="row"><div><small>Проверено сообщений</small><h2>'+e(view["examined"])+'</h2></div><div><small>Сигналы</small><h2>'+e(view["lead_count"])+'</h2></div><div><small>Короткие</small><h2>'+e(view["short_leads"])+'</h2></div><div><small>Совпадающие копии</small><h2>'+e(view["copy_count_sample"])+'</h2></div></div><p class="muted">В выборке '+e(view["eligible_sources"])+' разрешённых публичных источников. Это не полный охват игры.</p>'
  if view.get("examined_limit_reached"):out+='<p class="warning">Достигнут предел выборки. Старые сигналы могут не попасть в окно.</p>'
+ case_refs=view.get("case_reference_activity") or {}
+ if case_refs.get("available"):out+='<p class="muted">Точных текущих версий дел со ссылками в выборке: '+e(case_refs["case_count"])+'. Это указатели, не новые события.</p>'
  out+='</section>'+topic_activity_html(view.get('topic_activity'))+topic_comparison_html(view.get('topic_comparison'))+collector_health_html(view.get('collector_health'))+reference_activity_html(view.get('reference_activity'))+missing_refs_html(view.get('missing_exact_refs'))+'<section class="card"><h2>Свежие ссылки для проверки</h2>'
  if not view["rows"]:out+=empty("Нет отобранных сигналов","При следующей проверке список может измениться.")
  for r in view["rows"]:
@@ -22,7 +24,7 @@ def radar_html(view):
   for q in r.get("citations",[]):
    target=q.get("target_url","")
    if not re.fullmatch(r"https://(?:forum\.arizona-rp\.com/(?:threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|posts/[1-9][0-9]{0,19}/)|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+|t\.me/arizona_rpcom/[1-9][0-9]{0,9})",target):continue
-   label={"lookup_limit":"Предел локальной сверки","current_case_unavailable":"Текущее дело недоступно","post_not_in_current_evidence":"Пост не входит в текущие опоры темы","article_url_not_in_current_evidence":"Точная ссылка не совпала с текущей карточкой"}.get(q.get("resolution"),labels.get(q["relationship"],"Ссылка для проверки"))
+   label={"lookup_limit":"Предел локальной сверки","current_case_unavailable":"Текущее дело недоступно","post_lookup_unavailable":"Локальная сверка постов недоступна","post_not_in_current_evidence":"Пост не входит в текущие опоры темы","article_url_not_in_current_evidence":"Точная ссылка не совпала с текущей карточкой"}.get(q.get("resolution"),labels.get(q["relationship"],"Ссылка для проверки"))
    out+='<div class="notice"><small>'+e(label)+' · не независимое подтверждение</small><p><a href="'+e(target)+'" rel="noreferrer">Точный первоисточник</a></p>'
    key=q.get("case_key");rev=q.get("case_revision")
    if isinstance(key,str) and re.fullmatch(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})",key) and type(rev) is int and rev>0:

@@ -8,7 +8,7 @@ import re
 from .radar_reference_activity import SOURCE
 TARGET=re.compile(r"https://(?:forum\.arizona-rp\.com/(?:threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|posts/[1-9][0-9]{0,19}/)|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+|t\.me/arizona_rpcom/[1-9][0-9]{0,9})")
 REASONS={"local_case_absent","post_thread_unknown","post_not_in_current_evidence","article_url_not_in_current_evidence","official_post_body_unchecked"}
-IGNORED={"current_case_unavailable","lookup_limit"}
+IGNORED={"current_case_unavailable","lookup_limit","post_lookup_unavailable"}
 
 def missing_refs(rows,now,window,*,limited):
     if not isinstance(rows,list) or len(rows)>1000 or type(now) is not int or window not in (900,3600,86400) or type(limited) is not bool:raise ValueError("missing_refs_bounds")

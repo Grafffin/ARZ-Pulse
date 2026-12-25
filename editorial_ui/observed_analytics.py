@@ -48,6 +48,9 @@ def html(report):
     out+=topic_comparison_html(r.get("topic_comparison"))+collector_health_html(r.get("collector_health"))
     out+='<section class="card"><h2>Подборка · версии дел</h2><div class="row">'+_number("Кандидатов просмотрено",s["candidate_pool"])+_number("Основание для проверки",s["qualified"],_pct(s["qualified_ratio"]))+_number("Есть типизированные сведения",s["qualified_with_typed_statements"],_pct(s["typed_support_ratio_among_qualified"]))+_number("В новой подборке",s["top_count"])+'</div>'
     out+='<p>Исправления источника: '+e(s["corrections_in_top"])+' из '+e(s["corrections_in_pool"])+' отобранных в пуле. Противоречий в проверяемых карточках: '+e(s["conflict_count"])+'. Полнота C установлена: '+e(s["complete_c_count"])+'; резонанс H известен: '+e(s["known_h_count"])+'.</p><p>Старый список: '+e(s["old_desk_visible"])+' · совпадающих текущих версий в обоих пулах: '+e(s["common_current_versions"])+' · новые только в новой десятке: '+e(s["new_only_top"])+'. Это сравнение охвата локальной выборки, не точность реальных новостей.</p>'
+    attention=s.get("reference_attention")
+    if attention and attention["available"]:
+        out+='<p>Точные указатели в локальном окне: '+e(attention["qualified_with_pointer"])+' отобранных дел; при равной оценке учтено только наличие ссылки у '+e(attention["tie_break_eligible"])+'. Полнота резонанса H не установлена.</p>'
     if any(s["pool_limited"].values()):out+='<p class="muted">Часть пула отсечена ограничениями объёма.</p>'
     out+='<details class="details"><summary>Жанры и причины отбора</summary>'+_rows(s["qualification_by_genre"],GENRES)+_rows(s["priority_counts"],PRIORITIES)+_rows(s["drop_reasons"],DROPS)+'</details><a class="button secondary" href="/editorial-workspace-v1?section=selection">Открыть подборку</a></section>'
     out+='<section class="card"><h2>Расследования · локальные задания</h2>'

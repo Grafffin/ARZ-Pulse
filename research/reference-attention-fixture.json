@@ -1,0 +1,40 @@
+[
+  {
+    "mode": "synthetic_observations_actual_local_sqlite",
+    "sources": 128,
+    "stored_posts": 384,
+    "inspected": 384,
+    "cap": false,
+    "prior_pool": 30,
+    "new_pool": 31,
+    "qualified_before": 30,
+    "qualified_after": 31,
+    "cited_case_count": 2,
+    "cited_case_outside_prior_pool_added": true,
+    "tie_break_eligible": 1,
+    "baseline_median_ms": 38.739,
+    "new_median_ms": 38.394,
+    "new_max_ms": 43.733,
+    "external_calls": 0,
+    "live_accuracy_known": false
+  },
+  {
+    "mode": "synthetic_observations_actual_local_sqlite",
+    "sources": 128,
+    "stored_posts": 1536,
+    "inspected": 1000,
+    "cap": true,
+    "prior_pool": 30,
+    "new_pool": 31,
+    "qualified_before": 30,
+    "qualified_after": 31,
+    "cited_case_count": 2,
+    "cited_case_outside_prior_pool_added": true,
+    "tie_break_eligible": 0,
+    "baseline_median_ms": 57.58,
+    "new_median_ms": 50.898,
+    "new_max_ms": 69.044,
+    "external_calls": 0,
+    "live_accuracy_known": false
+  }
+]

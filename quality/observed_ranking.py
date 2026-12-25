@@ -135,13 +135,33 @@ def score_observed(card,now):
                 lane="research" if priority!="ordinary_review" or n_lower>=40 else "watch",
                 N_lower_bound=n_lower,N_features=n,N_incomplete=any(x["points"] is None for x in n.values()),
                 C_lower_bound=c_lower,C_claims=c_claims,C_incomplete=True,
-                H=None,H_features={k:None for k in H_WEIGHTS},H_coverage=0,
+                H=None,H_features={k:None for k in H_WEIGHTS},H_coverage=0,reference_attention=None,
                 evidence_time=evidence_time,source_urls=urls[:6],source_count_in_projection=len(set(deps["source_tokens"])),
                 typed_statement_count=len(refs),missing=sorted(set(draft["missing"])),
                 current_source_change=changed,reported_deadline=deadline,conflict=conflict,
                 publication_ready=False,confirmed_event=False,model_used=False,independent_confirmation=False)
     result["digest"]=digest(result)
     return result
+
+def _attention(row,group,limited):
+    if not group or group["case_key"]!=row["event_id"] or str(group["case_revision"])!=row["revision"]:return row
+    exact=sorted(set(group["target_urls"])&set(row["source_urls"]))
+    eligible=bool(exact and not limited and not row["conflict"] and not group["case_conflict"] and row["priority"] not in ("correction_review","deadline_review","conflict_review"))
+    hint=dict(case_key=row["event_id"],case_revision=row["revision"],message_count=group["message_count"],channel_count=group["channel_count"],
+              distinct_exact_text_count=group["distinct_exact_text_count"],supported_target_urls=exact,source_sample_limited=limited,case_conflict=bool(group["case_conflict"]),
+              eligible_for_tie_break=eligible,independent_confirmation=False,hype_score=None)
+    score=dict(row,reference_attention=hint);score["digest"]=digest({k:v for k,v in score.items() if k!="digest"});return score
+
+def _tie_break(row):
+    x=row.get("reference_attention")
+    if x is None:return 0
+    if not isinstance(x,dict) or x.get("case_key")!=row["event_id"] or x.get("case_revision")!=row["revision"] or x.get("independent_confirmation") is not False or x.get("hype_score") is not None or type(x.get("source_sample_limited")) is not bool or type(x.get("case_conflict")) is not bool or type(x.get("eligible_for_tie_break")) is not bool:
+        raise ValueError("rank_attention_invalid")
+    if not isinstance(x.get("supported_target_urls"),list) or not set(x["supported_target_urls"])<=set(row["source_urls"]):raise ValueError("rank_attention_targets")
+    n=x.get("message_count");c=x.get("channel_count");d=x.get("distinct_exact_text_count")
+    if any(type(y) is not int for y in (n,c,d)) or not 1<=c<=n<=1000 or not 1<=d<=n:raise ValueError("rank_attention_counts")
+    if x["eligible_for_tie_break"] and not (x["supported_target_urls"] and not x["source_sample_limited"] and not x["case_conflict"] and not row["conflict"] and row["priority"] not in ("correction_review","deadline_review","conflict_review")):raise ValueError("rank_attention_gate")
+    return -int(x["eligible_for_tie_break"])
 
 def rank_observed(rows,limit=MAX_SHOWN):
     """Exact key only. Ambiguous duplicate revisions are quarantined.
@@ -153,7 +173,7 @@ def rank_observed(rows,limit=MAX_SHOWN):
         if not isinstance(row,dict) or row.get("schema")!=VERSION or row.get("publication_ready") is not False or row.get("digest")!=digest({k:v for k,v in row.items() if k!="digest"}):raise ValueError("rank_row_invalid")
         grouped.setdefault(row["event_id"],[]).append(row)
     unique=[v[0] for v in grouped.values() if all(x==v[0] for x in v)]
-    ordered=sorted(unique,key=lambda x:(PRIORITIES[x["priority"]],-x["N_lower_bound"],-(x["evidence_time"] or 0),x["event_id"],x["revision"]))
+    ordered=sorted(unique,key=lambda x:(PRIORITIES[x["priority"]],-x["N_lower_bound"],_tie_break(x),-(x["evidence_time"] or 0),x["event_id"],x["revision"]))
     chosen=[];deferred=[];counts=Counter()
     for row in ordered:
         if row["priority"] in ("correction_review","deadline_review") or counts[row["kind"]]<3:
@@ -172,9 +192,17 @@ def _legacy_keys(desk):
                 seen.add(key);rows.append(dict(event_id=key,revision=rev,kind=row.get("kind"),lane=lane,position=i))
     return rows
 
-def read_observed_ranking(app,c,now,*,include_pool=False):
+def read_observed_ranking(app,c,now,*,include_pool=False,intake=None):
     _require_snapshot(c,now)
     if type(include_pool) is not bool:raise ValueError('pool_option')
+    if intake is None:
+        from editorial_ui.radar_intake import read_radar_intake
+        intake=read_radar_intake(app,c,now)
+    if not isinstance(intake,dict) or intake.get("schema")!="observed_radar_intake.v1" or intake.get("as_of")!=now:raise ValueError("rank_intake_snapshot")
+    activity=intake.get("case_reference_activity") or {}
+    groups=activity.get("rows",[]) if activity.get("available") else []
+    ref_limited=bool(activity.get("source_sample_limited") or activity.get("group_limit_reached"))
+    by_reference={(g["case_key"],str(g["case_revision"])):g for g in groups}
     # The comparator is the unchanged old desk on exactly this database snapshot.
     old_desk=app.editorial_newsdesk_read(c,now)
     legacy=_legacy_keys(old_desk)
@@ -227,6 +255,14 @@ def read_observed_ranking(app,c,now,*,include_pool=False):
             pool[key]=(None,"official_story")
         elif row["kind"] in GENRES[:3]:
             pool[key]=(int(row["revision"]),row["kind"])
+    # Admit a bounded set of exact-current cited cases outside ordinary
+    # per-genre windows. They still must pass the same typed card score.
+    extra=[g for g in groups if g["case_key"] not in pool] if not intake.get("source_selection_cap") else []
+    limits["exact_reference_leads"]=len(extra)>12
+    for g in extra[:12]:
+        key,rev=g["case_key"],g["case_revision"]
+        row=c.execute("SELECT kind,revision FROM editorial_events WHERE event_id=?",(key,)).fetchone()
+        if row and row[1]==rev and row[0] in GENRES[:3]:pool[key]=(rev,row[0])
     if len(pool)>MAX_POOL:raise ValueError("candidate_pool_bounds")
     scored=[];drops=Counter()
     for key,(rev,kind) in sorted(pool.items()):
@@ -239,7 +275,7 @@ def read_observed_ranking(app,c,now,*,include_pool=False):
             if not card:drops["not_current_or_supported"]+=1;continue
             score=score_observed(card,now)
             if score is None:drops["no_supported_statement"]+=1;continue
-            scored.append(score)
+            scored.append(_attention(score,by_reference.get((key,score["revision"])),ref_limited))
         except (ValueError,TypeError,KeyError,AttributeError,OverflowError):drops["projection_invalid"]+=1
     chosen=rank_observed(scored)
     legacy_by={(r["event_id"],r["revision"]):r for r in legacy}
@@ -253,6 +289,8 @@ def read_observed_ranking(app,c,now,*,include_pool=False):
                 top=chosen,correction_count=sum(r["priority"]=="correction_review" for r in scored),
                 selected_corrections=sum(r["priority"]=="correction_review" for r in chosen),
                 qualification_counts=dict(sorted(Counter(r["kind"] for r in scored).items())),
+                reference_attention=dict(available=bool(activity.get("available")),sample_limited=ref_limited,case_count=activity.get("case_count"),
+                                         qualified_with_pointer=sum(r["reference_attention"] is not None for r in scored),tie_break_eligible=sum(bool(r["reference_attention"] and r["reference_attention"]["eligible_for_tie_break"]) for r in scored),hype_known=False),
                 sample_complete=False,production_selection_changed=False,publication_ready=False,main_stream_writes=0,model_used=False)
     if include_pool:result["internal_qualified_pool"]=scored
     return result

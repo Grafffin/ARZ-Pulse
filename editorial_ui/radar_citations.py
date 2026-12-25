@@ -6,8 +6,8 @@ from urllib.parse import urlsplit
 THREAD=re.compile(r"[1-9][0-9]{0,19}")
 HELP=re.compile(r"https://chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/([0-9]{6,20})-[A-Za-z0-9_-]+")
 class CitationLookup:
- def __init__(self,app,c):
-  self.app=app;self.c=c;self.cache={};self.states={};self.truncated=False
+ def __init__(self,app,c,now=None):
+  self.app=app;self.c=c;self.now=now;self.cache={};self.states={};self.post_cache={};self.post_states={};self.truncated=False
  def _current(self,eid):
   if eid in self.cache:return self.cache[eid]
   if len(self.cache)>=80:self.truncated=True;return None
@@ -24,10 +24,29 @@ class CitationLookup:
        WHERE e.provider=? AND e.remote_id=? AND e.url=? AND e.revision=? LIMIT 1""",(x["provider"],x["id"],x["url"],x["revision"])).fetchone():raise ValueError("not_current_source")
      for q in (x.get("url"),x.get("reply_url")):
       if isinstance(q,str):urls.add(q)
-    data=dict(revision=row[0],kind=row[1],verification=row[2],urls=urls);state="current_case_available"
+    data=dict(revision=row[0],kind=row[1],verification=row[2],urls=urls,listing_revisions={x["revision"] for x in evidence if x["provider"] in ("forum_thread","forum_candidate")});state="current_case_available"
    except (ValueError,TypeError,KeyError,sqlite3.Error):pass
   self.cache[eid]=data;self.states[eid]=state
   return data
+ def _current_complaint_post(self,eid,url,data):
+  # A current typed original/reply in the exact current listing revision is
+  # stronger than a thread-only pointer. Do not recover a post by fuzzy match.
+  if type(self.now) is not int or data["kind"]!="complaint":return False
+  if eid not in self.post_cache:
+   if len(self.post_cache)>=12:self.truncated=True;self.post_states[eid]="lookup_limit";return False
+   seen=set();state="post_lookup_unavailable"
+   try:
+    case=self.app.forum_case_timeline(self.c,eid,self.now)
+    tid=eid[6:]
+    if case and case.get("source_revision") in data["listing_revisions"]:
+     state="lookup_limit" if case.get("truncated") or len(case.get("posts",[]))>50 else "post_not_in_current_evidence"
+     if state=="lookup_limit":self.truncated=True
+     for p in case.get("posts",[])[:50]:
+      u=p.get("url");token=p.get("source_token");date=p.get("source_date")
+      if isinstance(u,str) and re.fullmatch(r"https://forum\.arizona-rp\.com/threads/"+tid+r"/post-[1-9][0-9]{0,19}",u) and p.get("observed_current_revision") is True and p.get("role") in ("original_statement","reply_statement") and isinstance(token,str) and re.fullmatch(r"[a-f0-9]{64}",token) and isinstance(date,str) and self.app.editorial_packet_date(date,self.now):seen.add(u)
+   except (ValueError,TypeError,KeyError,AttributeError,sqlite3.Error):pass
+   self.post_cache[eid]=seen;self.post_states[eid]=state
+  return url in self.post_cache[eid]
  def extract(self,body):
   if not isinstance(body,str) or len(body)>16000:return []
   results=[]
@@ -38,8 +57,8 @@ class CitationLookup:
    if not isinstance(tid,str) or not THREAD.fullmatch(tid) or pid is not None and (not isinstance(pid,str) or not THREAD.fullmatch(pid)):continue
    root="https://forum.arizona-rp.com/threads/"+tid+"/";url=root+"post-"+pid if pid else root
    eid="forum:"+tid;data=self._current(eid)
-   rel="same_known_post" if data and pid and url in data["urls"] else "same_thread_reference" if data else "current_case_missing"
-   resolution=("exact_current" if rel=="same_known_post" else "known_thread_only" if data and not pid else "post_not_in_current_evidence" if data else self.states.get(eid,"lookup_limit"))
+   rel="same_known_post" if data and pid and (url in data["urls"] or self._current_complaint_post(eid,url,data)) else "same_thread_reference" if data else "current_case_missing"
+   resolution=("exact_current" if rel=="same_known_post" else "known_thread_only" if data and not pid else self.post_states.get(eid,"post_not_in_current_evidence") if data else self.states.get(eid,"lookup_limit"))
    results.append(dict(target_url=url,relationship=rel,resolution=resolution,case_key=eid if data else None,case_revision=data["revision"] if data else None,case_conflict=data["verification"]=="conflict" if data else None,independent_confirmation=False))
   for provider,url in self.app.official_direct_reference(body):
    m=HELP.fullmatch(url)

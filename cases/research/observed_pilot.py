@@ -17,15 +17,19 @@ MAX_ADMISSIONS=8
 def discover_candidates(app,c,now,excluded,limit=6):
     _require_snapshot(c,now)
     if not isinstance(excluded,set) or len(excluded)>200 or type(limit) is not int or not 1<=limit<=MAX_ADMISSIONS:raise ValueError("pilot_bounds")
-    snapshot=read_observed_ranking(app,c,now,include_pool=True)
+    intake=read_radar_intake(app,c,now)
+    snapshot=read_observed_ranking(app,c,now,include_pool=True,intake=intake)
     by={}
     for row in snapshot["internal_qualified_pool"]:
         if row["priority"]!="ordinary_review" or row["N_features"]["utility"]["points"]:
             by[row["event_id"]]=row
-    intake=read_radar_intake(app,c,now)
     triggers={};looked=set();bases={}
     # Reserve a small number of exact-reference leads, not fuzzy phrases.
-    for source in ([] if intake.get("source_selection_cap") else intake["rows"]):
+    representatives=[]
+    for group in intake.get("case_reference_activity",{}).get("rows",[]):
+        for p in group["representatives"]:
+            representatives.append(dict(url=p["source_url"],revision=p["source_revision"],citations=[dict(relationship=p["relationship"],target_url=p["target_url"],case_key=group["case_key"],case_revision=group["case_revision"])]))
+    for source in ([] if intake.get("source_selection_cap") else representatives):
         for ref in source.get("citations",[]):
             if ref.get("relationship") not in ("same_known_post","exact_official_card_reference"):continue
             key,rev=ref.get("case_key"),ref.get("case_revision")
@@ -42,7 +46,7 @@ def discover_candidates(app,c,now,excluded,limit=6):
             except ValueError:continue
             row=score_observed(basis["card"],now)
             if row:
-                by[key]=row;triggers[key]=trigger
+                by.setdefault(key,row);triggers[key]=trigger
     candidates=[r for r in by.values() if (r["event_id"],r["projection_token"]) not in excluded]
     # Corrections and time-sensitive checks first; then one or two new exact
     # references from the radar before the general ranked remainder.
@@ -74,8 +78,8 @@ def read_admission_basis(app,c,lead,now):
        WHERE m.chat=? AND m.id=?""",(peer,int(m[2]))).fetchone()
     if not row:return None
     ts,body,rev,deleted,edit=row
-    if type(ts) is not int or not now-900<ts<=now or rev!=trigger["source_revision"] or deleted!=0 or type(edit) is not int or not 0<=edit<=now or not isinstance(body,str) or not 1<=len(body)<=16000:return None
-    if not any(r.get("relationship") in ("same_known_post","exact_official_card_reference") and r.get("target_url")==trigger["target_url"] and r.get("case_key")==lead["case_key"] and str(r.get("case_revision"))==lead["revision"] for r in CitationLookup(app,c).extract(body)):
+    if type(ts) is not int or not now-900<ts<=now or rev!=trigger["source_revision"] or deleted!=0 or type(edit) is not int or not 0<=edit<=now or type(rev) is not int or rev>1 and (edit==0 or edit<ts) or not isinstance(body,str) or not 1<=len(body)<=16000:return None
+    if not any(r.get("relationship") in ("same_known_post","exact_official_card_reference") and r.get("target_url")==trigger["target_url"] and r.get("case_key")==lead["case_key"] and str(r.get("case_revision"))==lead["revision"] for r in CitationLookup(app,c,now).extract(body)):
         return None
     return basis
 

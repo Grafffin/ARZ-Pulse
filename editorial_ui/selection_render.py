@@ -33,6 +33,9 @@ def selection_html(view):
         previous=old.get((row["event_id"],row["revision"]))
         out+='<section class="card"><div class="row"><h3>'+e(str(i)+". "+LABEL[row["kind"]])+'</h3>'+badge("conflict_review" if row["conflict"] else "research_only")+'</div><p><strong>'+e(WHY[row["priority"]])+'</strong></p>'
         out+='<p class="muted">'+('Прежняя выдача: '+e("приоритет" if previous["lane"]=="primary" else "проверка")+' №'+e(previous["position"]) if previous else "Не показано в прежнем ограниченном списке")+'</p><div class="row"><div><small>Ценность N, нижняя граница</small><h2>'+e("≥ "+str(row["N_lower_bound"]))+'</h2></div><div><small>Доказательства C, неполно</small><h2>'+e("≥ "+str(row["C_lower_bound"]) if row["C_lower_bound"] is not None else "—")+'</h2></div><div><small>Резонанс H</small><h2>Неизвестен</h2></div></div>'
+        attention=row.get("reference_attention")
+        if attention:
+            out+='<div class="notice"><strong>Точные ссылки в локальном окне</strong><p>'+e(attention["message_count"])+' сообщений · '+e(attention["channel_count"])+' каналов · '+e(attention["distinct_exact_text_count"])+' различных текстов.</p><small>'+("Учитывается только наличие связи с опорой при равной оценке, не число копий." if attention["eligible_for_tie_break"] else "Контекст для проверки, не влияет на порядок.")+' Резонанс и независимость не установлены.</small></div>'
         out+='<details class="details"><summary>Почему такие баллы</summary><ul class="mutedlist">'
         for key,data in row["N_features"].items():
             out+='<li>'+e(FEATURES[key])+' · '+e(data["points"] if data["points"] is not None else "не оценено")+' — '+e(REASONS[data["reason"]])+'</li>'

@@ -73,7 +73,7 @@ def _selection(s):
                 complete_c_count=sum(not r["C_incomplete"] for r in pool),
                 corrections_in_pool=s["correction_count"],corrections_in_top=s["selected_corrections"],
                 old_desk_visible=s["legacy_visible_all"],common_current_versions=s["legacy_common_count"],new_only_top=len(s["new_only_top"]),
-                true_precision=None,true_recall=None,publication_ready_count=None,coverage_complete=False)
+                reference_attention=s.get("reference_attention"),true_precision=None,true_recall=None,publication_ready_count=None,coverage_complete=False)
 
 def _valid_result(job,basis):
     # A recorded 'done' state alone is not sufficient. Current exact input,
@@ -175,7 +175,7 @@ def read_observed_analytics(app,c,now,queue_path,queue_enabled):
     _require_snapshot(c,now)
     if type(queue_enabled) is not bool:raise ValueError("queue_enabled")
     radar=read_radar_intake(app,c,now,compare=True)
-    selection=read_observed_ranking(app,c,now,include_pool=True)
+    selection=read_observed_ranking(app,c,now,include_pool=True,intake=radar)
     return dict(schema=SCHEMA,mode="local_fixture_snapshot",as_of=now,production_data=False,main_snapshot_query_only=True,separate_queue_snapshot=True,
                 source_coverage=_source_coverage(app,c,now),radar=_radar(radar),ranking=_selection(selection),
                 investigations=_queue(app,c,now,Path(queue_path),queue_enabled,selection),

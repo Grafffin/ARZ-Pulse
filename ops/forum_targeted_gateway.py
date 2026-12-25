@@ -14,6 +14,9 @@ PROD=pathlib.Path("/opt/arzpulse/data/pulse.db")
 KEY=pathlib.Path("/opt/arzpulse/data/forum-api.key")
 STATE=pathlib.Path("/var/lib/arzpulse-targeted-forum")
 MAX_RUN=40
+MIN_INTERVAL=1.0
+FAIR_BATCH=8
+FAIR_PAUSE=17.0
 MAX_DAY=160
 MAX_RESPONSE=1024*1024
 MAX_RESULT=30
@@ -93,26 +96,30 @@ def search_rows(data):
  return {"provider_count":len(data),"kept":len(out),"truncated":len(data)>len(out),"items":out}
 def do_sql(path):
  return sqlite3.connect(path,timeout=2)
-def reserve(c,now):
+def reserve(c,now,own_last=None):
  c.execute("BEGIN IMMEDIATE")
  try:
   row=c.execute("SELECT cooldown FROM forum_budget WHERE id=1").fetchone()
   if not row:raise ValueError("shared gate unavailable")
   last=c.execute("SELECT max(ts) FROM forum_calls").fetchone()[0] or 0
   if row[0]>now:c.rollback();return "cooldown",row[0]
-  if last+15>now:c.rollback();return "wait",last+15
+  # The legacy shared ledger uses whole seconds. On another process\'s last
+  # reservation, wait through its complete second plus one full second.
+  # On our own reservation, monotonic spacing is also enforced before gate.
+  due=last+(1 if own_last is not None and last==own_last else 2)
+  if due>now:c.rollback();return "wait",due
   c.execute("INSERT INTO forum_calls(ts) VALUES(?)",(now,));c.commit();return "ok",now
  except BaseException:c.rollback();raise
 def pause(seconds):
  with do_sql(PROD) as c:c.execute("UPDATE forum_budget SET cooldown=max(cooldown,?) WHERE id=1",(int(time.time())+seconds,))
-def gate(deadline):
+def gate(deadline,own_last=None):
  for _ in range(60):
   now=int(time.time())
-  if now>=deadline:return "deadline"
-  with do_sql(PROD) as c:state,due=reserve(c,now)
-  if state!="wait":return state
+  if now>=deadline:return "deadline",None
+  with do_sql(PROD) as c:state,due=reserve(c,now,own_last)
+  if state!="wait":return state,due
   time.sleep(min(3,max(1,due-now)))
- return "busy"
+ return "busy",None
 class NoRedirect(urllib.request.HTTPRedirectHandler):
  def redirect_request(self,*a,**k):return None
 class Stop(Exception):pass
@@ -130,7 +137,7 @@ def key_read():
  return key
 class Gateway:
  def __init__(self,report,ledger,key):
-  self.report=report;self.ledger=ledger;self.key=key;self.deadline=int(time.time())+40*60
+  self.report=report;self.ledger=ledger;self.key=key;self.deadline=int(time.time())+40*60;self.last_reserved=None;self.last_started=None
  def request(self,path,kind):
   if not (re.fullmatch(r"thread/[1-9][0-9]{0,18}(?:/category|/posts\?page=[1-9][0-9]{0,5})?|post/[1-9][0-9]{0,18}",path) or path.startswith("search/threads?")):raise Stop("route")
   if path.startswith("search/"):
@@ -138,13 +145,19 @@ class Gateway:
    if len(servers)!=1 or len(q.get("query",[]))!=1 or len(q.get("search_type",[]))!=1 or path!=search_path(servers[0],q["query"][0],q["search_type"][0]):raise Stop("search route")
   now=int(time.time())
   if self.report["requests"]>=MAX_RUN or self.ledger.execute("SELECT count(*) FROM calls WHERE ts>?",(now-86400,)).fetchone()[0]>=MAX_DAY:raise Stop("request cap")
-  state=gate(self.deadline)
+  # Every eighth request yields a full legacy slot to the normal collector.
+  n=self.report["requests"]
+  if n and n%FAIR_BATCH==0:time.sleep(FAIR_PAUSE)
+  if self.last_started is not None:time.sleep(max(0.0,MIN_INTERVAL-(time.monotonic()-self.last_started)))
+  state,stamp=gate(self.deadline,self.last_reserved)
   if state!="ok":raise Stop("shared_"+state)
+  self.last_reserved=stamp
   with self.ledger:self.ledger.execute("INSERT INTO calls(ts) VALUES(?)",(int(time.time()),))
   self.report["requests"]+=1;save(self.report)
   emit({"progress":"REQUEST_STARTED","stage":kind,"requests":self.report["requests"]})
   try:
    op=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+   self.last_started=time.monotonic()
    with op.open(urllib.request.Request(BASE+path,headers={"Authorization":"Bearer "+self.key,"Accept":"application/json","User-Agent":"ARZPulse/1.0 bounded public-game evidence"}),timeout=25) as r:
     raw=r.read(MAX_RESPONSE+1)
     if len(raw)>MAX_RESPONSE:raise Stop("response limit")
@@ -211,7 +224,7 @@ def selftest():
  x=parts({"text_content":"Ваш игровой ник: Game_Player\nИгровой ник администратора: Other_Player\nБан 10 дней.\nСредство связи: https://t.me/private"})
  assert x["claimed_game_roles"]=={"subject":"Game_Player","admin":"Other_Player"} and len(x["game_excerpts"])>=1 and not any("https" in y for y in x["game_excerpts"])
  c=sqlite3.connect(":memory:");c.executescript("CREATE TABLE forum_budget(id INT,cooldown INT);INSERT INTO forum_budget VALUES(1,0);CREATE TABLE forum_calls(ts INT);")
- assert reserve(c,100)[0]=="ok" and reserve(c,110)[0]=="wait" and reserve(c,115)[0]=="ok"
+ assert reserve(c,100)[0]=="ok" and reserve(c,101)[0]=="wait" and reserve(c,101,100)[0]=="ok" and reserve(c,101,101)[0]=="wait" and reserve(c,102,101)[0]=="ok" and reserve(c,103)[0]=="wait" and reserve(c,104)[0]=="ok"
  c.execute("UPDATE forum_budget SET cooldown=200");c.commit();assert reserve(c,130)[0]=="cooldown"
  assert search_rows([{"thread_id":123,"url":"https://forum.arizona-rp.com/threads/123/","title":"жалоба"},{"thread_id":123,"url":"https://forum.arizona-rp.com/threads/123/","title":"дубль"}])["kept"]==1
  emit({"result":"SELFTEST_OK","network_calls":0,"server_roots":len(ROOTS)})

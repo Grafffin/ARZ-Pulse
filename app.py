@@ -7415,7 +7415,18 @@ class Panel(BaseHTTPRequestHandler):
         workspace_read_yt_attach(c)
         c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
         return read_admission_basis(adapter,c,lead,now)
-      pilot_cycle(ObservedQueue(qp),discover,read_case,clock,read_admission=admission)
+      from cases.research.reference_research_queue import ReferenceResearchQueue,work_reference_once
+      from cases.brief.observed_public_references import read_case_public_references
+      q=ObservedQueue(qp)
+      def read_observation(key,now):
+       with closing(workspace_read_db()) as c:
+        workspace_read_yt_attach(c)
+        c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
+        b=read_current_basis(adapter,c,key,now)
+        return (b,read_case_public_references(adapter,c,b['card'],b['dependencies'],now)) if b else (None,None)
+      def scan_one():
+       return work_reference_once(ReferenceResearchQueue(q),read_observation,read_case,clock)
+      pilot_cycle(q,discover,read_case,clock,read_admission=admission,reference_worker=scan_one)
     else:raise ValueError('queue operation')
    except QueueLimit:self.send_error(507,'Local queue storage limit');return
    except (ValueError,TypeError):self.send_error(400);return
@@ -7737,7 +7748,7 @@ class Panel(BaseHTTPRequestHandler):
       from editorial_ui.review_targets import visible_link_states
       review=dict(rows=review_rows,projection=projection,csrf=CSRF,link_states=visible_link_states(adapter,c,review_rows,projection,now))
      c.rollback()
-    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],selection=view.get('selection'),investigations=investigations,observed_analytics=observed_analytics,draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],case_public_references=view.get('case_public_references'),case_investigation=queue_action.get('status') if queue_action else None,research_plan=view['research_plan'],plan_error=view['plan_error'],primary_count=None if p.get('section') in ('radar','checks','selection','investigations','analytics') else len(view['desk']['primary']),research_count=None if p.get('section') in ('radar','checks','selection','investigations','analytics') else len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
+    if fmt=='json':payload=json.dumps(dict(card=view['card'],dependencies=view['dependencies'],readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],selection=view.get('selection'),investigations=investigations,observed_analytics=observed_analytics,draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],case_public_references=view.get('case_public_references'),case_investigation=queue_action.get('status') if queue_action else None,case_reference_history=queue_action.get('reference_history') if queue_action else None,research_plan=view['research_plan'],plan_error=view['plan_error'],primary_count=None if p.get('section') in ('radar','checks','selection','investigations','analytics') else len(view['desk']['primary']),research_count=None if p.get('section') in ('radar','checks','selection','investigations','analytics') else len(view['desk']['research']),publication_ready=False),ensure_ascii=False).encode();mime='application/json; charset=utf-8'
     else:
      queue=None
      qp=DATA/'workspace-queue-fixture.db'

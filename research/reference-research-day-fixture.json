@@ -1,0 +1,51 @@
+{
+  "mode": "synthetic_observations_actual_local_sqlite",
+  "window_seconds": 86400,
+  "interval_seconds": 300,
+  "cycles": 288,
+  "reconnects": 24,
+  "admissions": {
+    "queued": 28
+  },
+  "main_worker_states": {
+    "done": 28,
+    "idle": 283
+  },
+  "main_refresh_states": {
+    "duplicate": 1435
+  },
+  "reference_scan_states": {
+    "observed": 288
+  },
+  "reference_attempts": 288,
+  "distinct_cases_with_reference_attempt": 28,
+  "attempts_per_case_min": 10,
+  "attempts_per_case_max": 11,
+  "duplicate_starts": 0,
+  "valid_observation_rows": 288,
+  "main_case_count": 28,
+  "main_done_jobs": 28,
+  "main_blocked_jobs": 82,
+  "median_cycle_ms": 48.876,
+  "p95_cycle_ms": 60.467,
+  "median_reference_step_ms": 7.707,
+  "p95_reference_step_ms": 9.506,
+  "final_db_bytes": 675840,
+  "reference_diagnostics": {
+    "schema": "local_reference_research_diagnostics.v1",
+    "state": "available",
+    "recorded_runs": 288,
+    "configured_run_limit": 2000,
+    "recorded_states": {
+      "observed": 288
+    },
+    "active_queue_generations": 28,
+    "active_generation_with_recorded_scan": 28,
+    "coverage_complete": false,
+    "publication_ready": false
+  },
+  "source_counts_unchanged": true,
+  "external_calls": 0,
+  "publication_ready": false,
+  "real_vps_measurement": false
+}

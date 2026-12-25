@@ -75,5 +75,7 @@ def html(report):
         if cyc:out+='<p>Последний записанный цикл '+e(_stamp(cyc["timestamp"]))+': '+e(cyc["admissions"])+' постановок, '+e(cyc["done_local_steps"])+' локальных завершений, 0 внешних вызовов. Это история, не текущий результат.</p>'
         out+='</details>'
     out+='<a class="button secondary" href="/editorial-workspace-v1?section=investigations">Локальная очередь</a></section>'
+    from .reference_research_render import diagnostics_html as refs_diagnostics_html
+    out+=refs_diagnostics_html(q.get("reference_research"))
     out+='<section class="card"><h2>Расходы и качество</h2><p><strong>$'+e(cost["usd_in_this_analytics_read"])+'</strong> · стоимость только этого локального чтения. Вызовов моделей: '+e(cost["model_calls_in_this_analytics_read"])+'.</p><p>Расходы за 24 часа в рабочей системе: неизвестно. Точность и полнота обнаружения реальных событий: неизвестно. Аттестованная историческая выборка: отсутствует.</p><a class="button secondary" href="/editorial-workspace-v1?section=sources">Покрытие и расходы</a></section>'
     return out

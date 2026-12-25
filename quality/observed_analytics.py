@@ -14,6 +14,8 @@ from cases.brief.observed import _require_snapshot
 from cases.research.observed_basis import read_current_basis
 from cases.research.observed_queue import ObservedQueue,EXECUTABLE,OPERATIONS,STATES,REVALIDATE,valid_recorded_result
 from cases.research.observed_queue_status import current_status
+from cases.research.reference_research_queue import ReferenceResearchQueue
+from cases.research.observed_queue import REFERENCE_SCAN_OUTCOMES
 from cases.brief.dependencies import digest
 from quality.observed_ranking import read_observed_ranking
 from editorial_ui.radar_intake import read_radar_intake
@@ -89,16 +91,19 @@ def _last_cycle(row):
     worker=s.get("worker_states")
     if not isinstance(worker,dict) or any(type(v) is not int or not 0<=v<=50 for v in worker.values()):return None
     return dict(timestamp=row["ts"],candidate_count=s["discovered"],examined_count=s["examined"],admissions=s["admitted"],
-                done_local_steps=worker.get("done",0),external_calls=0,historical_fixture_cycle=True)
+                done_local_steps=worker.get("done",0),reference_scan_state=s.get("reference_scan_state") if s.get("reference_scan_state") in REFERENCE_SCAN_OUTCOMES else None,external_calls=0,historical_fixture_cycle=True)
 
 def _queue(app,c,now,path,enabled,selection):
     empty=dict(unit="case_versions_and_jobs",state="disabled" if not enabled else "not_initialized",current_case_sample=None,
                recorded_case_count=None,recorded_job_count=None,recorded_job_states=None,current_job_states=None,current_local_completion_ratio=None,
-               selected_case_queue_match=None,current_local_elapsed_seconds=None,recorded_cycle_count=None,last_recorded_cycle=None,storage_capacity=None,coverage_complete=False)
+               selected_case_queue_match=None,current_local_elapsed_seconds=None,recorded_cycle_count=None,last_recorded_cycle=None,storage_capacity=None,reference_research=None,coverage_complete=False)
     if not enabled or not path.is_file():return empty
     selected={r["event_id"]:r for r in selection["top"]}
-    try:stored=ObservedQueue(path,initialize=False).analytics_snapshot(list(selected),QUEUE_LIMIT)
+    try:
+        q=ObservedQueue(path,initialize=False);stored=q.analytics_snapshot(list(selected),QUEUE_LIMIT)
     except (sqlite3.Error,OSError,ValueError,TypeError):return dict(empty,state="unavailable")
+    try:reference_diag=ReferenceResearchQueue(q,initialize=False).diagnostics(now)
+    except (sqlite3.Error,OSError,ValueError,TypeError,KeyError):reference_diag=dict(state="local_unavailable")
     sample=set(stored["sample_keys"]);checks={};fetched={}
     for key,old in stored["combined"].items():
         # Separate queue and evidence snapshots are not one transaction.
@@ -156,7 +161,7 @@ def _queue(app,c,now,path,enabled,selection):
                 current_job_states=dict(sorted(job_states.items())),current_executable_jobs=executable,current_completed_local_jobs=done,invalid_current_job_records=invalid,
                 current_local_completion_ratio=ratio(done,executable),current_blocked_reasons=dict(sorted(blocked.items())),
                 selected_case_queue_match=dict(total=len(selected),states=dict(sorted(matched.items())),current_match_ratio=ratio(matched["current_exact_match"],len(selected))),
-                current_local_elapsed_seconds=timing,recorded_cycle_count=stored["cycle_count"],last_recorded_cycle=last,storage_capacity=stored["capacity"])
+                current_local_elapsed_seconds=timing,recorded_cycle_count=stored["cycle_count"],last_recorded_cycle=last,storage_capacity=stored["capacity"],reference_research=reference_diag)
 
 def read_observed_analytics(app,c,now,queue_path,queue_enabled):
     _require_snapshot(c,now)

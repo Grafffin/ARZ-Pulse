@@ -23,6 +23,7 @@ MAX_CASES=200
 MAX_JOBS=10000
 MAX_LOG=50000
 MAX_CYCLES=1000
+REFERENCE_SCAN_OUTCOMES=frozenset(("observed","coverage_unknown","failed","superseded","idle","capacity_blocked","lease_lost","local_unavailable"))
 RETRY=(60,300,1800)
 class QueueLimit(ValueError):pass
 
@@ -78,6 +79,17 @@ def validate_trigger(basis,trigger):
     urls={z["url"] for z in card["sources"]} if card.get("schema")=="complaint_research_dto.v1" else {z["source_url"] for z in card["timeline"]}
     if target not in urls or target==source:raise ValueError("trigger_target_not_current")
     return x
+
+def validate_cycle_summary(summary):
+    fields={"schema","discovered","examined","admitted","admission_states","worker_states","refresh_states","external_calls","publication_ready"}
+    if not isinstance(summary,dict) or set(summary) not in (fields,fields|{"reference_scan_state"}) or summary["schema"]!="local_investigation_cycle.v1" or type(summary["external_calls"]) is not int or summary["external_calls"]!=0 or summary["publication_ready"] is not False:raise ValueError("cycle_shape")
+    if "reference_scan_state" in summary and summary["reference_scan_state"] not in REFERENCE_SCAN_OUTCOMES:raise ValueError("reference_cycle_state")
+    for field in ("discovered","examined","admitted"):
+        if type(summary[field]) is not int or not 0<=summary[field]<=20:raise ValueError("cycle_bounds")
+    if not summary["admitted"]<=summary["examined"]<=summary["discovered"]:raise ValueError("cycle_order")
+    for field in ("admission_states","worker_states","refresh_states"):
+        if not isinstance(summary[field],dict) or len(summary[field])>16 or any(not isinstance(k,str) or not re.fullmatch(r"[a-z_]{1,60}",k) or type(v) is not int or not 0<=v<=50 for k,v in summary[field].items()):raise ValueError("cycle_counts")
+    return summary
 
 class ObservedQueue:
     def __init__(self,path,*,initialize=True):
@@ -251,13 +263,7 @@ class ObservedQueue:
                 out[key]=dict(count=count,limit=cap,full=count>=cap if count is not None else None)
             return out
     def record_cycle(self,summary,now):
-        _now(now)
-        fields={"schema","discovered","examined","admitted","admission_states","worker_states","refresh_states","external_calls","publication_ready"}
-        if not isinstance(summary,dict) or set(summary)!=fields or summary["schema"]!="local_investigation_cycle.v1" or summary["external_calls"]!=0 or summary["publication_ready"] is not False:raise ValueError("cycle_shape")
-        for field in ("discovered","examined","admitted"):
-            if type(summary[field]) is not int or not 0<=summary[field]<=20:raise ValueError("cycle_bounds")
-        for field in ("admission_states","worker_states","refresh_states"):
-            if not isinstance(summary[field],dict) or len(summary[field])>16 or any(not re.fullmatch(r"[a-z_]{1,60}",k) or type(v) is not int or not 0<=v<=50 for k,v in summary[field].items()):raise ValueError("cycle_counts")
+        _now(now);validate_cycle_summary(summary)
         with self._tx() as c:
             if c.execute("SELECT count(*) FROM observed_cycles").fetchone()[0]>=MAX_CYCLES:raise QueueLimit("fixture_cycle_limit")
             c.execute("INSERT INTO observed_cycles(ts,summary) VALUES(?,?)",(now,json.dumps(summary,sort_keys=True)))
@@ -265,7 +271,10 @@ class ObservedQueue:
         with self._read() as c:
             if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='observed_cycles'").fetchone():return None
             row=c.execute("SELECT ts,summary FROM observed_cycles ORDER BY seq DESC LIMIT 1").fetchone()
-            return dict(ts=row["ts"],summary=json.loads(row["summary"])) if row else None
+            if not row:return None
+            try:
+                _now(row["ts"]);return dict(ts=row["ts"],summary=validate_cycle_summary(json.loads(row["summary"])))
+            except (ValueError,TypeError,KeyError):return None
     def analytics_snapshot(self,selected_keys,limit=20):
         """One queue DB read snapshot; current evidence validated separately.
         Returns internal bounded rows for aggregation; never expose raw JSON
@@ -302,9 +311,9 @@ class ObservedQueue:
                 row=c.execute("SELECT ts,summary FROM observed_cycles ORDER BY seq DESC LIMIT 1").fetchone()
                 if row:
                     try:
-                        summary=json.loads(row["summary"])
+                        _now(row["ts"]);summary=validate_cycle_summary(json.loads(row["summary"]))
                         latest=dict(ts=row["ts"],summary=summary)
-                    except (ValueError,TypeError):pass
+                    except (ValueError,TypeError,KeyError):pass
             capacity={k:dict(count=n,limit=limit,full=n>=limit if n is not None else None) for k,n,limit in (("cases",case_count,MAX_CASES),("jobs",job_count,MAX_JOBS),("log",log_count,MAX_LOG),("cycles",cycles,MAX_CYCLES))}
             return dict(case_count=case_count,job_count=job_count,log_count=log_count,recorded=recorded,capacity=capacity,
                         sample_keys=[r["case_key"] for r in sample],combined=combined,jobs=jobs,timing=timing,

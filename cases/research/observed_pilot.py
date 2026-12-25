@@ -8,7 +8,7 @@ from collections import Counter
 import re,sqlite3
 from cases.brief.observed import _require_snapshot
 from cases.research.observed_basis import read_current_basis
-from cases.research.observed_queue import work_one,refresh_cases,validate_trigger,QueueLimit
+from cases.research.observed_queue import work_one,refresh_cases,validate_trigger,QueueLimit,REFERENCE_SCAN_OUTCOMES
 from quality.observed_ranking import read_observed_ranking,score_observed,rank_observed
 from editorial_ui.radar_intake import read_radar_intake,unique_public_peers
 from editorial_ui.radar_citations import CitationLookup
@@ -83,7 +83,7 @@ def read_admission_basis(app,c,lead,now):
         return None
     return basis
 
-def pilot_cycle(queue,discover,read_current,clock,admission_limit=6,worker_limit=2,refresh_limit=5,*,read_admission=None):
+def pilot_cycle(queue,discover,read_current,clock,admission_limit=6,worker_limit=2,refresh_limit=5,*,read_admission=None,reference_worker=None):
     if type(admission_limit) is not int or not 1<=admission_limit<=MAX_ADMISSIONS or type(worker_limit) is not int or not 1<=worker_limit<=5 or type(refresh_limit) is not int or not 1<=refresh_limit<=20:raise ValueError("pilot_limits")
     cap=queue.capacity()
     if cap["cycles"]["full"]:raise QueueLimit("fixture_cycle_limit")
@@ -114,4 +114,10 @@ def pilot_cycle(queue,discover,read_current,clock,admission_limit=6,worker_limit
     summary=dict(schema="local_investigation_cycle.v1",discovered=len(leads),examined=len(seen),admitted=admitted,
                  admission_states=dict(sorted(outcomes.items())),worker_states=dict(sorted(work.items())),
                  refresh_states=refresh["counts"],external_calls=0,publication_ready=False)
+    if reference_worker is not None:
+        try:
+            r=reference_worker()
+            state=r.get("state") if isinstance(r,dict) and set(r)=={"state","external_calls","publication_ready"} and type(r["external_calls"]) is int and r["external_calls"]==0 and r["publication_ready"] is False else None
+            summary["reference_scan_state"]=state if state in REFERENCE_SCAN_OUTCOMES else "local_unavailable"
+        except (sqlite3.Error,OSError,ValueError,TypeError,KeyError,AttributeError,OverflowError):summary["reference_scan_state"]="local_unavailable"
     queue.record_cycle(summary,clock());return summary

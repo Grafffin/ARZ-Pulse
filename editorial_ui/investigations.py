@@ -6,6 +6,8 @@ from cases.research.observed_basis import read_current_basis,basis_from_view
 from cases.research.observed_queue import ObservedQueue,OPERATIONS,REVALIDATE,STATES
 from cases.research.observed_plan import safe_url
 from cases.research.observed_queue_status import current_status
+from cases.research.reference_research_queue import ReferenceResearchQueue
+from .reference_research_render import history_html,diagnostics_html as reference_diagnostics_html,RUN_LABELS
 from .tokens import e,badge,empty
 from .observed_research_render import OP,REASON
 KEY_LABEL={"forum:":"Тема форума","official:":"Официальное обновление","story:":"Официальный сюжет"}
@@ -32,8 +34,12 @@ def queue_action(path,view,csrf,now=None):
     except (sqlite3.Error,OSError,ValueError,TypeError,KeyError):
         return dict(unavailable=True,status=dict(schema="case_investigation_status.v1",state="local_check_unavailable",jobs=[],publication_ready=False,confirmed_event=False))
     if status["state"]=="local_check_unavailable":return dict(unavailable=True,status=status)
+    history=None
+    if path.is_file():
+        try:history=ReferenceResearchQueue(ObservedQueue(path,initialize=False),initialize=False).case_history(basis,now)
+        except (sqlite3.Error,OSError,ValueError,TypeError,KeyError,AttributeError):history=dict(state="local_unavailable")
     return dict(csrf=csrf,case_key=basis["case_key"],revision=basis["revision"],projection=basis["projection"],
-                plan_digest=basis["plan_digest"],generation=current["generation"] if current else 0,status=status,
+                plan_digest=basis["plan_digest"],generation=current["generation"] if current else 0,status=status,reference_history=history,
                 already_current=status["state"]=="current")
 def _historical_job(job,status):
     op=job.get("operation");recorded=job.get("state");attempts=job.get("attempts")
@@ -59,7 +65,11 @@ def read_view(app,c,path,now,enabled):
     except (sqlite3.Error,OSError,ValueError):
         view["error"]="local_queue_unavailable";return view
     view["exists"]=True;view["sample_limited"]=len(rows)>20
-    try:view["last_cycle"]=q.last_cycle();view["capacity"]=q.capacity()
+    try:view["reference_research"]=ReferenceResearchQueue(q,initialize=False).diagnostics(now)
+    except (sqlite3.Error,OSError,ValueError,TypeError,KeyError):view["reference_research"]=dict(state="local_unavailable")
+    try:
+        view["last_cycle"]=q.last_cycle();view["capacity"]=q.capacity()
+        if view["last_cycle"] and view["last_cycle"]["ts"]>now:view["last_cycle"]=None
     except (sqlite3.Error,OSError,ValueError):view["last_cycle"]=None
     for old in rows[:20]:
         key=old["case_key"];gen=old["generation"]
@@ -90,7 +100,7 @@ def action_html(info):
     if info.get("unavailable"):return '<section class="card"><h2>Локальная очередь недоступна</h2><p class="muted">Карточка остаётся доступной; журнал не изменён.</p></section>'
     values=dict(csrf=info["csrf"],action="enqueue",id=info["case_key"],revision=info["revision"],projection=info["projection"],plan_digest=info["plan_digest"],generation=info["generation"])
     fields="".join('<input type="hidden" name="'+e(k)+'" value="'+e(v)+'">' for k,v in values.items())
-    return '<section class="card"><h2>Локальная очередь расследования</h2><p class="muted">Только локальные проверки актуальности. Внешние операции остаются заблокированы; нет автоматической публикации.</p>'+case_status_html(info.get("status"))+'<form method="post" action="/editorial-workspace-queue">'+fields+'<div class="row"><button>'+("Повторно сверить план" if info["already_current"] else "Добавить точный план в очередь")+'</button><a class="button secondary" href="/editorial-workspace-v1?section=investigations">Расследования</a></div></form></section>'
+    return '<section class="card"><h2>Локальная очередь расследования</h2><p class="muted">Только локальные проверки актуальности. Внешние операции остаются заблокированы; нет автоматической публикации.</p>'+case_status_html(info.get("status"))+history_html(info.get("reference_history"))+'<form method="post" action="/editorial-workspace-queue">'+fields+'<div class="row"><button>'+("Повторно сверить план" if info["already_current"] else "Добавить точный план в очередь")+'</button><a class="button secondary" href="/editorial-workspace-v1?section=investigations">Расследования</a></div></form></section>'
 def case_status_html(status):
     if not status:return ""
     state=status["state"]
@@ -117,16 +127,17 @@ def html(view,csrf=None):
         out+='<form method="post" action="/editorial-workspace-queue"><input type="hidden" name="csrf" value="'+e(csrf)+'"><div class="row"><button name="action" value="pilot"'+(' disabled' if "cycles" in full or "log" in full else '')+'>Локальный цикл: отобрать и перепроверить</button>'
         if view["exists"]:out+='<button class="button secondary" name="action" value="tick"'+(' disabled' if "log" in full else '')+'>Сверить изменения и выполнить один локальный шаг</button>'
         out+='</div></form>'
-    out+='<p class="muted">Цикл ограничен шестью новыми делами, двумя локальными работами и пятью пересверками. Внешние запросы не выполняются.</p>'
+    out+='<p class="muted">Цикл ограничен шестью новыми делами, двумя локальными работами пятью пересверками и одной отдельной исторической сверкой ссылок. Внешние запросы не выполняются.</p>'
     if view.get("last_cycle"):
         cycle=view["last_cycle"]["summary"]
         out+='<div class="notice"><div class="row"><strong>Последний локальный цикл</strong><small>'+e(human_time(view["last_cycle"]["ts"]))+'</small></div><p>Кандидатов: '+e(cycle["discovered"])+' · Добавлено: '+e(cycle["admitted"])+' · Готово локальных работ: '+e(cycle["worker_states"].get("done",0))+' · Внешних вызовов: 0</p>'
+        if cycle.get("reference_scan_state") in RUN_LABELS:out+='<p>Исследование ссылок: '+e(RUN_LABELS[cycle["reference_scan_state"]])+'</p>'
         capacity=cycle["admission_states"].get("capacity_blocked",0)+cycle["worker_states"].get("capacity_blocked",0)+cycle["refresh_states"].get("capacity_blocked",0)
         if capacity:out+='<p>Отложено по пределу локального хранилища: '+e(capacity)+'</p>'
         rejected=sum(v for k,v in cycle["admission_states"].items() if k not in ("queued","duplicate","capacity_blocked"))
         if rejected:out+='<p class="muted">Не поставлено из-за изменившихся или недоступных оснований: '+e(rejected)+'</p>'
         out+='</div>'
-    out+='</section>'
+    out+='</section>'+reference_diagnostics_html(view.get('reference_research'))
     if not view["cases"]:out+=empty("Нет планов в очереди","Откройте актуальное дело и добавьте его план.", "/editorial-workspace-v1?section=selection","К подборке")
     desc={"current":"Основание актуально","basis_changed":"Текущая проекция или план изменились","source_unavailable":"Текущая опора недоступна","local_check_unavailable":"Локальная сверка не удалась"}
     for row in view["cases"]:

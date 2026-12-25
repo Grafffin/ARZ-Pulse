@@ -21,6 +21,15 @@ class Triage(unittest.TestCase):
     def test_rule_and_request(self):
         self.assertEqual(evaluate(case("За нарушение будут банить на 7 дней. Ранее правило было иным."))["reason"],"rule_change_claim")
         self.assertEqual(evaluate(case("Напишите в следующем году больше жалоб"))["lane"],"hold")
+    def test_related_pair_not_verified(self):
+        a=dict(case("На сервере Space купили бизнес Аукцион контейнеров за 500 миллиардов"),url="a",published_ts=100000)
+        b=dict(case("На Space продали аукцион контейнеров за пол триллиона"),url="b",published_ts=100100)
+        other=dict(case("На Drake продали аукцион контейнеров за пол триллиона"),url="other",published_ts=100100)
+        stale=dict(b,url="stale",published_ts=100100+86401)
+        r=replay({"telegram_public":{"shortlist":[a,b,other,stale]}})
+        self.assertEqual(len(r["related_leads"]),1)
+        self.assertFalse(r["related_leads"][0]["corroborated"])
+        self.assertEqual(r["related_leads"][0]["independence"],"unknown")
     def test_no_fact_or_private(self):
         d={"telegram_public":{"shortlist":[dict(case("На Space купили бизнес Аукцион контейнеров за 500 миллиардов"),url="public") ]}}
         self.assertFalse(replay(d)["cases"][0]["publication_ready"])

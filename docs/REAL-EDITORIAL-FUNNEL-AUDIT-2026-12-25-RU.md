@@ -64,3 +64,7 @@ Root-экспорт на 09:30 отсутствует, новых данных �
 ## 09:32 — блокирующая выгрузка получена
 
 Owner read-only snapshot 09:31:42, SHA подтверждён. [Полный фактический результат: воронки, 10 исследовательских сюжетов, готовая карточка Space, реальные расходы, локальный патч радара](REAL-DATA-EDITORIAL-RESULT-2026-12-25-RU.md). 4 879 горячих Telegram, 2 354 за последние 24ч, 406/152 разрешённых пабликов, 70 grouped за 24ч, 0 editorial pointers. 8 027 событий, 7 карточек, 0 current relations, 1 stale story. 43 положительно charged, 32 валидных suggestions, $0.003570 lifetime; ни одной сохранённой verify. 4 сильных + 2 вспомогательных +4 слабых lead, не 10 проверенных новостей. Результат аукциона 500 млрд и TG-сигналы вручную сопоставлены как гипотеза, без утверждения identity. Production без изменений. 
+
+## 09:51 — итог сопоставимого 24h ретропрогона V8
+
+Отчёт форума state=finished, eligible374, selected40, 37 HTTP requests и 37 exact paired (одна отметка time_limit, до 40 не дошёл). Старый и V8 оба распознали disposition в 1 паре; 36 neither; 0 V8-only, 0 legacy-only, 0 disagreement/conflict/correction. 0 live database writes, 0 model calls; authority_verified=false. В этой реальной выборке нет наблюдаемого прироста V8, но недостаточно для универсального вывода. Не повторять и не расширять запросы без отдельного согласования. Бounded existing live V8 lease отдельный, не продлён. 

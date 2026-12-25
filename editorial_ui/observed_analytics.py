@@ -14,7 +14,7 @@ def _stamp(ts):
 
 RADAR_LOSS={"invalid_message":"Некорректная запись","withdrawn":"Отозвано","no_current_revision":"Нет текущей ревизии","unsupported_or_truncated_text":"Неполный текст",
             "routine_trade":"Обычная торговая публикация","informational_guide_not_event":"Справочник, не событие","invalid_url":"Нет корректной ссылки"}
-PRIORITIES={"correction_review":"Изменение источника","deadline_review":"Близкий заявленный срок","conflict_review":"Противоречие","sanction_review":"Проверка санкции","reply_review":"Проверка ответа","ordinary_review":"Обычная проверка"}
+PRIORITIES={"correction_review":"Изменение источника","deadline_review":"Близкий заявленный срок","conflict_review":"Противоречие","sanction_review":"Проверка санкции","reply_review":"Проверка ответа","auction_result_review":"Проверка сообщения об итогах торгов","announcement_review":"Проверка заявленной даты","ordinary_review":"Обычная проверка"}
 DROPS={"not_current_or_supported":"Нет пригодной текущей карточки","no_supported_statement":"Нет поддержанных утверждений","projection_invalid":"Проекция не прошла проверку"}
 CASE_STATES={"current":"Текущее основание","basis_changed":"Основание изменилось","source_unavailable":"Источник недоступен","check_unknown":"Локальная сверка не удалась"}
 JOB_STATES={"queued":"Готово к локальной проверке","running":"Активная локальная аренда","retry":"Ожидание повтора","done":"Текущая локальная работа завершена","blocked":"Заблокировано","superseded":"Отозвано","expired_lease":"Истекшая аренда","invalid_record":"Некорректная запись","invalid_result":"Результат не прошёл сверку","unknown":"Неизвестный статус"}

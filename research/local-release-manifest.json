@@ -229,8 +229,8 @@
     },
     {
       "path": "editorial_ui/observed_analytics.py",
-      "bytes": 14527,
-      "sha256": "3a8fb673af53d3bd5340e402b671d8bb7f34f053da571bd13ce64bebfbfd60e4"
+      "bytes": 14691,
+      "sha256": "684b128f5be76f80d6ab3d096959640022311b4070a53a2903caf3725a0afd56"
     },
     {
       "path": "editorial_ui/observed_research_render.py",
@@ -274,8 +274,8 @@
     },
     {
       "path": "editorial_ui/selection_render.py",
-      "bytes": 6817,
-      "sha256": "21e27da12043b66a4c1901a083c0b1123518d17e5d423a4a2947110782d28a6b"
+      "bytes": 7198,
+      "sha256": "1d61b80390a4476ff0c5aa7aa26566b5f7ff62c3f7b4ac40f1ded79e0276f17f"
     },
     {
       "path": "editorial_ui/tokens.py",
@@ -379,8 +379,8 @@
     },
     {
       "path": "quality/observed_ranking.py",
-      "bytes": 16479,
-      "sha256": "679d23235fe2795bc9b47eca7787854a1283e775d8cba88e2e5f3ba6d5ceba1e"
+      "bytes": 17542,
+      "sha256": "2f90e7a5624ca9427bd8722ce174f20eb6dc9211944f9c84477a129681f303e9"
     },
     {
       "path": "quality/original_gap.py",

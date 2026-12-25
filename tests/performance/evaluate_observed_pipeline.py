@@ -68,9 +68,14 @@ def prepare(m,rows,now):
  if results:
   sid=next(k for k,v in m.EXT_FORUM_CONFIG.items() if v["kind"]=="result")
   raw=json.dumps(dict(status="success",data=[dict(thread_id=r["thread"],title="Аукцион · игровой объект",url=ROOT+str(r["thread"])+"/post-"+str(r["post"]),snippet="Аукцион завершён.",create_date=now-20) for r in results]))
-  assert m.external_save(sid,m.external_forum_results(raw,server=m.EXT_FORUM_CONFIG[sid]["server"]),{},now)
+  entries=m.external_forum_results(raw,server=m.EXT_FORUM_CONFIG[sid]["server"])
+  assert m.external_save(sid,entries,{},now)
   response={}
   with m.db() as c:
+   # The real baseline enqueues a bounded first result. Explicitly exercise
+   # the existing local enqueue function for the other fixture observations;
+   # these keys are already present and no new search request is made.
+   for entry in entries:m.external_auction_enqueue(c,sid,[entry],False,now)
    for r in results:
     if r["body"] is None:c.execute("UPDATE auction_checks SET due=? WHERE post_id=?",(now+3600,str(r["post"])));continue
     body=r["body"];pid=r["post"];tid=r["thread"]

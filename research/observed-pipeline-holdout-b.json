@@ -1,0 +1,206 @@
+{
+  "schema": "observed_pipeline_fixed_fixture_evaluation.v1",
+  "cohort": "holdout_b",
+  "inputs_sha256": "7f1ccc807f7204862af1a2a9946e0bbe4750cf026c26fbafb0773776cb20e532",
+  "labels_sha256": "110850abb130e704efa1a913540b1557874f7292e53af2d8652e38ef876a67da",
+  "mode": "synthetic_local_actual_ingest",
+  "labels_not_passed_to_detector": true,
+  "not_externally_blinded": true,
+  "competitor_data_used": false,
+  "target": "potential_game_news_review_not_verified_fact",
+  "old_desk": {
+    "expected": 6,
+    "found": 6,
+    "misses": [],
+    "extra": [
+      "b02",
+      "b10"
+    ],
+    "predicted": 8
+  },
+  "new_qualification": {
+    "expected": 6,
+    "found": 6,
+    "misses": [],
+    "extra": [],
+    "predicted": 6
+  },
+  "new_top": {
+    "expected": 6,
+    "found": 6,
+    "misses": [],
+    "extra": [],
+    "predicted": 6
+  },
+  "pilot_admission": {
+    "expected": 6,
+    "found": 6,
+    "misses": [],
+    "extra": [],
+    "predicted": 6
+  },
+  "attributed_summary": {
+    "expected": 6,
+    "found": 6,
+    "misses": [],
+    "extra": [],
+    "predicted": 6
+  },
+  "correction_admission": true,
+  "first_miss_reasons": {},
+  "activity": {
+    "cycles": 3,
+    "unique_admissions": 6,
+    "candidate_pool": 12,
+    "qualified": 6,
+    "top_count": 6
+  },
+  "results": [
+    {
+      "id": "b01",
+      "legacy_visible": true,
+      "qualified": true,
+      "top": true,
+      "queued": true,
+      "has_current_card": true,
+      "has_attributed_summary": true,
+      "priority": "sanction_review",
+      "conflict": false,
+      "publication_ready": false
+    },
+    {
+      "id": "b02",
+      "legacy_visible": true,
+      "qualified": false,
+      "top": false,
+      "queued": false,
+      "has_current_card": true,
+      "has_attributed_summary": false,
+      "priority": null,
+      "conflict": false,
+      "publication_ready": false
+    },
+    {
+      "id": "b03",
+      "legacy_visible": true,
+      "qualified": true,
+      "top": true,
+      "queued": true,
+      "has_current_card": true,
+      "has_attributed_summary": true,
+      "priority": "correction_review",
+      "conflict": false,
+      "publication_ready": false
+    },
+    {
+      "id": "b04",
+      "legacy_visible": false,
+      "qualified": false,
+      "top": false,
+      "queued": false,
+      "has_current_card": false,
+      "has_attributed_summary": false,
+      "priority": null,
+      "conflict": false,
+      "publication_ready": false
+    },
+    {
+      "id": "b05",
+      "legacy_visible": true,
+      "qualified": true,
+      "top": true,
+      "queued": true,
+      "has_current_card": true,
+      "has_attributed_summary": true,
+      "priority": "auction_result_review",
+      "conflict": false,
+      "publication_ready": false
+    },
+    {
+      "id": "b06",
+      "legacy_visible": true,
+      "qualified": true,
+      "top": true,
+      "queued": true,
+      "has_current_card": true,
+      "has_attributed_summary": true,
+      "priority": "ordinary_review",
+      "conflict": false,
+      "publication_ready": false
+    },
+    {
+      "id": "b07",
+      "legacy_visible": false,
+      "qualified": false,
+      "top": false,
+      "queued": false,
+      "has_current_card": false,
+      "has_attributed_summary": false,
+      "priority": null,
+      "conflict": false,
+      "publication_ready": false
+    },
+    {
+      "id": "b08",
+      "legacy_visible": true,
+      "qualified": true,
+      "top": true,
+      "queued": true,
+      "has_current_card": true,
+      "has_attributed_summary": true,
+      "priority": "ordinary_review",
+      "conflict": false,
+      "publication_ready": false
+    },
+    {
+      "id": "b11",
+      "legacy_visible": false,
+      "qualified": false,
+      "top": false,
+      "queued": false,
+      "has_current_card": true,
+      "has_attributed_summary": false,
+      "priority": null,
+      "conflict": false,
+      "publication_ready": false
+    },
+    {
+      "id": "b12",
+      "legacy_visible": false,
+      "qualified": false,
+      "top": false,
+      "queued": false,
+      "has_current_card": false,
+      "has_attributed_summary": false,
+      "priority": null,
+      "conflict": false,
+      "publication_ready": false
+    },
+    {
+      "id": "b09",
+      "legacy_visible": true,
+      "qualified": true,
+      "top": true,
+      "queued": true,
+      "has_current_card": true,
+      "has_attributed_summary": true,
+      "priority": "announcement_review",
+      "conflict": false,
+      "publication_ready": false
+    },
+    {
+      "id": "b10",
+      "legacy_visible": true,
+      "qualified": false,
+      "top": false,
+      "queued": false,
+      "has_current_card": false,
+      "has_attributed_summary": false,
+      "priority": null,
+      "conflict": false,
+      "publication_ready": false
+    }
+  ],
+  "publication_ready": false,
+  "live_accuracy_known": false
+}

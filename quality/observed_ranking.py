@@ -24,7 +24,7 @@ STORY=re.compile(r"[a-f0-9]{32}")
 UTILITY={"reported_start_price","reported_bid_step","reported_opening_schedule_not_final",
          "reported_patch_statement_not_implementation","announced_conditions_not_entitlement"}
 PRIORITIES={"correction_review":0,"deadline_review":1,"conflict_review":2,
-            "sanction_review":3,"reply_review":4,"ordinary_review":5}
+            "sanction_review":3,"reply_review":4,"auction_result_review":5,"announcement_review":6,"ordinary_review":7}
 PER_KIND=24
 CORRECTION_POOL=20
 STORY_POOL=20
@@ -106,12 +106,21 @@ def score_observed(card,now):
         ts=deadlines[0][0];deadline=dict(stamp=ts,refs=sorted({x[1] for x in deadlines}),verified_current_deadline=False)
     sanctions=refs_of({"reported_duration_not_execution"},"original","current_reply")
     replies=refs_of({"current_reply_statement_not_verified_decision"})
-    if changed:priority="correction_review"
-    elif deadline:priority="deadline_review"
-    elif conflict:priority="conflict_review"
-    elif sanctions:priority="sanction_review"
-    elif replies:priority="reply_review"
-    else:priority="ordinary_review"
+    # A complete *reported* result is a reason to investigate even when
+    # currency/ownership/payment are still unknown. Both typed parts must
+    # refer to the same current exact source fact. Do not rank by amount.
+    reported_result=sorted(set(refs_of({"reported_winner_not_transfer"},"result"))&
+                           set(refs_of({"reported_result_amount_not_payment"},"result"))) if kind=="auction" else []
+    # Exact official announcement of a date, not execution or entitlement.
+    announced_date=refs_of({"announced_calendar_date_not_execution"},"announced_start_date","announced_end_date") if kind=="official_story" else []
+    if changed:priority="correction_review";priority_refs=n["novelty"]["evidence_refs"]
+    elif deadline:priority="deadline_review";priority_refs=deadline["refs"]
+    elif conflict:priority="conflict_review";priority_refs=[]
+    elif sanctions:priority="sanction_review";priority_refs=sanctions
+    elif replies:priority="reply_review";priority_refs=replies
+    elif reported_result:priority="auction_result_review";priority_refs=reported_result
+    elif announced_date:priority="announcement_review";priority_refs=announced_date
+    else:priority="ordinary_review";priority_refs=utility
     # No empty/title-only cards outside a specific correction/conflict.
     if not refs and not changed and not conflict:return None
     source_rows=card["sources"] if complaint else card["timeline"]
@@ -122,7 +131,7 @@ def score_observed(card,now):
         if complaint:urls=sorted(set(urls)|{u for q in card["review_checks"] for u in q["source_urls"] if safe_url(u)})
         else:urls=sorted(set(urls)|{by_ref[r]["source_url"] for q in card["conflicts"] for r in q.get("refs",[]) if r in by_ref})
     result=dict(schema=VERSION,event_id=key,revision=str(card["revision"]),kind=kind,
-                projection_token=deps["projection_token"],priority=priority,
+                projection_token=deps["projection_token"],priority=priority,priority_evidence_refs=priority_refs,
                 lane="research" if priority!="ordinary_review" or n_lower>=40 else "watch",
                 N_lower_bound=n_lower,N_features=n,N_incomplete=any(x["points"] is None for x in n.values()),
                 C_lower_bound=c_lower,C_claims=c_claims,C_incomplete=True,

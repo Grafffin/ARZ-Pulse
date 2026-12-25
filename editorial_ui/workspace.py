@@ -289,6 +289,12 @@ FIX_MISSING={"notice_f11_independent_proof_missing":"Нужна независи
 MISSING.update(FIX_MISSING);READINESS_MISSING.update(FIX_MISSING)
 READINESS_MISSING.update({"f10_independent_matching_observations_missing":"Нужны независимые сопоставимые наблюдения","f10_actual_state_unverified":"Фактическое состояние игры не проверено","f10_scope_unverified":"Применимость заявленных условий ещё не подтверждена"})
 
+from .notice_season import NAMES as SEASON_FIELDS
+SECTION_LABELS.update({"notice_"+k:v for k,v in SEASON_FIELDS.items()})
+READINESS_MISSING.update({"notice_missing_"+k:"Не указано: "+v for k,v in SEASON_FIELDS.items()})
+READINESS_MISSING["notice_f12_independent_proof_missing"]="Нужна независимая сверка условий сезона"
+MISSING.update({"notice_missing_"+k:"Не указано: "+v for k,v in SEASON_FIELDS.items()})
+MISSING["notice_f12_independent_proof_missing"]="Нужна независимая сверка условий сезона"
 SECTION_LABELS.update({"notice_fix_versions":"Заявленные версии исправления","notice_fix_scenario":"Сценарий","notice_fix_problem":"Описанная ошибка","notice_fix_test":"Сообщение о проверке","notice_fix_test_pointer":"Указатель на отчёт о проверке"})
 
 REWARD_MISSING={"notice_g04_independent_proof_missing":"Нужна независимая сверка списка",
@@ -434,6 +440,22 @@ def statement_discrepancy_html(card):
     out+='</div><div><strong>Что сообщено в сопоставимых текстах</strong>'+''.join(_fact(f) for f in right)+'</div></div><p class="muted">Открытый вопрос: воспроизводится ли расхождение в той же версии и при тех же игровых условиях?</p></section>'
     return out
 
+def season_scenario_html(card):
+    from .notice_season import card_values,scenario,NAMES
+    out='<section class="card"><h3>Сезон · условный расчёт прогресса</h3>'
+    review=card["notice_correction_review"]
+    if card["state"]!="research_only" or review["scan_limited"]:
+        return out+'<p class="warning">Расчёт скрыт: условия требуют сверки по текущим уточнениям.</p></section>'
+    result=scenario(card_values(card),card["as_of"])
+    if result["state"]=="insufficient_stated_conditions":
+        return out+'<p>Для расчёта не хватает: '+e(", ".join(NAMES[k] for k in result["missing"]))+'.</p></section>'
+    if result["state"]=="stated_period_ended":return out+'<p>Указанный в анонсе период уже завершён; текущий итог не установлен.</p></section>'
+    out+='<p class="muted">Расчёт с нуля дополнительных очков по заявленным условиям, на момент просмотра. Фактическое начисление, доступность заданий и личный прогресс неизвестны.</p>'
+    out+='<div class="more-grid"><div class="fact"><small>Оставшиеся суточные окна</small><h3>'+e(result["eligible_reset_windows"])+'</h3></div><div class="fact"><small>Добавочные уровни, теоретический предел</small><h3>0–'+e(result["additional_levels_theoretical_upper"])+'</h3></div></div>'
+    out+='<p>При начислении только целых наград за задания: до '+e(result["full_awards_levels_upper"])+' уровней ('+e(result["full_awards_points_upper"])+' очков), или до '+e(result["full_awards_levels_if_first_window_used"])+' уровней, если текущий суточный лимит уже исчерпан.</p>'
+    out+='<p class="muted">Допущения: одинаковая стоимость каждого уровня, ежедневный сброс по указанному фиксированному UTC-смещению, достаточно доступных заданий, нет иных ограничений; неполные сутки не означают, что весь лимит реально достижим.</p>'
+    return out+'</section>'
+
 def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None,queue_action=None,case_public_references=None):
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
@@ -449,6 +471,7 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
                 out+='<section class="card"><h3>Возможные награды из списка</h3><p class="muted">Указано источником. Получение, исчерпывающий состав и вероятность неизвестны.</p><ul class="mutedlist">'+''.join('<li>'+e(r["label"])+(' · ID '+e(r["item_id"]) if r["item_id"] is not None else '')+'</li>' for r in parsed[1])+'</ul><a href="'+e(f["source_url"])+'" rel="noreferrer">Точная публикация</a></section>'
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="G04":out+=reward_report_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F11":out+=notice_fix_test_html(card)
+    if card.get("kind")=="official_notice" and card.get("notice_rule")=="F12":out+=season_scenario_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F06":
         from .notice_item_descriptions import measurement_value
         difference=card["notice_item_difference_review"];old,new=difference["observations"]

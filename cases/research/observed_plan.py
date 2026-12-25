@@ -109,6 +109,11 @@ def build_plan(card,deps,readiness=None,context=None):
                 add("verify_item_property",90,"needs_proof","item_same_version_text_difference_not_game_observation",refs)
                 add("verify_item_official_comment",85,"needs_proof","item_unannounced_status_unknown",refs)
                 add("verify_item_scenario",80,"needs_proof","item_practical_result_unverified",refs)
+            elif card["notice_rule"]=="F12":
+                add("verify_season_period",95,"needs_proof","season_period_not_independently_verified",refs)
+                add("verify_season_awards",90,"needs_proof","season_awards_and_cap_unverified",refs)
+                add("verify_season_reset",85,"needs_proof","season_reset_and_level_cost_unverified",refs)
+                add("verify_season_availability",80,"needs_proof","season_tasks_and_actual_progress_unverified",refs)
             elif card["notice_rule"]=="F11":
                 add("verify_fix_versions",95,"needs_proof","fix_independent_test_missing",refs)
                 add("verify_fix_scenario",90,"needs_proof","fix_conditions_not_independently_verified",refs)

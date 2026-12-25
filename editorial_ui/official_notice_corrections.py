@@ -44,7 +44,7 @@ def inspect_correction(app,c,now,peer,mid,ts,rev,body,servers,*,edit=0,old=None)
         return None,"different_or_unestablished_subject"
     if p["rule_id"]=="G03" and not item_change.correction_comparable(p,new):return None,"current_wording_unsupported"
     if p["rule_id"]=="G04" and not reward.same_identity(p,new):return None,"current_wording_unsupported"
-    if p["rule_id"]=="F11":return None,"current_wording_unsupported"
+    if p["rule_id"] in ("F11","F12"):return None,"current_wording_unsupported"
     if old["edit_date"] is not None and old["edit_date"]>=ts:return None,"target_edited_after_correction"
     def equivalent(field,a,b):
         if field=="deadline":return a["utc"]==b["utc"]

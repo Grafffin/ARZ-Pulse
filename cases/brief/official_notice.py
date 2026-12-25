@@ -12,6 +12,7 @@ from editorial_ui.official_notice_context import FormContext
 from editorial_ui import notice_item_change as item
 from editorial_ui import notice_rewards as reward
 from editorial_ui import notice_patch_fix as fix
+from editorial_ui import notice_season as season
 from editorial_ui.official_notice_corrections import NoticeCorrectionIndex,source_token
 from .official_notice_review import make_review,correction_components
 from radar_v1.rules.observed_readiness import _rule,_base
@@ -22,6 +23,7 @@ FIELD_NAMES={"specification":"комплектация","availability":"дост
              "eligibility":"условия участия","application_form":"указанная форма",
              "version_pair":"заявленные версии","property_change":"заявленное изменение свойства","activation":"условия активации","restriction":"ограничение","item_id":"ID игрового предмета","description_links":"точные описания до и после",
              "reward_container_id":"ID игрового кейса или события","reward_version":"заявленная версия списка","reward_list":"возможные награды","fix_versions":"заявленные версии исправления","fix_scenario":"сценарий проверки","fix_problem":"описанная ошибка"}
+FIELD_NAMES.update({k:v.lower() for k,v in season.NAMES.items()})
 VALUES={"base":"базовая","sport":"спортивная","premium":"премиальная",
         "dealership":"автосалон","auction":"аукцион","game_shop":"игровой магазин","event_reward":"награда за событие",
         "available_stated":"доступен (заявлено)","announced":"анонсирован","upcoming_stated":"скоро",
@@ -31,6 +33,7 @@ def field_value(key,v):
     if key in item.FIELDS:return item.field_value(key,v)
     if key in reward.FIELDS:return reward.field_value(key,v)
     if key in fix.FIELDS:return fix.field_value(key,v)
+    if key in season.FIELDS:return season.field_value(key,v)
     if key=="deadline":return dt.datetime.fromtimestamp(v["utc"],dt.timezone.utc).isoformat()
     if key=="eligibility":return "всем игрокам" if v["kind"]=="all_players_stated" else "от "+str(v["level"])+" уровня"
     return VALUES.get(v,v)
@@ -41,6 +44,7 @@ def announcement_text(rule,label,server,reward_kind=None,fix_state=None):
     if rule=="G03" and server:return "В публикации заявлено об изменении свойства предмета «"+label+"» на сервере "+server+"."
     if rule=="G04" and server and isinstance(reward_kind,str) and reward_kind in reward.KIND_TEXT:return "В публикации указан список возможных наград "+reward.KIND_TEXT[reward_kind]+" «"+label+"» на сервере "+server+"."
     if rule=="F11" and server and fix_state in ("planned","claimed_fixed"):return "В публикации "+("анонсировано исправление" if fix_state=="planned" else "заявлено об исправлении")+" механики «"+label+"» на сервере "+server+"."
+    if rule=="F12" and server:return "В публикации объявлена сезонная система прогресса «"+label+"» на сервере "+server+"."
     raise ValueError("invalid_notice_announcement_scope")
 
 def _read_notice_observation(app,c,key,revision,now,peer):

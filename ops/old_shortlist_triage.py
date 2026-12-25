@@ -47,6 +47,32 @@ def evaluate(record):
     if not topics:return {"lane":"hold","reason":"no_concrete_game_event","scope":scope,"topics":[]}
     return {"lane":"context","reason":"needs_original_context","scope":scope,"topics":topics}
 
+SERVER=re.compile(r"(?i)\b(prescott|vice\s+city|space|drake|scottdale|faraway)\b")
+GROUP_ANCHORS={
+ "sanction_or_admin_claim":[(r"(?i)\bкуратор\w*\b","curator"),(r"(?i)\bчсп\b","chsp"),(r"(?i)\bимуществ\w*\b","property"),(r"(?i)\bснят\w*\b","removal")],
+ "auction_outcome_claim":[(r"(?i)\bаукцион\s+контейнеров\b","container_auction"),(r"(?i)\bпол\s+триллион\w*\b|\b5[0oо]{2}\s+миллиард\w*\b","500b_amount")]
+}
+def related_suggestions(rows,triage):
+    """Pair-level lead routing only: no merge or independent-source assertion."""
+    out=[]
+    for i,a in enumerate(triage):
+        if a["lane"]!="research" or a["reason"] not in GROUP_ANCHORS:continue
+        ta=rows[i].get("source_statement_excerpt") or ""
+        sa={x.casefold() for x in SERVER.findall(ta)}
+        if len(sa)!=1:continue
+        for j in range(i+1,len(triage)):
+            b=triage[j]
+            if b["lane"]!="research" or b["reason"]!=a["reason"]:continue
+            tb=rows[j].get("source_statement_excerpt") or ""
+            if {x.casefold() for x in SERVER.findall(tb)}!=sa:continue
+            pa=rows[i].get("published_ts");pb=rows[j].get("published_ts")
+            if type(pa) is not int or type(pb) is not int or abs(pa-pb)>86400:continue
+            anchors=[name for pat,name in GROUP_ANCHORS[a["reason"]] if re.search(pat,ta) and re.search(pat,tb)]
+            required=3 if a["reason"]=="sanction_or_admin_claim" else 2
+            if len(anchors)<required:continue
+            out.append({"left":a["url"],"right":b["url"],"server":next(iter(sa)),"anchors":anchors,"relation":"possible_same_game_event","corroborated":False,"independence":"unknown"})
+    return out
+
 def replay(report):
     rows=report["telegram_public"]["shortlist"]
     if not isinstance(rows,list) or len(rows)>1000:raise ValueError("bounded shortlist")
@@ -55,7 +81,7 @@ def replay(report):
         x=evaluate(r);x.update(url=r["url"],old_topics=r.get("topics",[]),old_score=r.get("lexical_score"),publication_ready=False)
         out.append(x)
     return {"method":"old_shortlist_triage_v1","reviewed":len(out),"lanes":dict(collections.Counter(x["lane"] for x in out)),
-            "reasons":dict(collections.Counter(x["reason"] for x in out)),"cases":out,
+            "reasons":dict(collections.Counter(x["reason"] for x in out)),"cases":out,"related_leads":related_suggestions(rows,out),
             "provider_calls":0,"model_calls":0,"production_writes":0,"publication_ready":False}
 
 if __name__=="__main__":

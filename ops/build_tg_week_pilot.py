@@ -43,6 +43,9 @@ WORKER = """
   # The incumbent authorized session only. No join, new session or model call.
   if not _TG_WEEK_START:return
   await asyncio.sleep(10)
+  while int(time.time())<_TG_WEEK_START:
+   await asyncio.sleep(min(30,max(1,_TG_WEEK_START-int(time.time()))))
+  if int(time.time())>=_TG_WEEK_END:return
   path=tg_week_pilot_path()
   if path.is_symlink():return
   def eligible(handle):
@@ -53,9 +56,12 @@ WORKER = """
     total=sum(x.stat().st_size for x in (path,Path(str(path)+'-wal'),Path(str(path)+'-journal'),Path(str(path)+'-shm')) if x.is_file())
     return total<_tg_week_history.MAX_BYTES-2*1024**2
    except OSError:return False
-  if not week_capacity():return
+  while not week_capacity():
+   if path.is_symlink() or int(time.time())>=_TG_WEEK_END:return
+   await asyncio.sleep(30)
   try:
    with sqlite3.connect(path,timeout=5) as spool:
+    os.chmod(path,0o600)
     spool.execute('PRAGMA max_page_count=%d'%(_tg_week_history.MAX_BYTES//spool.execute('PRAGMA page_size').fetchone()[0]))
     if spool.execute("SELECT name FROM sqlite_master WHERE name='run'").fetchone():
      sources=spool.execute('SELECT handle,peer FROM channel ORDER BY handle').fetchall()

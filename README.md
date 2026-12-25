@@ -1,6 +1,6 @@
 # ARZ Pulse
 
-**[Простой newsflow: что реализовано и как проверить](docs/NEWSFLOW-SIMPLE-IMPLEMENTATION-RU.md)**
+**[Автономный newsroom: поиск зацепок, проверки, отбраковка и черновики](docs/AUTONOMOUS-NEWSROOM-RU.md)**
 
 **[Публичный портрет игрока по жалобе: темы, сообщения, имущество, источники и оценка](docs/PLAYER-PORTRAIT-MVP-RU.md)**
 

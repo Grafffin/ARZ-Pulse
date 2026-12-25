@@ -7924,7 +7924,7 @@ class Panel(BaseHTTPRequestHandler):
     mime,payload=newsflow.http_response(self.path)
    except Exception as e:
     print('Newsflow UI:',type(e).__name__,flush=True);self.send_error(503,'Newsflow unavailable');return
-    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path in ('/portraits','/portrait'):
    try:
     import player_portrait

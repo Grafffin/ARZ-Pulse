@@ -7924,6 +7924,15 @@ class Panel(BaseHTTPRequestHandler):
     mime,payload=newsflow.http_response(self.path)
    except Exception as e:
     print('Newsflow UI:',type(e).__name__,flush=True);self.send_error(503,'Newsflow unavailable');return
+    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+  if urllib.parse.urlsplit(self.path).path in ('/portraits','/portrait'):
+   try:
+    import player_portrait
+    mime,payload=player_portrait.http_response(self.path)
+   except KeyError:
+    self.send_error(404);return
+   except Exception as e:
+    print('Portrait UI:',type(e).__name__,flush=True);self.send_error(503,'Portrait unavailable');return
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-radar-v1-preview':
    # C1 synthetic-only preview. No collector, external API, production DB or model.
@@ -8670,7 +8679,16 @@ async def main():
     if result.get('status') not in ('ok','no_candidates'):print('Newsflow:',result.get('status'),result.get('error',''),flush=True)
    except Exception as e:print('Newsflow:',type(e).__name__,flush=True)
    await asyncio.sleep(newsflow.INTERVAL_SECONDS)
- tasks=[asyncio.create_task(refresh()),asyncio.create_task(subscriptions()),asyncio.create_task(maintenance()),asyncio.create_task(analyze()),asyncio.create_task(media_worker()),asyncio.create_task(external_worker()),asyncio.create_task(model_review_loop()),asyncio.create_task(tg_week_history_worker()),asyncio.create_task(newsflow_worker())]
+ async def portrait_worker():
+  import player_portrait
+  await asyncio.sleep(90)
+  while True:
+   try:
+    result=await asyncio.to_thread(player_portrait.worker_tick)
+    if result.get('status') not in ('idle',):print('Portrait:',result.get('status'),result.get('thread_id',''),result.get('error',''),flush=True)
+   except Exception as e:print('Portrait:',type(e).__name__,flush=True)
+   await asyncio.sleep(player_portrait.INTERVAL_SECONDS)
+ tasks=[asyncio.create_task(refresh()),asyncio.create_task(subscriptions()),asyncio.create_task(maintenance()),asyncio.create_task(analyze()),asyncio.create_task(media_worker()),asyncio.create_task(external_worker()),asyncio.create_task(model_review_loop()),asyncio.create_task(tg_week_history_worker()),asyncio.create_task(newsflow_worker()),asyncio.create_task(portrait_worker())]
  try:await client.run_until_disconnected()
  finally:
   model_stop.set()

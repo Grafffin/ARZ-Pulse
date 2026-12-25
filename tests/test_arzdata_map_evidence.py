@@ -19,5 +19,6 @@ class Evidence(unittest.TestCase):
         self.assertEqual(r["state"],"cross_server_static_candidate")
         self.assertFalse(r["owner_inferred"]);self.assertNotIn("owner_nick",r)
         self.assertEqual(static_business_reference(226,[obs(31,"house"),obs(32,"house")])["state"],"insufficient")
-        self.assertEqual(static_business_reference(226,[obs(31),obs(32,x=11)])["state"],"conflict_or_unknown")
+        self.assertTrue(static_business_reference(226,[obs(31),obs(32,x=11)])["approximate_coordinates"])
+        self.assertEqual(static_business_reference(226,[obs(31),obs(32,x=20)])["state"],"conflict_or_unknown")
 if __name__=="__main__":unittest.main()

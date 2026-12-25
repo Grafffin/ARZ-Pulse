@@ -13,10 +13,10 @@ def merged_inventory(live, history, verified_peers, start, end, cap=50000):
         raise ValueError("bounded weekly inventory required")
     marks=",".join("?" for _ in peers)
     # Include deletions even outside the time window: no resurrection.
-    dead=set(live.execute(f"SELECT chat,id FROM message_lifecycle WHERE deleted=1 AND chat IN ({marks})",peers))
+    dead=set(live.execute(f"SELECT chat,id FROM message_lifecycle WHERE deleted=1 AND chat IN ({marks}) LIMIT ?",(*peers,cap+1)))
     a=list(live.execute(f"SELECT chat,id,ts FROM messages WHERE chat IN ({marks}) AND ts BETWEEN ? AND ? ORDER BY ts DESC LIMIT ?",(*peers,start,end,cap+1)))
     b=list(history.execute(f"SELECT peer,mid,published_ts FROM post WHERE peer IN ({marks}) AND published_ts BETWEEN ? AND ? ORDER BY published_ts DESC LIMIT ?",(*peers,start,end,cap+1)))
-    if len(a)>cap or len(b)>cap:
+    if len(a)>cap or len(b)>cap or len(dead)>cap:
         return dict(status="capped",live_rows=min(len(a),cap),historical_rows=min(len(b),cap),exact_union=None)
     hot={(peer,mid) for peer,mid,_ in a}-dead
     historic={(peer,mid) for peer,mid,_ in b}-dead

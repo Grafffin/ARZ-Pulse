@@ -47,7 +47,11 @@ def build_plan(card,deps,readiness=None,context=None):
             refs=[q for q,x in factmap.items() if x["source_token"] in tokens]
         else:
             refs=sorted({q for x in card.get("conflicts",[]) for q in x.get("refs",[]) if q in factmap});urls=[]
-        add("review_conflict",100,"manual_review","current_sources_disagree",refs,support_urls=urls)
+        if kind=="official_notice" and card.get("notice_correction_review",{}).get("state")=="review_required":
+            add("review_notice_correction",100,"manual_review","notice_correction_requires_verification",refs,support_urls=urls)
+        else:add("review_conflict",100,"manual_review","current_sources_disagree",refs,support_urls=urls)
+    elif kind=="official_notice" and card["notice_correction_review"]["scan_limited"]:
+        add("review_notice_correction",100,"manual_review","notice_correction_coverage_limited",ref("notice_announcement"))
     elif complaint:
         change=card.get("change")
         if change and change.get("semantic_state")=="typed_statement_changed":

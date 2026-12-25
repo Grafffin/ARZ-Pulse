@@ -36,6 +36,11 @@ def _targets(card,key):
         urls={x["source_url"] for x in card["timeline"]};thread=key.split(":",1)[1] if key.startswith("forum:") else None
     known={FORUM.fullmatch(u)[2]:u for u in urls if FORUM.fullmatch(u) and FORUM.fullmatch(u)[1]==thread}
     official={u for u in urls if HELP.fullmatch(u) or TG.fullmatch(u)}
+    if key.startswith("notice:"):
+        # Corrections join the review, not the native case identity. Exclude
+        # them from self-citations but keep historical pointer targets scoped
+        # to the original native message, never arbitrary correction URLs.
+        official={u for u in official if TG.fullmatch(u) and u.rsplit("/",1)[1]==key.rsplit(":",1)[1]}
     return urls,thread,known,official
 
 def _matches(app,body,thread,known,official):

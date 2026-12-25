@@ -23,6 +23,8 @@ def draft_html(draft,error=None):
     if draft.get("schema")!="observed_editorial_draft.v1" or draft.get("publication_ready") is not False:return ""
     out='<section class="card"><div class="row"><h2>Черновик для редактора</h2>'+badge("conflict_review" if draft["state"]=="blocked" else "research_only")+'</div><p class="muted">Только атрибутированные сведения из текущей версии. Не готово к публикации.</p>'
     if draft["state"]=="blocked":
+        if "notice_correction_scan_limited" in draft.get("missing",[]) and "resolve_current_source_conflict" not in draft["missing"]:
+            return out+'<div class="warning" role="alert">Охват уточнений ограничен. Черновик скрыт до сверки действующих условий.</div></section>'
         return out+'<div class="warning" role="alert">Сведения расходятся. Текст скрыт до проверки актуальных свидетельств.</div></section>'
     if not draft["sentences"]:
         return out+'<p class="muted">Пока недостаточно прямых утверждений для черновика.</p></section>'

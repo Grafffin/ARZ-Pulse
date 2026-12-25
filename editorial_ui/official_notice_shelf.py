@@ -36,10 +36,12 @@ def read_notice_shelf(app,c,now,intake):
         if len(selected)>=8:break
         if k not in selected:selected.append(k)
     rejected=0
+    from .official_notice_corrections import NoticeCorrectionIndex
+    notice_index=NoticeCorrectionIndex(app,c,now)
     for key,rev in selected:
         meta=pointers[key,rev]
         try:
-            card=read_notice_card(app,c,key,rev,now)
+            card=read_notice_card(app,c,key,rev,now,correction_index=notice_index)
             if not card or card["notice_source"]["url"]!=meta["url"]:rejected+=1;continue
             observed_dependency_map(card)
         except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):rejected+=1;continue
@@ -48,7 +50,7 @@ def read_notice_shelf(app,c,now,intake):
                  scope_label=card["server_source_labels"][0] if card["server_source_labels"] else None,
                  reported_detail_count=len(card["notice_fields"]),
                  missing_field_count=sum(x.startswith("notice_missing_") for x in card["missing"]),
-                 reasons=meta["reasons"],verified=False,independent_confirmation=False)
+                 reasons=meta["reasons"],correction_review_state=card["notice_correction_review"]["state"],verified=False,independent_confirmation=False)
         result["rows"].append(row)
     result["displayed_current_cases"]=len(result["rows"])
     result["revalidation_skipped"]=rejected

@@ -1,0 +1,154 @@
+"""Actual local case, draft, queue and HTTP tests for exact notice corrections."""
+import base64,copy,json,os,runpy,threading,unittest,urllib.request,urllib.parse
+from unittest.mock import patch
+from cases.brief.dependencies import digest
+from cases.brief.observed_drafts import build_observed_draft,observed_dependency_map
+from cases.research.observed_basis import verify_basis
+from cases.research.observed_queue import ObservedQueue
+from cases.research.observed_pilot import pilot_cycle
+from cases.brief.observed_public_references import read_case_public_references
+from cases.research.reference_scan_result import make_reference_scan_result,same_case_projection
+from editorial_ui.official_notice import notice_key
+from editorial_ui.official_notice_corrections import NoticeCorrectionIndex
+from cases.brief.official_notice import read_notice_card
+
+F=runpy.run_path("tests/test_workspace_official_notice_pilot.py")
+PEER=F["PEER"];PROMO=F["PROMO"];CAR=F["CAR"];MSG=F["F"]["F"]["message"]
+KEY=notice_key(PEER,10)
+OLD=PROMO+"\nДедлайн: 2026-12-26 20:00 UTC+04:00"
+NEW=PROMO+"\nДедлайн: 2026-12-27 20:00 UTC+04:00"
+HEADER="Исправление к сообщению: https://t.me/arizona_rpcom/10\n"
+
+class CorrectionReview(unittest.TestCase):
+    def setUp(self):
+        self.p=F["NoticePilot"]();self.p.setUp()
+        self.m=self.p.m;self.now=self.p.now
+        with self.m.db() as c:MSG(c,PEER,10,self.now-100,OLD)
+    def tearDown(self):self.p.tearDown()
+    def read(self,key=KEY):return self.p.read(key,self.now)
+    def add(self,mid=11,text=HEADER+NEW):
+        with self.m.db() as c:MSG(c,PEER,mid,self.now,text)
+    def test_exact_comparison_blocks_draft_and_binds_work(self):
+        a=self.read();self.assertEqual(build_observed_draft(a["card"],a["dependencies"])["state"],"research_summary")
+        self.add();b=self.read();c=b["card"];self.assertEqual(verify_basis(b),b)
+        self.assertEqual(a["revision"],b["revision"]);self.assertNotEqual(a["projection"],b["projection"])
+        self.assertEqual(c["state"],"conflict_review");self.assertEqual(len(c["timeline"]),2)
+        self.assertEqual(c["notice_correction_review"]["state"],"review_required")
+        self.assertEqual(c["conflicts"][0]["kind"],"notice_explicit_correction_review")
+        self.assertEqual(c["conflicts"][0]["field"],"deadline")
+        r=c["notice_correction_review"]["rows"][0]
+        self.assertEqual(r["old_revision"],1);self.assertEqual(r["current_revision"],1)
+        self.assertEqual(r["old_source_token"],a["card"]["notice_source"]["source_token"])
+        self.assertEqual(len(b["dependencies"]["source_tokens"]),2)
+        self.assertFalse(c["authority_verified"]);self.assertFalse(c["publication_ready"])
+        old=next(x for x in c["facts"] if x["section"]=="notice_deadline")
+        new=next(x for x in c["facts"] if x["section"]=="notice_correction_deadline")
+        self.assertIn("2026-12-26T16:00:00+00:00",old["attributed_text"])
+        self.assertIn("2026-12-27T16:00:00+00:00",new["attributed_text"])
+        self.assertEqual(set(c["conflicts"][0]["refs"]),{old["ref"],new["ref"]})
+        draft=build_observed_draft(c,b["dependencies"]);self.assertEqual(draft["state"],"blocked");self.assertEqual(draft["sentences"],[])
+        rules={x["rule"] for x in b["readiness"]["rules"]};self.assertTrue({"K08","F09","I01"}<=rules)
+        task=b["plan"]["tasks"][0];self.assertEqual(task["operation"],"review_notice_correction")
+        self.assertEqual(set(task["source_urls"]),{old["source_url"],new["source_url"]});self.assertFalse(task["external_execution_allowed"])
+        self.assertFalse(b["plan"]["publication_ready"]);self.assertIsNone(self.read(notice_key(PEER,11)))
+    def test_conflicting_multiple_corrections_no_latest_winner(self):
+        self.add(11);self.add(12,HEADER+NEW.replace("12-27","12-28"));self.add(13)
+        b=self.read();self.assertEqual(len(b["card"]["notice_correction_review"]["rows"]),3)
+        self.assertEqual(b["card"]["conflicts"][0]["kind"],"notice_corrections_disagree")
+        self.assertEqual(len(b["dependencies"]["source_tokens"]),4);self.assertEqual(build_observed_draft(b["card"],b["dependencies"])["sentences"],[])
+        self.assertFalse(any(f["status"]!="source_statement_only" for f in b["card"]["facts"]))
+    def test_wrong_subject_offset_only_and_bad_order_do_not_create_change(self):
+        a=self.read()
+        self.add(11,HEADER+NEW.replace("Drake","Mesa"));self.add(12,HEADER+OLD.replace("20:00 UTC+04:00","16:00 UTC+00:00"))
+        with self.m.db() as c:MSG(c,PEER,9,self.now,HEADER+NEW)
+        self.assertEqual(self.read()["projection"],a["projection"])
+    def test_unknown_prior_version_and_unsupported_wording_hold(self):
+        self.add()
+        with self.m.db() as c:c.execute("UPDATE message_lifecycle SET revision=2,edit_ts=? WHERE chat=? AND id=10",(self.now-1,PEER))
+        b=self.read();self.assertEqual(b["card"]["notice_correction_review"]["unresolved"][0]["reason"],"target_edited_after_correction")
+        self.assertEqual(b["card"]["conflicts"][0]["kind"],"notice_correction_unresolved")
+        self.assertEqual(build_observed_draft(b["card"],b["dependencies"])["state"],"blocked")
+        self.assertFalse(any(x["section"]=="notice_correction_deadline" for x in b["card"]["facts"]))
+        with self.m.db() as c:c.execute("UPDATE messages SET text=? WHERE chat=? AND id=11",(HEADER+"Условия уточняются.",PEER))
+        b=self.read();self.assertEqual(b["card"]["notice_correction_review"]["unresolved"][0]["reason"],"current_wording_unsupported")
+    def test_queue_generation_changes_on_correction_edit_and_withdrawal(self):
+        q=ObservedQueue(self.p.path)
+        a=self.read();self.assertEqual(q.sync(a,self.now,0)["generation"],1)
+        self.add();pilot_cycle(q,self.p.discovery,self.p.read,lambda:self.now,read_admission=self.p.admission)
+        self.assertEqual(q.current(KEY)["generation"],2)
+        self.assertTrue(all(x["state"]=="superseded" for x in q.generation_rows(KEY,1)))
+        self.assertEqual(next(x for x in q.generation_rows(KEY,2) if x["operation"]=="review_notice_correction")["state"],"blocked")
+        with self.m.db() as c:
+            c.execute("UPDATE messages SET text=? WHERE chat=? AND id=11",(HEADER+NEW.replace("12-27","12-28"),PEER))
+            c.execute("UPDATE message_lifecycle SET revision=2,edit_ts=? WHERE chat=? AND id=11",(self.now-1,PEER))
+        pilot_cycle(q,self.p.discovery,self.p.read,lambda:self.now,read_admission=self.p.admission)
+        self.assertEqual(q.current(KEY)["generation"],3)
+        self.assertEqual(self.read()["card"]["notice_correction_review"]["rows"][0]["current_revision"],2)
+        with self.m.db() as c:c.execute("UPDATE message_lifecycle SET deleted=1 WHERE chat=? AND id=11",(PEER,))
+        pilot_cycle(q,self.p.discovery,self.p.read,lambda:self.now,read_admission=self.p.admission)
+        self.assertEqual(q.current(KEY)["generation"],4)
+        b=self.read();self.assertEqual(b["card"]["notice_correction_review"]["rows"],[])
+        self.assertFalse(b["card"]["publication_ready"])
+        self.assertTrue(all(x["state"]=="superseded" for x in q.generation_rows(KEY,3)))
+    def test_cap_alert_fairness_and_bounded_coverage(self):
+        with self.m.db() as c:
+            MSG(c,PEER,20,self.now-200,OLD)
+            for i in range(30,46):MSG(c,PEER,i,self.now,HEADER+NEW)
+            MSG(c,PEER,29,self.now,HEADER.replace("/10","/20")+NEW)
+        def lookup(app,c,now):
+            ix=NoticeCorrectionIndex(app,c,now)
+            a=read_notice_card(app,c,KEY,None,now,correction_index=ix)
+            b=read_notice_card(app,c,notice_key(PEER,20),None,now,correction_index=ix)
+            return a,b,ix.lookups
+        a,b,count=self.p.snapshot(lookup,self.now);self.assertEqual(count,12)
+        self.assertEqual(len(b["notice_correction_review"]["rows"]),1)
+        self.assertEqual(a["notice_correction_review"]["unresolved"][0]["reason"],"correction_lookup_limited")
+        self.assertTrue(a["conflicts"])
+        with self.m.db() as c:
+            for i in range(100,301):MSG(c,PEER,i,self.now,CAR)
+        b=self.read();self.assertEqual(b["card"]["notice_correction_review"]["state"],"bounded_coverage")
+        self.assertFalse(b["card"]["conflicts"]);self.assertEqual(build_observed_draft(b["card"],b["dependencies"])["state"],"blocked")
+        self.assertEqual(b["plan"]["tasks"][0]["reason"],"notice_correction_coverage_limited")
+    def test_tampering_and_cross_snapshot_index_rejected(self):
+        self.add();a=self.read()
+        for change in (lambda c:c["notice_correction_review"]["rows"][0].update(old_revision=99),
+                       lambda c:c["notice_correction_review"]["rows"][0].update(current_url="https://t.me/arizona_rpcom/999"),
+                       lambda c:c["notice_correction_review"]["rows"][0]["changed_fields"][0].update(current_value={"utc":1,"offset_minutes":0}),
+                       lambda c:c.update(conflicts=[])):
+            card=copy.deepcopy(a["card"]);change(card);card["digest"]=digest({k:v for k,v in card.items() if k!="digest"})
+            with self.assertRaises(ValueError):observed_dependency_map(card)
+        with self.m.workspace_read_db() as a,self.m.workspace_read_db() as b:
+            for c in (a,b):c.execute("PRAGMA query_only=ON");c.execute("BEGIN")
+            ix=NoticeCorrectionIndex(self.m,a,self.now)
+            with self.assertRaises(ValueError):read_notice_card(self.m,b,KEY,None,self.now,correction_index=ix)
+    def test_case_reference_not_self_citation_or_correction_new_target(self):
+        self.add()
+        with self.m.db() as c:
+            peer=PEER-1;F["F"]["F"]["source"](self.m,c,"fixture_blog",peer,self.now)
+            MSG(c,peer,5,self.now,"https://t.me/arizona_rpcom/10")
+            MSG(c,peer,6,self.now,"https://t.me/arizona_rpcom/11")
+        b=self.read();r=self.p.snapshot(read_case_public_references,b["card"],b["dependencies"],self.now)
+        self.assertEqual(r["matching_messages"],1)
+        self.assertEqual(r["rows"][0]["url"],"https://t.me/fixture_blog/5")
+        s=make_reference_scan_result(r,b,self.now);self.assertTrue(same_case_projection(s,b))
+    def test_http_radar_shelf_case_and_queue(self):
+        self.add();m=self.m
+        server=m.ThreadingHTTPServer(("127.0.0.1",0),m.Panel);t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
+        base=f"http://127.0.0.1:{server.server_port}";auth="Basic "+base64.b64encode(b"admin:fixture-password").decode()
+        def get(path):
+            with urllib.request.urlopen(urllib.request.Request(base+path,headers={"Authorization":auth}),timeout=10) as r:return r.read().decode()
+        direct="/editorial-workspace-v1?"+urllib.parse.urlencode(dict(id=KEY,revision=1,entry="radar"))
+        try:
+            with patch.dict(os.environ,{"ARZPULSE_EDITORIAL_WORKSPACE":"local-db-fixture-v1","ARZPULSE_OBSERVED_QUEUE_PREVIEW":"local-db-fixture-v1"}):
+                data=json.loads(get(direct+"&format=json"));self.assertEqual(data["draft"]["state"],"blocked")
+                html=get(direct);self.assertIn("Уточнения к этому анонсу",html);self.assertIn("Сопоставить прежний анонс и явные уточнения",html)
+                self.assertIn("Прежний пост",get("/editorial-workspace-v1?section=radar"))
+                self.assertIn("Есть явное уточнение",get("/editorial-workspace-v1?section=selection"))
+                body=urllib.parse.urlencode(dict(csrf=m.CSRF,action="pilot")).encode()
+                with urllib.request.urlopen(urllib.request.Request(base+"/editorial-workspace-queue",data=body,headers={"Authorization":auth,"Content-Type":"application/x-www-form-urlencoded"}),timeout=10) as r:r.read()
+                report=json.loads(get("/editorial-workspace-v1?section=investigations&format=json"))["investigations"]
+                self.assertIn(KEY,{x["case_key"] for x in report["cases"]})
+                self.assertIn("Сопоставить прежний анонс",get("/editorial-workspace-v1?section=investigations"))
+        finally:server.shutdown();server.server_close();t.join()
+
+if __name__=="__main__":unittest.main()

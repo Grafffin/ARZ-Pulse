@@ -43,12 +43,12 @@ def make_reference_scan_result(observation,basis,now):
         skips=r.get("skipped")
         if not isinstance(skips,dict) or not set(skips)<=SKIPS or any(not _int(v,1,within) for v in skips.values()) or sum(skips.values())+matched>within:raise ValueError("reference_scan_skips")
     else:raise ValueError("reference_scan_stale_or_failed")
-    urls,thread,_,_=_targets(b["card"],b["case_key"]);seen=set();pointers=[]
+    urls,thread,_,official=_targets(b["card"],b["case_key"]);targets_allowed=official if b["case_key"].startswith("notice:") else urls;seen=set();pointers=[]
     for row in rows:
         if not isinstance(row,dict) or set(row)!=ROW_KEYS or not isinstance(row["url"],str) or not SOURCE.fullmatch(row["url"]) or row["url"] in seen or row["url"] in urls or not _int(row["revision"],1,2**31-1) or not _int(row["source_date"],max(1,now-WINDOW+1),now):raise ValueError("reference_scan_pointer")
         if row["independent_confirmation"] is not False or row["content_or_revision_agreement_verified"] is not False or type(row["target_urls_limited"]) is not bool or type(row["thread_reference"]) is not bool:raise ValueError("reference_scan_pointer_claim")
         targets=row["target_urls"]
-        if not isinstance(targets,list) or len(targets)>8 or any(not isinstance(x,str) or x not in urls for x in targets) or len(set(targets))!=len(targets):raise ValueError("reference_scan_target")
+        if not isinstance(targets,list) or len(targets)>8 or any(not isinstance(x,str) or x not in targets_allowed for x in targets) or len(set(targets))!=len(targets):raise ValueError("reference_scan_target")
         if row["relationship"]=="exact_current_source_url":
             if not targets:raise ValueError("reference_scan_exact_empty")
         elif row["relationship"]=="thread_only_pointer":
@@ -101,8 +101,9 @@ def same_case_projection(summary,basis):
     """Validate bounded stored observation and case version, NOT current links."""
     try:
         b=verify_basis(basis)
-        urls,thread,_,_=_targets(b["card"],b["case_key"])
-        return _validate_stored_summary(summary,b,urls,thread,urls.__contains__)
+        urls,thread,_,official=_targets(b["card"],b["case_key"])
+        targets_allowed=official if b["case_key"].startswith("notice:") else urls
+        return _validate_stored_summary(summary,b,urls,thread,targets_allowed.__contains__)
     except (ValueError,TypeError,KeyError,AttributeError):return False
 
 def historical_summary_matches_record(summary,record):

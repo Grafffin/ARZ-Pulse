@@ -250,11 +250,37 @@ def readiness_html(view,card=None):
 
 
 MISSING.update({"notice_g01_independent_proof_missing":"Нужна независимая сверка сведений об автомобиле","notice_i01_independent_proof_missing":"Нужна независимая сверка условий акции","notice_missing_specification":"Не указана комплектация","notice_missing_availability":"Не указана доступность","notice_missing_acquisition":"Не указан способ получения","notice_missing_scope":"Не указан сервер","notice_missing_responsible_authority":"Не указан ответственный","notice_missing_deadline":"Не указан срок","notice_missing_eligibility":"Не указаны условия","notice_missing_application_form":"Не указана форма заявки"})
+MISSING.update({"notice_explicit_correction_review":"Явное связанное уточнение, действующая формулировка не проверена.",
+"notice_corrections_disagree":"Несколько уточнений расходятся; ни одно не выбрано как действующее.",
+"notice_correction_unresolved":"Точная ссылка на уточнение, сопоставление недоступно.",
+"notice_correction_authority_and_execution_unverified":"Не подтверждены полномочия и фактическое исполнение уточнения.",
+"notice_correction_scan_limited":"Более старые анонсы могут иметь уточнения за границей локальной выборки."})
+READINESS_MISSING.update({"notice_correction_authority_and_execution_unverified":MISSING["notice_correction_authority_and_execution_unverified"],
+"notice_correction_scan_limited":MISSING["notice_correction_scan_limited"]})
+SECTION_LABELS.update({"notice_announcement":"Исходный анонс","notice_correction_pointer":"Неразобранное точное уточнение"})
+def notice_correction_html(card):
+    from cases.brief.official_notice import FIELD_NAMES,field_value
+    review=card.get("notice_correction_review")
+    if not review or review.get("schema")!="notice_correction_review.v1":return ""
+    if not review["rows"] and not review["unresolved"] and not review["scan_limited"]:return ""
+    out='<section class="card"><h2>Уточнения к этому анонсу</h2><p class="warning">Черновик скрыт до проверки действующих условий. Исходная формулировка сохранена как историческое заявление, уточнения не считаются подтверждённым исполнением.</p>'
+    if review["scan_limited"]:out+='<p>Граница наблюдения: не все последующие сохранённые посты вошли в проверку.</p>'
+    for row in review["rows"]:
+        out+='<div class="fact"><div class="row"><strong>Явное уточнение</strong><small>Ревизия '+e(row["current_revision"])+'</small></div>'
+        for field in row["changed_fields"]:
+            key=field["field"]
+            out+='<p>'+e(FIELD_NAMES[key])+': <span class="muted">прежнее заявление — '+e(field_value(key,field["previous_value"]))+'</span><br>Связанное уточнение — '+e(field_value(key,field["current_value"]))+'</p>'
+        out+='<a href="'+e(row["old_url"])+'" rel="noreferrer">Исходная публикация</a> · <a href="'+e(row["current_url"])+'" rel="noreferrer">Точное уточнение</a></div>'
+    for row in review["unresolved"]:
+        out+='<div class="fact"><p>Точная ссылка на уточнение, сопоставимые сведения недоступны.</p><a href="'+e(row["current_url"])+'" rel="noreferrer">Проверить публикацию</a></div>'
+    return out+'</section>'
+
 def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None,queue_action=None,case_public_references=None):
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
     out='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(presentation.get("headline",LABEL.get(card["kind"],"История")))+'</h2><p class="muted">Только датированные, текущие наблюдения. Итог и фактическое исполнение отдельно.</p></div>'
     if card["state"]=="conflict_review":out+='<div class="warning" role="alert"><strong>Сведения противоречат друг другу.</strong><p>Общий вывод не установлен.</p></div>'
+    if card.get("kind")=="official_notice":out+=notice_correction_html(card)
     out+='<section class="card"><h2>Главное из источников</h2>'+''.join(_fact(f) for f in card["facts"][:3])
     if len(card["facts"])>3:out+='<details class="details"><summary>Остальные сведения ('+str(len(card["facts"])-3)+')</summary>'+''.join(_fact(f) for f in card["facts"][3:])+'</details>'
     out+='</section><section class="card"><h2>Что ещё проверить</h2><ul class="mutedlist">'+''.join('<li>'+e(MISSING.get(x,"Нужна дополнительная проверка"))+'</li>' for x in card["missing"])+'</ul>'

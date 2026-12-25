@@ -27,12 +27,12 @@ def verify_basis(basis):
     candidate=basis_from_view(basis["card"],basis["dependencies"],basis["readiness"],basis["context"],basis["plan"])
     if candidate!=basis:raise ValueError("basis_mismatch")
     return candidate
-def read_current_basis(app,c,key,now):
+def read_current_basis(app,c,key,now,*,notice_index=None):
     _require_snapshot(c,now)
     if not valid_key(key):raise ValueError("case_key")
     if key.startswith("notice:"):
         from cases.brief.official_notice import read_notice_card,notice_readiness
-        card=read_notice_card(app,c,key,None,now)
+        card=read_notice_card(app,c,key,None,now,correction_index=notice_index)
         if not card:return None
         deps=observed_dependency_map(card);ready=notice_readiness(card);ctx=None
     elif key.startswith("story:"):

@@ -4,12 +4,13 @@ A native post is a case-local observation, not a confirmed event. No
 projection is persisted in the main stream and no source is contacted.
 """
 import datetime as dt
-import hashlib
 import re
 import sqlite3
 from .observed import _require_snapshot,_fact,_card,_digest
 from editorial_ui.official_notice import current_source,parse_notice,HANDLE,NOTICE_KEY,notice_key
 from editorial_ui.official_notice_context import FormContext
+from editorial_ui.official_notice_corrections import NoticeCorrectionIndex,source_token
+from .official_notice_review import make_review,correction_components
 from radar_v1.rules.observed_readiness import _rule,_base
 KEY=NOTICE_KEY
 RETENTION=3*86400
@@ -46,14 +47,17 @@ def _read_notice_observation(app,c,key,revision,now,peer):
     if not parsed:return None
     url=f"https://t.me/{HANDLE}/{mid}"
     if app.editorial_tg_url(url)!=(HANDLE,mid):return None
-    token=_digest(["official_notice.v1",peer,mid,ts,rev,edit,hashlib.sha256(body.encode()).hexdigest()])
+    token=source_token(peer,mid,ts,rev,edit,body)
     return dict(parsed=parsed,url=url,revision=rev,source_token=token,source_date=ts,edit_date=edit or None)
 
 
-def read_notice_card(app,c,key,revision,now):
+def read_notice_card(app,c,key,revision,now,*,correction_index=None):
     _require_snapshot(c,now)
-    peer,proof,reason=current_source(app,c,now)
-    if reason:return None
+    index=correction_index if correction_index is not None else NoticeCorrectionIndex(app,c,now)
+    if not isinstance(index,NoticeCorrectionIndex) or index.app is not app or index.c is not c or index.now!=now:
+        raise ValueError("unbound_notice_correction_snapshot")
+    peer=index.peer
+    if index.reason:return None
     observation=_read_notice_observation(app,c,key,revision,now,peer)
     if not observation:return None
     parsed=observation["parsed"];url=observation["url"];rev=observation["revision"]
@@ -69,10 +73,14 @@ def read_notice_card(app,c,key,revision,now):
                           "В публикации указано: "+FIELD_NAMES[field]+" — "+v+".",
                           url,token,date,"source_post_date"))
     missing=["event_execution_not_verified","notice_"+rule.lower()+"_independent_proof_missing"]+["notice_missing_"+f for f in parsed["missing"]]
-    card=_card(key,rev,"official_notice",facts,missing,[],now,[parsed["server"]] if parsed["server"] else [])
+    source={"url":url,"native_scope":key.split(":")[1],"revision":rev,"source_token":token,"source_date":ts,
+            "edit_date":edit or None,"statement_only":True}
+    review=make_review(index.for_case(key,observation))
+    correction_facts,conflicts,extra_missing=correction_components(key,rule,source,facts,review,now)
+    card=_card(key,rev,"official_notice",facts+correction_facts,missing+extra_missing,conflicts,now,[parsed["server"]] if parsed["server"] else [])
     card["notice_rule"]=rule
-    card["notice_source"]={"url":url,"native_scope":key.split(":")[1],"revision":rev,"source_token":token,"source_date":ts,
-                           "edit_date":edit or None,"statement_only":True}
+    card["notice_source"]=source
+    card["notice_correction_review"]=review
     card["notice_label"]=parsed["label"]
     card["notice_fields"]=sorted(parsed["reported_fields"])
     # The form link is structurally safe but its purpose and eligibility are
@@ -91,5 +99,13 @@ def read_notice_card(app,c,key,revision,now):
     return card
 
 def notice_readiness(card):
-    return _base(card,[_rule(card["notice_rule"],[f["ref"] for f in card["facts"]],
-                       card["missing"],"observed_partial")])
+    refs=[f["ref"] for f in card["facts"] if not f["section"].startswith("notice_correction_")]
+    rules=[_rule(card["notice_rule"],refs,card["missing"],"conflict_review" if card["conflicts"] else "observed_partial")]
+    if card["conflicts"]:
+        refs=sorted({r for x in card["conflicts"] for r in x["refs"]})
+        rules.append(_rule("K08",refs,["notice_correction_authority_and_execution_unverified"],"conflict_review"))
+        if any(x.get("field")=="deadline" for x in card["conflicts"]):
+            rules.append(_rule("F09",refs,["notice_correction_authority_and_execution_unverified"],"conflict_review"))
+    elif card["notice_correction_review"]["scan_limited"]:
+        rules.append(_rule("K08",refs,["notice_correction_scan_limited"],"blocked"))
+    return _base(card,rules)

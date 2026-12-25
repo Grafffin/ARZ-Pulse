@@ -54,13 +54,15 @@ def discover_candidates(app,c,now,excluded,limit=6):
     notices=[]
     existing_keys={x[0] for x in excluded if isinstance(x,tuple) and len(x)==2}
     if hasattr(app,"_model_official_peer"):
+        from editorial_ui.official_notice_corrections import NoticeCorrectionIndex
+        notice_index=NoticeCorrectionIndex(app,c,now)
         # Exact fresh cross-source pointers can surface an older still
         # retained notice (up to three days), without title/keyword joining.
         for row in ([] if intake.get("source_selection_cap") else intake.get("notice_reference_activity",{}).get("representatives",[])):
             if len(notices)>=2:break
             key=row["case_key"]
             if key in existing_keys or any(n["case_key"]==key for n in notices):continue
-            try:basis=read_current_basis(app,c,key,now)
+            try:basis=read_current_basis(app,c,key,now,notice_index=notice_index)
             except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):continue
             if not basis or basis["revision"]!=str(row["case_revision"]):continue
             trigger=dict(kind="exact_reference",source_url=row["source_url"],source_revision=row["source_revision"],
@@ -75,7 +77,7 @@ def discover_candidates(app,c,now,excluded,limit=6):
             if len(notices)>=2:break
             key=row["case_key"]
             if key in existing_keys or any(n["case_key"]==key for n in notices):continue
-            try:basis=read_current_basis(app,c,key,now)
+            try:basis=read_current_basis(app,c,key,now,notice_index=notice_index)
             except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):continue
             if not basis or basis["revision"]!=str(row["revision"]):continue
             trigger=dict(kind="official_notice",source_url=row["url"],source_revision=row["revision"])

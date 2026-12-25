@@ -85,7 +85,7 @@ class ReferenceResearchQueue:
                 CASE WHEN typeof(a.observed_at)='integer' AND a.observed_at BETWEEN 1 AND ? THEN a.observed_at ELSE k.observed_at END AS admitted_at,
                 EXISTS(SELECT 1 FROM observed_jobs j WHERE j.case_key=k.case_key AND j.generation=k.generation
                   AND j.revision=k.revision AND j.fingerprint=k.fingerprint AND j.state<>'superseded'
-                  AND j.operation IN ('review_conflict','review_reply_change','verify_latest_deadline','verify_auction_result')) AS urgent_plan
+                  AND j.operation IN ('review_notice_correction','review_conflict','review_reply_change','verify_latest_deadline','verify_auction_result')) AS urgent_plan
                 FROM observed_cases k LEFT JOIN observed_reference_runs r ON r.id=(SELECT id FROM observed_reference_runs
                   WHERE case_key=k.case_key AND generation=k.generation AND fingerprint=k.fingerprint
                   AND revision=k.revision AND projection=k.projection AND plan_digest=k.plan_digest ORDER BY id DESC LIMIT 1)

@@ -35,6 +35,8 @@ def _notice_shelf(view):
         title=("Новый автомобиль" if row["rule"]=="G01" else "Локальная акция")+" · "+row["label"]
         why=["Новая точная ссылка на сохранённое объявление" if k=="exact_recent_pointer" else "Свежая явная формулировка объявления" for k in row["reasons"]]
         href="/editorial-workspace-v1?"+urlencode(dict(id=key,revision=row["revision"],entry="radar"))
+        if row.get("correction_review_state")=="review_required":why.append("Есть явное уточнение · черновик заблокирован")
+        elif row.get("correction_review_state")=="bounded_coverage":why.append("Охват уточнений ограничен")
         out+='<div class="fact"><div class="row"><strong>'+e(title)+'</strong><small>Проверить</small></div><p>'+e("; ".join(why))+'</p><p class="muted">'+e("Указан сервер: "+row["scope_label"] if row["scope_label"] else "Сервер не указан")+' · Сведений указано: '+e(row["reported_detail_count"])+' · Не указано: '+e(row["missing_field_count"])+'. Всё требует независимой сверки.</p><a class="button secondary" href="'+e(href)+'">Открыть расследование</a></div>'
     if not view["rows"]:out+=empty("Нет точных текущих анонсов в выборке","Неполные формулировки остаются в радаре.")
     return out+'</section>'

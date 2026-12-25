@@ -16,7 +16,7 @@ GROUPS={
  "auction":("opening","result"),
  "official_story":("announced_start_date","announced_end_date","bonus_rule","reward_vehicle_mentioned","channel_promo_teaser_level","promo_code_issued"),
  "official_update":("date","changes"),
- "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form"),
+ "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
 }
 MAX_SENTENCES=24
 AMOUNT=r"[1-9][0-9]{0,2}(?: [0-9]{3}){0,6}"
@@ -53,7 +53,9 @@ def _valid_fact(f,kind,key):
         m=HELP.fullmatch(url)
         return bool(m and key=="official:"+m[1] and f.get("date_kind")=="explicit_effective_date" and _date(f["source_date"]))
     if kind=="official_notice":
-        return bool(TG.fullmatch(url) and key.startswith("notice:") and key.rsplit(":",1)[1]==url.rsplit("/",1)[1] and f.get("date_kind")=="source_post_date")
+        return bool(TG.fullmatch(url) and key.startswith("notice:") and
+                    (f["section"].startswith("notice_correction_") or key.rsplit(":",1)[1]==url.rsplit("/",1)[1])
+                    and f.get("date_kind")=="source_post_date")
     return bool(TG.fullmatch(url) and f.get("date_kind")=="source_post_date")
 
 def observed_dependency_map(card):
@@ -87,7 +89,7 @@ def observed_dependency_map(card):
         source=card.get("notice_source")
         label=card.get("notice_label");rule=card.get("notice_rule");scope=card.get("server_source_labels")
         from editorial_ui.official_notice import LABEL,BAD_LABEL
-        if not isinstance(source,dict) or set(source)!={"url","native_scope","revision","source_token","source_date","edit_date","statement_only"} or source["statement_only"] is not True or type(source["revision"]) is not int or source["revision"]!=rev or not 1<=rev<=2**31-1 or len(sources)!=1 or source["source_token"] not in sources or source["url"]!="https://t.me/arizona_rpcom/"+key.rsplit(":",1)[1]:
+        if not isinstance(source,dict) or set(source)!={"url","native_scope","revision","source_token","source_date","edit_date","statement_only"} or source["statement_only"] is not True or type(source["revision"]) is not int or source["revision"]!=rev or not 1<=rev<=2**31-1 or source["source_token"] not in sources or source["url"]!="https://t.me/arizona_rpcom/"+key.rsplit(":",1)[1]:
             raise ValueError("invalid_notice_source")
         if not re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",key) or int(key.rsplit(":",1)[1])>2**31-1 or source["native_scope"]!=key.split(":")[1] or rule not in ("G01","I01"):raise ValueError("invalid_notice_key")
         stamp=source["source_date"];edit=source["edit_date"]
@@ -98,21 +100,29 @@ def observed_dependency_map(card):
             raise ValueError("unbound_notice_source")
         if not isinstance(label,str) or not re.fullmatch(LABEL,label) or BAD_LABEL.search(label) or not isinstance(scope,list) or len(scope)>1 or any(not isinstance(x,str) or not re.fullmatch(r"[A-Za-z][A-Za-z -]{0,39}",x) for x in scope) or card.get("server_verified") is not False:
             raise ValueError("invalid_notice_label_or_scope")
-        main=[f for f in facts if f["section"]=="notice_announcement"]
+        original_facts=[f for f in facts if not f["section"].startswith("notice_correction_")]
+        correction_facts=[f for f in facts if f["section"].startswith("notice_correction_")]
+        if not original_facts or any(f["source_token"]!=source["source_token"] or f["source_url"]!=source["url"] for f in original_facts):
+            raise ValueError("unbound_notice_original_facts")
+        main=[f for f in original_facts if f["section"]=="notice_announcement"]
         expected_text=("В публикации заявлено о добавлении нового автомобиля «"+label+"»." if rule=="G01" else
                        "В публикации объявлена акция «"+label+"» на сервере "+scope[0]+"." if scope else "")
         if len(main)!=1 or main[0]["attributed_text"]!=expected_text:raise ValueError("invalid_notice_announcement")
         fields=card.get("notice_fields")
         allowed={"specification","availability","acquisition","scope"} if rule=="G01" else {"responsible_authority","deadline","eligibility","application_form"}
-        if not isinstance(fields,list) or fields!=sorted(f["section"].removeprefix("notice_") for f in facts if f["section"]!="notice_announcement") or len(set(fields))!=len(fields) or not set(fields)<=allowed:
+        if not isinstance(fields,list) or fields!=sorted(f["section"].removeprefix("notice_") for f in original_facts if f["section"]!="notice_announcement") or len(set(fields))!=len(fields) or not set(fields)<=allowed:
             raise ValueError("invalid_notice_fields")
-        if any(not _official_notice(f) for f in facts):raise ValueError("invalid_notice_statement")
+        if any(not _official_notice(f) for f in original_facts):raise ValueError("invalid_notice_statement")
         if "scope" in fields and (not scope or not any(f["section"]=="notice_scope" and f["attributed_text"]=="В публикации указано: сервер — "+scope[0]+"." for f in facts)):
             raise ValueError("unbound_notice_scope")
         form=card.get("notice_form")
         if ("application_form" in fields)!=(form is not None):raise ValueError("unbound_notice_form")
         if form is not None:
             if not isinstance(form,dict) or form.get("form_verified") is not False or not re.fullmatch(r"https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/",form.get("url","")) or not any(f["section"]=="notice_application_form" and f["attributed_text"]=="В публикации указано: указанная форма — "+form["url"]+"." for f in facts):raise ValueError("unbound_notice_form")
+        from .official_notice_review import correction_components
+        expected_facts,expected_conflicts,expected_missing=correction_components(key,rule,source,original_facts,card.get("notice_correction_review"),card.get("as_of"))
+        if correction_facts!=expected_facts or card["conflicts"]!=expected_conflicts or not set(expected_missing)<=set(card["missing"]) or card["state"]!=("conflict_review" if expected_conflicts else "research_only"):
+            raise ValueError("unbound_notice_correction_projection")
     if not isinstance(card.get("conflicts"),list) or not isinstance(card.get("missing"),list) or not all(isinstance(x,str) for x in card["missing"]):raise ValueError("invalid_missing_or_conflict")
     all_refs={f["ref"] for f in facts}
     for x in card["conflicts"]:
@@ -254,8 +264,10 @@ def build_observed_draft(card,dependencies):
         raise ValueError("stale_draft_projection")
     builder={"complaint":_complaint,"auction":_auction,"official_update":_official_update,"official_story":_official_story,"official_notice":_official_notice}[kind]
     missing=set(card.get("missing",[]));sentences=[];unsupported=0;omitted=0
+    coverage_block=kind=="official_notice" and card["notice_correction_review"]["scan_limited"]
     if conflict:missing.add("resolve_current_source_conflict")
-    else:
+    if coverage_block:missing.add("notice_correction_scan_limited")
+    if not conflict and not coverage_block:
         # Keep at least one fact from every present section before extras.
         # All available typed facts fit the normal bounded card; unusual
         # oversized inputs preserve group balance and an explicit omission.
@@ -282,7 +294,7 @@ def build_observed_draft(card,dependencies):
         if kind=="auction":missing.add("ownership_not_inferred")
         elif kind.startswith("official"):missing.add("event_execution_not_verified")
     out=dict(schema="observed_editorial_draft.v1",version=VERSION,kind=kind,key=key,revision=card["revision"],
-             projection_token=expected["projection_token"],source_tokens=expected["source_tokens"],state="blocked" if conflict else "research_summary" if sentences else "watch",
+             projection_token=expected["projection_token"],source_tokens=expected["source_tokens"],state="blocked" if conflict or coverage_block else "research_summary" if sentences else "watch",
              sentences=sentences,missing=sorted(missing),unsupported_facts=unsupported,omitted_facts=omitted,
              publication_ready=False,model_used=False,independent_confirmation=False)
     out["digest"]=digest(out)

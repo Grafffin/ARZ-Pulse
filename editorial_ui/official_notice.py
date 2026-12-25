@@ -198,7 +198,7 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
                 counts["correction_lookup_limit"]+=1
             else:
                 correction_lookups+=1
-                item,why=inspect_correction(app,c,now,peer,mid,ts,rev,body,servers)
+                item,why=inspect_correction(app,c,now,peer,mid,ts,rev,body,servers,edit=edit)
                 counts[why]+=1
                 if item:result["correction_reviews"].append(item)
             # Do not mistake the correction post for a new direct event.

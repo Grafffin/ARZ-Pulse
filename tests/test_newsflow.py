@@ -384,6 +384,9 @@ class NewsroomTest(unittest.TestCase):
                 ("official:stale", "official_update", "Обновление от 01.12.2026 — старый ивент",
                  "", "official_reference", 1, NOW - 100, NOW - 100, "",
                  json.dumps([{"url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1002"}])),
+                ("official:undated", "official_update", "Обновление без даты — не свежее",
+                 "", "official_reference", 1, NOW - 100, NOW - 10, "",
+                 json.dumps([{"url": "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1004"}])),
             ],
         )
         c.executemany(
@@ -394,6 +397,9 @@ class NewsroomTest(unittest.TestCase):
                 ("rutube", "old", "Старое видео про Arizona RP",
                  "https://rutube.ru/video/old/", NOW - 10000, NOW - 10000, 1, 0,
                  "2026-11-01T12:00:00", ""),
+                ("official_help", "undated", "Официальная справка без даты",
+                 "https://chatwoot.arizona-rp.com/hc/arizona-rp/articles/1005",
+                 NOW - 10, NOW - 10, 1, 0, "", ""),
             ],
         )
         c.commit()
@@ -404,9 +410,9 @@ class NewsroomTest(unittest.TestCase):
         try:
             scan = nf._ingest_leads(main, room, NOW)
             self.assertEqual(scan["official_fresh"], 1)
-            self.assertEqual(scan["official_stale"], 1)
+            self.assertEqual(scan["official_stale"], 2)
             self.assertEqual(scan["external_fresh"], 1)
-            self.assertEqual(scan["external_stale"], 1)
+            self.assertEqual(scan["external_stale"], 2)
             rows = room.execute(
                 "SELECT source_kind,title,published_at FROM leads WHERE source_kind IN ('official','external')"
             ).fetchall()
@@ -678,7 +684,8 @@ class NewsroomTest(unittest.TestCase):
         yt.execute(
             "INSERT INTO external_entries VALUES(?,?,?,?,?,?,?,?,?,?)",
             ("youtube", "vid1", "Зимняя лихорадка: обзор акции Arizona RP",
-             "https://www.youtube.com/watch?v=vid1", NOW - 100, NOW - 100, 1, 0, "", ""),
+             "https://www.youtube.com/watch?v=vid1", NOW - 100, NOW - 100, 1, 0,
+             nf._date_iso(NOW - 100), ""),
         )
         yt.commit()
         yt.close()

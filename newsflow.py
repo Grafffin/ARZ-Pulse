@@ -1150,7 +1150,10 @@ def _collect_public_entries(main, now):
     for row in rows:
         title = _norm_text(row["title"])
         url = _evidence_urls(row["evidence"])
-        published = _parse_date_from_title(title) or int(row["updated"] or 0)
+        # The editorial row's `updated` is the time of the latest re-observation,
+        # not the publication date.  Without a date in the title the material is
+        # not fresh, even if the collector touched it just now.
+        published = _parse_date_from_title(title) or 0
         if not title or not url or published < since:
             stats["official_stale"] += 1
             continue
@@ -1192,8 +1195,6 @@ def _collect_public_entries(main, now):
         published = _parse_iso_ts(row["published_label"])
         if not published:
             published = _parse_date_from_title(title)
-        if not published:
-            published = int(row["first_seen"] or 0)
         if not title or not url or published < since:
             stats["external_stale"] += 1
             continue

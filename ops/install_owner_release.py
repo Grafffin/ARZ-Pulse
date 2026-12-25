@@ -2,7 +2,7 @@
 """Root operator installation for the audited owner read-only release.
 No credential changes, no arbitrary SSH permissions, no DB overwrite on rollback.
 """
-import base64,fcntl,hashlib,json,os,pathlib,re,shutil,sqlite3,stat,subprocess,sys,tempfile,time,urllib.request,urllib.error,zipfile
+import base64,contextlib,fcntl,hashlib,json,os,pathlib,re,shutil,sqlite3,stat,subprocess,sys,tempfile,time,urllib.request,urllib.error,zipfile
 ROOT=pathlib.Path("/opt/arzpulse");SERVICE="arzpulse.service";BACKUP=pathlib.Path("/var/backups/arzpulse-deploy")
 DROP=pathlib.Path("/etc/systemd/system/arzpulse.service.d/90-owner-editorial.conf")
 EXPECTED={"app.py":"2e9d79dfc09a07cf415f63e637b7a1614f41efb928bd74a45935f3a12049726a","panel_ui.py":"fc8492f609ca368585945c8e2987d0ca5d74cb1ed3ceb60dbf0b97a33f4aaa0a","radar.py":"de294b7775569272fff67f862ccb1c00d1c3cf928039b779615660112f0f2a72","semantic.py":"20d3b5285f5ebbe6ec0a59e40b9500ba59471681a493f706443464a9052c354c","ocr.py":"fef8ee1f6d9926afacfacca695b6b83fa8732fe2264cb9c7fe6175ba1a927bd1"}
@@ -38,9 +38,16 @@ def package(path):
  return result
 def backup_db(src,dst):
  if not src.is_file() or src.is_symlink():raise ValueError("unsafe_db")
- with sqlite3.connect(src.as_uri()+"?mode=ro",uri=True,timeout=30) as c,sqlite3.connect(dst) as d:
+ # sqlite3.Connection.__exit__ commits but does NOT close connections.
+ # Explicitly close both handles before traversing staging files. The copied
+ # DB can inherit WAL mode; convert ONLY the offline destination to DELETE
+ # so transient -wal/-shm cannot disappear under the chown walk.
+ with contextlib.closing(sqlite3.connect(src.as_uri()+"?mode=ro",uri=True,timeout=30)) as c, contextlib.closing(sqlite3.connect(dst)) as d:
   c.backup(d)
+  d.commit()
+  if d.execute("PRAGMA journal_mode=DELETE").fetchone()[0].lower()!="delete":raise ValueError("db_backup_journal_mode")
   if d.execute("PRAGMA quick_check").fetchone()[0]!="ok":raise ValueError("db_backup_integrity")
+ if any(pathlib.Path(str(dst)+suffix).exists() for suffix in ("-wal","-shm","-journal")):raise ValueError("db_backup_sidecar_remaining")
 def http(path,token=None):
  req=urllib.request.Request("http://127.0.0.1:8788"+path)
  if token:req.add_header("Authorization","Basic "+base64.b64encode(("admin:"+token).encode()).decode())

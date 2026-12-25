@@ -13,6 +13,7 @@ COMPLAINT=re.compile(r"(?i)\b(?:жалоб\w*|апелляц\w*|чсп|чс|вы
 ADMIN_CHANGE=re.compile(r"(?i)(?:\b(?:куратор|администратор|руководител\w*|губернатор|лидер)\w*\b.{0,100}\bснят\w*\b|\bснял\w*\b.{0,100}\b(?:куратор|администратор|руководител\w*|губернатор|лидер)\w*\b)")
 RULE=re.compile(r"(?i)(?:\bправил\w*\b.{0,160}\b(?:ранее|теперь|измен\w*|расшир\w*|запрет\w*)\b|\b(?:будут|станут)\s+банить\b.{0,200}\bранее\b)")
 ACTION=re.compile(r"(?i)\b(?:снят\w*|потерял\w*|изъял\w*|забрал\w*|забанил\w*|заблокировал\w*|разбанил\w*|разблокировал\w*|продан\w*|продали|купили|выключен\w*|вышел|запустил\w*|появится|добавят|исправил\w*|отменил\w*|закроют|начали|будут\s+банить)\b")
+UPDATE_ACTION=re.compile(r"(?i)\b(?:выключен\w*|вышел|вышла|вышло|запустил\w*|появил\w*|появится|добав\w*|исправил\w*|починил\w*|обновил\w*|отключил\w*)\b")
 AUCTION=re.compile(r"(?i)\bаукцион\w*\b")
 AMOUNT=re.compile(r"(?i)(?:\d[\d .OoОо]*\s*(?:млрд|миллиард\w*|триллион\w*)|пол\s+триллион\w*)")
 UPDATE=re.compile(r"(?i)\b(?:обновлен\w*|патч\w*|фикс\w*|лаунчер\w*|launcher|ивент\w*)\b")
@@ -40,7 +41,7 @@ def evaluate(record):
         return {"lane":"research","reason":"auction_outcome_claim","scope":scope,"topics":["property"]}
     if ACTION.search(text) and (BAN.search(text) or COMPLAINT.search(text) or ADMIN_CHANGE.search(text)):
         return {"lane":"research","reason":"sanction_or_admin_claim","scope":scope,"topics":topics}
-    if any(ACTION.search(part) and UPDATE.search(part) for part in re.split(r"(?<!\d)\.(?!\d)|[!?\n]+",text)):
+    if any(UPDATE_ACTION.search(part) and UPDATE.search(part) for part in re.split(r"(?<!\d)\.(?!\d)|[!?\n]+",text)):
         return {"lane":"research","reason":"update_or_service_claim","scope":scope,"topics":topics}
     if PROMO.search(text):return {"lane":"context","reason":"promo_or_reward_needs_event_context","scope":scope,"topics":topics}
     if not topics:return {"lane":"hold","reason":"no_concrete_game_event","scope":scope,"topics":[]}

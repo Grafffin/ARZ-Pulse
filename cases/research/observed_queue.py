@@ -11,7 +11,7 @@ from pathlib import Path
 import sqlite3,secrets,json,re
 from cases.brief.dependencies import digest,TOKEN
 from .observed_basis import verify_basis,valid_key,valid_revision,read_current_basis
-OPERATIONS=frozenset(("review_patch_selected_changes","review_item_description_conflict","review_notice_correction","review_conflict","review_reply_change","obtain_original","obtain_reply","resolve_reply_id","review_current_reply",
+OPERATIONS=frozenset(("review_reward_report_conflict","review_patch_selected_changes","review_item_description_conflict","review_notice_correction","review_conflict","review_reply_change","obtain_original","obtain_reply","resolve_reply_id","review_current_reply",
     "verify_authority","check_rule_version","review_local_mechanic_context","check_local_mechanic_context",
     "verify_case_local_game_scope","verify_auction_result","verify_transfer","verify_auction_stage",
     "verify_latest_deadline","verify_lot_and_round","verify_patch_implementation","verify_original_article",
@@ -90,6 +90,13 @@ def validate_trigger(basis,trigger):
                        and r["old_url"]==x["target_url"] and str(r["old_revision"])==str(x["target_revision"])
                        for r in card["notice_correction_review"]["rows"])):
             raise ValueError("notice_correction_trigger_scope")
+        return x
+    if x.get("kind")=="official_notice_reward_report":
+        card=basis["card"]
+        if (set(x)!={"kind","source_url","source_revision","target_url","target_revision"} or card.get("notice_rule")!="G04"
+            or type(x["source_revision"]) is not int or str(x["target_revision"])!=basis["revision"] or x["target_url"]!=card["notice_source"]["url"]
+            or not any(r["url"]==x["source_url"] and r["revision"]==x["source_revision"] and str(r["target_revision"])==str(x["target_revision"]) for r in card["notice_reward_review"]["rows"])):
+            raise ValueError("reward_report_trigger_scope")
         return x
     if x.get("kind")=="official_notice_linked_followup":
         card=basis["card"]

@@ -89,7 +89,6 @@ def read_notice_card(app,c,key,revision,now,*,correction_index=None):
                           "В публикации указано: "+FIELD_NAMES[field]+" — "+v+".",
                           url,token,date,"source_post_date"))
     missing=["event_execution_not_verified","notice_"+rule.lower()+"_independent_proof_missing"]+["notice_missing_"+f for f in parsed["missing"]]
-    if rule=="G04":missing+=["reward_list_implementation_unverified","reward_observation_missing","reward_denominator_unverified"]
     source={"url":url,"native_scope":key.split(":")[1],"revision":rev,"source_token":token,"source_date":ts,
             "edit_date":edit or None,"statement_only":True}
     review=make_review(index.for_case(key,observation))
@@ -101,7 +100,14 @@ def read_notice_card(app,c,key,revision,now,*,correction_index=None):
         from .item_description_review import comparison_components
         pair_review=read_item_descriptions(app,c,now,peer,observation)
         pair_facts,pair_conflicts,pair_missing=comparison_components(source,parsed["label"],parsed["server"],facts,pair_review,now)
-    card=_card(key,rev,"official_notice",facts+correction_facts+pair_facts,missing+extra_missing+pair_missing,conflicts+pair_conflicts,now,[parsed["server"]] if parsed["server"] else [])
+    reward_review=None
+    reward_facts=[];reward_conflicts=[];reward_missing=[]
+    if rule=="G04":
+        from .reward_report_review import components
+        reward_review=index.reward_for_case(key,observation)
+        reward_facts,reward_conflicts,reward_missing=components(source,parsed["label"],parsed["server"],parsed["reward_kind"],facts,reward_review,now)
+    card=_card(key,rev,"official_notice",facts+correction_facts+pair_facts+reward_facts,missing+extra_missing+pair_missing+reward_missing,conflicts+pair_conflicts+reward_conflicts,now,[parsed["server"]] if parsed["server"] else [])
+    if reward_review is not None:card["notice_reward_review"]=reward_review
     if pair_review is not None:card["notice_item_description_review"]=pair_review
     if rule=="G04":card["notice_reward_kind"]=parsed["reward_kind"]
     card["notice_rule"]=rule

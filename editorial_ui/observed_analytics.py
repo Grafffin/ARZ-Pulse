@@ -61,6 +61,8 @@ def html(report):
             if notice["bounded_scan"]:out+='<p class="warning">Достигнут предел выборки.</p>'
             out+=_rows(notice["matched_rules"],{"G01":"Новые автомобили","I01":"Локальные акции","G03":"Изменения свойств предметов","F06":"Расхождения описаний в одной версии","G04":"Списки возможных наград"})
             out+='<p>Сопоставимых явных уточнений: '+e(_value(notice.get("correction_review_count")))+' постов / '+e(_value(notice.get("correction_case_count")))+' дел. Истинность изменений не установлена.</p>'
+            out+='<p>Связанных сообщений о наградах: '+e(_value(notice.get("reward_report_count")))+' постов / '+e(_value(notice.get("reward_report_case_count")))+' дел. Это не число подтверждённых получений и не выборка вероятностей.</p>'
+            if notice.get("reward_report_lookup_limited"):out+='<p class="warning">Достигнут предел проверки сообщений о наградах.</p>'
             if notice.get("correction_lookup_limited"):out+='<p class="warning">Достигнут предел проверки уточнений.</p>' 
         out+='<a class="button secondary" href="/editorial-workspace-v1?section=radar">Открыть анонсы</a></section>'
     out+='<section class="card"><h2>Подборка · версии дел</h2><div class="row">'+_number("Кандидатов просмотрено",s["candidate_pool"])+_number("Основание для проверки",s["qualified"],_pct(s["qualified_ratio"]))+_number("Есть типизированные сведения",s["qualified_with_typed_statements"],_pct(s["typed_support_ratio_among_qualified"]))+_number("В новой подборке",s["top_count"])+'</div>'

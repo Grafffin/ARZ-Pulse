@@ -60,8 +60,9 @@ def discover_candidates(app,c,now,excluded,limit=6):
             notice_index=NoticeCorrectionIndex(app,c,now)
             correction_leads=notice_index.fresh_comparisons()
             followup_leads=notice_index.fresh_followups()
+            reward_leads=notice_index.fresh_reward_reports()
         except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):
-            notice_index=None;correction_leads=[];followup_leads=[]
+            notice_index=None;correction_leads=[];followup_leads=[];reward_leads=[]
         # A fresh explicit comparable correction has its own 24h exact
         # trigger, independent of the radar's 15min citation horizon. It can
         # resync an already active case immediately, without waiting behind
@@ -69,7 +70,7 @@ def discover_candidates(app,c,now,excluded,limit=6):
         # latest outcome; all comparable sources remain in the card.
         # A chain pointer is not a comparable changed value. Retain the
         # separate trigger, current bridge token and both source revisions.
-        combined=[(r,"official_notice_correction") for r in correction_leads]+[(r,"official_notice_linked_followup") for r in followup_leads]
+        combined=[(r,"official_notice_correction") for r in correction_leads]+[(r,"official_notice_linked_followup") for r in followup_leads]+[(r,"official_notice_reward_report") for r in reward_leads]
         combined.sort(key=lambda x:(-x[0]["current_source_date"],x[0]["current_url"]))
         for r,kind in combined:
             if len(notices)>=2:break
@@ -142,6 +143,8 @@ def read_admission_basis(app,c,lead,now):
         return basis if any(r["current_url"]==trigger["source_url"] and r["current_revision"]==trigger["source_revision"]
                             and now-86400<r["current_source_date"]<=now
                             for r in basis["card"]["notice_correction_review"]["rows"]) else None
+    if trigger["kind"]=="official_notice_reward_report":
+        return basis if any(r["url"]==trigger["source_url"] and r["revision"]==trigger["source_revision"] and now-86400<r["source_date"]<=now for r in basis["card"]["notice_reward_review"]["rows"]) else None
     if trigger["kind"]=="official_notice_linked_followup":
         return basis if any(r["current_url"]==trigger["source_url"] and r["current_revision"]==trigger["source_revision"]
                             and now-86400<r["current_source_date"]<=now and r.get("via")
@@ -177,7 +180,7 @@ def pilot_cycle(queue,discover,read_current,clock,admission_limit=6,worker_limit
         key=lead["case_key"];seen.add(key);now=clock()
         try:
             if read_admission is not None:current=read_admission(lead,now)
-            elif lead["trigger"]["kind"] in ("exact_reference","official_notice_correction","official_notice_linked_followup"):current=None
+            elif lead["trigger"]["kind"] in ("exact_reference","official_notice_correction","official_notice_linked_followup","official_notice_reward_report"):current=None
             else:current=read_current(key,now)
             if not current or (current["revision"],current["projection"])!=(lead["revision"],lead["projection"]):
                 outcomes["source_changed_before_admission"]+=1;continue

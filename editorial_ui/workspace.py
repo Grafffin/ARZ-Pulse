@@ -281,9 +281,14 @@ REWARD_MISSING={"notice_g04_independent_proof_missing":"Нужна незави�
  "notice_missing_reward_list":"Не указан список возможных наград",
  "reward_list_implementation_unverified":"Доступность наград в игре не подтверждена",
  "reward_observation_missing":"Не установлены сопоставимые наблюдения выпадения",
- "reward_denominator_unverified":"Нет подтверждённого знаменателя, вероятность неизвестна"}
+ "reward_denominator_unverified":"Нет подтверждённого знаменателя, вероятность неизвестна",
+ "reward_observation_independent_verification_missing":"Есть сообщения о наградах, но получение не подтверждено",
+ "reward_list_relation_unresolved":"Не установлено точное соответствие сообщения списку",
+ "reward_report_scan_limited":"Охват сообщений о наградах ограничен",
+ "reward_report_disagreement_unresolved":"Сообщения об одном игровом результате расходятся",
+ "reward_report_disagreement":"Разные заявленные награды для одного игрового результата"}
 MISSING.update(REWARD_MISSING);READINESS_MISSING.update(REWARD_MISSING)
-SECTION_LABELS.update({"notice_reward_container_id":"ID игрового кейса или события","notice_reward_version":"Заявленная версия списка","notice_reward_list":"Заявленные возможные награды","notice_correction_reward_list":"Уточнение списка возможных наград"})
+SECTION_LABELS.update({"notice_reward_container_id":"ID игрового кейса или события","notice_reward_version":"Заявленная версия списка","notice_reward_list":"Заявленные возможные награды","notice_correction_reward_list":"Уточнение списка возможных наград","notice_reward_observation":"Сообщение о награде","notice_reward_observation_pointer":"Указатель на сообщение о награде"})
 
 MISSING.update({"item_same_version_independent_observations_missing":"Нужны независимые сравнимые наблюдения в той же версии","item_official_comment_missing":"Не найден официальный комментарий к расхождению","item_unannounced_status_unknown":"Не установлено, было ли изменение анонсировано"})
 READINESS_MISSING.update({k:MISSING[k] for k in ("item_same_version_independent_observations_missing","item_official_comment_missing","item_unannounced_status_unknown")})
@@ -359,6 +364,24 @@ def patch_change_html(card):
     if not review["selected"]:out+='<p class="muted">Пригодных фрагментов для подборки нет.</p>'
     return out+'</section>'
 
+def reward_report_html(card):
+    review=card.get("notice_reward_review")
+    if not review:return ""
+    from .notice_rewards import field_value
+    out='<section class="card"><h3>Отдельные сообщения о наградах</h3><p class="muted">Сообщений: '+e(len(review["rows"]))+' · указанных игровых результатов: '+e(review["reported_result_id_count"])+'. Получение не подтверждено. Знаменатель и вероятность неизвестны.</p>'
+    rel={"listed_id_and_name":"Совпадение ID и названия со списком","same_name_id_unknown":"Совпадает название, ID в списке не указан","listed_id_name_differs":"ID совпадает, название различается","not_in_retained_list":"Нет точного совпадения в сохранённом списке"}
+    if review["state"]=="conflicting_reports":out+='<p class="warning">Сообщения об одном указанном игровом результате расходятся. Черновик скрыт до сверки.</p>'
+    if review["scan_limited"]:out+='<p class="notice">Охват связанных сообщений ограничен.</p>'
+    for g in review["groups"]:
+        out+='<div class="fact"><strong>Указанный игровой результат №'+e(g["result_id"])+'</strong><p class="muted">'+e(g["report_count"])+' сообщения; это не подтверждение отдельных получений.</p>'
+        for r in review["rows"]:
+            if r["result_id"]!=g["result_id"]:continue
+            out+='<p>Заявлена '+e(field_value("reward_list",[r["reward"]]))+' · '+e(rel[r["list_relation"]])+'</p><a href="'+e(r["url"])+'" rel="noreferrer">Точный отчёт</a> · ревизия '+e(r["revision"])
+        out+='</div>'
+    for r in review["unresolved"]:
+        out+='<div class="fact"><p>Точный указатель, сопоставимость не установлена.</p><a href="'+e(r["url"])+'" rel="noreferrer">Проверить сообщение</a></div>'
+    return out+'</section>'
+
 def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None,queue_action=None,case_public_references=None):
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
@@ -372,6 +395,7 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
             parsed=parse_field("Возможные награды: "+f["attributed_text"][len(prefix):-1],card["notice_reward_kind"])
             if parsed:
                 out+='<section class="card"><h3>Возможные награды из списка</h3><p class="muted">Указано источником. Получение, исчерпывающий состав и вероятность неизвестны.</p><ul class="mutedlist">'+''.join('<li>'+e(r["label"])+(' · ID '+e(r["item_id"]) if r["item_id"] is not None else '')+'</li>' for r in parsed[1])+'</ul><a href="'+e(f["source_url"])+'" rel="noreferrer">Точная публикация</a></section>'
+    if card.get("kind")=="official_notice" and card.get("notice_rule")=="G04":out+=reward_report_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F06":
         from .notice_item_descriptions import measurement_value
         difference=card["notice_item_difference_review"];old,new=difference["observations"]

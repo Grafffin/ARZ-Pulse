@@ -91,6 +91,7 @@ class NoticeCorrectionIndex:
         self.unresolved=collections.defaultdict(list)
         self.lookups=0
         self.item_differences={}
+        self.reward_reports={}
 
     def _scan(self):
         from cases.brief.observed import _require_snapshot
@@ -119,6 +120,8 @@ class NoticeCorrectionIndex:
         self.scan_limited=len(rows)>MAX_SCAN
         from .notice_item_differences import find_differences
         self.item_differences=find_differences(self.app,self.peer,self.now,rows[:MAX_SCAN],limited=self.scan_limited)
+        from .notice_reward_observations import collect_reports
+        self.reward_reports=collect_reports(self.app,self.c,self.now,self.peer,rows[:MAX_SCAN],limited=self.scan_limited)
         self.coverage_floor=rows[MAX_SCAN-1][0] if self.scan_limited else None
         groups=collections.defaultdict(list)
         native_corrections={}
@@ -247,6 +250,17 @@ class NoticeCorrectionIndex:
         by={}
         for row in rows:by.setdefault(row["case_key"],row)
         return list(by.values())
+
+    def reward_for_case(self,key,observation):
+        self._scan()
+        from .notice_reward_observations import for_case
+        return for_case(self.reward_reports,key,observation,self.peer,coverage_limited=bool(self.scan_limited and int(key.rsplit(":",1)[1])<self.coverage_floor))
+
+    def fresh_reward_reports(self):
+        self._scan()
+        from .notice_reward_observations import fresh_reports
+        rows=fresh_reports(self.reward_reports,self.now)
+        return [dict(r,current_url=r["url"],current_revision=r["revision"],current_source_date=r["source_date"],old_url="https://t.me/arizona_rpcom/"+r["case_key"].rsplit(":",1)[1],old_revision=r["target_revision"]) for r in rows]
 
     def difference_for_case(self,key,revision=None):
         self._scan()

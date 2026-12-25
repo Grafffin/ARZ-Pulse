@@ -167,7 +167,7 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
         raise ValueError("bounded_official_notice")
     result = dict(schema="official_notice_preview.v1", as_of=now, window_seconds=WINDOW,
                   available=False, reason="official_source_unavailable",
-                  rows=[], unresolved=[], unresolved_count=None, correction_reviews=[],correction_count=None,correction_case_count=None,correction_lookup_limited=False, examined=0, matched=None, scan_limited=False,
+                  rows=[], unresolved=[], unresolved_count=None, reward_reports=[], reward_report_count=None, reward_report_case_count=None, reward_report_lookup_limited=False, correction_reviews=[],correction_count=None,correction_case_count=None,correction_lookup_limited=False, examined=0, matched=None, scan_limited=False,
                   sample_complete=False, diagnostics={}, publication_ready=False,
                   production_enabled=False, main_stream_writes=0)
     peer,proof_kind,reason=current_source(app,c,now)
@@ -223,6 +223,10 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
                 if item:result["correction_reviews"].append(item)
             # Do not mistake the correction post for a new direct event.
             continue
+        from .notice_reward_observations import header_target as reward_header
+        if reward_header(body) is not None:
+            counts["linked_reward_report_wording"]+=1
+            continue
         match = parse_notice(body, servers)
         if not match and "описание предмета" in body:
             from .notice_item_descriptions import parse_description
@@ -251,6 +255,16 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
             statement_line=None,reported_fields={},missing=[],needs_verification=[],verified=False,authorship_verified=False,
             independent_confirmation=False,publication_ready=False,case_key=key,url=new["url"],source_date=new["source_date"],
             revision=new["revision"],edit_date=new["edit_date"],source_proof=proof_kind,item_difference_review=review))
+    if not include_internal_candidates:
+        from .notice_reward_observations import collect_reports,fresh_reports
+        reward_by=collect_reports(app,c,now,peer,rows[:limit],limited=len(rows)>limit)
+        reward_rows=fresh_reports(reward_by,now)
+        # Exact source pointers only; all counts refer to reports, not a
+        # denominator, observed receipts, or independent confirmations.
+        result["reward_reports"]=reward_rows
+        result["reward_report_count"]=len(reward_rows)
+        result["reward_report_case_count"]=len({r["case_key"] for r in reward_rows})
+        result["reward_report_lookup_limited"]=any(x.get("lookup_limited") for x in reward_by.values())
     result["rows"].sort(key=lambda row:(-row["source_date"],row["url"]))
     result["matched"] = len(result["rows"])
     result["eligible_current_texts"]=eligible_texts
@@ -295,11 +309,11 @@ def aggregate_notice_preview(data):
     """No titles, pointers, peer IDs or rows in analytics; unknown != zero."""
     if not data or data.get("schema")!="official_notice_preview.v1" or not data.get("available"):
         return dict(available=False,reason=data.get("reason") if data else "local_read_unavailable",
-                    eligible_current_texts=None,matched=None,unresolved=None,correction_review_count=None,correction_case_count=None,correction_lookup_limited=None,
+                    eligible_current_texts=None,matched=None,unresolved=None,correction_review_count=None,correction_case_count=None,correction_lookup_limited=None,reward_report_count=None,reward_report_case_count=None,reward_report_lookup_limited=None,
                     matched_ratio=None,confirmed_events=None,coverage_complete=False)
     n=data["eligible_current_texts"]
     return dict(available=True,reason=None,window_seconds=data["window_seconds"],
                 eligible_current_texts=n,examined=data["examined"],matched=data["matched"],
-                unresolved=data["unresolved_count"],correction_review_count=data["correction_count"],correction_case_count=data["correction_case_count"],correction_lookup_limited=data["correction_lookup_limited"],matched_ratio=data["matched"]/n if n else None,
+                unresolved=data["unresolved_count"],correction_review_count=data["correction_count"],correction_case_count=data["correction_case_count"],correction_lookup_limited=data["correction_lookup_limited"],reward_report_count=data.get("reward_report_count"),reward_report_case_count=data.get("reward_report_case_count"),reward_report_lookup_limited=data.get("reward_report_lookup_limited"),matched_ratio=data["matched"]/n if n else None,
                 matched_rules=data["matched_rules"],missing_field_counts=data["missing_field_counts"],
                 bounded_scan=data["scan_limited"],confirmed_events=None,coverage_complete=False)

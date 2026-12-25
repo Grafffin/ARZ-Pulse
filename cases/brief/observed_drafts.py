@@ -16,7 +16,7 @@ GROUPS={
  "auction":("opening","result"),
  "official_story":("announced_start_date","announced_end_date","bonus_rule","reward_vehicle_mentioned","channel_promo_teaser_level","promo_code_issued"),
  "official_update":("date","changes","patch_selection"),
- "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_version_pair","notice_property_change","notice_activation","notice_restriction","notice_item_id","notice_description_links","notice_item_description_before","notice_item_description_after","notice_reward_container_id","notice_reward_version","notice_reward_list","notice_correction_reward_list","notice_correction_version_pair","notice_correction_property_change","notice_correction_activation","notice_correction_restriction","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
+ "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_version_pair","notice_property_change","notice_activation","notice_restriction","notice_item_id","notice_description_links","notice_item_description_before","notice_item_description_after","notice_reward_container_id","notice_reward_version","notice_reward_list","notice_reward_observation","notice_reward_observation_pointer","notice_correction_reward_list","notice_correction_version_pair","notice_correction_property_change","notice_correction_activation","notice_correction_restriction","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
 }
 MAX_SENTENCES=24
 AMOUNT=r"[1-9][0-9]{0,2}(?: [0-9]{3}){0,6}"
@@ -54,7 +54,7 @@ def _valid_fact(f,kind,key):
         return bool(m and key=="official:"+m[1] and f.get("date_kind")=="explicit_effective_date" and _date(f["source_date"]))
     if kind=="official_notice":
         return bool(TG.fullmatch(url) and key.startswith("notice:") and
-                    (f["section"].startswith(("notice_correction_","notice_item_description_")) or key.rsplit(":",1)[1]==url.rsplit("/",1)[1])
+                    (f["section"].startswith(("notice_correction_","notice_item_description_","notice_reward_observation")) or key.rsplit(":",1)[1]==url.rsplit("/",1)[1])
                     and f.get("date_kind")=="source_post_date")
     return bool(TG.fullmatch(url) and f.get("date_kind")=="source_post_date")
 
@@ -102,12 +102,13 @@ def observed_dependency_map(card):
             raise ValueError("invalid_notice_label_or_scope")
         if rule=="F06":
             from .item_difference_review import validate_card
-            if "notice_reward_kind" in card:raise ValueError("unexpected_reward_kind")
+            if "notice_reward_kind" in card or "notice_reward_review" in card:raise ValueError("unexpected_reward_kind")
             validate_card(card)
         else:
             if "notice_item_difference_review" in card:raise ValueError("unexpected_same_version_review")
-            original_facts=[f for f in facts if not f["section"].startswith(("notice_correction_","notice_item_description_"))]
+            original_facts=[f for f in facts if not f["section"].startswith(("notice_correction_","notice_item_description_","notice_reward_observation"))]
             pair_facts=[f for f in facts if f["section"].startswith("notice_item_description_")]
+            reward_facts=[f for f in facts if f["section"].startswith("notice_reward_observation")]
             correction_facts=[f for f in facts if f["section"].startswith("notice_correction_")]
             if not original_facts or any(f["source_token"]!=source["source_token"] or f["source_url"]!=source["url"] for f in original_facts):
                 raise ValueError("unbound_notice_original_facts")
@@ -116,7 +117,7 @@ def observed_dependency_map(card):
             from editorial_ui import notice_item_change as item
             from editorial_ui import notice_rewards as reward
             reward_kind=card.get("notice_reward_kind")
-            if rule!="G04" and "notice_reward_kind" in card:raise ValueError("unexpected_reward_kind")
+            if rule!="G04" and ("notice_reward_kind" in card or "notice_reward_review" in card or reward_facts):raise ValueError("unexpected_reward_kind")
             expected_text=announcement_text(rule,label,scope[0] if scope else None,reward_kind)
             if len(main)!=1 or main[0]["attributed_text"]!=expected_text:raise ValueError("invalid_notice_announcement")
             fields=card.get("notice_fields")
@@ -125,7 +126,7 @@ def observed_dependency_map(card):
                 raise ValueError("invalid_notice_fields")
             if rule=="G03" and ("property_change" not in fields or len(scope)!=1):
                 raise ValueError("invalid_item_notice_basis")
-            if rule=="G04" and (reward_kind not in reward.KIND_TEXT or len(scope)!=1 or "reward_list" not in fields or not {"reward_list_implementation_unverified","reward_observation_missing","reward_denominator_unverified"}<=set(card["missing"])):
+            if rule=="G04" and (reward_kind not in reward.KIND_TEXT or len(scope)!=1 or "reward_list" not in fields):
                 raise ValueError("invalid_reward_notice_basis")
             if any(not _official_notice(f) for f in original_facts):raise ValueError("invalid_notice_statement")
             if "scope" in fields and (not scope or not any(f["section"]=="notice_scope" and f["attributed_text"]=="В публикации указано: сервер — "+scope[0]+"." for f in facts)):
@@ -143,6 +144,11 @@ def observed_dependency_map(card):
                 if pair_facts!=pf or (MISSING_PAIR in card["missing"])!=(MISSING_PAIR in pm):raise ValueError("unbound_item_description_projection")
                 expected_conflicts+=pc;expected_missing+=pm
             elif pair_facts or "notice_item_description_review" in card:raise ValueError("unexpected_item_description_projection")
+            if rule=="G04":
+                from .reward_report_review import components as reward_components
+                rf,rc,rm=reward_components(source,label,scope[0],reward_kind,original_facts,card.get("notice_reward_review"),card.get("as_of"))
+                if rf!=reward_facts or ("reward_observation_missing" in card["missing"])!=("reward_observation_missing" in rm):raise ValueError("unbound_reward_report_projection")
+                expected_conflicts+=rc;expected_missing+=rm
             if card["conflicts"]!=expected_conflicts or not set(expected_missing)<=set(card["missing"]) or card["state"]!=("conflict_review" if expected_conflicts else "research_only"):
                 raise ValueError("unbound_notice_correction_projection")
     if kind=="official_update" and "patch_change_review" in card:
@@ -249,6 +255,8 @@ def _official_story(f):
 def _official_notice(f):
     from editorial_ui.official_notice import LABEL
     text=f["attributed_text"];group=f["section"]
+    if group=="notice_reward_observation":
+        return [(text,"reward_reported_occurrence_not_confirmed")]
     if group in ("notice_item_description_before","notice_item_description_after"):
         # These rows were reconstructed from exact current typed descriptions
         # in observed_dependency_map before this private summary is built.
@@ -316,7 +324,7 @@ def build_observed_draft(card,dependencies):
         for f in facts:
             # Patch shortlist is a parallel research worklist. Preserve old
             # outline/draft and global N/C/H scoring exactly.
-            if f["section"]=="patch_selection":continue
+            if f["section"] in ("patch_selection","notice_reward_observation_pointer"):continue
             parsed=builder(f)
             if not parsed:unsupported+=1;continue
             chunk=[]

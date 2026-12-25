@@ -15,7 +15,7 @@ RULE=re.compile(r"(?i)(?:\bправил\w*\b.{0,160}\b(?:ранее|теперь
 ACTION=re.compile(r"(?i)\b(?:снят\w*|потерял\w*|изъял\w*|забрал\w*|забанил\w*|заблокировал\w*|разбанил\w*|разблокировал\w*|продан\w*|продали|купили|выключен\w*|вышел|запустил\w*|появится|добавят|исправил\w*|отменил\w*|закроют|начали|будут\s+банить)\b")
 AUCTION=re.compile(r"(?i)\bаукцион\w*\b")
 AMOUNT=re.compile(r"(?i)(?:\d[\d .OoОо]*\s*(?:млрд|миллиард\w*|триллион\w*)|пол\s+триллион\w*)")
-UPDATE=re.compile(r"(?i)\b(?:обновлен\w*|патч\w*|фикс\w*|лаунчер\w*|ивент\w*)\b")
+UPDATE=re.compile(r"(?i)\b(?:обновлен\w*|патч\w*|фикс\w*|лаунчер\w*|launcher|ивент\w*)\b")
 PROMO=re.compile(r"(?i)\b(?:заходи|забирай|раздава\w*|розыгрыш\w*|призов\w*|призовой|подпиш\w*)\b|^\W*\d+\s+место\s*:")
 REQUEST_COMPLAINT=re.compile(r"(?i)\b(?:напишите|пишите|пишите\s+пж|подавайте)\b.{0,80}\bжалоб\w*\b")
 VAGUE=re.compile(r"(?i)\b(?:самое\s+время|помните|этот\s+тип|там\s+короче)\b")
@@ -40,7 +40,7 @@ def evaluate(record):
         return {"lane":"research","reason":"auction_outcome_claim","scope":scope,"topics":["property"]}
     if ACTION.search(text) and (BAN.search(text) or COMPLAINT.search(text) or ADMIN_CHANGE.search(text)):
         return {"lane":"research","reason":"sanction_or_admin_claim","scope":scope,"topics":topics}
-    if any(ACTION.search(part) and UPDATE.search(part) for part in re.split(r"[.!?\n]+",text)):
+    if any(ACTION.search(part) and UPDATE.search(part) for part in re.split(r"(?<!\d)\.(?!\d)|[!?\n]+",text)):
         return {"lane":"research","reason":"update_or_service_claim","scope":scope,"topics":topics}
     if PROMO.search(text):return {"lane":"context","reason":"promo_or_reward_needs_event_context","scope":scope,"topics":topics}
     if not topics:return {"lane":"hold","reason":"no_concrete_game_event","scope":scope,"topics":[]}

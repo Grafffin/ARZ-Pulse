@@ -676,6 +676,44 @@ class NewsroomTest(unittest.TestCase):
         self.assertIn("2 запуска подряд", page)
         self.assertIn("без новых изменений", page)
 
+    def test_telegram_poll_floodwait_is_visible_in_sources(self):
+        c = sqlite3.connect(self.main)
+        c.executescript(
+            """
+            CREATE TABLE sources(name TEXT PRIMARY KEY,status TEXT,checked INTEGER,next_due INTEGER);
+            CREATE TABLE counters(name TEXT PRIMARY KEY,value INTEGER);
+            """
+        )
+        c.execute("INSERT INTO sources VALUES('blocked_source','FloodWait 1000s',?,?)",
+                  (NOW - 20, NOW + 1000))
+        c.execute("INSERT INTO sources VALUES('ok_source','Опрос OK',?,0)", (NOW - 10,))
+        c.execute("INSERT INTO counters VALUES('tg_provider_until',?)", (NOW + 2000,))
+        c.commit()
+        c.close()
+        main = nf._main(self.main)
+        room = nf._room(self.room)
+        try:
+            scan = nf._ingest_leads(main, room, NOW)
+            poll = scan["telegram_poll"]
+            self.assertEqual(poll["sources"], 2)
+            self.assertEqual(poll["ok"], 1)
+            self.assertEqual(poll["floodwait"], 1)
+            self.assertEqual(poll["poll_until"], NOW + 2000)
+            room.execute(
+                "INSERT INTO runs(started_at,finished_at,status,scanned,new_leads,meta_json) VALUES(?,?,?,?,?,?)",
+                (NOW, NOW + 1, "no_candidates", scan.get("messages_in_window", 0),
+                 scan.get("new_leads", 0), json.dumps({"scan": scan}, ensure_ascii=False)),
+            )
+            room.commit()
+        finally:
+            main.close()
+            room.close()
+        page = nf.render_page(self.room, now=NOW, tab="sources")
+        self.assertIn("Telegram-опрос", page)
+        self.assertIn("пауза после FloodWait", page)
+        self.assertIn("push-событиями", page)
+        self.assertIn("Последняя проверка источников", page)
+
     def test_youtube_cache_is_used_as_evidence_not_a_lead_flood(self):
         yt = sqlite3.connect(self.dir / "youtube-cache.db")
         yt.execute(

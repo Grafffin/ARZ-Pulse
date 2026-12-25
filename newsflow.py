@@ -925,6 +925,41 @@ def _priority(score, text, channel, published, reposts, now, base=0):
     return value
 
 
+def _telegram_poll_state(main):
+    """Read-only snapshot of Telegram source polling for the admin panel."""
+    state = {
+        "sources": 0, "ok": 0, "floodwait": 0, "errors": 0,
+        "last_checked": 0, "poll_until": 0, "error": "",
+    }
+    try:
+        row = main.execute(
+            """SELECT count(*),
+                      coalesce(sum(CASE WHEN status='Опрос OK' THEN 1 ELSE 0 END),0),
+                      coalesce(sum(CASE WHEN status LIKE 'FloodWait %' THEN 1 ELSE 0 END),0),
+                      coalesce(max(checked),0),
+                      coalesce(max(CASE WHEN status LIKE 'FloodWait %' THEN next_due ELSE 0 END),0)
+               FROM sources"""
+        ).fetchone()
+        state["sources"] = int(row[0] or 0)
+        state["ok"] = int(row[1] or 0)
+        state["floodwait"] = int(row[2] or 0)
+        state["last_checked"] = int(row[3] or 0)
+        flood_until = int(row[4] or 0)
+        state["errors"] = max(0, state["sources"] - state["ok"] - state["floodwait"])
+    except sqlite3.Error as exc:
+        state["error"] = type(exc).__name__
+        flood_until = 0
+    try:
+        row = main.execute(
+            "SELECT value FROM counters WHERE name='tg_provider_until'"
+        ).fetchone()
+        provider_until = int(row[0] or 0) if row else 0
+    except sqlite3.Error:
+        provider_until = 0
+    state["poll_until"] = max(provider_until, flood_until)
+    return state
+
+
 def _collect_telegram(main, now):
     since = now - WINDOW_SECONDS
     stats = {
@@ -1060,6 +1095,7 @@ def _collect_telegram(main, now):
     stats["active_channels"] = len(active)
     stats["latest_message_at"] = max((item["latest_at"] for item in active), default=0)
     stats["channels"] = active[:60]
+    stats["telegram_poll"] = _telegram_poll_state(main)
     stats["telegram_candidates"] = len(out)
     return out, stats
 
@@ -2720,6 +2756,7 @@ def render_page(room_db=None, now=None, tab="accepted"):
     lead_total = sum(int(value) for value in stats["lead_statuses"].values())
     last_run = run_rows[0] if run_rows else None
     last_ok_time = int((last_success["finished_at"] or last_success["started_at"]) or 0) if last_success else 0
+    telegram_poll = scan.get("telegram_poll") if isinstance(scan.get("telegram_poll"), dict) else {}
     if last_run is None:
         status_cls, status_text = "warn", "Запусков ещё не было"
     elif last_run["status"] == "running":
@@ -2781,6 +2818,12 @@ def render_page(room_db=None, now=None, tab="accepted"):
             + str(int(scan.get("messages_in_window") or 0)) + " сообщений · "
             + str(int(scan.get("broadcast_messages") or 0)) + " публичных broadcast · "
             + str(int(scan.get("unique_broadcast_texts") or 0)) + " уникальных текстов.</p>"
+        )
+    if int(telegram_poll.get("poll_until") or 0) > now:
+        parts.append(
+            '<p class="warn-line">Telegram-опрос после FloodWait на паузе до '
+            + escape(_fmt_time(telegram_poll.get("poll_until")))
+            + ". Новые сообщения принимаются push-событиями; пропущенная история догрузится после паузы.</p>"
         )
     parts.append("</header>")
     tab_counts = {
@@ -3093,6 +3136,35 @@ def render_page(room_db=None, now=None, tab="accepted"):
                          + "</div>")
             parts.append("<div>Ошибки чтения</div><div class=\"" + ("error-line" if error_bits else "muted") + "\">"
                          + escape("; ".join(error_bits) if error_bits else "нет") + "</div>")
+            if telegram_poll.get("sources"):
+                poll_sources = int(telegram_poll.get("sources") or 0)
+                poll_summary = (
+                    str(poll_sources) + " источников · OK " + str(int(telegram_poll.get("ok") or 0))
+                    + " · FloodWait " + str(int(telegram_poll.get("floodwait") or 0))
+                    + " · ошибок " + str(int(telegram_poll.get("errors") or 0))
+                )
+                poll_until = int(telegram_poll.get("poll_until") or 0)
+                last_checked = int(telegram_poll.get("last_checked") or 0)
+                if poll_until > now:
+                    poll_text = (
+                        "пауза после FloodWait до " + _fmt_time(poll_until)
+                        + "; новые сообщения принимаются push-событиями, история догрузится после паузы"
+                    )
+                    poll_cls = "warn-line"
+                elif last_checked and now - last_checked > 1800:
+                    poll_text = "давно не проверялись · " + _age_label(now, last_checked)
+                    poll_cls = "warn-line"
+                elif last_checked:
+                    poll_text = "идёт · последняя проверка " + _age_label(now, last_checked)
+                    poll_cls = "muted"
+                else:
+                    poll_text = "нет данных о проверках"
+                    poll_cls = "muted"
+                parts.append("<div>Telegram-опрос</div><div class=\"" + poll_cls + "\">"
+                             + escape(poll_summary) + "<br>" + escape(poll_text) + "</div>")
+                parts.append("<div>Последняя проверка источников</div><div>"
+                             + (escape(_fmt_time(last_checked)) + " · " + escape(_age_label(now, last_checked)) if last_checked else "—")
+                             + "</div>")
         else:
             parts.append("<div>Скан</div><div class=\"warn-line\">Данных пока нет — появятся после следующего запуска.</div>")
         parts.append("</div>")

@@ -10,10 +10,10 @@
   "reference_scan_states": {
     "observed": 288
   },
-  "median_cycle_ms": 54.223,
-  "p95_cycle_ms": 67.679,
-  "median_not_due_ms": 0.358,
-  "p95_not_due_ms": 0.539,
+  "median_cycle_ms": 48.969,
+  "p95_cycle_ms": 65.429,
+  "median_not_due_ms": 0.338,
+  "p95_not_due_ms": 0.462,
   "source_counts_unchanged": true,
   "external_calls": 0,
   "publication_ready": false,

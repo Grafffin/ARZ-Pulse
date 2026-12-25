@@ -17,6 +17,8 @@ MAX_RESULT_BYTES=16000
 RETRY=(60,300,1800)
 REFRESH=3600
 UNKNOWN_REFRESH=900
+FAIR_WAIT=900
+REPEAT_SLOT_EVERY=4
 STATES=frozenset(("running","observed","coverage_unknown","failed","expired","superseded"))
 OUTCOMES=STATES-{"running","expired"}|{"idle","capacity_blocked","lease_lost","local_unavailable"}
 SCHEMA="""CREATE TABLE IF NOT EXISTS observed_reference_runs(
@@ -73,12 +75,30 @@ class ReferenceResearchQueue:
                     streak=min(3,max(0,row["failure_streak"])+1)
                     c.execute("UPDATE observed_reference_runs SET state='expired',reason='lease_expired',finished=?,due=?,failure_streak=?,lease=NULL,lease_until=NULL WHERE id=? AND state='running'",(now,min(now+RETRY[streak-1],4102444800),streak,row["id"]))
             if n>=MAX_RUNS:return _state("capacity_blocked")
-            row=c.execute("""SELECT k.*,r.id AS previous_id,r.state AS previous_state,r.failure_streak AS previous_streak
+            # Fresh case urgency is a scheduling hint only, not a fact score.
+            # An older never-scanned case outranks fresh urgency after 15 min;
+            # every fourth attempt reserves one slot for an overdue repeat.
+            # The previous lease checks and active generation binding remain.
+            last_id=c.execute("SELECT coalesce(max(id),0) FROM observed_reference_runs").fetchone()[0]
+            reserved_repeat=(last_id+1)%REPEAT_SLOT_EVERY==0
+            row=c.execute("""SELECT k.*,r.id AS previous_id,r.state AS previous_state,r.failure_streak AS previous_streak,
+                CASE WHEN typeof(a.observed_at)='integer' AND a.observed_at BETWEEN 1 AND ? THEN a.observed_at ELSE k.observed_at END AS admitted_at,
+                EXISTS(SELECT 1 FROM observed_jobs j WHERE j.case_key=k.case_key AND j.generation=k.generation
+                  AND j.revision=k.revision AND j.fingerprint=k.fingerprint AND j.state<>'superseded'
+                  AND j.operation IN ('review_conflict','verify_latest_deadline','verify_auction_result')) AS urgent_plan
                 FROM observed_cases k LEFT JOIN observed_reference_runs r ON r.id=(SELECT id FROM observed_reference_runs
-                  WHERE case_key=k.case_key AND generation=k.generation AND fingerprint=k.fingerprint ORDER BY id DESC LIMIT 1)
+                  WHERE case_key=k.case_key AND generation=k.generation AND fingerprint=k.fingerprint
+                  AND revision=k.revision AND projection=k.projection AND plan_digest=k.plan_digest ORDER BY id DESC LIMIT 1)
+                LEFT JOIN observed_admissions a ON a.case_key=k.case_key AND a.generation=k.generation
                 WHERE k.state='active' AND k.observed_at<=? AND
                   (r.id IS NULL OR (r.state!='running' AND r.due<=? AND r.finished<=?))
-                ORDER BY (r.id IS NOT NULL),r.due,k.case_key LIMIT 1""",(now,now,now)).fetchone()
+                ORDER BY CASE WHEN ? AND r.id IS NOT NULL AND r.due<=? THEN 0 WHEN r.id IS NULL THEN 1 ELSE 2 END,
+                  CASE WHEN r.id IS NULL AND admitted_at<=? THEN 0 ELSE 1 END,
+                  CASE WHEN r.id IS NULL AND admitted_at<=? THEN admitted_at END,
+                  CASE WHEN r.id IS NULL AND admitted_at>? THEN urgent_plan ELSE 0 END DESC,
+                  CASE WHEN r.id IS NULL AND admitted_at>? AND a.kind='exact_reference' THEN 1 ELSE 0 END DESC,
+                  CASE WHEN r.id IS NULL THEN admitted_at ELSE r.due END,k.case_key LIMIT 1""",
+                (now,now,now,now,int(reserved_repeat),now-FAIR_WAIT,now-FAIR_WAIT,now-FAIR_WAIT,now-FAIR_WAIT,now-FAIR_WAIT)).fetchone()
             if row is None:return _state("idle")
             _case_identity(row)
             streak=row["previous_streak"] if row["previous_state"] in ("failed","expired","superseded") else 0

@@ -1,0 +1,301 @@
+{
+  "mode": "synthetic_planning_only",
+  "scenarios": [
+    {
+      "schema": "local_pilot_capacity_envelope.v1",
+      "days": 7,
+      "interval_seconds": 300,
+      "scheduled_cycle_upper_bound": 2016,
+      "max_manual_passes_assumed": 0,
+      "rows": {
+        "cases": {
+          "current": 0,
+          "growth_upper_bound": null,
+          "hard_limit": 200,
+          "headroom_limit": 180,
+          "projected_upper_bound": null,
+          "remaining_headroom": null,
+          "status": "unknown"
+        },
+        "jobs": {
+          "current": 0,
+          "growth_upper_bound": null,
+          "hard_limit": 10000,
+          "headroom_limit": 9000,
+          "projected_upper_bound": null,
+          "remaining_headroom": null,
+          "status": "unknown"
+        },
+        "log": {
+          "current": 0,
+          "growth_upper_bound": null,
+          "hard_limit": 50000,
+          "headroom_limit": 45000,
+          "projected_upper_bound": null,
+          "remaining_headroom": null,
+          "status": "unknown"
+        },
+        "cycles": {
+          "current": 0,
+          "growth_upper_bound": 2016,
+          "hard_limit": 1000,
+          "headroom_limit": 900,
+          "projected_upper_bound": 2016,
+          "remaining_headroom": -1116,
+          "status": "hard_limit_exceeded"
+        },
+        "reference_runs": {
+          "current": 0,
+          "growth_upper_bound": 2016,
+          "hard_limit": 2000,
+          "headroom_limit": 1800,
+          "projected_upper_bound": 2016,
+          "remaining_headroom": -216,
+          "status": "hard_limit_exceeded"
+        }
+      },
+      "state": "not_fit",
+      "byte_limits_verified": false,
+      "live_counts_verified": false,
+      "production_deploy_authorized": false,
+      "publication_ready": false
+    },
+    {
+      "schema": "local_pilot_capacity_envelope.v1",
+      "days": 7,
+      "interval_seconds": 600,
+      "scheduled_cycle_upper_bound": 1008,
+      "max_manual_passes_assumed": 0,
+      "rows": {
+        "cases": {
+          "current": 0,
+          "growth_upper_bound": null,
+          "hard_limit": 200,
+          "headroom_limit": 180,
+          "projected_upper_bound": null,
+          "remaining_headroom": null,
+          "status": "unknown"
+        },
+        "jobs": {
+          "current": 0,
+          "growth_upper_bound": null,
+          "hard_limit": 10000,
+          "headroom_limit": 9000,
+          "projected_upper_bound": null,
+          "remaining_headroom": null,
+          "status": "unknown"
+        },
+        "log": {
+          "current": 0,
+          "growth_upper_bound": null,
+          "hard_limit": 50000,
+          "headroom_limit": 45000,
+          "projected_upper_bound": null,
+          "remaining_headroom": null,
+          "status": "unknown"
+        },
+        "cycles": {
+          "current": 0,
+          "growth_upper_bound": 1008,
+          "hard_limit": 1000,
+          "headroom_limit": 900,
+          "projected_upper_bound": 1008,
+          "remaining_headroom": -108,
+          "status": "hard_limit_exceeded"
+        },
+        "reference_runs": {
+          "current": 0,
+          "growth_upper_bound": 1008,
+          "hard_limit": 2000,
+          "headroom_limit": 1800,
+          "projected_upper_bound": 1008,
+          "remaining_headroom": 792,
+          "status": "within_assumed_bound"
+        }
+      },
+      "state": "not_fit",
+      "byte_limits_verified": false,
+      "live_counts_verified": false,
+      "production_deploy_authorized": false,
+      "publication_ready": false
+    },
+    {
+      "schema": "local_pilot_capacity_envelope.v1",
+      "days": 7,
+      "interval_seconds": 900,
+      "scheduled_cycle_upper_bound": 672,
+      "max_manual_passes_assumed": 0,
+      "rows": {
+        "cases": {
+          "current": 0,
+          "growth_upper_bound": null,
+          "hard_limit": 200,
+          "headroom_limit": 180,
+          "projected_upper_bound": null,
+          "remaining_headroom": null,
+          "status": "unknown"
+        },
+        "jobs": {
+          "current": 0,
+          "growth_upper_bound": null,
+          "hard_limit": 10000,
+          "headroom_limit": 9000,
+          "projected_upper_bound": null,
+          "remaining_headroom": null,
+          "status": "unknown"
+        },
+        "log": {
+          "current": 0,
+          "growth_upper_bound": null,
+          "hard_limit": 50000,
+          "headroom_limit": 45000,
+          "projected_upper_bound": null,
+          "remaining_headroom": null,
+          "status": "unknown"
+        },
+        "cycles": {
+          "current": 0,
+          "growth_upper_bound": 672,
+          "hard_limit": 1000,
+          "headroom_limit": 900,
+          "projected_upper_bound": 672,
+          "remaining_headroom": 228,
+          "status": "within_assumed_bound"
+        },
+        "reference_runs": {
+          "current": 0,
+          "growth_upper_bound": 672,
+          "hard_limit": 2000,
+          "headroom_limit": 1800,
+          "projected_upper_bound": 672,
+          "remaining_headroom": 1128,
+          "status": "within_assumed_bound"
+        }
+      },
+      "state": "unknown_inputs",
+      "byte_limits_verified": false,
+      "live_counts_verified": false,
+      "production_deploy_authorized": false,
+      "publication_ready": false
+    }
+  ],
+  "bounded_example": {
+    "schema": "local_pilot_capacity_envelope.v1",
+    "days": 7,
+    "interval_seconds": 900,
+    "scheduled_cycle_upper_bound": 672,
+    "max_manual_passes_assumed": 0,
+    "rows": {
+      "cases": {
+        "current": 0,
+        "growth_upper_bound": 28,
+        "hard_limit": 200,
+        "headroom_limit": 180,
+        "projected_upper_bound": 28,
+        "remaining_headroom": 152,
+        "status": "within_assumed_bound"
+      },
+      "jobs": {
+        "current": 0,
+        "growth_upper_bound": 616,
+        "hard_limit": 10000,
+        "headroom_limit": 9000,
+        "projected_upper_bound": 616,
+        "remaining_headroom": 8384,
+        "status": "within_assumed_bound"
+      },
+      "log": {
+        "current": 0,
+        "growth_upper_bound": 7000,
+        "hard_limit": 50000,
+        "headroom_limit": 45000,
+        "projected_upper_bound": 7000,
+        "remaining_headroom": 38000,
+        "status": "within_assumed_bound"
+      },
+      "cycles": {
+        "current": 0,
+        "growth_upper_bound": 672,
+        "hard_limit": 1000,
+        "headroom_limit": 900,
+        "projected_upper_bound": 672,
+        "remaining_headroom": 228,
+        "status": "within_assumed_bound"
+      },
+      "reference_runs": {
+        "current": 0,
+        "growth_upper_bound": 672,
+        "hard_limit": 2000,
+        "headroom_limit": 1800,
+        "projected_upper_bound": 672,
+        "remaining_headroom": 1128,
+        "status": "within_assumed_bound"
+      }
+    },
+    "state": "within_assumed_bounds",
+    "byte_limits_verified": false,
+    "live_counts_verified": false,
+    "production_deploy_authorized": false,
+    "publication_ready": false
+  },
+  "actual_live_envelope": {
+    "schema": "local_pilot_capacity_envelope.v1",
+    "days": 7,
+    "interval_seconds": 900,
+    "scheduled_cycle_upper_bound": 672,
+    "max_manual_passes_assumed": 0,
+    "rows": {
+      "cases": {
+        "current": null,
+        "growth_upper_bound": null,
+        "hard_limit": 200,
+        "headroom_limit": 180,
+        "projected_upper_bound": null,
+        "remaining_headroom": null,
+        "status": "unknown"
+      },
+      "jobs": {
+        "current": null,
+        "growth_upper_bound": null,
+        "hard_limit": 10000,
+        "headroom_limit": 9000,
+        "projected_upper_bound": null,
+        "remaining_headroom": null,
+        "status": "unknown"
+      },
+      "log": {
+        "current": null,
+        "growth_upper_bound": null,
+        "hard_limit": 50000,
+        "headroom_limit": 45000,
+        "projected_upper_bound": null,
+        "remaining_headroom": null,
+        "status": "unknown"
+      },
+      "cycles": {
+        "current": null,
+        "growth_upper_bound": 672,
+        "hard_limit": 1000,
+        "headroom_limit": 900,
+        "projected_upper_bound": null,
+        "remaining_headroom": null,
+        "status": "unknown"
+      },
+      "reference_runs": {
+        "current": null,
+        "growth_upper_bound": 672,
+        "hard_limit": 2000,
+        "headroom_limit": 1800,
+        "projected_upper_bound": null,
+        "remaining_headroom": null,
+        "status": "unknown"
+      }
+    },
+    "state": "unknown_inputs",
+    "byte_limits_verified": false,
+    "live_counts_verified": false,
+    "production_deploy_authorized": false,
+    "publication_ready": false
+  },
+  "external_calls": 0
+}

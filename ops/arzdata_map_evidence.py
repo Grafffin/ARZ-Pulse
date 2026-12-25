@@ -17,13 +17,21 @@ def evidence(claim,lookup):
     for k in ("name","type_name","x","y","owner_nick"):
         if r.get(k) is not None:
             facts.append(dict(field=k,value=r[k],qualification="public_map_current_observation"))
+    if r.get("raw_status")=="auction":
+        facts.append(dict(field="auction_status",value="auction",qualification="public_map_current_observation"))
+    # A nickname missing from the public projection is not proof of an unowned object;
+    # a nickname alongside an auction does not prove the auction winner.
+    auction_state="observed_on_auction" if r.get("raw_status")=="auction" else "not_established"
+    owner_field_status="nickname_displayed" if r.get("owner_nick") is not None else "no_accepted_nickname"
     # A present-day owner can support a contemporaneous game claim; not a historical sale.
     event_time=claim.get("event_time"); observed=lookup.get("observed_at")
     comparison="unknown"
     if type(event_time) is int and type(observed) is int:
         comparison="after_event" if observed>event_time else "at_event_observation" if observed==event_time else "before_event"
     return dict(base,status="observed_game_object",facts=facts,relation_to_event=comparison,
-                owner_is_game_nickname=True,sale_verified=False,final_price_verified=False,
+                owner_is_game_nickname=True,auction_state=auction_state,
+                owner_field_status=owner_field_status,unowned_verified=False,
+                auction_winner_verified=False,sale_verified=False,final_price_verified=False,
                 past_owner_verified=False)
 
 def static_business_reference(game_no,observations):

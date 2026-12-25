@@ -54,6 +54,67 @@ class Pilot(unittest.TestCase):
   result=pilot_cycle(q,discover,self.read,lambda:self.now,read_admission=self.admission)
   self.assertEqual(result["admission_states"]["source_changed_before_admission"],1)
   self.assertIsNone(q.current(KEY));self.assertEqual(result["external_calls"],0)
+ def test_correction_after_completed_backlog(self):
+  q=ObservedQueue(self.path);key="forum:9025";m=self.m;now=self.now
+  for _ in range(7):
+   pilot_cycle(q,self.discover,self.read,lambda:now,worker_limit=5,read_admission=self.admission)
+  self.assertEqual(len(q.cases(50)),28)
+  old=q.current(key);prior=q.generation_rows(key,old["generation"])
+  self.assertTrue(any(x["state"]=="done" for x in prior))
+  self.assertFalse(any(x["state"] in ("queued","running","retry") for x in prior))
+  self.assertEqual(q.sync(self.read(key,now),now,old["generation"])["state"],"duplicate")
+  self.assertNotEqual(q.cases_for_refresh(1)[0]["case_key"],key)
+  with m.db() as c:
+   body="Жалоба отклонена. Наказание выдано верно."
+   data=dict(text_content=body,html_content="<p>"+body+"</p>",create_date=now-991)
+   token=m.knowledge_forum_ingest(c,"forum_thread","9025","912509",1,"reply_statement",data,now)
+   m.forum_case_reply_store(c,token,data,"same","same_label",now)
+   m.editorial_mark_post(c,"forum_thread","9025",now)
+  m.editorial_reconcile(now)
+  self.assertNotEqual(self.read(key,now)["projection"],old["projection"])
+  result=pilot_cycle(q,self.discover,self.read,lambda:now,worker_limit=2,refresh_limit=1,read_admission=self.admission)
+  self.assertEqual(result["admitted"],1,result)
+  new=q.current(key);self.assertEqual(new["generation"],old["generation"]+1)
+  self.assertTrue(all(x["state"]=="superseded" and x["result"] is None for x in q.generation_rows(key,old["generation"])))
+  self.assertTrue(any(x["state"]=="done" for x in q.generation_rows(key,new["generation"])))
+  self.assertEqual(pilot_cycle(q,self.discover,self.read,lambda:now,refresh_limit=1,read_admission=self.admission)["admitted"],0)
+ def test_reference_alias_and_catalog_change_before_admission(self):
+  lead=next(x for x in self.discover(set(),self.now,6) if x["case_key"]==KEY)
+  self.assertIsNotNone(self.admission(lead,self.now))
+  with patch.object(self.m,"editorial_observed_tg_handles",return_value=[HANDLE,"fixture_active_alias"]),patch.object(self.m,"editorial_tg_public_peer",return_value=PEER):
+   self.assertIsNone(self.admission(lead,self.now))
+  with self.m.db() as c:
+   c.execute("UPDATE catalog SET payload=json_set(payload,'$.status','excluded') WHERE id=?",("tg:"+HANDLE,))
+  self.assertIsNone(self.admission(lead,self.now))
+  q=ObservedQueue(self.path)
+  result=pilot_cycle(q,lambda *args:[lead],self.read,lambda:self.now,read_admission=self.admission)
+  self.assertEqual(result["admission_states"],{"source_changed_before_admission":1})
+  self.assertIsNone(q.current(KEY))
+ def test_capacity_limits_do_not_delete_or_misclassify(self):
+  from cases.research.observed_queue import QueueLimit,work_one
+  from editorial_ui.investigations import read_view,html
+  q=ObservedQueue(self.path);now=self.now
+  with patch("cases.research.observed_queue.MAX_CASES",1):
+   r=pilot_cycle(q,self.discover,self.read,lambda:now,worker_limit=2,read_admission=self.admission)
+   self.assertEqual(r["admitted"],1);self.assertEqual(r["admission_states"]["capacity_blocked"],5)
+   self.assertEqual(q.capacity()["cases"],{"count":1,"limit":1,"full":True})
+   self.assertEqual(q.current("forum:9025")["generation"],1)
+   h=html(self.snapshot(lambda app,c,stamp:read_view(app,c,self.path,stamp,True),now),"fixture")
+   self.assertIn("Локальное хранилище достигло предела",h);self.assertIn("Отложено по пределу локального хранилища: 5",h)
+  before=q.last_cycle();prior=q.cases(50);jobs=q.rows(prior[0]["case_key"]);log=q.log(200)
+  with patch("cases.research.observed_queue.MAX_CYCLES",1):
+   with self.assertRaises(QueueLimit):
+    pilot_cycle(q,lambda *a: self.fail("discovery after cycle limit"),self.read,lambda:now,read_admission=self.admission)
+   self.assertEqual(q.capacity()["cycles"]["full"],True)
+  self.assertEqual(before,q.last_cycle());self.assertEqual(prior,q.cases(50));self.assertEqual(jobs,q.rows(prior[0]["case_key"]));self.assertEqual(log,q.log(200))
+  # Full journal: a ready job's lease must rollback atomically.
+  second=next(x for x in self.discover(q.exclusions(),now,6) if x["case_key"]==KEY)
+  q.sync(self.admission(second,now),now,0,second["trigger"])
+  prior=q.rows(KEY);log=q.log(200)
+  with patch("cases.research.observed_queue.MAX_LOG",len(log)):
+   r=work_one(q,self.read,lambda:now)
+   self.assertEqual(r["state"],"capacity_blocked")
+  self.assertEqual(prior,q.rows(KEY));self.assertEqual(log,q.log(200))
  def test_http_auth_flag_and_cycle_summary(self):
   before=self.counts();m=self.m
   server=m.ThreadingHTTPServer(("127.0.0.1",0),m.Panel);t=threading.Thread(target=server.serve_forever,daemon=True);t.start();base=f"http://127.0.0.1:{server.server_port}";auth="Basic "+base64.b64encode(b"admin:fixture-password").decode()
@@ -74,5 +135,9 @@ class Pilot(unittest.TestCase):
     self.assertEqual(data["last_cycle"]["summary"]["admitted"],6)
     self.assertEqual(data["last_cycle"]["summary"]["external_calls"],0)
     self.assertEqual(before,self.counts())
+    with patch("cases.research.observed_queue.MAX_CYCLES",1):
+     request(post,507,fields)
+     self.assertIn("Локальное хранилище достигло предела",request(page))
+     self.assertIn('value="pilot" disabled',request(page))
   finally:server.shutdown();server.server_close();t.join()
 if __name__=="__main__":unittest.main()

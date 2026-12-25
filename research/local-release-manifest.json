@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 731993,
-      "sha256": "494cf74b9473c1183687c076aa36719066d5ec6fb7f805d8c5d52e47636727f8"
+      "bytes": 732235,
+      "sha256": "75e45f9255499c7e8de048025d231cb0efc1d7b3414109b642e86c2f59b2bad1"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -154,8 +154,8 @@
     },
     {
       "path": "cases/research/observed_pilot.py",
-      "bytes": 7262,
-      "sha256": "513e03ffbea3a204c68927810e42b618a153b28050ffa8329fc69ab70d4e1a85"
+      "bytes": 7416,
+      "sha256": "dc8bb0580c698d4fa4c3b8a0f26c85e7658826c4c4fe3683df1be4c730aa1277"
     },
     {
       "path": "cases/research/observed_plan.py",
@@ -164,8 +164,8 @@
     },
     {
       "path": "cases/research/observed_queue.py",
-      "bytes": 24674,
-      "sha256": "bf3e428f2c5f24ca061cb78f01a2c86a6679f4863ed8b0e9f583660f5e86ec1e"
+      "bytes": 26063,
+      "sha256": "393ad7c0758dd62abf8187001389a3ce3aa76c225160fc41dece0e152e7d97db"
     },
     {
       "path": "cases/research/plan.py",
@@ -224,13 +224,13 @@
     },
     {
       "path": "editorial_ui/investigations.py",
-      "bytes": 11834,
-      "sha256": "63963a51826208c8ba12b72aa62ecea732366d97088ef088cb2f80140f058ffc"
+      "bytes": 12872,
+      "sha256": "0a3ec90745ae6f124a080e41c829d559b8479bbb406332c86c6e95b3c8d71816"
     },
     {
       "path": "editorial_ui/observed_analytics.py",
-      "bytes": 14691,
-      "sha256": "684b128f5be76f80d6ab3d096959640022311b4070a53a2903caf3725a0afd56"
+      "bytes": 15133,
+      "sha256": "9106db52f28010cda77ad5c0edd187979522bf247945f9aa25ebe1075b57503e"
     },
     {
       "path": "editorial_ui/observed_research_render.py",
@@ -244,8 +244,8 @@
     },
     {
       "path": "editorial_ui/radar_intake.py",
-      "bytes": 9324,
-      "sha256": "242a57f2710d8f2a48914d4216c57b9d32a832f6d8e99194257ea834acab91aa"
+      "bytes": 9471,
+      "sha256": "5ab5639c08662a3e592a995199f8c0811a6b0429daad248fbc55bec5e3aad7d3"
     },
     {
       "path": "editorial_ui/radar_reference_activity.py",
@@ -374,8 +374,8 @@
     },
     {
       "path": "quality/observed_analytics.py",
-      "bytes": 14133,
-      "sha256": "25c4d6fd1d79df2504c7dc803e8f693a7704a14257e07b11df1119ce9a172675"
+      "bytes": 14191,
+      "sha256": "cec1698690855adca8766f4cb6558bc4c2868ac36d34cb30a30a1b72f48c5eb5"
     },
     {
       "path": "quality/observed_ranking.py",

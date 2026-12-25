@@ -37,7 +37,7 @@ def read_view(app,c,path,now,enabled):
     except (sqlite3.Error,OSError,ValueError):
         view["error"]="local_queue_unavailable";return view
     view["exists"]=True;view["sample_limited"]=len(rows)>20
-    try:view["last_cycle"]=q.last_cycle()
+    try:view["last_cycle"]=q.last_cycle();view["capacity"]=q.capacity()
     except (sqlite3.Error,OSError,ValueError):view["last_cycle"]=None
     for old in rows[:20]:
         key=old["case_key"];gen=old["generation"]
@@ -73,15 +73,22 @@ def html(view,csrf=None):
         return empty("Локальная очередь пока отключена","Функция предусмотрена для отдельной проверки. Основная очередь сборщика не изменена.")
     if view.get("error"):return empty("Локальная очередь недоступна","Журнал не изменён; откройте текущую карточку отдельно.")
     out='<section class="card"><h2>Локальная очередь расследований</h2><p class="muted">Отдельный тестовый журнал. Проверка — сверка текущих опор; не внешнее чтение источников, не решение по жалобе. Старые результаты скрываются при изменении основания.</p>'
+    caps=view.get("capacity",{})
+    full=[name for name,value in caps.items() if value.get("full")]
+    if full:
+        labels={"cases":"дела","jobs":"работы","log":"журнал работ","cycles":"журнал циклов"}
+        out+='<div class="notice"><strong>Локальное хранилище достигло предела</strong><p>'+e(", ".join(labels[x] for x in full))+'. Старые записи не удаляются; новые работы могут быть недоступны. Это не сбой сбора источников.</p></div>'
     if csrf:
-        out+='<form method="post" action="/editorial-workspace-queue"><input type="hidden" name="csrf" value="'+e(csrf)+'"><div class="row"><button name="action" value="pilot">Локальный цикл: отобрать и перепроверить</button>'
-        if view["exists"]:out+='<button class="button secondary" name="action" value="tick">Сверить изменения и выполнить один локальный шаг</button>'
+        out+='<form method="post" action="/editorial-workspace-queue"><input type="hidden" name="csrf" value="'+e(csrf)+'"><div class="row"><button name="action" value="pilot"'+(' disabled' if "cycles" in full or "log" in full else '')+'>Локальный цикл: отобрать и перепроверить</button>'
+        if view["exists"]:out+='<button class="button secondary" name="action" value="tick"'+(' disabled' if "log" in full else '')+'>Сверить изменения и выполнить один локальный шаг</button>'
         out+='</div></form>'
     out+='<p class="muted">Цикл ограничен шестью новыми делами, двумя локальными работами и пятью пересверками. Внешние запросы не выполняются.</p>'
     if view.get("last_cycle"):
         cycle=view["last_cycle"]["summary"]
         out+='<div class="notice"><div class="row"><strong>Последний локальный цикл</strong><small>'+e(human_time(view["last_cycle"]["ts"]))+'</small></div><p>Кандидатов: '+e(cycle["discovered"])+' · Добавлено: '+e(cycle["admitted"])+' · Готово локальных работ: '+e(cycle["worker_states"].get("done",0))+' · Внешних вызовов: 0</p>'
-        rejected=sum(v for k,v in cycle["admission_states"].items() if k not in ("queued","duplicate"))
+        capacity=cycle["admission_states"].get("capacity_blocked",0)+cycle["worker_states"].get("capacity_blocked",0)+cycle["refresh_states"].get("capacity_blocked",0)
+        if capacity:out+='<p>Отложено по пределу локального хранилища: '+e(capacity)+'</p>'
+        rejected=sum(v for k,v in cycle["admission_states"].items() if k not in ("queued","duplicate","capacity_blocked"))
         if rejected:out+='<p class="muted">Не поставлено из-за изменившихся или недоступных оснований: '+e(rejected)+'</p>'
         out+='</div>'
     out+='</section>'

@@ -60,6 +60,10 @@ def html(report):
         timing=q["current_local_elapsed_seconds"];out+='<p>Время от постановки до завершения локальной работы: медиана '+e(_value(timing["median"]))+' сек. · по '+e(timing["completed_with_timestamps"])+' задачам; без корректных времён '+e(timing["completed_without_valid_timestamps"])+'. Это не время внешнего запроса и не загрузка CPU.</p>'
         if q["current_blocked_reasons"]:out+='<details class="details"><summary>Почему заблокированы текущие задачи</summary>'+_rows(q["current_blocked_reasons"],dict(REASON,local_retry_or_resource_block="Локальные повторы или ресурс недоступны",unknown="Неизвестно"))+'</details>'
         out+='<details class="details"><summary>Исторический журнал (не текущие работы)</summary><p>Записей заданий: '+e(q["recorded_job_count"])+'</p>'+_rows(q["recorded_job_states"],dict(JOB_STATES,done="Записано завершение локальной работы",running="Записана аренда",queued="Записана постановка",blocked="Записана блокировка"))+'<p>Записанных локальных циклов: '+e(_value(q["recorded_cycle_count"]))+'</p>'
+        labels={"cases":"Дела","jobs":"Работы","log":"Записи журнала","cycles":"Циклы"}
+        out+='<p>Заполнение локального журнала (не лимит диска VPS):</p>'
+        for key,row in q["storage_capacity"].items():
+            out+='<p>'+e(labels[key])+': '+e(_value(row["count"]))+' / '+e(row["limit"])+(' · предел достигнут' if row["full"] else '')+'</p>'
         cyc=q["last_recorded_cycle"]
         if cyc:out+='<p>Последний записанный цикл '+e(_stamp(cyc["timestamp"]))+': '+e(cyc["admissions"])+' постановок, '+e(cyc["done_local_steps"])+' локальных завершений, 0 внешних вызовов. Это история, не текущий результат.</p>'
         out+='</details>'

@@ -100,7 +100,7 @@ def _last_cycle(row):
 def _queue(app,c,now,path,enabled,selection):
     empty=dict(unit="case_versions_and_jobs",state="disabled" if not enabled else "not_initialized",current_case_sample=None,
                recorded_case_count=None,recorded_job_count=None,recorded_job_states=None,current_job_states=None,current_local_completion_ratio=None,
-               selected_case_queue_match=None,current_local_elapsed_seconds=None,recorded_cycle_count=None,last_recorded_cycle=None,coverage_complete=False)
+               selected_case_queue_match=None,current_local_elapsed_seconds=None,recorded_cycle_count=None,last_recorded_cycle=None,storage_capacity=None,coverage_complete=False)
     if not enabled or not path.is_file():return empty
     selected={r["event_id"]:r for r in selection["top"]}
     try:stored=ObservedQueue(path,initialize=False).analytics_snapshot(list(selected),QUEUE_LIMIT)
@@ -167,7 +167,7 @@ def _queue(app,c,now,path,enabled,selection):
                 current_job_states=dict(sorted(job_states.items())),current_executable_jobs=executable,current_completed_local_jobs=done,invalid_current_job_records=invalid,
                 current_local_completion_ratio=ratio(done,executable),current_blocked_reasons=dict(sorted(blocked.items())),
                 selected_case_queue_match=dict(total=len(selected),states=dict(sorted(matched.items())),current_match_ratio=ratio(matched["current_exact_match"],len(selected))),
-                current_local_elapsed_seconds=timing,recorded_cycle_count=stored["cycle_count"],last_recorded_cycle=last)
+                current_local_elapsed_seconds=timing,recorded_cycle_count=stored["cycle_count"],last_recorded_cycle=last,storage_capacity=stored["capacity"])
 
 def read_observed_analytics(app,c,now,queue_path,queue_enabled):
     _require_snapshot(c,now)

@@ -7370,6 +7370,7 @@ class Panel(BaseHTTPRequestHandler):
    if os.environ.get('ARZPULSE_EDITORIAL_WORKSPACE')!='local-db-fixture-v1' or os.environ.get('ARZPULSE_OBSERVED_QUEUE_PREVIEW')!='local-db-fixture-v1':self.send_error(404);return
    if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:'+str(self.server.server_port) or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
     self.send_error(403);return
+   from cases.research.observed_queue import QueueLimit
    try:
     size=int(self.headers.get('Content-Length','0'))
     if not 0<size<=4096:raise ValueError('queue size')
@@ -7401,7 +7402,8 @@ class Panel(BaseHTTPRequestHandler):
       if qp.is_file():
        q=ObservedQueue(qp)
        refresh_cases(q,read_case,clock,limit=5)
-       work_one(q,read_case,clock)
+       result=work_one(q,read_case,clock)
+       if result['state']=='capacity_blocked':self.send_error(507,'Local queue storage limit');return
      else:
       def discover(excluded,now,limit):
        with closing(workspace_read_db()) as c:
@@ -7415,6 +7417,7 @@ class Panel(BaseHTTPRequestHandler):
         return read_admission_basis(adapter,c,lead,now)
       pilot_cycle(ObservedQueue(qp),discover,read_case,clock,read_admission=admission)
     else:raise ValueError('queue operation')
+   except QueueLimit:self.send_error(507,'Local queue storage limit');return
    except (ValueError,TypeError):self.send_error(400);return
    except Exception:self.send_error(503,'Local queue unavailable');return
    self.send_response(303);self.send_header('Location','/editorial-workspace-v1?section=investigations');self.send_header('Cache-Control','no-store');self.end_headers();return

@@ -8,9 +8,9 @@ from collections import Counter
 import re,sqlite3
 from cases.brief.observed import _require_snapshot
 from cases.research.observed_basis import read_current_basis
-from cases.research.observed_queue import work_one,refresh_cases,validate_trigger
+from cases.research.observed_queue import work_one,refresh_cases,validate_trigger,QueueLimit
 from quality.observed_ranking import read_observed_ranking,score_observed,rank_observed
-from editorial_ui.radar_intake import read_radar_intake
+from editorial_ui.radar_intake import read_radar_intake,unique_public_peers
 from editorial_ui.radar_citations import CitationLookup
 
 MAX_ADMISSIONS=8
@@ -66,10 +66,9 @@ def read_admission_basis(app,c,lead,now):
     if trigger["kind"]!="exact_reference":return basis
     m=re.fullmatch(r"https://t\.me/([A-Za-z][A-Za-z0-9_]{3,31})/([1-9][0-9]{0,9})",trigger["source_url"])
     if not m:return None
-    handles=[h for h in app.editorial_observed_tg_handles(c,512) if isinstance(h,str) and h.casefold()==m[1].casefold()]
-    if len(set(handles))!=1:return None
-    peer=app.editorial_tg_public_peer(c,handles[0])
-    if type(peer) is not int:return None
+    peers=[peer for peer,handle in unique_public_peers(app,c).items() if handle==m[1]]
+    if len(peers)!=1:return None
+    peer=peers[0]
     row=c.execute("""SELECT m.ts,substr(coalesce(m.text,''),1,16001),l.revision,l.deleted,l.edit_ts
        FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
        WHERE m.chat=? AND m.id=?""",(peer,int(m[2]))).fetchone()
@@ -82,6 +81,9 @@ def read_admission_basis(app,c,lead,now):
 
 def pilot_cycle(queue,discover,read_current,clock,admission_limit=6,worker_limit=2,refresh_limit=5,*,read_admission=None):
     if type(admission_limit) is not int or not 1<=admission_limit<=MAX_ADMISSIONS or type(worker_limit) is not int or not 1<=worker_limit<=5 or type(refresh_limit) is not int or not 1<=refresh_limit<=20:raise ValueError("pilot_limits")
+    cap=queue.capacity()
+    if cap["cycles"]["full"]:raise QueueLimit("fixture_cycle_limit")
+    if cap["log"]["full"]:raise QueueLimit("fixture_log_limit")
     refresh=refresh_cases(queue,read_current,clock,refresh_limit)
     leads=discover(queue.exclusions(),clock(),admission_limit)
     if not isinstance(leads,list) or len(leads)>admission_limit:raise ValueError("pilot_leads")
@@ -98,12 +100,13 @@ def pilot_cycle(queue,discover,read_current,clock,admission_limit=6,worker_limit
             queue_current=queue.current(key);generation=queue_current["generation"] if queue_current else 0
             result=queue.sync(current,now,generation,lead["trigger"])
             outcomes[result["state"]]+=1;admitted+=result["state"]=="queued"
+        except QueueLimit:outcomes["capacity_blocked"]+=1
         except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):
             outcomes["local_admission_rejected"]+=1
     work=Counter()
     for _ in range(worker_limit):
         r=work_one(queue,read_current,clock);work[r["state"]]+=1
-        if r["state"]=="idle":break
+        if r["state"] in ("idle","capacity_blocked"):break
     summary=dict(schema="local_investigation_cycle.v1",discovered=len(leads),examined=len(seen),admitted=admitted,
                  admission_states=dict(sorted(outcomes.items())),worker_states=dict(sorted(work.items())),
                  refresh_states=refresh["counts"],external_calls=0,publication_ready=False)

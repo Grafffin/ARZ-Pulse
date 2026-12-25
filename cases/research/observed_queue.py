@@ -22,6 +22,7 @@ STATES=("queued","running","retry","done","blocked","superseded")
 MAX_CASES=200
 MAX_JOBS=10000
 MAX_LOG=50000
+MAX_CYCLES=1000
 RETRY=(60,300,1800)
 class QueueLimit(ValueError):pass
 
@@ -211,6 +212,17 @@ class ObservedQueue:
     def exclusions(self):
         with self._read() as c:
             return {(r["case_key"],r["projection"]) for r in c.execute("SELECT case_key,projection FROM observed_cases WHERE state='active' LIMIT ?",(MAX_CASES,))}
+    def capacity(self):
+        """Bounded fixture storage status. Exhaustion is not source failure."""
+        with self._read() as c:
+            limits={"cases":("observed_cases",MAX_CASES),"jobs":("observed_jobs",MAX_JOBS),
+                    "log":("observed_queue_log",MAX_LOG),"cycles":("observed_cycles",MAX_CYCLES)}
+            out={}
+            for key,(table,cap) in limits.items():
+                exists=c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(table,)).fetchone()
+                count=c.execute("SELECT count(*) FROM (SELECT 1 FROM "+table+" LIMIT ?)",(cap+1,)).fetchone()[0] if exists else None
+                out[key]=dict(count=count,limit=cap,full=count>=cap if count is not None else None)
+            return out
     def record_cycle(self,summary,now):
         _now(now)
         fields={"schema","discovered","examined","admitted","admission_states","worker_states","refresh_states","external_calls","publication_ready"}
@@ -220,7 +232,7 @@ class ObservedQueue:
         for field in ("admission_states","worker_states","refresh_states"):
             if not isinstance(summary[field],dict) or len(summary[field])>16 or any(not re.fullmatch(r"[a-z_]{1,60}",k) or type(v) is not int or not 0<=v<=50 for k,v in summary[field].items()):raise ValueError("cycle_counts")
         with self._tx() as c:
-            if c.execute("SELECT count(*) FROM observed_cycles").fetchone()[0]>=1000:raise QueueLimit("fixture_cycle_limit")
+            if c.execute("SELECT count(*) FROM observed_cycles").fetchone()[0]>=MAX_CYCLES:raise QueueLimit("fixture_cycle_limit")
             c.execute("INSERT INTO observed_cycles(ts,summary) VALUES(?,?)",(now,json.dumps(summary,sort_keys=True)))
     def last_cycle(self):
         with self._read() as c:
@@ -258,15 +270,16 @@ class ObservedQueue:
                 k=state if state in STATES else "unknown";recorded[k]=recorded.get(k,0)+count
             latest=None;cycles=None
             if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='observed_cycles'").fetchone():
-                cycles=c.execute("SELECT count(*) FROM (SELECT 1 FROM observed_cycles LIMIT 1001)").fetchone()[0]
-                if cycles>1000:raise QueueLimit("analytics_cycle_bound")
+                cycles=c.execute("SELECT count(*) FROM (SELECT 1 FROM observed_cycles LIMIT ?)",(MAX_CYCLES+1,)).fetchone()[0]
+                if cycles>MAX_CYCLES:raise QueueLimit("analytics_cycle_bound")
                 row=c.execute("SELECT ts,summary FROM observed_cycles ORDER BY seq DESC LIMIT 1").fetchone()
                 if row:
                     try:
                         summary=json.loads(row["summary"])
                         latest=dict(ts=row["ts"],summary=summary)
                     except (ValueError,TypeError):pass
-            return dict(case_count=case_count,job_count=job_count,log_count=log_count,recorded=recorded,
+            capacity={k:dict(count=n,limit=limit,full=n>=limit if n is not None else None) for k,n,limit in (("cases",case_count,MAX_CASES),("jobs",job_count,MAX_JOBS),("log",log_count,MAX_LOG),("cycles",cycles,MAX_CYCLES))}
+            return dict(case_count=case_count,job_count=job_count,log_count=log_count,recorded=recorded,capacity=capacity,
                         sample_keys=[r["case_key"] for r in sample],combined=combined,jobs=jobs,timing=timing,
                         last_cycle=latest,cycle_count=cycles)
     def log(self,limit=50):
@@ -279,7 +292,9 @@ def work_one(queue,read_current,clock,lease_seconds=30):
     The queue DB and source DB are separate; late results are never used as
     current without a fresh read-side fingerprint validation.
     """
-    now=clock();job=queue.lease(now,lease_seconds)
+    now=clock()
+    try:job=queue.lease(now,lease_seconds)
+    except QueueLimit:return dict(state="capacity_blocked",external_calls=0)
     if job is None:return dict(state="idle",external_calls=0)
     key=job["case_key"];gen=job["generation"]
     def reconcile(b):
@@ -301,8 +316,11 @@ def work_one(queue,read_current,clock,lease_seconds=30):
         changed=reconcile(after)
         if changed:return changed
         return dict(state="done" if queue.finish(job,after,clock()) else "lease_or_generation_lost",operation=job["operation"],external_calls=0)
+    except QueueLimit:return dict(state="capacity_blocked",external_calls=0)
     except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):
-        return dict(state=queue.retry(job,clock()) or "lease_or_generation_lost",external_calls=0)
+        try:state=queue.retry(job,clock()) or "lease_or_generation_lost"
+        except QueueLimit:state="capacity_blocked"
+        return dict(state=state,external_calls=0)
 
 def refresh_cases(queue,read_current,clock,limit=20):
     """Bounded fair refresh even when every executable job was completed.
@@ -318,6 +336,8 @@ def refresh_cases(queue,read_current,clock,limit=20):
             if basis is None:
                 state="source_unavailable" if queue.unavailable(key,now,gen) else "generation_conflict"
             else:state=queue.sync(basis,now,gen,{"kind":"local_refresh"})["state"]
+        except QueueLimit:
+            queue.defer_failed_check(key,gen,now);state="capacity_blocked"
         except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError,OverflowError):
             queue.defer_failed_check(key,gen,now);state="local_check_unavailable"
         counts[state]+=1

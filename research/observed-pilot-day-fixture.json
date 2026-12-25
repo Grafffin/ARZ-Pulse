@@ -1,0 +1,118 @@
+{
+  "mode": "synthetic_observations_actual_local_sqlite",
+  "window_seconds": 86400,
+  "interval_seconds": 300,
+  "cycles": 288,
+  "reconnects": 24,
+  "source_counts_unchanged": true,
+  "admissions": {
+    "queued": 28
+  },
+  "workers": {
+    "done": 28,
+    "idle": 283
+  },
+  "refresh": {
+    "duplicate": 1435
+  },
+  "checkpoints": [
+    {
+      "cycle": 1,
+      "cases": 6,
+      "case_states": {
+        "active": 6
+      },
+      "job_states": {
+        "done": 5,
+        "blocked": 17,
+        "queued": 1
+      }
+    },
+    {
+      "cycle": 7,
+      "cases": 28,
+      "case_states": {
+        "active": 28
+      },
+      "job_states": {
+        "done": 28,
+        "blocked": 82
+      }
+    },
+    {
+      "cycle": 72,
+      "cases": 28,
+      "case_states": {
+        "active": 28
+      },
+      "job_states": {
+        "done": 28,
+        "blocked": 82
+      }
+    },
+    {
+      "cycle": 144,
+      "cases": 28,
+      "case_states": {
+        "active": 28
+      },
+      "job_states": {
+        "done": 28,
+        "blocked": 82
+      }
+    },
+    {
+      "cycle": 216,
+      "cases": 28,
+      "case_states": {
+        "active": 28
+      },
+      "job_states": {
+        "done": 28,
+        "blocked": 82
+      }
+    },
+    {
+      "cycle": 288,
+      "cases": 28,
+      "case_states": {
+        "active": 28
+      },
+      "job_states": {
+        "done": 28,
+        "blocked": 82
+      }
+    }
+  ],
+  "final_capacity": {
+    "cases": {
+      "count": 28,
+      "limit": 200,
+      "full": false
+    },
+    "jobs": {
+      "count": 110,
+      "limit": 10000,
+      "full": false
+    },
+    "log": {
+      "count": 166,
+      "limit": 50000,
+      "full": false
+    },
+    "cycles": {
+      "count": 288,
+      "limit": 1000,
+      "full": false
+    }
+  },
+  "median_cycle_ms": 36.978,
+  "p95_cycle_ms": 50.67,
+  "max_cycle_ms": 86.757,
+  "final_db_bytes": 212992,
+  "cycle_limit_no_mutation": true,
+  "duplicate_job_ids": 0,
+  "external_calls": 0,
+  "publication_ready": false,
+  "real_vps_measurement": false
+}

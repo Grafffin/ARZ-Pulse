@@ -43,6 +43,16 @@ class Analytics(unittest.TestCase):
   self.assertEqual(newer["recorded_job_states"],i["recorded_job_states"])
   self.assertTrue(all(q.rows(k)==v for k,v in qold.items())) # GET doesn't change queue
   self.assertEqual(before,self.fixture.counts()) # source config excepted; record counts invariant
+ def test_storage_capacity_distinct_from_source_coverage(self):
+  q=ObservedQueue(self.path);self.cycle(q)
+  with patch("cases.research.observed_queue.MAX_CASES",6):
+   d=self.snapshot();i=d["investigations"]
+   self.assertEqual(i["storage_capacity"]["cases"],{"count":6,"limit":6,"full":True})
+   self.assertEqual(i["state"],"available")
+   self.assertEqual(i["current_completed_local_jobs"],2)
+   from editorial_ui.observed_analytics import html
+   h=html(d);self.assertIn("Дела: 6 / 6 · предел достигнут",h)
+   self.assertIn("не лимит диска VPS",h)
  def test_empty_denominators(self):
   with tempfile.TemporaryDirectory() as root:
    m=F["fixture_app"](root);now=F["NOW"];p=m.DATA/"workspace-observed-queue-fixture.db";ObservedQueue(p)

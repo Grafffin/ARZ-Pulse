@@ -7,7 +7,7 @@ THREAD=re.compile(r"[1-9][0-9]{0,19}")
 HELP=re.compile(r"https://chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/([0-9]{6,20})-[A-Za-z0-9_-]+")
 class CitationLookup:
  def __init__(self,app,c,now=None):
-  self.app=app;self.c=c;self.now=now;self.cache={};self.states={};self.post_cache={};self.post_states={};self.notice_cache={};self.notice_source=None;self.truncated=False
+  self.app=app;self.c=c;self.now=now;self.cache={};self.states={};self.post_cache={};self.post_states={};self.notice_cache={};self.notice_source=None;self.notice_differences=None;self.truncated=False
  def _current(self,eid):
   if eid in self.cache:return self.cache[eid]
   if len(self.cache)>=80:self.truncated=True;return None
@@ -66,6 +66,29 @@ class CitationLookup:
     observation=_read_notice_observation(self.app,self.c,key,None,self.now,peer) if key else None
     if observation and observation["url"]==url:
      data=dict(case_key=key,case_revision=observation["revision"])
+    elif key:
+     # F06 is an observed pair, not a direct announcement. Only an exact
+     # native description pointer can justify the extra bounded scan, shared
+     # by all citations on this held snapshot. No pre-description link is
+     # promoted just because it is one member of a pair.
+     if self.notice_differences is None:
+      mid=int(url.rsplit("/",1)[1])
+      probe=self.c.execute("SELECT substr(coalesce(text,''),1,16001) FROM messages WHERE chat=? AND id=?",(peer,mid)).fetchone()
+      if probe and isinstance(probe[0],str) and "описание предмета" in probe[0]:
+       from editorial_ui.official_notice import MAX_SCAN
+       from editorial_ui.notice_item_differences import find_differences
+       rows=self.c.execute("""WITH recent AS MATERIALIZED (
+           SELECT chat,id,ts,substr(coalesce(text,''),1,16001) AS body
+           FROM messages WHERE chat=? ORDER BY id DESC LIMIT ?
+         ) SELECT m.id,m.ts,m.body,l.revision,l.deleted,l.edit_ts
+           FROM recent m LEFT JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
+           ORDER BY m.id DESC""",(peer,MAX_SCAN+1)).fetchall()
+       self.notice_differences=find_differences(self.app,peer,self.now,rows[:MAX_SCAN],limited=len(rows)>MAX_SCAN)
+       self.truncated=self.truncated or len(rows)>MAX_SCAN
+     if self.notice_differences is not None:
+      pair=self.notice_differences.get(key)
+      if pair and pair["observations"][1]["url"]==url:
+       data=dict(case_key=key,case_revision=pair["observations"][1]["revision"])
    except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):pass
   self.notice_cache[url]=data
   return data

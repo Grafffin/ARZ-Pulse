@@ -349,8 +349,8 @@
     },
     {
       "path": "editorial_ui/radar_citations.py",
-      "bytes": 8233,
-      "sha256": "3b9d8ab9a26e6e9643705d9e5967047353558be980e9fd971b6522dde517cc1c"
+      "bytes": 9798,
+      "sha256": "edc77b84efb9493878a660af6ef9e16ce0a7219791bead05a6530e0162b6bcf8"
     },
     {
       "path": "editorial_ui/radar_intake.py",

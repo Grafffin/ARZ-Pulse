@@ -129,6 +129,48 @@ class ItemDifferences(unittest.TestCase):
           lambda c:c["missing"].remove("item_unannounced_status_unknown")):
             c=copy.deepcopy(b["card"]);change(c);c["digest"]=digest({k:v for k,v in c.items() if k!="digest"})
             with self.assertRaises(ValueError):observed_dependency_map(c)
+    def test_recent_exact_pointer_recovers_old_pair_and_revalidates_both(self):
+        from editorial_ui.radar_citations import CitationLookup
+        from cases.brief.observed_public_references import read_case_public_references
+        self.setup_pair(age=36*3600)
+        self.assertNotIn("F06",self.preview()["matched_rules"])
+        source=F["F"]["F"]["F"]["F"]["source"]
+        with self.m.db() as c:
+            source(self.m,c,"fixture_f06_blog",PEER-1,self.now)
+            MSG(c,PEER-1,31,self.now,"Сравнить https://t.me/arizona_rpcom/9")
+            MSG(c,PEER-1,32,self.now,"https://t.me/arizona_rpcom/8")
+        def read(app,c,now):
+            q=CitationLookup(app,c,now)
+            return q.extract("https://t.me/arizona_rpcom/8 https://t.me/arizona_rpcom/9")
+        refs=self.p.snapshot(read,self.now);by={r["target_url"]:r for r in refs}
+        self.assertEqual(by["https://t.me/arizona_rpcom/9"]["case_key"],KEY)
+        self.assertEqual(by["https://t.me/arizona_rpcom/9"]["relationship"],"exact_official_notice_reference")
+        self.assertEqual(by["https://t.me/arizona_rpcom/8"]["relationship"],"official_post_pointer")
+        leads=self.p.discovery(set(),self.now,6);lead=next(x for x in leads if x["case_key"]==KEY)
+        self.assertEqual(lead["trigger"]["kind"],"exact_reference");self.assertTrue(self.p.admission(lead,self.now))
+        b=self.read();r=self.p.snapshot(read_case_public_references,b["card"],b["dependencies"],self.now)
+        self.assertFalse(r["independent_confirmation"]);self.assertEqual(r["matching_messages"],1)
+        with self.m.db() as c:c.execute("UPDATE message_lifecycle SET deleted=1 WHERE chat=? AND id=8",(PEER,))
+        self.assertIsNone(self.p.admission(lead,self.now));self.assertIsNone(self.read())
+    def test_one_bounded_difference_scan_per_reference_snapshot(self):
+        from editorial_ui.radar_citations import CitationLookup
+        from editorial_ui import notice_item_differences
+        self.setup_pair(age=36*3600)
+        with self.m.db() as c:
+            MSG(c,PEER,10,self.now-36*3600-50,D8.replace("321","444").replace("Fixture Ring","Other Ring"))
+            MSG(c,PEER,11,self.now-36*3600,D9.replace("321","444").replace("Fixture Ring","Other Ring"))
+            MSG(c,PEER,12,self.now,"Unrelated fixture")
+        def read(app,c,now):
+            q=CitationLookup(app,c,now)
+            with patch.object(notice_item_differences,"find_differences",wraps=notice_item_differences.find_differences) as scan:
+                self.assertEqual(q.extract("https://t.me/arizona_rpcom/1")[0]["relationship"],"exact_official_notice_reference")
+                self.assertEqual(q.extract("https://t.me/arizona_rpcom/12")[0]["relationship"],"official_post_pointer")
+                self.assertEqual(scan.call_count,0)
+                for _ in range(10):
+                    self.assertEqual(q.extract("https://t.me/arizona_rpcom/9")[0]["case_key"],KEY)
+                    self.assertEqual(q.extract("https://t.me/arizona_rpcom/11")[0]["case_key"],notice_key(PEER,11))
+                self.assertEqual(scan.call_count,1)
+        self.p.snapshot(read,self.now)
     def test_http_actual_radar_selection_case_investigations(self):
         self.setup_pair(age=0);m=self.m;server=m.ThreadingHTTPServer(("127.0.0.1",0),m.Panel);t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
         base=f"http://127.0.0.1:{server.server_port}";auth="Basic "+base64.b64encode(b"admin:fixture-password").decode()

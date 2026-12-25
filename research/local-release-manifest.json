@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 732273,
-      "sha256": "d46f22f38e304609757c8e3e7be0e676cadad2e9c425ddfe970e350fc258ca3f"
+      "bytes": 732908,
+      "sha256": "473f4b0dded4c81f8a6503655d6a60f2f9534f9ee6e99a000a19f9d515b7984a"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -489,8 +489,8 @@
     },
     {
       "path": "editorial_ui/workspace.py",
-      "bytes": 78082,
-      "sha256": "267e8d5aa4cb0d0d42d63134e55803a26aeea3b58f7a0710e6881e126fc88b3c"
+      "bytes": 78533,
+      "sha256": "221fc192dfbd04d0515f10dd72a525782abb3a8100f03245f0d00be3b97f87b8"
     },
     {
       "path": "events/__init__.py",

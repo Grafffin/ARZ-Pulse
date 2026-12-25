@@ -139,10 +139,13 @@ def sources_html(sources,diagnostics=None):
         out+='<div class="fact"><strong>'+e(r["id"])+'</strong><p>'+e(r["state"])+'</p><small>'+e(r.get("detail",""))+'</small></div>'
     return out+'</section><a class="button secondary" href="/?page=external">Управление источниками</a>'
 
-def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None,analytics=None,readiness=None,presentation=None,intake=None,forum_worklist=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,selection=None,investigations=None,queue_action=None,queue_csrf=None,observed_analytics=None,case_public_references=None):
+def render(desk,params,*,card=None,context=None,queue=None,sources=None,review=None,diagnostics=None,analytics=None,readiness=None,presentation=None,intake=None,forum_worklist=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,selection=None,investigations=None,queue_action=None,queue_csrf=None,observed_analytics=None,case_public_references=None,owner_mode=False):
     section=params.get("section","desk")
     title={"desk":"Сегодня","checks":"Проверки","sources":"Покрытие и сбор","analytics":"Качество и аналитика","radar":"Радар · ранние сигналы","selection":"Подборка для проверки","investigations":"Расследования"}[section]
     body='<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARZ Pulse · '+e(title)+'</title><style>'+CSS+'</style></head><body><div class="shell">'+_nav(section)+'<main class="main"><header class="top"><div><p class="muted">Закрытый локальный стенд · публикация отключена</p><h1>'+e(title)+'</h1></div><div class="actions"><a class="button secondary" href="/editorial-workspace-v1?section=selection">Сравнить подборку</a><a class="button secondary" href="/editorial-desk">Прежний вид</a></div></header>'
+    if owner_mode:
+        body=body.replace("Закрытый локальный стенд · публикация отключена","Редакционная панель 0.14.0 · рабочие данные · только чтение")
+        body=body.replace('<a class="button secondary" href="/editorial-desk">Прежний вид</a>','<a class="button secondary" href="/?page=feed">Прежняя админка</a>')
     if section=="investigations":
         from .investigations import html as investigations_html
         body+=investigations_html(investigations,queue_csrf)

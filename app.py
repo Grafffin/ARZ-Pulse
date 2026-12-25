@@ -118,6 +118,7 @@ def video_game_scope(title):
 
 
 APP_VERSION='0.13.112'
+OWNER_EDITORIAL_VERSION='0.14.0-owner-preview'
 EXT_YT_BASE="https://youtube.googleapis.com/youtube/v3/"
 EXT_YT_TTL=28*86400
 EXT_YT_PLAYLIST_TTL=7*86400
@@ -7680,9 +7681,15 @@ class Panel(BaseHTTPRequestHandler):
    except (ValueError,TypeError):self.send_error(400);return
    except Exception:self.send_error(503,'Local context fixture unavailable');return
    self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
+  if self.path=='/' and os.environ.get('ARZPULSE_EDITORIAL_WORKSPACE')=='owner-readonly-v1':
+   self.send_response(303);self.send_header('Location','/editorial-workspace-v1');self.end_headers();return
   if urllib.parse.urlsplit(self.path).path=='/editorial-workspace-v1':
-   if os.environ.get('ARZPULSE_EDITORIAL_WORKSPACE')!='local-db-fixture-v1':self.send_error(404);return
-   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:'+str(self.server.server_port) or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+   workspace_mode=os.environ.get('ARZPULSE_EDITORIAL_WORKSPACE')
+   if workspace_mode not in ('local-db-fixture-v1','owner-readonly-v1'):self.send_error(404);return
+   owner_mode=workspace_mode=='owner-readonly-v1'
+   # Owner mode uses the existing Basic auth (checked above) and the existing
+   # loopback-bound server, including its reverse proxy. No writes or fixture.
+   if self.client_address[0]!='127.0.0.1' or not owner_mode and (self.headers.get('Host','')!='127.0.0.1:'+str(self.server.server_port) or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP'))):
     self.send_error(403);return
    try:
     q=urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query,max_num_fields=8,keep_blank_values=True,strict_parsing=True)
@@ -7702,7 +7709,7 @@ class Panel(BaseHTTPRequestHandler):
      c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
      now=int(time.time())
      view=read_workspace(adapter,c,p,now)
-     local_queue_enabled=os.environ.get('ARZPULSE_OBSERVED_QUEUE_PREVIEW')=='local-db-fixture-v1'
+     local_queue_enabled=not owner_mode and os.environ.get('ARZPULSE_OBSERVED_QUEUE_PREVIEW')=='local-db-fixture-v1'
      observed_queue_path=DATA/'workspace-observed-queue-fixture.db'
      investigations=None;queue_action=None;observed_analytics=None
      if p.get('section')=='analytics':
@@ -7715,7 +7722,7 @@ class Panel(BaseHTTPRequestHandler):
       from editorial_ui.investigations import queue_action as observed_queue_action
       queue_action=observed_queue_action(observed_queue_path,view,CSRF,now)
      review=None
-     if fmt=='html' and view['card'] and view['dependencies'] and view['card'].get('kind')!='official_notice':
+     if not owner_mode and fmt=='html' and view['card'] and view['dependencies'] and view['card'].get('kind')!='official_notice':
       rcard=view['card']
       case_key=rcard['event_id'] if rcard.get('schema')=='complaint_research_dto.v1' else ('story:'+rcard['key'] if rcard.get('kind')=='official_story' else rcard['key'])
       review_rows=[];rp=DATA/'workspace-review-fixture.db'
@@ -7730,7 +7737,7 @@ class Panel(BaseHTTPRequestHandler):
     else:
      queue=None
      qp=DATA/'workspace-queue-fixture.db'
-     if p.get('section')=='checks' and qp.is_file():
+     if not owner_mode and p.get('section')=='checks' and qp.is_file():
       with closing(sqlite3.connect(qp.as_uri()+'?mode=ro',uri=True)) as qc:
        qc.row_factory=sqlite3.Row
        queue=[dict(r) for r in qc.execute("SELECT kind,state,reason,due FROM local_work ORDER BY priority DESC,id LIMIT 100")]
@@ -7738,10 +7745,10 @@ class Panel(BaseHTTPRequestHandler):
      if diagnostics is not None:
       model=editorial_model_operational_summary();diagnostics['budget']=model.get('global_budget')
      analytics=None;ap=DATA/'workspace-analytics-fixture.json'
-     if p.get('section')=='analytics' and ap.is_file() and ap.stat().st_size<=65536:
+     if not owner_mode and p.get('section')=='analytics' and ap.is_file() and ap.stat().st_size<=65536:
       from quality.analytics import report
       batch=json.loads(ap.read_text(encoding='utf-8'));analytics=report(batch['rows'],mode=batch['mode'],cohort=batch['cohort'])
-     payload=render(view['desk'],p,card=view['card'],sources=view['sources'],queue=queue,review=review,diagnostics=diagnostics,analytics=analytics,readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],selection=view.get('selection'),investigations=investigations,observed_analytics=observed_analytics,draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],case_public_references=view.get('case_public_references'),research_plan=view['research_plan'],plan_error=view['plan_error'],queue_action=queue_action,queue_csrf=CSRF if local_queue_enabled else None).encode();mime='text/html; charset=utf-8'
+     payload=render(view['desk'],p,card=view['card'],sources=view['sources'],queue=queue,review=review,diagnostics=diagnostics,analytics=analytics,readiness=view['readiness'],presentation=view['presentation'],intake=view['intake'],forum_worklist=view['forum_worklist'],selection=view.get('selection'),investigations=investigations,observed_analytics=observed_analytics,draft=view['draft'],draft_error=view['draft_error'],observed_context=view['observed_context'],case_public_references=view.get('case_public_references'),research_plan=view['research_plan'],plan_error=view['plan_error'],queue_action=queue_action,queue_csrf=CSRF if local_queue_enabled else None,owner_mode=owner_mode).encode();mime='text/html; charset=utf-8'
    except (ValueError,TypeError):self.send_error(400);return
    except Exception:self.send_error(503,'Local workspace unavailable');return
    self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return

@@ -80,6 +80,9 @@ def _field(rule, line, servers):
 def parse_notice(body, servers):
     if not isinstance(body, str) or not 1 <= len(body) <= 16000:
         return None
+    if "рекорд скорости автомобиля" in body:
+        from .notice_speed import parse_notice as parse_speed
+        if (speed:=parse_speed(body,servers)) is not None:return speed
     if "сезонная система прогресса" in body:
         from .notice_season import parse_notice as parse_season
         if (season:=parse_season(body,servers)) is not None:return season
@@ -135,6 +138,7 @@ def parse_notice(body, servers):
 
 VEHICLE_WATCH=re.compile(r"(?i)\b(?:нов[а-яё]*\s+(?:автомобил[а-яё]*|машин[а-яё]*)|добав[а-яё]*\s+(?:автомобил[а-яё]*|машин[а-яё]*))")
 ITEM_WATCH=re.compile(r"(?i)\b(?:предмет[а-яё]*|аксессуар[а-яё]*)\b[^\n]{0,120}\b(?:свойств[а-яё]*|бонус[а-яё]*|эффект[а-яё]*)\b|\b(?:свойств[а-яё]*|бонус[а-яё]*|эффект[а-яё]*)\b[^\n]{0,120}\b(?:предмет[а-яё]*|аксессуар[а-яё]*)\b")
+SPEED_WATCH=re.compile(r"(?i)\bрекорд[а-яё]*\b[^\n]{0,80}\bскорост[а-яё]*\b")
 SEASON_WATCH=re.compile(r"(?i)\bсезон[а-яё]*\b[^\n]{0,80}\b(?:прогресс[а-яё]*|очк[а-яё]*|уров[а-яё]*)\b")
 FIX_WATCH=re.compile(r"(?i)\b(?:исправлен[а-яё]*|исправлени[а-яё]*)\b[^\n]{0,80}\bмеханик[а-яё]*\b")
 REWARD_WATCH=re.compile(r"(?i)\b(?:кейс[а-яё]*|событи[а-яё]*)\b[^\n]{0,120}\b(?:наград[а-яё]*|выпад[а-яё]*)\b|\b(?:наград[а-яё]*|выпад[а-яё]*)\b[^\n]{0,120}\b(?:кейс[а-яё]*|событи[а-яё]*)\b")
@@ -148,6 +152,7 @@ def unresolved_topics(body, server_pattern):
     if REWARD_WATCH.search(body):tags.append("reward_list_wording")
     if FIX_WATCH.search(body):tags.append("fix_wording")
     if SEASON_WATCH.search(body):tags.append("season_progress_wording")
+    if SPEED_WATCH.search(body):tags.append("speed_record_wording")
     if PROMOTION_WATCH.search(body) and server_pattern is not None and server_pattern.search(body):tags.append("server_promotion_wording")
     return tags
 

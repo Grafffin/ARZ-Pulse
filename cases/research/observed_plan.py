@@ -109,6 +109,11 @@ def build_plan(card,deps,readiness=None,context=None):
                 add("verify_item_property",90,"needs_proof","item_same_version_text_difference_not_game_observation",refs)
                 add("verify_item_official_comment",85,"needs_proof","item_unannounced_status_unknown",refs)
                 add("verify_item_scenario",80,"needs_proof","item_practical_result_unverified",refs)
+            elif card["notice_rule"]=="G02":
+                add("verify_speed_protocol",95,"needs_proof","speed_protocol_not_independently_verified",refs)
+                add("verify_speed_scope",90,"needs_proof","speed_track_configuration_version_unverified",refs)
+                add("verify_speed_repeats",85,"needs_proof","speed_independent_repeats_missing",refs)
+                add("verify_speed_record",80,"needs_proof","speed_record_comparable_baseline_missing",refs)
             elif card["notice_rule"]=="F12":
                 add("verify_season_period",95,"needs_proof","season_period_not_independently_verified",refs)
                 add("verify_season_awards",90,"needs_proof","season_awards_and_cap_unverified",refs)

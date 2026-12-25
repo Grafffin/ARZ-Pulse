@@ -16,7 +16,7 @@ GROUPS={
  "auction":("opening","result"),
  "official_story":("announced_start_date","announced_end_date","bonus_rule","reward_vehicle_mentioned","channel_promo_teaser_level","promo_code_issued"),
  "official_update":("date","changes","patch_selection","patch_fix_statement","patch_fix_version"),
- "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_version_pair","notice_property_change","notice_activation","notice_restriction","notice_item_id","notice_description_links","notice_item_description_before","notice_item_description_after","notice_reward_container_id","notice_reward_version","notice_reward_list","notice_reward_observation","notice_reward_observation_pointer","notice_fix_versions","notice_fix_scenario","notice_fix_problem","notice_season_start","notice_season_end","notice_season_award","notice_season_daily_cap","notice_season_level_cost","notice_season_reset","notice_fix_test","notice_fix_test_pointer","notice_correction_reward_list","notice_correction_version_pair","notice_correction_property_change","notice_correction_activation","notice_correction_restriction","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
+ "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_version_pair","notice_property_change","notice_activation","notice_restriction","notice_item_id","notice_description_links","notice_item_description_before","notice_item_description_after","notice_reward_container_id","notice_reward_version","notice_reward_list","notice_reward_observation","notice_reward_observation_pointer","notice_fix_versions","notice_fix_scenario","notice_fix_problem","notice_season_start","notice_season_end","notice_season_award","notice_season_daily_cap","notice_season_level_cost","notice_season_reset","notice_speed_claim","notice_speed_track","notice_speed_configuration","notice_speed_version","notice_speed_method","notice_speed_runs","notice_fix_test","notice_fix_test_pointer","notice_correction_reward_list","notice_correction_version_pair","notice_correction_property_change","notice_correction_activation","notice_correction_restriction","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
 }
 MAX_SENTENCES=24
 AMOUNT=r"[1-9][0-9]{0,2}(?: [0-9]{3}){0,6}"
@@ -94,7 +94,7 @@ def observed_dependency_map(card):
         from editorial_ui.official_notice import LABEL,BAD_LABEL
         if not isinstance(source,dict) or set(source)!={"url","native_scope","revision","source_token","source_date","edit_date","statement_only"} or source["statement_only"] is not True or type(source["revision"]) is not int or source["revision"]!=rev or not 1<=rev<=2**31-1 or source["source_token"] not in sources or source["url"]!="https://t.me/arizona_rpcom/"+key.rsplit(":",1)[1]:
             raise ValueError("invalid_notice_source")
-        if not re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",key) or int(key.rsplit(":",1)[1])>2**31-1 or source["native_scope"]!=key.split(":")[1] or rule not in ("G01","I01","G03","F06","G04","F11","F12"):raise ValueError("invalid_notice_key")
+        if not re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",key) or int(key.rsplit(":",1)[1])>2**31-1 or source["native_scope"]!=key.split(":")[1] or rule not in ("G01","I01","G03","F06","G04","F11","F12","G02"):raise ValueError("invalid_notice_key")
         stamp=source["source_date"];edit=source["edit_date"]
         if type(stamp) is not int or not 1<=stamp<=4102444800 or edit is not None and (type(edit) is not int or not stamp<=edit<=4102444800) or rev>1 and edit is None:
             raise ValueError("invalid_notice_time")
@@ -122,6 +122,7 @@ def observed_dependency_map(card):
             from editorial_ui import notice_rewards as reward
             from editorial_ui import notice_patch_fix as fix
             from editorial_ui import notice_season as season
+            from editorial_ui import notice_speed as speed
             reward_kind=card.get("notice_reward_kind")
             if rule!="G04" and ("notice_reward_kind" in card or "notice_reward_review" in card or reward_facts):raise ValueError("unexpected_reward_kind")
             fix_state=card.get("notice_fix_state")
@@ -129,7 +130,7 @@ def observed_dependency_map(card):
             expected_text=announcement_text(rule,label,scope[0] if scope else None,reward_kind,fix_state)
             if len(main)!=1 or main[0]["attributed_text"]!=expected_text:raise ValueError("invalid_notice_announcement")
             fields=card.get("notice_fields")
-            allowed={"G01":{"specification","availability","acquisition","scope"},"I01":{"responsible_authority","deadline","eligibility","application_form"},"G03":set(item.FIELDS),"G04":set(reward.FIELDS),"F11":set(fix.FIELDS),"F12":set(season.FIELDS)}[rule]
+            allowed={"G01":{"specification","availability","acquisition","scope"},"I01":{"responsible_authority","deadline","eligibility","application_form"},"G03":set(item.FIELDS),"G04":set(reward.FIELDS),"F11":set(fix.FIELDS),"F12":set(season.FIELDS),"G02":set(speed.FIELDS)}[rule]
             if not isinstance(fields,list) or fields!=sorted(f["section"].removeprefix("notice_") for f in original_facts if f["section"]!="notice_announcement") or len(set(fields))!=len(fields) or not set(fields)<=allowed:
                 raise ValueError("invalid_notice_fields")
             if rule=="G03" and ("property_change" not in fields or len(scope)!=1):
@@ -138,6 +139,9 @@ def observed_dependency_map(card):
                 raise ValueError("invalid_reward_notice_basis")
             if rule=="F11" and (fix_state not in ("planned","claimed_fixed") or len(scope)!=1 or not {"fix_scenario","fix_problem"}<=set(fields)):
                 raise ValueError("invalid_fix_notice_basis")
+            if rule=="G02":
+                if len(scope)!=1 or "speed_claim" not in fields:raise ValueError("invalid_speed_basis")
+                speed.card_values(card)
             if rule=="F12":
                 if len(scope)!=1 or not fields:raise ValueError("invalid_season_basis")
                 season.card_values(card)
@@ -298,6 +302,8 @@ def _official_notice(f):
             return [(text,"fix_statement_not_implementation")]
         if re.fullmatch(rf"В публикации объявлена сезонная система прогресса «({LABEL})» на сервере [A-Za-z][A-Za-z -]{{0,39}}\.",text):
             return [(text,"season_progress_statement_not_execution")]
+        if re.fullmatch(rf"В публикации заявлен рекорд скорости автомобиля «({LABEL})» на сервере [A-Za-z][A-Za-z -]{{0,39}}\.",text):
+            return [(text,"speed_record_claim_not_verified")]
         return None
     from .official_notice import FIELD_NAMES
     field=group.removeprefix("notice_")
@@ -313,6 +319,8 @@ def _official_notice(f):
     from editorial_ui import notice_rewards as reward
     from editorial_ui import notice_patch_fix as fix
     from editorial_ui import notice_season as season
+    from editorial_ui import notice_speed as speed
+    if field in speed.FIELDS:return [(text,"speed_protocol_statement_not_measurement")] if speed.valid_field_text(field,value) else None
     if field in season.FIELDS:return [(text,"season_condition_stated_unverified")] if season.valid_field_text(field,value) else None
     if field in fix.FIELDS:return [(text,"fix_condition_stated_unverified")] if fix.valid_field_text(field,value) else None
     if field in reward.FIELDS:

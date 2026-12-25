@@ -289,6 +289,12 @@ FIX_MISSING={"notice_f11_independent_proof_missing":"Нужна независи
 MISSING.update(FIX_MISSING);READINESS_MISSING.update(FIX_MISSING)
 READINESS_MISSING.update({"f10_independent_matching_observations_missing":"Нужны независимые сопоставимые наблюдения","f10_actual_state_unverified":"Фактическое состояние игры не проверено","f10_scope_unverified":"Применимость заявленных условий ещё не подтверждена"})
 
+from .notice_speed import NAMES as SPEED_FIELDS
+SECTION_LABELS.update({"notice_"+k:v for k,v in SPEED_FIELDS.items()})
+READINESS_MISSING.update({"notice_missing_"+k:"Не указано: "+v for k,v in SPEED_FIELDS.items()})
+READINESS_MISSING["notice_g02_independent_proof_missing"]="Нужны независимые сопоставимые замеры и прежний рекорд"
+MISSING.update({"notice_missing_"+k:"Не указано: "+v for k,v in SPEED_FIELDS.items()})
+MISSING["notice_g02_independent_proof_missing"]="Нужны независимые сопоставимые замеры и прежний рекорд"
 from .notice_season import NAMES as SEASON_FIELDS
 SECTION_LABELS.update({"notice_"+k:v for k,v in SEASON_FIELDS.items()})
 READINESS_MISSING.update({"notice_missing_"+k:"Не указано: "+v for k,v in SEASON_FIELDS.items()})
@@ -440,6 +446,22 @@ def statement_discrepancy_html(card):
     out+='</div><div><strong>Что сообщено в сопоставимых текстах</strong>'+''.join(_fact(f) for f in right)+'</div></div><p class="muted">Открытый вопрос: воспроизводится ли расхождение в той же версии и при тех же игровых условиях?</p></section>'
     return out
 
+def speed_protocol_html(card):
+    from .notice_speed import card_values,summary,number_text,field_value,NAMES
+    vals=card_values(card);r=summary(vals)
+    out='<section class="card"><h3>Протокол заявленного рекорда скорости</h3>'
+    if card["state"]!="research_only" or card["notice_correction_review"]["scan_limited"]:
+        return out+'<p class="warning">Сопоставление скрыто до сверки уточнений.</p></section>'
+    out+='<p>Заявлено: <strong>'+e(number_text(r["claim"]))+'</strong>. Рекорд не подтверждён.</p>'
+    if r["state"]=="claim_only":
+        return out+'<p class="muted">Указано только заявление автора либо неполные условия. Для протокола не хватает: '+e(", ".join(NAMES[k] for k in r["missing"]))+'.</p></section>'
+    out+='<div class="more-grid"><div class="fact"><strong>Условия из публикации</strong><dl>'
+    for k in ("speed_track","speed_configuration","speed_version","speed_method"):
+        out+='<dt>'+e(NAMES[k])+'</dt><dd>'+e(field_value(k,vals[k]))+'</dd>'
+    out+='</dl></div><div class="fact"><small>Диапазон заявленных повторов</small><h3>'+e(number_text(r["minimum"]))+' – '+e(number_text(r["maximum"]))+'</h3><p>Замеров указано: '+e(r["run_count"])+'</p><ol>'+''.join('<li>'+e(number_text(x))+'</li>' for x in vals["speed_runs"])+'</ol></div></div>'
+    if not r["exact_claim_in_runs"]:out+='<p class="notice">Заявленное значение не встречается в перечисленных повторах. Нужен оригинальный протокол; это не доказательство ошибки.</p>'
+    return out+'<p class="muted">Диапазон только из текста. Не проверены реальные показания, независимость, совпадение условий и предыдущий рекорд.</p></section>'
+
 def season_scenario_html(card):
     from .notice_season import card_values,scenario,NAMES
     out='<section class="card"><h3>Сезон · условный расчёт прогресса</h3>'
@@ -472,6 +494,7 @@ def observed_detail(card,params,readiness=None,presentation=None,draft=None,draf
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="G04":out+=reward_report_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F11":out+=notice_fix_test_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F12":out+=season_scenario_html(card)
+    if card.get("kind")=="official_notice" and card.get("notice_rule")=="G02":out+=speed_protocol_html(card)
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="F06":
         from .notice_item_descriptions import measurement_value
         difference=card["notice_item_difference_review"];old,new=difference["observations"]

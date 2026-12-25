@@ -2611,7 +2611,7 @@ tr:last-child td{border-bottom:0}
 .stat-grid{display:grid;grid-template-columns:minmax(220px,1fr) minmax(120px,auto);gap:4px 16px;margin:10px 0 0}
 .stat-grid div{padding:5px 0;border-bottom:1px solid #222e40}
 .stat-grid div:nth-last-child(-n+2){border-bottom:0}
-@media(max-width:640px){.wrap{padding:16px 13px 36px}h1{font-size:23px}.card{padding:14px}.story-title{font-size:19px}.headrow{gap:10px}.kpi b{font-size:21px}}
+@media(max-width:640px){.wrap{padding:16px 13px 36px}h1{font-size:23px}.card{padding:14px}.story-title{font-size:19px}.headrow{gap:10px}.kpi b{font-size:21px}.stat-grid{grid-template-columns:minmax(0,1fr) minmax(90px,auto);gap:4px 10px}.status{white-space:normal}}
 """
 
 

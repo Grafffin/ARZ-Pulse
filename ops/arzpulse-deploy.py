@@ -5,7 +5,7 @@ import base64, fcntl, hashlib, json, os, pathlib, shutil, sqlite3, stat, subproc
 ROOT=pathlib.Path('/opt/arzpulse')
 BACKUPS=pathlib.Path('/var/backups/arzpulse-deploy')
 SERVICE='arzpulse.service'
-ALLOWED=('app.py','panel_ui.py','radar.py','semantic.py','ocr.py')
+ALLOWED=('app.py','panel_ui.py','radar.py','semantic.py','ocr.py','newsflow.py')
 LIMIT=1024*1024
 def run(*args,check=True):
     return subprocess.run(['/usr/bin/systemctl',*args],check=check,text=True,capture_output=True,timeout=45)

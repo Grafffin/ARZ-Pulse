@@ -4,13 +4,13 @@ cd "$(dirname "$0")"
 [ "$(id -u)" = 0 ]
 R=/opt/arzpulse
 [ -f "$R/semantic.py" ]
-python3 -m py_compile app.py radar.py semantic.py ocr.py panel_ui.py
+python3 -m py_compile app.py radar.py semantic.py ocr.py panel_ui.py newsflow.py
 if ! command -v tesseract >/dev/null || ! tesseract --list-langs 2>/dev/null | grep -qx rus; then
  apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng || echo 'OCR dependencies unavailable; collection continues'
 fi
-backup="$R/backup-v12-$(date +%s)"; mkdir -p "$backup"; cp -a "$R/app.py" "$R/radar.py" "$R/semantic.py" "$R/ocr.py" "$R/panel_ui.py" "$backup/"
+backup="$R/backup-v12-$(date +%s)"; mkdir -p "$backup"; cp -a "$R/app.py" "$R/radar.py" "$R/semantic.py" "$R/ocr.py" "$R/panel_ui.py" "$R/newsflow.py" "$backup/"
 systemctl stop arzpulse
-install -m 644 app.py radar.py semantic.py ocr.py panel_ui.py telegram-sources.json "$R/"
+install -m 644 app.py radar.py semantic.py ocr.py panel_ui.py newsflow.py telegram-sources.json "$R/"
 systemctl start arzpulse
 sleep 5
 if ! systemctl is-active --quiet arzpulse; then

@@ -9,5 +9,7 @@
 cookies*.json
 secrets/
 credentials/
+data/
+*.key
 node_modules/
 __pycache__/

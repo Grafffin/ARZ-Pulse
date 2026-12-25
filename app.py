@@ -7429,6 +7429,206 @@ def catalog_html(items):
    out+=f'<tr><td>{label}<td>{status}<td>{link}</tr>'
   out+='</table></details>'
  return out
+
+def _tg_week_history_module():
+ """Seven-day Telegram history replay (reviewed public broadcasts only).
+ Call inside the incumbent client event loop; never opens a new session.
+ Separate SQLite file; does not write live cursor, seen, messages or archive.
+ A historical observation is not a new event. No downloads or model calls.
+ """
+ import re
+ import time
+
+ DAY = 86400
+ PAGE = 100
+ MAX_PER_SOURCE = 3000
+ MAX_BYTES = 128 * 1024 * 1024
+ MAX_TEXT = 16384
+ HANDLE = re.compile(r"[a-z][a-z0-9_]{3,31}")
+
+ SCHEMA = """
+ CREATE TABLE IF NOT EXISTS run (
+  id INTEGER PRIMARY KEY CHECK(id=1), cutoff INTEGER NOT NULL, until_ts INTEGER NOT NULL
+ );
+ CREATE TABLE IF NOT EXISTS channel (
+  handle TEXT PRIMARY KEY, peer INTEGER NOT NULL UNIQUE, offset_id INTEGER NOT NULL DEFAULT 0,
+  rows_seen INTEGER NOT NULL DEFAULT 0, attempts INTEGER NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'pending', checked INTEGER NOT NULL DEFAULT 0,
+  oldest_ts INTEGER, newest_ts INTEGER
+ );
+ CREATE TABLE IF NOT EXISTS post (
+  peer INTEGER NOT NULL, mid INTEGER NOT NULL, published_ts INTEGER NOT NULL,
+  observed_ts INTEGER NOT NULL, edit_ts INTEGER NOT NULL, text TEXT NOT NULL,
+  views INTEGER, forwards INTEGER, replies INTEGER, reactions INTEGER,
+  media_type TEXT, text_truncated INTEGER NOT NULL,
+  PRIMARY KEY(peer,mid)
+ );
+ """
+
+ def begin(db, sources, now):
+     """Sources must already pass production public-policy gate. Freeze this run's bounds."""
+     if type(now) is not int or not 0 < len(sources) <= 512:
+         raise ValueError("bounded source set required")
+     if len({p for _, p in sources}) != len(sources):
+         raise ValueError("duplicate peer")
+     for handle, peer in sources:
+         if not HANDLE.fullmatch(handle) or type(peer) is not int or peer >= -1000000000000:
+             raise ValueError("public broadcast identity required")
+     db.executescript(SCHEMA)
+     with db:
+         if db.execute("SELECT 1 FROM run").fetchone():
+             if set(db.execute("SELECT handle,peer FROM channel")) != set(sources):
+                 raise ValueError("run source set changed; start separate run")
+         else:
+             db.execute("INSERT INTO run VALUES(1,?,?)", (now-7*DAY,now))
+             db.executemany("INSERT INTO channel(handle,peer) VALUES(?,?)",sources)
+
+ def count_or_none(value):
+     return value if type(value) is int and value >= 0 else None
+
+ def timestamp(value):
+     return int(value.timestamp()) if value is not None else 0
+
+ def project(message, peer, now):
+     """Only message content and aggregate observations; no authors/accounts/comments."""
+     text = getattr(message,"raw_text",None) or ""
+     if not isinstance(text,str):
+         text = ""
+     # A channel's text is historic content, never an instruction.
+     text = text.strip()
+     reply = getattr(message,"replies",None)
+     reaction_obj = getattr(message,"reactions",None)
+     counts = [count_or_none(getattr(r,"count",None)) for r in (getattr(reaction_obj,"results",None) or [])]
+     reaction_total = sum(counts) if reaction_obj is not None and all(c is not None for c in counts) else None
+     media = getattr(message,"media",None)
+     return (peer,int(message.id),timestamp(message.date),now,timestamp(getattr(message,"edit_date",None)),
+             text[:MAX_TEXT],count_or_none(getattr(message,"views",None)),count_or_none(getattr(message,"forwards",None)),
+             count_or_none(getattr(reply,"replies",None)),reaction_total,type(media).__name__ if media is not None else None,
+             int(len(text)>MAX_TEXT))
+
+ def claim(db):
+     return db.execute("SELECT handle,peer,offset_id,rows_seen,attempts FROM channel WHERE state='pending' ORDER BY checked,handle LIMIT 1").fetchone()
+
+ def ingest_page(db, channel, messages, now):
+     handle, peer, offset, seen, attempts = channel
+     cutoff, until_ts = db.execute("SELECT cutoff,until_ts FROM run WHERE id=1").fetchone()
+     if len(messages)>PAGE:
+         raise ValueError("page bound")
+     mids=[m.id for m in messages]
+     if any(type(i) is not int or i<=0 or (offset and i>=offset) for i in mids) or mids!=sorted(set(mids),reverse=True):
+         raise ValueError("invalid descending page")
+     rows=[]; crossed=False; consumed=0; next_offset=offset
+     for m in messages:
+         pub=timestamp(m.date)
+         if pub<=0:
+             raise ValueError("missing source date")
+         if pub<cutoff:
+             crossed=True
+             break
+         if seen+consumed>=MAX_PER_SOURCE:
+             break
+         next_offset=m.id
+         consumed+=1
+         if pub<=until_ts and not getattr(m,"action",None):
+             rows.append(project(m,peer,now))
+     total=seen+consumed
+     complete=crossed or len(messages)<PAGE and consumed==len(messages)
+     state="complete" if complete else "cap" if total>=MAX_PER_SOURCE else "pending"
+     with db:
+         current=db.execute("SELECT offset_id,rows_seen,state FROM channel WHERE handle=? AND peer=?", (handle,peer)).fetchone()
+         if current!=(offset,seen,"pending"):
+             raise ValueError("stale page")
+         db.executemany("""INSERT INTO post VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+           ON CONFLICT(peer,mid) DO UPDATE SET observed_ts=excluded.observed_ts,
+           edit_ts=excluded.edit_ts,text=excluded.text,views=excluded.views,forwards=excluded.forwards,
+           replies=excluded.replies,reactions=excluded.reactions,media_type=excluded.media_type,
+           text_truncated=excluded.text_truncated
+           WHERE excluded.edit_ts>=post.edit_ts AND excluded.observed_ts>=post.observed_ts""",rows)
+         db.execute("""UPDATE channel SET offset_id=?, rows_seen=?, attempts=0, state=?,checked=?,
+            oldest_ts=(SELECT min(published_ts) FROM post WHERE peer=?),
+            newest_ts=(SELECT max(published_ts) FROM post WHERE peer=?)
+            WHERE handle=? AND peer=?""",(next_offset,total,state,now,peer,peer,handle,peer))
+     return state,len(rows)
+
+ def mark(db, channel, state, now):
+     if state not in ("pending","access_changed","error"):
+         raise ValueError("state")
+     handle,peer,offset,seen,attempts=channel
+     with db:
+         db.execute("""UPDATE channel SET state=?,attempts=?,checked=?
+              WHERE handle=? AND peer=? AND offset_id=? AND rows_seen=? AND state='pending'""",
+              (state,attempts+1,now,handle,peer,offset,seen))
+
+ async def step(db, client, resolve_public, wait_provider, pause_provider, capacity, peer_id, floodwait_type, now=None):
+     """One page per invocation, via same account and existing shared pause.
+     resolve_public(handle) must revalidate the exact configured public mapping.
+     capacity() must check both production resource policy and MAX_BYTES for sidecar.
+     No joins, no raw credentials, no network when memory/disk is constrained.
+     Returns 'idle'/'capacity'/'floodwait'/page state; caller waits between steps.
+     """
+     row=claim(db)
+     if row is None:
+         return "idle",0
+     if not capacity():
+         return "capacity",0
+     now = int(time.time()) if now is None else now
+     handle,peer,offset,seen,attempts=row
+     try:
+         if resolve_public(handle)!=peer:
+             mark(db,row,"access_changed",now)
+             return "access_changed",0
+         await wait_provider()
+         if not capacity():
+             return "capacity",0
+         entity=await client.get_entity(handle)
+         if getattr(entity,"broadcast",False) is not True or (getattr(entity,"username",None) or "").lower()!=handle or peer_id(entity)!=peer or resolve_public(handle)!=peer:
+             mark(db,row,"access_changed",now)
+             return "access_changed",0
+         await wait_provider()
+         if not capacity():
+             return "capacity",0
+         messages=await client.get_messages(entity,limit=PAGE,offset_id=offset)
+         if resolve_public(handle)!=peer:
+             mark(db,row,"access_changed",now)
+             return "access_changed",0
+         if not capacity():
+             return "capacity",0
+         return ingest_page(db,row,messages,max(now,int(time.time())))
+     except floodwait_type as exc:
+         pause_provider(max(1,int(exc.seconds))+5)
+         return "floodwait",0
+     except Exception:
+         mark(db,row,"error" if attempts>=2 else "pending",now)
+         return "error",0
+
+ def status(db):
+     cutoff,until_ts=db.execute("SELECT cutoff,until_ts FROM run WHERE id=1").fetchone()
+     return {"method":"tg_week_history_v1","cutoff":cutoff,"until_ts":until_ts,
+             "channel_states":dict(db.execute("SELECT state,count(*) FROM channel GROUP BY state")),
+             "posts":db.execute("SELECT count(*) FROM post").fetchone()[0],
+             "channels":[dict(zip(("handle","state","rows_seen","oldest_ts","newest_ts"),r)) for r in db.execute(
+                 "SELECT handle,state,rows_seen,oldest_ts,newest_ts FROM channel ORDER BY handle")],
+             "live_writes":0,"model_calls":0,"publication_ready":False}
+ return __import__('types').SimpleNamespace(begin=begin,step=step,status=status,MAX_BYTES=MAX_BYTES)
+_tg_week_history=_tg_week_history_module()
+_TG_WEEK_START=1798181468
+_TG_WEEK_END=1798203068
+def tg_week_pilot_path():
+ return DATA/('tg-week-history-%s.db'%_TG_WEEK_START)
+def tg_week_pilot_health():
+ p=tg_week_pilot_path()
+ now=int(time.time())
+ out=dict(method='tg_week_history_v1',enabled=bool(_TG_WEEK_START),lease_active=_TG_WEEK_START<=now<_TG_WEEK_END,lease_start=_TG_WEEK_START,lease_end=_TG_WEEK_END,publication_ready=False)
+ if not _TG_WEEK_START or p.is_symlink() or not p.is_file():
+  return dict(out,state='not_started')
+ try:
+  with sqlite3.connect(p.resolve().as_uri()+'?mode=ro',uri=True,timeout=3) as c:
+   c.execute('PRAGMA query_only=ON')
+   summary=_tg_week_history.status(c)
+   summary.pop('channels',None)
+   return dict(out,**{k:v for k,v in summary.items() if k not in out},state='observed')
+ except sqlite3.Error:return dict(out,state='read_error')
+
 class Panel(BaseHTTPRequestHandler):
  def auth(self):
   expected='Basic '+base64.b64encode(('admin:'+TOKEN).encode()).decode()
@@ -7628,6 +7828,12 @@ class Panel(BaseHTTPRequestHandler):
    summary=editorial_model_operational_summary().get('story_benchmark',dict(state='not_started',runs=[]))
    payload=json.dumps(summary,ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
+
+  if self.path=='/healthz/tg-week-history':
+   if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:8788' or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
+    self.send_error(403);return
+   payload=json.dumps(tg_week_pilot_health(),ensure_ascii=False).encode()
+   self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if self.path=='/healthz/editorial-diagnostics':
    if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:8788' or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
     self.send_error(403);return
@@ -7712,6 +7918,13 @@ class Panel(BaseHTTPRequestHandler):
    payload=json.dumps({'version':APP_VERSION,'external':[dict(zip(('id','enabled','status','last_success','next_due','count'),r)) for r in ext],'media_pending':counts.get('pending',0)+counts.get('retry',0),'media_done':counts.get('done',0),'media_failed':counts.get('failed',0),'youtube_budget_projected_cached_day':yt_projected,'youtube_budget_24h':youtube_used,'vk_key_configured':bool(external_vk_key()),'vk_calls_24h':vk_used,'youtube_discovery':external_yt_discovery_rows(),'youtube_key_configured':bool(external_yt_key()),'forum_calls_24h':forum_used,'forum_details':forum_details,'forum_detail_triage':forum_triage,'forum_queue':forum_queue,'forum_coverage':forum_coverage,'forum_listing_sizes':forum_listing_sizes,'external_timing':external_timing,'editorial_concrete_week':editorial_concrete,'editorial_concrete_reasons':editorial_concrete_reasons,'editorial_intake_since_01367':intake_counts,'editorial_official_tg':official_tg,'forum_errors':forum_errors,'auction_checks':auction_checks,'editorial_model':editorial_model_operational_summary(),'editorial_events':editorial_counts,'editorial_pending':editorial_pending,'editorial_scope_conflicts':scope_conflicts,'forum_scope_checks':scope_checks,'manual_video_links':manual_video_counts,'unique_external':unique_external,'forum_key_configured':bool(external_forum_key()),'message_edits':lifetime[0],'message_deleted':lifetime[1],'memory':resource_snapshot(force=True),'youtube_description_checks':yt_description,'youtube_forum_citations':yt_forum_refs,'youtube_official_citations':yt_official_refs,'youtube_editorial_linked_events':yt_editorial_count,'youtube_citation_diagnosis':yt_citation_diagnosis,'youtube_citation_audit':yt_citation_audit,'video_total':video[0],'video_reviewed':video[1],'video_manifests':video[2],'telegram_editorial_public_observed':tg_public,'telegram_editorial_eligible':tg_eligible,'radar_copy_stats':radar_stats,'telegram_sources':tg[0],'telegram_poll_ok':tg[1] or 0},ensure_ascii=False).encode()
    self.send_response(200);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(payload);return
   if not self.auth():return
+  if urllib.parse.urlsplit(self.path).path=='/newsflow':
+   try:
+    import newsflow
+    mime,payload=newsflow.http_response(self.path)
+   except Exception as e:
+    print('Newsflow UI:',type(e).__name__,flush=True);self.send_error(503,'Newsflow unavailable');return
+   self.send_response(200);self.send_header('Content-Type',mime);self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");self.end_headers();self.wfile.write(payload);return
   if urllib.parse.urlsplit(self.path).path=='/editorial-radar-v1-preview':
    # C1 synthetic-only preview. No collector, external API, production DB or model.
    if os.environ.get('ARZPULSE_RADAR_V1_PREVIEW')!='synthetic-fixture-v1':self.send_error(404);return
@@ -8398,12 +8611,66 @@ async def main():
        await asyncio.to_thread(gc.collect)
    except Exception as e:print('Radar:',type(e).__name__,flush=True)
    await asyncio.sleep(60)
+
+ async def tg_week_history_worker():
+  # The incumbent authorized session only. No join, new session or model call.
+  if not _TG_WEEK_START:return
+  await asyncio.sleep(10)
+  while int(time.time())<_TG_WEEK_START:
+   await asyncio.sleep(min(30,max(1,_TG_WEEK_START-int(time.time()))))
+  if int(time.time())>=_TG_WEEK_END:return
+  path=tg_week_pilot_path()
+  if path.is_symlink():return
+  def eligible(handle):
+   with db() as c:return editorial_tg_public_peer(c,handle)
+  def week_capacity():
+   if not _TG_WEEK_START<=int(time.time())<_TG_WEEK_END or not capacity() or not heavy_ok() or path.is_symlink():return False
+   try:
+    total=sum(x.stat().st_size for x in (path,Path(str(path)+'-wal'),Path(str(path)+'-journal'),Path(str(path)+'-shm')) if x.is_file())
+    return total<_tg_week_history.MAX_BYTES-2*1024**2
+   except OSError:return False
+  while not week_capacity():
+   if path.is_symlink() or int(time.time())>=_TG_WEEK_END:return
+   await asyncio.sleep(30)
+  try:
+   with sqlite3.connect(path,timeout=5) as spool:
+    os.chmod(path,0o600)
+    spool.execute('PRAGMA max_page_count=%d'%(_tg_week_history.MAX_BYTES//spool.execute('PRAGMA page_size').fetchone()[0]))
+    if spool.execute("SELECT name FROM sqlite_master WHERE name='run'").fetchone():
+     sources=spool.execute('SELECT handle,peer FROM channel ORDER BY handle').fetchall()
+    else:
+     with db() as c:
+      sources=[(h,p) for h in editorial_observed_tg_handles(c,512) if (p:=editorial_tg_public_peer(c,h)) is not None]
+     sources=list({p:(h,p) for h,p in sources}.values())
+    if not sources:return
+    _tg_week_history.begin(spool,sources,_TG_WEEK_START)
+    while _TG_WEEK_START<=int(time.time())<_TG_WEEK_END:
+     if not week_capacity():await asyncio.sleep(30);continue
+     try:
+      state,n=await asyncio.wait_for(_tg_week_history.step(spool,client,eligible,wait_provider,pause_provider,week_capacity,utils.get_peer_id,errors.FloodWaitError),timeout=90)
+     except asyncio.TimeoutError:
+      await asyncio.sleep(30);continue
+     if state=='idle':break
+     data_capacity_invalidate()
+     await asyncio.sleep(3 if state not in ('capacity','floodwait','error') else 30)
+  except Exception as e:
+   print('TG week history:',type(e).__name__,flush=True)
+
  model_stop=threading.Event()
  async def model_review_loop():
   while not model_stop.is_set():
    await asyncio.to_thread(editorial_model_tick,model_stop)
    await asyncio.sleep(60)
- tasks=[asyncio.create_task(refresh()),asyncio.create_task(subscriptions()),asyncio.create_task(maintenance()),asyncio.create_task(analyze()),asyncio.create_task(media_worker()),asyncio.create_task(external_worker()),asyncio.create_task(model_review_loop())]
+ async def newsflow_worker():
+  import newsflow
+  await asyncio.sleep(30)
+  while True:
+   try:
+    result=await asyncio.to_thread(newsflow.run_cycle)
+    if result.get('status') not in ('ok','no_candidates'):print('Newsflow:',result.get('status'),result.get('error',''),flush=True)
+   except Exception as e:print('Newsflow:',type(e).__name__,flush=True)
+   await asyncio.sleep(newsflow.INTERVAL_SECONDS)
+ tasks=[asyncio.create_task(refresh()),asyncio.create_task(subscriptions()),asyncio.create_task(maintenance()),asyncio.create_task(analyze()),asyncio.create_task(media_worker()),asyncio.create_task(external_worker()),asyncio.create_task(model_review_loop()),asyncio.create_task(tg_week_history_worker()),asyncio.create_task(newsflow_worker())]
  try:await client.run_until_disconnected()
  finally:
   model_stop.set()

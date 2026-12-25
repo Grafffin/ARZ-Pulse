@@ -130,7 +130,7 @@ def header(page,n,a,disk,ram,cpu,ok,memory=None,version='—'):
  memory=memory or {}
  def mb(value):return '—' if value is None else f'{value/1024**2:.0f} МБ'
  status={'normal':'Норма','heavy_paused':'Тяжёлые задачи на паузе','critical':'Критическая память','unknown':'Нет замера'}
- nav='<a href="/editorial-desk">Подборка</a>'
+ nav='<a href="/editorial-desk">Подборка</a><a href="/newsflow">Новости AI</a>'
  for k,v in [('editorial','Редакция'),('radar','Радар'),('forum','Форум'),('feed','Лента'),('video','Видео'),('sources','Источники'),('external','Внешние'),('catalog','Каталог')]:
   active=' class="selected" aria-current="page"' if page==k else ''
   nav+=f'<a{active} href="/?page={k}">{v}</a>'

@@ -1,0 +1,53 @@
+{
+  "method": "archived_real_auction_field_replay_v1",
+  "source_archive": "2026-12-23",
+  "tested": 4,
+  "body_missing": 4,
+  "verified_manually": 1,
+  "rows": [
+    {
+      "thread_id": "11307970",
+      "source_url": "https://forum.arizona-rp.com/threads/11307970/post-61163895",
+      "indexed_winner": true,
+      "indexed_price": false,
+      "direct_completion": false,
+      "signature_only": true,
+      "verdict": "body_missing",
+      "human_verified": false
+    },
+    {
+      "thread_id": "11270812",
+      "source_url": "https://forum.arizona-rp.com/threads/11270812/post-60804728",
+      "indexed_winner": true,
+      "indexed_price": true,
+      "direct_completion": false,
+      "signature_only": true,
+      "verdict": "body_missing",
+      "human_verified": false
+    },
+    {
+      "thread_id": "11146188",
+      "source_url": "https://forum.arizona-rp.com/threads/11146188/post-60184595",
+      "indexed_winner": true,
+      "indexed_price": true,
+      "direct_completion": false,
+      "signature_only": true,
+      "verdict": "body_missing",
+      "human_verified": false
+    },
+    {
+      "thread_id": "11368231",
+      "source_url": "https://forum.arizona-rp.com/threads/11368231/post-61231010",
+      "indexed_winner": true,
+      "indexed_price": true,
+      "direct_completion": false,
+      "signature_only": true,
+      "verdict": "body_missing",
+      "human_verified": true
+    }
+  ],
+  "provider_requests": 0,
+  "model_calls": 0,
+  "raw_body_reconstructed": false,
+  "publication_ready": false
+}

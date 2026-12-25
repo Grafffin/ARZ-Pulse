@@ -188,14 +188,19 @@
       "sha256": "420106b68104e80051e2bb84219504ce870387bb076339626681fe17af360509"
     },
     {
+      "path": "cases/research/reference_archive.py",
+      "bytes": 13586,
+      "sha256": "7d0976a349d223e52bc42dd9809d3809577a10436e0e247cd9922aa377a62dbf"
+    },
+    {
       "path": "cases/research/reference_research_queue.py",
       "bytes": 15846,
       "sha256": "941aa64dd69fa6655c4fa5c1207dff6c480b0f63fbfd6891303bea774ed23210"
     },
     {
       "path": "cases/research/reference_scan_result.py",
-      "bytes": 11193,
-      "sha256": "700478648418117665e670ea5fa646b5dd2e3188941838100daa97645d049ab4"
+      "bytes": 12839,
+      "sha256": "b2be677aef42280f846c147560a95d9f46b07bfc661b1879c42c3f453b0efc3c"
     },
     {
       "path": "contracts/case_v1.schema.json",

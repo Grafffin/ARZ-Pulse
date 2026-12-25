@@ -1,0 +1,37 @@
+{
+  "mode": "synthetic_observations_actual_local_sqlite_archive_only",
+  "source_cycles": 288,
+  "retained_records": 288,
+  "archived_candidates": 260,
+  "active_anchors": 28,
+  "batches": [
+    {
+      "rows": 100,
+      "raw_bytes": 187254,
+      "compressed_bytes": 21398
+    },
+    {
+      "rows": 100,
+      "raw_bytes": 187896,
+      "compressed_bytes": 22934
+    },
+    {
+      "rows": 60,
+      "raw_bytes": 112568,
+      "compressed_bytes": 13940
+    }
+  ],
+  "duplicate_ids": 0,
+  "local_archive_replay_verified": true,
+  "total_archive_and_replay_ms": 111.578,
+  "source_counts_unchanged": true,
+  "queue_records_unchanged": true,
+  "db_bytes": 675840,
+  "reservation_snapshot_simulated": true,
+  "real_free_bytes": 5161943040,
+  "real_free_floor_block_verified": true,
+  "database_rows_deleted": 0,
+  "external_calls": 0,
+  "publication_ready": false,
+  "real_vps_measurement": false
+}

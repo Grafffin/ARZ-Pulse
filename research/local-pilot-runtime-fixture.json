@@ -1,0 +1,22 @@
+{
+  "mode": "synthetic_observations_exact_guarded_runtime",
+  "scheduled_due_cycles": 288,
+  "not_due_checks": 288,
+  "recorded_cycles": 288,
+  "main_worker_states": {
+    "done": 28,
+    "idle": 274
+  },
+  "reference_scan_states": {
+    "observed": 288
+  },
+  "median_cycle_ms": 54.223,
+  "p95_cycle_ms": 67.679,
+  "median_not_due_ms": 0.358,
+  "p95_not_due_ms": 0.539,
+  "source_counts_unchanged": true,
+  "external_calls": 0,
+  "publication_ready": false,
+  "background_timer_enabled": false,
+  "real_vps_measurement": false
+}

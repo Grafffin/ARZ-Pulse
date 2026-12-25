@@ -7371,6 +7371,7 @@ class Panel(BaseHTTPRequestHandler):
    if self.client_address[0]!='127.0.0.1' or self.headers.get('Host','')!='127.0.0.1:'+str(self.server.server_port) or any(self.headers.get(k) for k in ('Forwarded','X-Forwarded-For','X-Forwarded-Host','X-Real-IP')):
     self.send_error(403);return
    from cases.research.observed_queue import QueueLimit
+   from cases.research.local_pilot_runtime import run_local_pilot_cycle,run_local_manual_tick,PilotBusy
    try:
     size=int(self.headers.get('Content-Length','0'))
     if not 0<size<=4096:raise ValueError('queue size')
@@ -7380,8 +7381,7 @@ class Panel(BaseHTTPRequestHandler):
     from contextlib import closing
     from types import SimpleNamespace
     from cases.research.observed_basis import read_current_basis,valid_revision
-    from cases.research.observed_queue import ObservedQueue,work_one,refresh_cases
-    from cases.research.observed_pilot import discover_candidates,read_admission_basis,pilot_cycle
+    from cases.research.observed_queue import ObservedQueue
     adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,editorial_observed_tg_handles=editorial_observed_tg_handles,editorial_tg_public_peer=editorial_tg_public_peer,editorial_tg_url=editorial_tg_url,editorial_forum_references=editorial_forum_references,official_direct_reference=official_direct_reference,editorial_current_for_relation=editorial_current_for_relation,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references,forum_official_mechanic_context=forum_official_mechanic_context)
     def read_case(key,now):
      with closing(workspace_read_db()) as c:
@@ -7399,35 +7399,13 @@ class Panel(BaseHTTPRequestHandler):
     elif p['action'] in ('tick','pilot'):
      if set(p)!={'csrf','action'}:raise ValueError('queue tick')
      if p['action']=='tick':
-      if qp.is_file():
-       q=ObservedQueue(qp)
-       refresh_cases(q,read_case,clock,limit=5)
-       result=work_one(q,read_case,clock)
-       if result['state']=='capacity_blocked':self.send_error(507,'Local queue storage limit');return
+      result=run_local_manual_tick(qp,read_case,clock)
+      if result['state']=='capacity_blocked':self.send_error(507,'Local queue storage limit');return
      else:
-      def discover(excluded,now,limit):
-       with closing(workspace_read_db()) as c:
-        workspace_read_yt_attach(c)
-        c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
-        return discover_candidates(adapter,c,now,excluded,limit)
-      def admission(lead,now):
-       with closing(workspace_read_db()) as c:
-        workspace_read_yt_attach(c)
-        c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
-        return read_admission_basis(adapter,c,lead,now)
-      from cases.research.reference_research_queue import ReferenceResearchQueue,work_reference_once
-      from cases.brief.observed_public_references import read_case_public_references
-      q=ObservedQueue(qp)
-      def read_observation(key,now):
-       with closing(workspace_read_db()) as c:
-        workspace_read_yt_attach(c)
-        c.execute('PRAGMA query_only=ON');c.execute('BEGIN')
-        b=read_current_basis(adapter,c,key,now)
-        return (b,read_case_public_references(adapter,c,b['card'],b['dependencies'],now)) if b else (None,None)
-      def scan_one():
-       return work_reference_once(ReferenceResearchQueue(q),read_observation,read_case,clock)
-      pilot_cycle(q,discover,read_case,clock,read_admission=admission,reference_worker=scan_one)
+      result=run_local_pilot_cycle(adapter,workspace_read_db,workspace_read_yt_attach,qp,clock)
+      if result['state']!='completed':self.send_error(409,'Local pilot not ready');return
     else:raise ValueError('queue operation')
+   except PilotBusy:self.send_error(409,'Local investigation cycle already running');return
    except QueueLimit:self.send_error(507,'Local queue storage limit');return
    except (ValueError,TypeError):self.send_error(400);return
    except Exception:self.send_error(503,'Local queue unavailable');return

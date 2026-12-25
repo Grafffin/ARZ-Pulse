@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 733177,
-      "sha256": "9289e61c13fb00e4c62cf701bac63d2ff035e199da51b4c72bfd502cfed8122a"
+      "bytes": 732105,
+      "sha256": "21dcb8ffc75da68b0459b365512cf41a411ba5fa2ab03bb68e2615c5dde39262"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -151,6 +151,11 @@
       "path": "cases/research/discovery.py",
       "bytes": 1201,
       "sha256": "25dc477d371ccfb9c663450e11a75061f629e9412216a00adcb723e3ccf7e9bf"
+    },
+    {
+      "path": "cases/research/local_pilot_runtime.py",
+      "bytes": 4728,
+      "sha256": "c68b5ff9f89703b342fa3e86b04e2d6cebf3c3099e03d5afb058232e4c64044b"
     },
     {
       "path": "cases/research/observed_basis.py",

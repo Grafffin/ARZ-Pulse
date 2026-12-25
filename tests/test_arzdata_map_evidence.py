@@ -14,6 +14,23 @@ class Evidence(unittest.TestCase):
         a={"server":32,"kind":"business","game_no":227}
         r=evidence(a,dict(a,state="not_listed"))
         self.assertFalse(r["absence_is_proof"]);self.assertEqual(r["facts"],[])
+    def test_auction_status_and_nickname_are_separate(self):
+        claim={"server":31,"kind":"house","game_no":393}
+        current=obs(31,"house",393,owner=None)
+        current["object"]["raw_status"]="auction"
+        r=evidence(claim,current)
+        self.assertEqual(r["auction_state"],"observed_on_auction")
+        self.assertEqual(r["owner_field_status"],"no_accepted_nickname")
+        self.assertIn("auction_status",[f["field"] for f in r["facts"]])
+        self.assertFalse(r["unowned_verified"])
+        self.assertFalse(r["auction_winner_verified"])
+        current["object"]["owner_nick"]="Old_Owner"
+        r=evidence(claim,current)
+        self.assertEqual(r["owner_field_status"],"nickname_displayed")
+        self.assertFalse(r["auction_winner_verified"])
+        current["object"]["raw_status"]=None
+        self.assertEqual(evidence(claim,current)["auction_state"],"not_established")
+        self.assertEqual(evidence(dict(claim,server=32),current)["status"],"scope_mismatch")
     def test_shared_geometry_without_owner(self):
         r=static_business_reference(226,[obs(31),obs(32,owner="Other_Name")])
         self.assertEqual(r["state"],"cross_server_static_candidate")

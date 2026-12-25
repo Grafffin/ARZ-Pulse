@@ -15,7 +15,7 @@ ROW_KEYS={"case_key","rule_id","old_url","old_revision","old_source_date","old_s
 POINTER_KEYS={"current_url","current_revision","current_source_date","current_edit_date","current_source_token","reason"}
 FIELD_KEYS={"field","previous_value","current_value","previous_line","current_line"}
 ALLOWED={"G01":{"specification","availability","acquisition","scope"},
-         "I01":{"responsible_authority","deadline","eligibility","application_form"}, "G03":set(item.FIELDS)}
+         "I01":{"responsible_authority","deadline","eligibility","application_form"}, "G03":set(item.NEEDED_FIELDS)}
 
 def _stamp(t):
     return dt.datetime.fromtimestamp(t,dt.timezone.utc).isoformat()
@@ -104,8 +104,8 @@ def correction_components(key,rule,original,original_facts,review,as_of):
             if field=="property_change" and changed["previous_value"]["kind"]!=changed["current_value"]["kind"]:raise ValueError("mismatched_item_property")
             x=old.get("notice_"+field)
             if (not x or x["attributed_text"]!="В публикации указано: "+FIELD_NAMES[field]+" — "+a+"."
-                or a==b or type(changed["previous_line"]) is not int or not 2<=changed["previous_line"]<=5
-                or type(changed["current_line"]) is not int or not 3<=changed["current_line"]<=6):
+                or a==b or type(changed["previous_line"]) is not int or not 2<=changed["previous_line"]<=(7 if rule=="G03" else 5)
+                or type(changed["current_line"]) is not int or not 3<=changed["current_line"]<=(8 if rule=="G03" else 6)):
                 raise ValueError("unbound_notice_correction_comparison")
             ref=_digest([token,"explicit_correction",original["source_token"],field,changed["current_line"]])[:24]
             fact=_fact(ref,CORRECTION_PREFIX+field,"В связанном уточнении указано: "+FIELD_NAMES[field]+" — "+b+".",url,token,date,"source_post_date")

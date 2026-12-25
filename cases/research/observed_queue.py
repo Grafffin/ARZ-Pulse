@@ -11,7 +11,7 @@ from pathlib import Path
 import sqlite3,secrets,json,re
 from cases.brief.dependencies import digest,TOKEN
 from .observed_basis import verify_basis,valid_key,valid_revision,read_current_basis
-OPERATIONS=frozenset(("review_notice_correction","review_conflict","review_reply_change","obtain_original","obtain_reply","resolve_reply_id","review_current_reply",
+OPERATIONS=frozenset(("review_item_description_conflict","review_notice_correction","review_conflict","review_reply_change","obtain_original","obtain_reply","resolve_reply_id","review_current_reply",
     "verify_authority","check_rule_version","review_local_mechanic_context","check_local_mechanic_context",
     "verify_case_local_game_scope","verify_auction_result","verify_transfer","verify_auction_stage",
     "verify_latest_deadline","verify_lot_and_round","verify_patch_implementation","verify_original_article",

@@ -266,11 +266,13 @@ ITEM_NOTICE_MISSING={
     "notice_missing_restriction":"Не указано ограничение",
     "item_comparable_versioned_observations_missing":"Нужны два сравнимых описания или наблюдения с точными версиями",
     "item_practical_result_unverified":"Практический результат не проверен",
+    "item_independent_implementation_missing":"Два текста не подтверждают фактическое изменение в игре",
+    "item_description_disagreement_unresolved":"Указанные описания расходятся с заявлением об изменении; нужна сверка",
 }
 MISSING.update(ITEM_NOTICE_MISSING)
 READINESS_MISSING.update(ITEM_NOTICE_MISSING)
 RULE_LABELS["G03"]="Изменение свойства предмета"
-SECTION_LABELS.update({"notice_version_pair":"Заявленные версии","notice_property_change":"Заявленное изменение свойства","notice_activation":"Условия активации","notice_restriction":"Ограничение","notice_correction_property_change":"Связанное уточнение свойства"})
+SECTION_LABELS.update({"notice_version_pair":"Заявленные версии","notice_property_change":"Заявленное изменение свойства","notice_activation":"Условия активации","notice_restriction":"Ограничение","notice_correction_property_change":"Связанное уточнение свойства","notice_item_id":"Указанный ID игрового предмета","notice_description_links":"Точные описания до и после","notice_item_description_before":"Сохранённое описание до","notice_item_description_after":"Сохранённое описание после"})
 
 def notice_correction_html(card):
     from cases.brief.official_notice import FIELD_NAMES,field_value
@@ -291,11 +293,47 @@ def notice_correction_html(card):
         else:out+='<div class="fact"><p>Точная ссылка на уточнение, сопоставимые сведения недоступны.</p><a href="'+e(row["current_url"])+'" rel="noreferrer">Проверить публикацию</a></div>'
     return out+'</section>'
 
+def item_description_html(card):
+    review=card.get("notice_item_description_review")
+    if not review:return ""
+    state=review["state"]
+    labels={
+       "missing_exact_id_or_links":"Не указаны точный игровой ID и обе прямые ссылки на описания.",
+       "missing_comparison_conditions":"Не хватает двух версий, активации или ограничения.",
+       "description_not_retained":"Одно из описаний ещё не сохранено локально.",
+       "description_unavailable_or_stale":"Описание недоступно, устарело или его актуальная ревизия не установлена.",
+       "description_shape_unsupported":"Точная ссылка есть, но структура описания не пригодна для сопоставления.",
+       "description_chronology_unestablished":"Не установлены сопоставимые редакции на дату утверждения.",
+       "description_scope_mismatch":"Различается игровой ID, название или сервер.",
+       "description_version_mismatch":"Версии указанных описаний не совпадают с заявленными.",
+       "description_property_mismatch":"Указаны разные свойства.",
+       "description_conditions_mismatch":"Активация или ограничения несопоставимы.",
+       "paired_statements_agree":"Два сравнимых описания согласуются с заявленными числами.",
+       "description_values_disagree":"Два сравнимых описания расходятся с заявленными числами.",
+    }
+    out='<section class="card"><h3>Сравнение двух описаний</h3><p class="'+("warning" if state=="description_values_disagree" else "notice")+'">'+e(labels.get(state,"Сверка недоступна"))+'</p><p class="muted">Оба текста принадлежат одному публичному источнику. Это не независимая проверка и не наблюдение эффекта в игре.</p>'
+    from .notice_item_descriptions import measurement_value
+    for row in review["observations"]:
+        label="До" if row["role"]=="before" else "После"
+        out+='<div class="fact"><strong>'+e(label)+' · '+e(row["version"])+'</strong><p>'+e(measurement_value(row["property"]))+'</p><a href="'+e(row["url"])+'" rel="noreferrer">Точное описание</a> · ревизия '+e(row["revision"])+'</div>'
+    if not review["observations"]:
+        from .notice_item_change import parse_field
+        for fact in card["facts"]:
+            if fact["section"]!="notice_description_links":continue
+            prefix="В публикации указано: точные описания до и после — "
+            if not fact["attributed_text"].startswith(prefix):continue
+            parsed=parse_field("Описания: "+fact["attributed_text"][len(prefix):-1])
+            if parsed and parsed[0]=="description_links":
+                for role,label in (("before","Указанное описание до"),("after","Указанное описание после")):
+                    out+='<a href="'+e(parsed[1][role])+'" rel="noreferrer">'+e(label)+'</a> · '
+    return out+'</section>'
+
 def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None,queue_action=None,case_public_references=None):
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)
     out='<a class="button secondary mobile-back" href="'+e(back)+'">← Сохранить фильтры и вернуться</a><div class="detailhead">'+badge(card["state"])+'<h2>'+e(presentation.get("headline",LABEL.get(card["kind"],"История")))+'</h2><p class="muted">Только датированные, текущие наблюдения. Итог и фактическое исполнение отдельно.</p></div>'
     if card.get("kind")=="official_notice" and card.get("notice_rule")=="G03":
+        out+=item_description_html(card)
         from .notice_item_change import parse_field,practical_question
         for fact in card["facts"]:
             if fact["section"]!="notice_property_change":continue

@@ -81,7 +81,7 @@ def parse_notice(body, servers):
     if not isinstance(body, str) or not 1 <= len(body) <= 16000:
         return None
     lines = body.strip(" \t\r\n").splitlines()
-    if not 1 <= len(lines) <= 5 or any(not line or len(line)>180 for line in lines):
+    if not 1 <= len(lines) <= 7 or any(not line or len(line)>180 for line in lines):
         return None
     vehicle = VEHICLE.fullmatch(lines[0])
     promotion = PROMOTION.fullmatch(lines[0])
@@ -100,9 +100,10 @@ def parse_notice(body, servers):
         if item_change[1] not in servers:return None
         label=item_change[2] or item_change[3]
         rule,server="G03",item_change[1]
-        missing=list(item.FIELDS)
+        missing=list(item.NEEDED_FIELDS)
     else:
         return None
+    if rule!="G03" and len(lines)>5:return None
     if BAD_LABEL.search(label) or not any(ch.isalpha() for ch in label):
         return None
     fields={}

@@ -16,7 +16,7 @@ GROUPS={
  "auction":("opening","result"),
  "official_story":("announced_start_date","announced_end_date","bonus_rule","reward_vehicle_mentioned","channel_promo_teaser_level","promo_code_issued"),
  "official_update":("date","changes"),
- "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_version_pair","notice_property_change","notice_activation","notice_restriction","notice_correction_version_pair","notice_correction_property_change","notice_correction_activation","notice_correction_restriction","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
+ "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form","notice_version_pair","notice_property_change","notice_activation","notice_restriction","notice_item_id","notice_description_links","notice_item_description_before","notice_item_description_after","notice_correction_version_pair","notice_correction_property_change","notice_correction_activation","notice_correction_restriction","notice_correction_specification","notice_correction_availability","notice_correction_acquisition","notice_correction_responsible_authority","notice_correction_deadline","notice_correction_eligibility","notice_correction_application_form","notice_correction_pointer"),
 }
 MAX_SENTENCES=24
 AMOUNT=r"[1-9][0-9]{0,2}(?: [0-9]{3}){0,6}"
@@ -54,7 +54,7 @@ def _valid_fact(f,kind,key):
         return bool(m and key=="official:"+m[1] and f.get("date_kind")=="explicit_effective_date" and _date(f["source_date"]))
     if kind=="official_notice":
         return bool(TG.fullmatch(url) and key.startswith("notice:") and
-                    (f["section"].startswith("notice_correction_") or key.rsplit(":",1)[1]==url.rsplit("/",1)[1])
+                    (f["section"].startswith(("notice_correction_","notice_item_description_")) or key.rsplit(":",1)[1]==url.rsplit("/",1)[1])
                     and f.get("date_kind")=="source_post_date")
     return bool(TG.fullmatch(url) and f.get("date_kind")=="source_post_date")
 
@@ -100,7 +100,8 @@ def observed_dependency_map(card):
             raise ValueError("unbound_notice_source")
         if not isinstance(label,str) or not re.fullmatch(LABEL,label) or BAD_LABEL.search(label) or not isinstance(scope,list) or len(scope)>1 or any(not isinstance(x,str) or not re.fullmatch(r"[A-Za-z][A-Za-z -]{0,39}",x) for x in scope) or card.get("server_verified") is not False:
             raise ValueError("invalid_notice_label_or_scope")
-        original_facts=[f for f in facts if not f["section"].startswith("notice_correction_")]
+        original_facts=[f for f in facts if not f["section"].startswith(("notice_correction_","notice_item_description_"))]
+        pair_facts=[f for f in facts if f["section"].startswith("notice_item_description_")]
         correction_facts=[f for f in facts if f["section"].startswith("notice_correction_")]
         if not original_facts or any(f["source_token"]!=source["source_token"] or f["source_url"]!=source["url"] for f in original_facts):
             raise ValueError("unbound_notice_original_facts")
@@ -113,7 +114,7 @@ def observed_dependency_map(card):
         allowed={"G01":{"specification","availability","acquisition","scope"},"I01":{"responsible_authority","deadline","eligibility","application_form"},"G03":set(item.FIELDS)}[rule]
         if not isinstance(fields,list) or fields!=sorted(f["section"].removeprefix("notice_") for f in original_facts if f["section"]!="notice_announcement") or len(set(fields))!=len(fields) or not set(fields)<=allowed:
             raise ValueError("invalid_notice_fields")
-        if rule=="G03" and ("property_change" not in fields or len(scope)!=1 or not {"item_comparable_versioned_observations_missing","item_practical_result_unverified"}<=set(card["missing"])):
+        if rule=="G03" and ("property_change" not in fields or len(scope)!=1):
             raise ValueError("invalid_item_notice_basis")
         if any(not _official_notice(f) for f in original_facts):raise ValueError("invalid_notice_statement")
         if "scope" in fields and (not scope or not any(f["section"]=="notice_scope" and f["attributed_text"]=="В публикации указано: сервер — "+scope[0]+"." for f in facts)):
@@ -124,7 +125,14 @@ def observed_dependency_map(card):
             if not isinstance(form,dict) or form.get("form_verified") is not False or not re.fullmatch(r"https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/",form.get("url","")) or not any(f["section"]=="notice_application_form" and f["attributed_text"]=="В публикации указано: указанная форма — "+form["url"]+"." for f in facts):raise ValueError("unbound_notice_form")
         from .official_notice_review import correction_components
         expected_facts,expected_conflicts,expected_missing=correction_components(key,rule,source,original_facts,card.get("notice_correction_review"),card.get("as_of"))
-        if correction_facts!=expected_facts or card["conflicts"]!=expected_conflicts or not set(expected_missing)<=set(card["missing"]) or card["state"]!=("conflict_review" if expected_conflicts else "research_only"):
+        if correction_facts!=expected_facts:raise ValueError("unbound_notice_correction_projection")
+        if rule=="G03":
+            from .item_description_review import comparison_components,MISSING_PAIR
+            pf,pc,pm=comparison_components(source,label,scope[0],original_facts,card.get("notice_item_description_review"),card.get("as_of"))
+            if pair_facts!=pf or (MISSING_PAIR in card["missing"])!=(MISSING_PAIR in pm):raise ValueError("unbound_item_description_projection")
+            expected_conflicts+=pc;expected_missing+=pm
+        elif pair_facts or "notice_item_description_review" in card:raise ValueError("unexpected_item_description_projection")
+        if card["conflicts"]!=expected_conflicts or not set(expected_missing)<=set(card["missing"]) or card["state"]!=("conflict_review" if expected_conflicts else "research_only"):
             raise ValueError("unbound_notice_correction_projection")
     if not isinstance(card.get("conflicts"),list) or not isinstance(card.get("missing"),list) or not all(isinstance(x,str) for x in card["missing"]):raise ValueError("invalid_missing_or_conflict")
     all_refs={f["ref"] for f in facts}
@@ -225,6 +233,10 @@ def _official_story(f):
 def _official_notice(f):
     from editorial_ui.official_notice import LABEL
     text=f["attributed_text"];group=f["section"]
+    if group in ("notice_item_description_before","notice_item_description_after"):
+        # These rows were reconstructed from exact current typed descriptions
+        # in observed_dependency_map before this private summary is built.
+        return [(text,"item_description_statement_not_implementation")]
     if group=="notice_announcement":
         if re.fullmatch(rf"В публикации заявлено о добавлении нового автомобиля «({LABEL})»\.",text) or re.fullmatch(rf"В публикации объявлена акция «({LABEL})» на сервере [A-Za-z][A-Za-z -]{{0,39}}\.",text):
             return [(text,"official_notice_statement_unverified")]

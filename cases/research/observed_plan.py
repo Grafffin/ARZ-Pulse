@@ -47,8 +47,12 @@ def build_plan(card,deps,readiness=None,context=None):
             refs=[q for q,x in factmap.items() if x["source_token"] in tokens]
         else:
             refs=sorted({q for x in card.get("conflicts",[]) for q in x.get("refs",[]) if q in factmap});urls=[]
-        if kind=="official_notice" and card.get("notice_correction_review",{}).get("state")=="review_required":
-            add("review_notice_correction",100,"manual_review","notice_correction_requires_verification",refs,support_urls=urls)
+        if kind=="official_notice":
+            correction_refs=sorted({q for x in card["conflicts"] if x["kind"].startswith("notice_") for q in x["refs"]})
+            pair_refs=sorted({q for x in card["conflicts"] if x["kind"]=="item_description_comparison_disagrees" for q in x["refs"]})
+            if correction_refs:add("review_notice_correction",100,"manual_review","notice_correction_requires_verification",correction_refs)
+            if pair_refs:add("review_item_description_conflict",99,"manual_review","item_description_disagreement_unresolved",pair_refs)
+            if not correction_refs and not pair_refs:add("review_conflict",100,"manual_review","current_sources_disagree",refs,support_urls=urls)
         else:add("review_conflict",100,"manual_review","current_sources_disagree",refs,support_urls=urls)
     elif kind=="official_notice" and card["notice_correction_review"]["scan_limited"]:
         add("review_notice_correction",100,"manual_review","notice_correction_coverage_limited",ref("notice_announcement"))
@@ -94,7 +98,7 @@ def build_plan(card,deps,readiness=None,context=None):
                 for op,priority in (("verify_notice_availability",95),("verify_notice_acquisition",90),("verify_notice_specification",85),("verify_notice_scope",80)):
                     add(op,priority,"needs_proof","announcement_detail_not_independently_verified",refs)
             elif card["notice_rule"]=="G03":
-                add("verify_item_versions",95,"needs_proof","item_comparable_versioned_observations_missing",refs)
+                add("verify_item_versions",95,"needs_proof","item_versioned_descriptions_same_source_not_independent" if card["notice_item_description_review"]["state"]=="paired_statements_agree" else "item_comparable_versioned_observations_missing",refs)
                 add("verify_item_property",90,"needs_proof","item_property_statement_not_independent_observation",refs)
                 add("verify_item_conditions",85,"needs_proof","item_activation_and_scope_unverified",refs)
                 add("verify_item_scenario",80,"needs_proof","item_practical_result_unverified",refs)

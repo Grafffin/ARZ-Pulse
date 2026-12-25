@@ -6,7 +6,8 @@ through the same bounded grammar before projection and draft validation.
 """
 import re
 
-FIELDS=("version_pair","property_change","activation","restriction")
+NEEDED_FIELDS=("version_pair","property_change","activation","restriction")
+FIELDS=NEEDED_FIELDS+("item_id","description_links")
 PROPERTY={
     "бонус опыта": ("xp_bonus","%",1000),
     "шанс срабатывания": ("proc_chance","%",100),
@@ -26,6 +27,9 @@ PROP=re.compile(rf"({'|'.join(re.escape(x) for x in PROPERTY)}); до: ({NUMBER}
 SHORT_PROP=re.compile(rf"({'|'.join(re.escape(x) for x in PROPERTY)}): ({NUMBER})(%| с| ед\.?) (?:→|->) ({NUMBER})(%| с| ед\.?)",re.I)
 LEVEL=re.compile(r"игрокам от ([1-9][0-9]{0,3}) уровня")
 USES=re.compile(r"не более ([1-9][0-9]{0,3}) раз в сутки")
+ITEM_ID=re.compile(r"[1-9][0-9]{0,9}")
+DESCRIPTION_URL=re.compile(r"https://t\.me/arizona_rpcom/([1-9][0-9]{0,9})")
+DESCRIPTION_LINKS=re.compile(r"(https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}) (?:→|->) (https://t\.me/arizona_rpcom/[1-9][0-9]{0,9})")
 
 def _property(m):
     if not m:return None
@@ -41,6 +45,8 @@ def parse_field(line):
         return ("property_change",value) if value else None
     if ": " not in line:return None
     key,value=line.split(": ",1)
+    if key=="ID предмета" and ITEM_ID.fullmatch(value) and int(value)<=2**31-1:return "item_id",int(value)
+    if key=="Описания" and (m:=DESCRIPTION_LINKS.fullmatch(value)) and valid_links({"before":m[1],"after":m[2]}):return "description_links",{"before":m[1],"after":m[2]}
     if key=="Версии" and (m:=VERSIONS.fullmatch(value)) and m[1]!=m[2]:
         return "version_pair",{"before":m[1],"after":m[2]}
     if key=="Свойство" and (v:=_property(PROP.fullmatch(value))):
@@ -53,8 +59,18 @@ def parse_field(line):
         if value=="без ограничения уровня":return "restriction",{"kind":"no_level_limit_stated"}
     return None
 
+def valid_links(v):
+    if not isinstance(v,dict) or set(v)!={"before","after"} or not all(isinstance(v[k],str) and DESCRIPTION_URL.fullmatch(v[k]) for k in v):return False
+    return 0<int(v["before"].rsplit("/",1)[1])<int(v["after"].rsplit("/",1)[1])<=2**31-1
+
 def field_value(field,v):
     """Raise for any malformed typed value, including bool coercion."""
+    if field=="item_id":
+        if type(v) is not int or not 1<=v<=2**31-1:raise ValueError("invalid_item_id")
+        return str(v)
+    if field=="description_links":
+        if not valid_links(v):raise ValueError("invalid_description_links")
+        return v["before"]+" → "+v["after"]
     if field=="version_pair":
         if not isinstance(v,dict) or set(v)!={"before","after"} or not all(isinstance(v[k],str) and re.fullmatch(VERSION,v[k]) for k in v) or v["before"]==v["after"]:raise ValueError("invalid_item_versions")
         return v["before"]+" → "+v["after"]
@@ -77,7 +93,7 @@ def field_value(field,v):
 
 def valid_field_text(field,text):
     if not isinstance(text,str):return False
-    label={"version_pair":"Версии: ","property_change":"","activation":"Активация: ","restriction":"Ограничение: "}.get(field)
+    label={"version_pair":"Версии: ","property_change":"","activation":"Активация: ","restriction":"Ограничение: ","item_id":"ID предмета: ","description_links":"Описания: "}.get(field)
     if label is None:return False
     parsed=parse_field(label+text)
     return bool(parsed and parsed[0]==field and field_value(field,parsed[1])==text)
@@ -88,6 +104,15 @@ def same_property(a,b):
     pa=a.get("reported_fields",{}).get("property_change",{}).get("value",{})
     pb=b.get("reported_fields",{}).get("property_change",{}).get("value",{})
     return bool(pa.get("kind") and pa.get("kind")==pb.get("kind"))
+
+def correction_comparable(a,b):
+    if not same_property(a,b):return False
+    # Explicit item identities and exact description pointers are not mutable
+    # comparable values. If either changes, retain the exact correction only
+    # as a pointer for review, not a new typed property assignment.
+    for key in ("item_id","description_links"):
+        if a["reported_fields"].get(key,{}).get("value")!=b["reported_fields"].get(key,{}).get("value"):return False
+    return True
 
 def practical_question(v):
     field_value("property_change",v)

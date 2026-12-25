@@ -18,7 +18,7 @@ RETENTION=3*86400
 FIELD_NAMES={"specification":"комплектация","availability":"доступность","acquisition":"способ получения",
              "scope":"сервер","responsible_authority":"ответственный","deadline":"дедлайн",
              "eligibility":"условия участия","application_form":"указанная форма",
-             "version_pair":"заявленные версии","property_change":"заявленное изменение свойства","activation":"условия активации","restriction":"ограничение"}
+             "version_pair":"заявленные версии","property_change":"заявленное изменение свойства","activation":"условия активации","restriction":"ограничение","item_id":"ID игрового предмета","description_links":"точные описания до и после"}
 VALUES={"base":"базовая","sport":"спортивная","premium":"премиальная",
         "dealership":"автосалон","auction":"аукцион","game_shop":"игровой магазин","event_reward":"награда за событие",
         "available_stated":"доступен (заявлено)","announced":"анонсирован","upcoming_stated":"скоро",
@@ -81,12 +81,19 @@ def read_notice_card(app,c,key,revision,now,*,correction_index=None):
                           "В публикации указано: "+FIELD_NAMES[field]+" — "+v+".",
                           url,token,date,"source_post_date"))
     missing=["event_execution_not_verified","notice_"+rule.lower()+"_independent_proof_missing"]+["notice_missing_"+f for f in parsed["missing"]]
-    if rule=="G03":missing+=["item_comparable_versioned_observations_missing","item_practical_result_unverified"]
     source={"url":url,"native_scope":key.split(":")[1],"revision":rev,"source_token":token,"source_date":ts,
             "edit_date":edit or None,"statement_only":True}
     review=make_review(index.for_case(key,observation))
     correction_facts,conflicts,extra_missing=correction_components(key,rule,source,facts,review,now)
-    card=_card(key,rev,"official_notice",facts+correction_facts,missing+extra_missing,conflicts,now,[parsed["server"]] if parsed["server"] else [])
+    pair_review=None
+    pair_facts=[];pair_conflicts=[];pair_missing=[]
+    if rule=="G03":
+        from editorial_ui.notice_item_descriptions import read_item_descriptions
+        from .item_description_review import comparison_components
+        pair_review=read_item_descriptions(app,c,now,peer,observation)
+        pair_facts,pair_conflicts,pair_missing=comparison_components(source,parsed["label"],parsed["server"],facts,pair_review,now)
+    card=_card(key,rev,"official_notice",facts+correction_facts+pair_facts,missing+extra_missing+pair_missing,conflicts+pair_conflicts,now,[parsed["server"]] if parsed["server"] else [])
+    if pair_review is not None:card["notice_item_description_review"]=pair_review
     card["notice_rule"]=rule
     card["notice_source"]=source
     card["notice_correction_review"]=review
@@ -110,10 +117,11 @@ def read_notice_card(app,c,key,revision,now,*,correction_index=None):
 def notice_readiness(card):
     refs=[f["ref"] for f in card["facts"] if not f["section"].startswith("notice_correction_")]
     rules=[_rule(card["notice_rule"],refs,card["missing"],"conflict_review" if card["conflicts"] else "observed_partial")]
-    if card["conflicts"]:
-        refs=sorted({r for x in card["conflicts"] for r in x["refs"]})
+    correction_conflicts=[x for x in card["conflicts"] if x["kind"].startswith("notice_")]
+    if correction_conflicts:
+        refs=sorted({r for x in correction_conflicts for r in x["refs"]})
         rules.append(_rule("K08",refs,["notice_correction_authority_and_execution_unverified"],"conflict_review"))
-        if any(x.get("field")=="deadline" for x in card["conflicts"]):
+        if any(x.get("field")=="deadline" for x in correction_conflicts):
             rules.append(_rule("F09",refs,["notice_correction_authority_and_execution_unverified"],"conflict_review"))
     elif card["notice_correction_review"]["scan_limited"]:
         rules.append(_rule("K08",refs,["notice_correction_scan_limited"],"blocked"))

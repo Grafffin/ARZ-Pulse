@@ -117,7 +117,7 @@ def topic_comparison_html(data):
  if not data["rows"]:out+='<p class="muted">Тематических указателей в этих выборках нет.</p>'
  return out+'</section>'
 
-NOTICE_FIELDS={"specification":"Комплектация","availability":"Доступность","acquisition":"Способ получения","scope":"Сервер","responsible_authority":"Ответственные","deadline":"Дедлайн","eligibility":"Условия","application_form":"Форма заявки","version_pair":"Указанные версии","property_change":"Заявленное изменение свойства","activation":"Активация","restriction":"Ограничение"}
+NOTICE_FIELDS={"specification":"Комплектация","availability":"Доступность","acquisition":"Способ получения","scope":"Сервер","responsible_authority":"Ответственные","deadline":"Дедлайн","eligibility":"Условия","application_form":"Форма заявки","version_pair":"Указанные версии","property_change":"Заявленное изменение свойства","activation":"Активация","restriction":"Ограничение","item_id":"ID игрового предмета","description_links":"Описания до и после"}
 NOTICE_VALUES={"base":"базовая","sport":"спортивная","premium":"премиальная","dealership":"автосалон","auction":"аукцион","game_shop":"игровой магазин","event_reward":"награда за событие","available_stated":"указано, что доступен","announced":"анонсирован","upcoming_stated":"скоро","server_staff_stated":"администрация сервера (указано)"}
 def _notice_value(key,value):
  from . import notice_item_change as item
@@ -145,6 +145,9 @@ def official_notice_html(data):
    out+='<p><small>'+e(NOTICE_FIELDS[key])+' · строка '+e(field["line"])+' · указано в анонсе</small><br>'
    if key=="application_form" and re.fullmatch(r"https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/",value):
     out+='<a href="'+e(value)+'" rel="noreferrer">Указанный адрес формы (не проверен)</a>'
+   elif key=="description_links":
+    from .notice_item_change import valid_links
+    if valid_links(value):out+='<a href="'+e(value["before"])+'" rel="noreferrer">Описание до</a> · <a href="'+e(value["after"])+'" rel="noreferrer">Описание после</a>'
    else:out+=e(_notice_value(key,value))
    out+='</p>'
   form=row.get("form_context")

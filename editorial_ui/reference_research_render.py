@@ -37,5 +37,17 @@ def diagnostics_html(data):
     if data["active_queue_generations"] is not None:
         out+='<p>В текущих поколениях очереди есть запись наблюдения у '+e(data["active_generation_with_recorded_scan"])+' из '+e(data["active_queue_generations"])+' дел. Это не число подтверждённых событий.</p>'
     for state,count in data["recorded_states"].items():out+='<div class="row"><small>'+e(RUN_LABELS.get(state,"Неизвестное состояние"))+'</small><strong>'+e(count)+'</strong></div>'
+    p=data.get("retention")
+    if p:
+        out+='<div class="notice"><strong>Контроль локального журнала</strong>'
+        if p.get("remaining_runs") is not None:out+='<p>Свободно записей: '+e(p["remaining_runs"])+'</p>'
+        if p.get("attempts_last_24h") is not None:out+='<p>Попыток за последние 24 часа: '+e(p["attempts_last_24h"])+'</p>'
+        else:out+='<p>Число попыток за 24 часа неизвестно.</p>'
+        if p.get("estimated_hours_until_full") is not None:out+='<p>При неизменном темпе и без архивации до предела: ≈ '+e(p["estimated_hours_until_full"])+' ч. Это условная оценка локального журнала, не замер VPS.</p>'
+        else:out+='<p class="muted">Прогноз заполнения пока недоступен: требуется полный актуальный суточный интервал.</p>'
+        if p.get("archive_candidate_state")=="candidate_sample":
+            out+='<p>Архивных кандидатов в отдельной сверке: '+('не менее ' if p.get("archive_candidate_more") else '')+e(p["archive_candidate_lower_bound"])+'.</p>'
+        else:out+='<p>Архивная выборка не проверена или недоступна.</p>'
+        out+='<small>Это только диагностика. Автоматическое архивирование и удаление выключены.</small></div>'
     if data["state"]=="capacity_blocked":out+='<p class="warning">Предел журнала исследований; старые записи не удаляются, основной локальный цикл доступен.</p>'
     return out+'</section>'

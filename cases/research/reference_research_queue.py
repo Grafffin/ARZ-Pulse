@@ -162,12 +162,20 @@ class ReferenceResearchQueue:
 
     def diagnostics(self,now):
         _now(now)
+        pressure=dict(remaining_runs=None,attempts_last_24h=None,first_attempt_at=None,last_attempt_at=None,
+                      invalid_attempt_timestamps=None,estimated_hours_until_full=None,estimate_method="no_rotation_constant_recent_24h_rate",
+                      archive_candidate_state="not_initialized",archive_candidate_lower_bound=None,archive_candidate_more=False,
+                      archive_automatic=False,database_rows_deleted=0)
         empty=dict(schema="local_reference_research_diagnostics.v1",state="not_initialized",recorded_runs=0,configured_run_limit=MAX_RUNS,
-                   recorded_states={},active_queue_generations=None,active_generation_with_recorded_scan=None,coverage_complete=False,publication_ready=False)
+                   recorded_states={},active_queue_generations=None,active_generation_with_recorded_scan=None,coverage_complete=False,publication_ready=False,
+                   retention=pressure)
         with self.queue._read() as c:
             if not self._exists(c):return empty
             n=c.execute("SELECT count(*) FROM (SELECT 1 FROM observed_reference_runs LIMIT ?)",(MAX_RUNS+1,)).fetchone()[0]
-            if n>MAX_RUNS:return dict(empty,state="capacity_blocked",recorded_runs=n)
+            pressure["remaining_runs"]=max(0,MAX_RUNS-n)
+            if n>MAX_RUNS:
+                pressure["archive_candidate_state"]="capacity_over_bound"
+                return dict(empty,state="capacity_blocked",recorded_runs=n)
             recorded=Counter()
             for state,count in c.execute("SELECT state,count(*) FROM observed_reference_runs GROUP BY state"):
                 recorded[state if state in STATES else "unknown"]+=count
@@ -175,8 +183,25 @@ class ReferenceResearchQueue:
             matched=c.execute("""SELECT count(*) FROM observed_cases k WHERE k.state='active' AND k.observed_at<=? AND EXISTS(
               SELECT 1 FROM observed_reference_runs r WHERE r.case_key=k.case_key AND r.generation=k.generation AND r.fingerprint=k.fingerprint
               AND r.revision=k.revision AND r.projection=k.projection AND r.plan_digest=k.plan_digest AND r.state IN ('observed','coverage_unknown') AND r.finished<=?)""",(now,now)).fetchone()[0]
-            return dict(empty,state="capacity_blocked" if n>=MAX_RUNS else "available",recorded_runs=n,recorded_states=dict(sorted(recorded.items())),
-                        active_queue_generations=active,active_generation_with_recorded_scan=matched)
+            valid,first,last,recent=c.execute("""SELECT count(*),min(started),max(started),sum(CASE WHEN started>? THEN 1 ELSE 0 END)
+                FROM observed_reference_runs WHERE typeof(started)='integer' AND started BETWEEN 1 AND ?""",(now-86400,now)).fetchone()
+            pressure.update(invalid_attempt_timestamps=n-valid,first_attempt_at=first,last_attempt_at=last,attempts_last_24h=(recent or 0) if n==valid else None)
+            # Do not project from a partial day, stale/inactive records or invalid timestamps.
+            if n==valid and first is not None and first<=now-86400 and last is not None and last>=now-3600 and recent:
+                pressure["estimated_hours_until_full"]=round((MAX_RUNS-n)*24/recent,1)
+        # Separate read-only bounded sample; no archive files or deletes from UI.
+        # A concurrent queue change can affect the sample, so it is not an exact
+        # count describing the previous transaction.
+        from storage.writer import ArchiveError
+        try:
+            from .reference_archive import select_historical
+            sample=select_historical(self.queue,now)
+            pressure.update(archive_candidate_state="candidate_sample",archive_candidate_lower_bound=len(sample["records"]),archive_candidate_more=sample["more"])
+        except (sqlite3.Error,OSError,ValueError,TypeError,KeyError,ArchiveError):
+            pressure["archive_candidate_state"]="unavailable_or_invalid"
+        return dict(empty,state="capacity_blocked" if n>=MAX_RUNS else "available",recorded_runs=n,recorded_states=dict(sorted(recorded.items())),
+                    active_queue_generations=active,active_generation_with_recorded_scan=matched)
+
 
 def work_reference_once(queue,read_observation,read_current,clock,lease_seconds=60):
     """One bounded local read. Recheck case immediately before storing history."""

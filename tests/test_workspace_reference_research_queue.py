@@ -116,6 +116,30 @@ class ReferenceResearch(unittest.TestCase):
    self.assertEqual(work_one(self.q,self.read,lambda:self.now)["state"],"done")
   with sqlite3.connect(self.path) as c:c.execute("UPDATE observed_reference_runs SET result='{}'")
   h=rq.case_history(self.b,self.now);self.assertEqual(h["state"],"recorded_no_valid_observation");self.assertIsNone(h["latest_observation"])
+ def test_retention_pressure_and_projection_only_after_full_recent_day(self):
+  rq=ReferenceResearchQueue(self.q);a=rq.lease_next(self.now)["run"];rq.fail(a,self.now)
+  d=rq.diagnostics(self.now)["retention"]
+  self.assertEqual(d["attempts_last_24h"],1);self.assertIsNone(d["estimated_hours_until_full"])
+  end=self.now+86400;b=rq.lease_next(end)["run"];rq.fail(b,end)
+  before=self.rows()
+  with patch("cases.research.reference_research_queue.MAX_RUNS",10):
+   d=rq.diagnostics(end)["retention"]
+   self.assertEqual(d["remaining_runs"],8);self.assertEqual(d["attempts_last_24h"],1)
+   self.assertEqual(d["estimated_hours_until_full"],192.0)
+   self.assertEqual(d["archive_candidate_lower_bound"],1)
+   self.assertEqual(d["archive_candidate_state"],"candidate_sample")
+   self.assertFalse(d["archive_automatic"]);self.assertEqual(d["database_rows_deleted"],0)
+   self.assertIsNone(rq.diagnostics(end+3601)["retention"]["estimated_hours_until_full"])
+  self.assertEqual(self.rows(),before)
+  with sqlite3.connect(self.path) as c:c.execute("UPDATE observed_reference_runs SET started=? WHERE id=?",(end+1,b["id"]))
+  d=rq.diagnostics(end)["retention"]
+  self.assertEqual(d["invalid_attempt_timestamps"],1);self.assertIsNone(d["attempts_last_24h"]);self.assertIsNone(d["estimated_hours_until_full"])
+ def test_retention_corrupt_archive_candidates_unknown_not_zero(self):
+  rq=ReferenceResearchQueue(self.q);self.assertEqual(self.work(rq)["state"],"observed")
+  self.q.unavailable(self.key,self.now,1);self.q.sync(self.b,self.now,2)
+  with sqlite3.connect(self.path) as c:c.execute("UPDATE observed_reference_runs SET result='{}'")
+  d=rq.diagnostics(self.now+86400)["retention"]
+  self.assertEqual(d["archive_candidate_state"],"unavailable_or_invalid");self.assertIsNone(d["archive_candidate_lower_bound"])
  def test_cycle_history_validator_rejects_malformed_optional_state(self):
   valid=dict(schema="local_investigation_cycle.v1",discovered=1,examined=1,admitted=1,admission_states={"queued":1},worker_states={"done":1},refresh_states={},reference_scan_state="observed",external_calls=0,publication_ready=False)
   self.q.record_cycle(valid,self.now);self.assertEqual(self.q.last_cycle()["summary"],valid)
@@ -140,9 +164,9 @@ class ReferenceResearch(unittest.TestCase):
     self.assertTrue(h["latest_observation"]["historical_observation"]);self.assertFalse(h["current_reference_state_verified"]);self.assertNotIn("https://",repr(h))
     self.assertIn("Автоматическое локальное исследование ссылок",get("/editorial-workspace-v1?"+params))
     inv=json.loads(get("/editorial-workspace-v1?section=investigations&format=json"))["investigations"]
-    self.assertEqual(inv["last_cycle"]["summary"]["reference_scan_state"],"observed");self.assertEqual(inv["reference_research"]["recorded_runs"],1)
+    self.assertEqual(inv["last_cycle"]["summary"]["reference_scan_state"],"observed");self.assertEqual(inv["reference_research"]["recorded_runs"],1);self.assertEqual(inv["reference_research"]["retention"]["attempts_last_24h"],1);self.assertIsNone(inv["reference_research"]["retention"]["estimated_hours_until_full"]);self.assertIn("Контроль локального журнала",get("/editorial-workspace-v1?section=investigations"));self.assertNotIn("https://",repr(inv["reference_research"]["retention"]))
     a=json.loads(get("/editorial-workspace-v1?section=analytics&format=json"))["observed_analytics"]["investigations"]
-    self.assertEqual(a["reference_research"]["recorded_runs"],1);self.assertEqual(a["last_recorded_cycle"]["reference_scan_state"],"observed")
+    self.assertEqual(a["reference_research"]["recorded_runs"],1);self.assertEqual(a["reference_research"]["retention"]["archive_candidate_lower_bound"],0);self.assertIn("Автоматическое архивирование и удаление выключены",get("/editorial-workspace-v1?section=analytics"));self.assertEqual(a["last_recorded_cycle"]["reference_scan_state"],"observed")
   finally:server.shutdown();server.server_close();t.join()
 
 if __name__=="__main__":unittest.main()

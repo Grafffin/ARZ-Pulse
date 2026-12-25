@@ -26,10 +26,10 @@
   "main_case_count": 28,
   "main_done_jobs": 28,
   "main_blocked_jobs": 82,
-  "median_cycle_ms": 48.876,
-  "p95_cycle_ms": 60.467,
-  "median_reference_step_ms": 7.707,
-  "p95_reference_step_ms": 9.506,
+  "median_cycle_ms": 46.218,
+  "p95_cycle_ms": 60.192,
+  "median_reference_step_ms": 7.327,
+  "p95_reference_step_ms": 9.035,
   "final_db_bytes": 675840,
   "reference_diagnostics": {
     "schema": "local_reference_research_diagnostics.v1",
@@ -42,7 +42,21 @@
     "active_queue_generations": 28,
     "active_generation_with_recorded_scan": 28,
     "coverage_complete": false,
-    "publication_ready": false
+    "publication_ready": false,
+    "retention": {
+      "remaining_runs": 1712,
+      "attempts_last_24h": 287,
+      "first_attempt_at": 1798104600,
+      "last_attempt_at": 1798190700,
+      "invalid_attempt_timestamps": 0,
+      "estimated_hours_until_full": 143.2,
+      "estimate_method": "no_rotation_constant_recent_24h_rate",
+      "archive_candidate_state": "candidate_sample",
+      "archive_candidate_lower_bound": 1,
+      "archive_candidate_more": false,
+      "archive_automatic": false,
+      "database_rows_deleted": 0
+    }
   },
   "source_counts_unchanged": true,
   "external_calls": 0,

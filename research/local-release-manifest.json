@@ -194,8 +194,8 @@
     },
     {
       "path": "cases/research/reference_research_queue.py",
-      "bytes": 15846,
-      "sha256": "941aa64dd69fa6655c4fa5c1207dff6c480b0f63fbfd6891303bea774ed23210"
+      "bytes": 17920,
+      "sha256": "000fd5ef0cfcd6ab93d2c39422e6359d93c729dcb202b4c174d3052e4fbb9637"
     },
     {
       "path": "cases/research/reference_scan_result.py",
@@ -314,8 +314,8 @@
     },
     {
       "path": "editorial_ui/reference_research_render.py",
-      "bytes": 5239,
-      "sha256": "d2a6ac1b9f6fc109d4d36cc54b7d63e9052ad46007224483b89b7b41bb71ebff"
+      "bytes": 6801,
+      "sha256": "3cf7f8baa05b3df9709373ef1813241e3c3620e64f9262d8e6b2f2faa27a34f0"
     },
     {
       "path": "editorial_ui/review.py",

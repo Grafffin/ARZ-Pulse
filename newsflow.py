@@ -3130,12 +3130,21 @@ def render_page(room_db=None, now=None, tab="accepted"):
 
         parts.append('<div class="card"><h3>Telegram-каналы</h3>')
         if channels:
+            channels = sorted(
+                channels,
+                key=lambda ch: (
+                    -int(channel_leads.get(str(ch.get("title") or ""), {}).get("accepted") or 0),
+                    -int(channel_leads.get(str(ch.get("title") or ""), {}).get("leads") or 0),
+                    -int(ch.get("latest_at") or 0),
+                ),
+            )
             if has_channel_scan:
                 parts.append(
                     '<p class="hint">Активных в окне: ' + str(int(scan.get("active_channels") or len(channels)))
                     + " из " + str(int(scan.get("public_channels_total") or 0))
-                    + "; в таблице — первые " + str(min(len(channels), 60))
-                    + " по числу сообщений. Сюда входят все публичные broadcast-каналы, включая смешанные; "
+                    + "; в таблице — " + str(min(len(channels), 60))
+                    + " каналов, сначала с лидами и принятыми материалами. Сюда входят все публичные "
+                    "broadcast-каналы, включая смешанные; "
                     "чужие игры и шум отсеиваются локальными фильтрами.</p>"
                 )
             else:

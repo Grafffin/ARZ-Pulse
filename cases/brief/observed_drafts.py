@@ -10,12 +10,13 @@ from .observed import FORUM,HELP,TG
 from .auction_schedule import valid_time
 
 VERSION="observed-draft-1"
-KINDS={"auction","official_story","official_update","complaint"}
+KINDS={"auction","official_story","official_update","official_notice","complaint"}
 GROUPS={
  "complaint":("original","current_reply","other_reply"),
  "auction":("opening","result"),
  "official_story":("announced_start_date","announced_end_date","bonus_rule","reward_vehicle_mentioned","channel_promo_teaser_level","promo_code_issued"),
  "official_update":("date","changes"),
+ "official_notice":("notice_announcement","notice_specification","notice_availability","notice_acquisition","notice_scope","notice_responsible_authority","notice_deadline","notice_eligibility","notice_application_form"),
 }
 MAX_SENTENCES=24
 AMOUNT=r"[1-9][0-9]{0,2}(?: [0-9]{3}){0,6}"
@@ -51,6 +52,8 @@ def _valid_fact(f,kind,key):
     if kind=="official_update":
         m=HELP.fullmatch(url)
         return bool(m and key=="official:"+m[1] and f.get("date_kind")=="explicit_effective_date" and _date(f["source_date"]))
+    if kind=="official_notice":
+        return bool(TG.fullmatch(url) and key=="notice:"+url.rsplit("/",1)[1] and f.get("date_kind")=="source_post_date")
     return bool(TG.fullmatch(url) and f.get("date_kind")=="source_post_date")
 
 def observed_dependency_map(card):
@@ -80,6 +83,36 @@ def observed_dependency_map(card):
         if k in actual:raise ValueError("duplicate_timeline_entry")
         actual[k]=set(x["refs"])
     if actual!=expected:raise ValueError("timeline_not_bound")
+    if kind=="official_notice":
+        source=card.get("notice_source")
+        label=card.get("notice_label");rule=card.get("notice_rule");scope=card.get("server_source_labels")
+        from editorial_ui.official_notice import LABEL,BAD_LABEL
+        if not isinstance(source,dict) or set(source)!={"url","revision","source_token","source_date","edit_date","statement_only"} or source["statement_only"] is not True or type(source["revision"]) is not int or source["revision"]!=rev or not 1<=rev<=2**31-1 or len(sources)!=1 or source["source_token"] not in sources or source["url"]!="https://t.me/arizona_rpcom/"+key.removeprefix("notice:"):
+            raise ValueError("invalid_notice_source")
+        if not re.fullmatch(r"notice:[1-9][0-9]{0,9}",key) or int(key[7:])>2**31-1 or rule not in ("G01","I01"):raise ValueError("invalid_notice_key")
+        stamp=source["source_date"];edit=source["edit_date"]
+        if type(stamp) is not int or not 1<=stamp<=4102444800 or edit is not None and (type(edit) is not int or not stamp<=edit<=4102444800) or rev>1 and edit is None:
+            raise ValueError("invalid_notice_time")
+        from datetime import timezone
+        if sources[source["source_token"]]!=(source["url"],source["source_token"],datetime.fromtimestamp(stamp,timezone.utc).isoformat(),"source_post_date"):
+            raise ValueError("unbound_notice_source")
+        if not isinstance(label,str) or not re.fullmatch(LABEL,label) or BAD_LABEL.search(label) or not isinstance(scope,list) or len(scope)>1 or any(not isinstance(x,str) or not re.fullmatch(r"[A-Za-z][A-Za-z -]{0,39}",x) for x in scope) or card.get("server_verified") is not False:
+            raise ValueError("invalid_notice_label_or_scope")
+        main=[f for f in facts if f["section"]=="notice_announcement"]
+        expected_text=("В публикации заявлено о добавлении нового автомобиля «"+label+"»." if rule=="G01" else
+                       "В публикации объявлена акция «"+label+"» на сервере "+scope[0]+"." if scope else "")
+        if len(main)!=1 or main[0]["attributed_text"]!=expected_text:raise ValueError("invalid_notice_announcement")
+        fields=card.get("notice_fields")
+        allowed={"specification","availability","acquisition","scope"} if rule=="G01" else {"responsible_authority","deadline","eligibility","application_form"}
+        if not isinstance(fields,list) or fields!=sorted(f["section"].removeprefix("notice_") for f in facts if f["section"]!="notice_announcement") or len(set(fields))!=len(fields) or not set(fields)<=allowed:
+            raise ValueError("invalid_notice_fields")
+        if any(not _official_notice(f) for f in facts):raise ValueError("invalid_notice_statement")
+        if "scope" in fields and (not scope or not any(f["section"]=="notice_scope" and f["attributed_text"]=="В публикации указано: сервер — "+scope[0]+"." for f in facts)):
+            raise ValueError("unbound_notice_scope")
+        form=card.get("notice_form")
+        if ("application_form" in fields)!=(form is not None):raise ValueError("unbound_notice_form")
+        if form is not None:
+            if not isinstance(form,dict) or form.get("form_verified") is not False or not re.fullmatch(r"https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/",form.get("url","")) or not any(f["section"]=="notice_application_form" and f["attributed_text"]=="В публикации указано: указанная форма — "+form["url"]+"." for f in facts):raise ValueError("unbound_notice_form")
     if not isinstance(card.get("conflicts"),list) or not isinstance(card.get("missing"),list) or not all(isinstance(x,str) for x in card["missing"]):raise ValueError("invalid_missing_or_conflict")
     all_refs={f["ref"] for f in facts}
     for x in card["conflicts"]:
@@ -176,6 +209,33 @@ def _official_story(f):
     elif section=="promo_code_issued" and re.fullmatch(r"Официальный пост сообщает о выдаче промокода [A-Za-z0-9_-]{3,32}; актуальность кода не подтверждена\.",text):return [(text,"reported_promo_validity_unknown")]
     return None
 
+def _official_notice(f):
+    from editorial_ui.official_notice import LABEL
+    text=f["attributed_text"];group=f["section"]
+    if group=="notice_announcement":
+        if re.fullmatch(rf"В публикации заявлено о добавлении нового автомобиля «({LABEL})»\.",text) or re.fullmatch(rf"В публикации объявлена акция «({LABEL})» на сервере [A-Za-z][A-Za-z -]{{0,39}}\.",text):
+            return [(text,"official_notice_statement_unverified")]
+        return None
+    from .official_notice import FIELD_NAMES
+    field=group.removeprefix("notice_")
+    if field not in FIELD_NAMES:return None
+    prefix="В публикации указано: "+FIELD_NAMES[field]+" — "
+    if not text.startswith(prefix) or not text.endswith("."):return None
+    value=text[len(prefix):-1]
+    enums={"specification":{"базовая","спортивная","премиальная"},
+           "availability":{"доступен (заявлено)","анонсирован","скоро"},
+           "acquisition":{"автосалон","аукцион","игровой магазин","награда за событие"},
+           "responsible_authority":{"администрация сервера (заявлено)"}}
+    if field in enums:ok=value in enums[field]
+    elif field=="scope":ok=bool(re.fullmatch(r"[A-Za-z][A-Za-z -]{0,39}",value))
+    elif field=="application_form":ok=bool(re.fullmatch(r"https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/",value))
+    elif field=="eligibility":ok=value=="всем игрокам" or bool(re.fullmatch(r"от [1-9][0-9]{0,3} уровня",value))
+    elif field=="deadline":
+        try:ok=bool(re.fullmatch(r"20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:00\+00:00",value) and datetime.fromisoformat(value))
+        except ValueError:ok=False
+    else:ok=False
+    return [(text,"official_notice_field_unverified")] if ok else None
+
 def build_observed_draft(card,dependencies):
     """Call only for current read-only DB projection. No input from a user/model."""
     if not isinstance(card,dict) or not isinstance(dependencies,dict):raise ValueError("invalid_observed_input")
@@ -192,7 +252,7 @@ def build_observed_draft(card,dependencies):
         conflict=card["state"]=="conflict_review" or bool(card["conflicts"])
     if expected!=dependencies or card.get("state") not in ("research_only","conflict_review"):
         raise ValueError("stale_draft_projection")
-    builder={"complaint":_complaint,"auction":_auction,"official_update":_official_update,"official_story":_official_story}[kind]
+    builder={"complaint":_complaint,"auction":_auction,"official_update":_official_update,"official_story":_official_story,"official_notice":_official_notice}[kind]
     missing=set(card.get("missing",[]));sentences=[];unsupported=0;omitted=0
     if conflict:missing.add("resolve_current_source_conflict")
     else:

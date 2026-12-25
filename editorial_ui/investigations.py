@@ -10,7 +10,7 @@ from cases.research.reference_research_queue import ReferenceResearchQueue
 from .reference_research_render import history_html,diagnostics_html as reference_diagnostics_html,RUN_LABELS
 from .tokens import e,badge,empty
 from .observed_research_render import OP,REASON
-KEY_LABEL={"forum:":"Тема форума","official:":"Официальное обновление","story:":"Официальный сюжет"}
+KEY_LABEL={"forum:":"Тема форума","official:":"Официальное обновление","story:":"Официальный сюжет","notice:":"Официальный анонс"}
 STATE={"queued":"Готово к локальной проверке","running":"Локальная проверка","retry":"Ожидание локального повтора",
        "done":"Локальный снимок перепроверен","blocked":"Нужно доказательство или разрешение","superseded":"Прежняя версия","invalid_record":"Запись не прошла сверку","invalid_result":"Результат не прошёл сверку","expired_lease":"Аренда истекла"}
 LOCAL={"revalidate_case_projection":"Перепроверить текущую проекцию","review_local_mechanic_context":"Перепроверить локальный контекст механики"}
@@ -53,6 +53,8 @@ def _historical_admission(row,now):
     if kind in ("manual_case","ranked_case","local_refresh"):
         return dict(kind=kind,observed_at=row["observed_at"])
     url=row.get("source_url");rev=row.get("source_revision");target=row.get("target_url")
+    if kind=="official_notice" and isinstance(url,str) and re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",url) and type(rev) is int and 1<=rev<=2**31-1:
+        return dict(kind=kind,source_url=url,source_revision=rev,observed_at=row["observed_at"])
     if kind=="exact_reference" and isinstance(url,str) and re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",url) and type(rev) is int and 1<=rev<=2**31-1 and safe_url(target):
         return dict(kind=kind,source_url=url,source_revision=rev,target_url=target,observed_at=row["observed_at"])
     return None
@@ -151,6 +153,7 @@ def html(view,csrf=None):
             link=trigger.get("source_url")
             if isinstance(link,str) and re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",link):
                 out+='<p><a rel="noreferrer" href="'+e(link)+'">Цитирующее сообщение на момент отбора</a></p>'
+        elif trigger.get("kind")=="official_notice":out+='<p class="muted">Основание постановки: точная формулировка текущего официального поста. Не подтверждение события.</p>'
         elif trigger.get("kind")=="ranked_case":out+='<p class="muted">Основание постановки: текущая редакционная подборка.</p>'
 
         for job in row["jobs"]:

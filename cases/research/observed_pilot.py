@@ -48,18 +48,44 @@ def discover_candidates(app,c,now,excluded,limit=6):
             if row:
                 by.setdefault(key,row);triggers[key]=trigger
     candidates=[r for r in by.values() if (r["event_id"],r["projection_token"]) not in excluded]
-    # Corrections and time-sensitive checks first; then one or two new exact
-    # references from the radar before the general ranked remainder.
+    # Prepare at most two new direct notices from the bounded native-ID
+    # sample, independently re-reading exact revisions. Existing cases are
+    # revalidated by the normal rotating refresh, not rescanned 200 times.
+    notices=[]
+    existing_keys={x[0] for x in excluded if isinstance(x,tuple) and len(x)==2}
+    if hasattr(app,"_model_official_peer"):
+        from editorial_ui.official_notice import read_official_notices
+        try:notice_scan=read_official_notices(app,c,now,include_internal_candidates=True)
+        except (sqlite3.Error,ValueError,TypeError,AttributeError):notice_scan={}
+        for row in notice_scan.get("internal_candidate_pointers",[]):
+            if len(notices)>=2:break
+            key="notice:"+row["url"].rsplit("/",1)[1]
+            if key in existing_keys:continue
+            try:basis=read_current_basis(app,c,key,now)
+            except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):continue
+            if not basis or basis["revision"]!=str(row["revision"]):continue
+            trigger=dict(kind="official_notice",source_url=row["url"],source_revision=row["revision"])
+            try:validate_trigger(basis,trigger)
+            except ValueError:continue
+            notices.append(dict(case_key=key,revision=basis["revision"],projection=basis["projection"],trigger=trigger))
+    # Urgent work leads. Reserve one of >=3 slots for a direct notice when
+    # present; retain at least two slots for previously ranked/cited cases.
+    reserve=int(bool(notices) and limit>=3)
+    ranked_limit=limit-reserve
     urgent=[r for r in candidates if r["priority"] in ("correction_review","deadline_review","followup_review")]
-    order=rank_observed(urgent,limit)
+    order=rank_observed(urgent,ranked_limit)
     used={r["event_id"] for r in order}
-    if len(order)<limit:
-        radar=rank_observed([r for r in candidates if r["event_id"] in triggers and r["event_id"] not in used],min(2,limit-len(order)))
+    if len(order)<ranked_limit:
+        radar=rank_observed([r for r in candidates if r["event_id"] in triggers and r["event_id"] not in used],min(2,ranked_limit-len(order)))
         order+=radar;used.update(r["event_id"] for r in radar)
-    if len(order)<limit:
-        order+=rank_observed([r for r in candidates if r["event_id"] not in used],limit-len(order))
-    return [dict(case_key=r["event_id"],revision=r["revision"],projection=r["projection_token"],
-                 trigger=triggers.get(r["event_id"],{"kind":"ranked_case"})) for r in order]
+    leads=[dict(case_key=r["event_id"],revision=r["revision"],projection=r["projection_token"],
+                trigger=triggers.get(r["event_id"],{"kind":"ranked_case"})) for r in order]
+    leads+=notices[:max(0,limit-len(leads))]
+    if len(leads)<limit:
+        remaining=rank_observed([r for r in candidates if r["event_id"] not in used],limit-len(leads))
+        leads += [dict(case_key=r["event_id"],revision=r["revision"],projection=r["projection_token"],
+                      trigger=triggers.get(r["event_id"],{"kind":"ranked_case"})) for r in remaining]
+    return leads
 
 def read_admission_basis(app,c,lead,now):
     """Repeat the current case AND exact citing-message revision check before admission."""
@@ -67,6 +93,8 @@ def read_admission_basis(app,c,lead,now):
     basis=read_current_basis(app,c,lead["case_key"],now)
     if not basis or (basis["revision"],basis["projection"])!=(lead["revision"],lead["projection"]):return None
     trigger=validate_trigger(basis,lead["trigger"])
+    if trigger["kind"]=="official_notice":
+        return basis if now-86400 < basis["card"]["notice_source"]["source_date"] <= now else None
     if trigger["kind"]!="exact_reference":return basis
     m=re.fullmatch(r"https://t\.me/([A-Za-z][A-Za-z0-9_]{3,31})/([1-9][0-9]{0,9})",trigger["source_url"])
     if not m:return None

@@ -84,7 +84,17 @@ def build_plan(card,deps,readiness=None,context=None):
             add("verify_latest_deadline",90,"needs_proof","first_post_schedule_not_final",rule_refs("C02"))
         add("verify_lot_and_round",85,"needs_proof","exact_object_round_unverified",rule_refs("C01","C04"))
     elif kind.startswith("official"):
-        if kind=="official_update":
+        if kind=="official_notice":
+            refs=rule_refs(card["notice_rule"])
+            if card["notice_rule"]=="G01":
+                for op,priority in (("verify_notice_availability",95),("verify_notice_acquisition",90),("verify_notice_specification",85),("verify_notice_scope",80)):
+                    add(op,priority,"needs_proof","announcement_detail_not_independently_verified",refs)
+            else:
+                add("verify_notice_authority",95,"needs_proof","announcement_detail_not_independently_verified",refs)
+                add("verify_latest_deadline",90,"needs_proof","announcement_detail_not_independently_verified",refs)
+                add("verify_conditions",85,"needs_proof","announcement_detail_not_independently_verified",refs)
+                add("verify_notice_form",80,"needs_proof","announcement_form_not_verified",refs,target=card.get("notice_form",{}).get("url"))
+        elif kind=="official_update":
             add("verify_patch_implementation",95,"needs_proof","patchnote_not_execution",rule_refs("F05") or ref("changes"))
             add("verify_original_article",85,"needs_proof","listing_card_not_independent_article",ref("date","changes"))
         elif rule_refs("F02","F03","F13"):

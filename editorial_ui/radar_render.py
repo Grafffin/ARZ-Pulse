@@ -152,7 +152,7 @@ def official_notice_html(data):
    out+='<details class="details"><summary>План проверки · '+e(len(row["research_tasks"]))+'</summary><ul class="mutedlist">'
    for task in row["research_tasks"]:out+='<li>'+e(NOTICE_FIELDS[task["field"]])+': '+e("сведения указаны, нужна независимая опора" if task["reason"]=="statement_needs_independent_proof" else "сведения отсутствуют")+'</li>'
    out+='</ul></details>'
-  out+='<p>'+e("Уточнить комплектацию, доступность и способ получения." if row["rule_id"]=="G01" else "Уточнить ответственного, сроки, условия и форму заявки.")+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a></div>'
+  out+='<p>'+e("Уточнить комплектацию, доступность и способ получения." if row["rule_id"]=="G01" else "Уточнить ответственного, сроки, условия и форму заявки.")+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a> <a class="button secondary" href="'+e("/editorial-workspace-v1?"+urlencode(dict(id="notice:"+url.rsplit("/",1)[1],revision=row["revision"],entry="radar")))+'">Открыть расследование</a></div>'
  if not data["rows"]:out+=empty("Точных формулировок не найдено","Неполные, условные и неоднозначные фразы не классифицируются.")
  if data.get("unresolved_count"):
   out+='<h3>Неоднозначные упоминания · '+e(data["unresolved_count"])+'</h3><p class="muted">Слова совпали, но структура или смысл не установлены. Это только указатели для проверки.</p>'

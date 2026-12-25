@@ -7,7 +7,7 @@ from cases.brief.observed_context import read_observed_context
 from radar_v1.rules.observed_readiness import (read_complaint_readiness,read_auction_readiness,
     read_official_update_readiness,read_official_readiness)
 from .observed_plan import build_plan
-KEY=re.compile(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|story:[a-f0-9]{32})")
+KEY=re.compile(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|story:[a-f0-9]{32}|notice:[1-9][0-9]{0,9})")
 def valid_key(key):return isinstance(key,str) and KEY.fullmatch(key) is not None
 def valid_revision(key,rev):
     return valid_key(key) and isinstance(rev,str) and bool(re.fullmatch(r"[a-f0-9]{64}" if key.startswith("story:") else r"[1-9][0-9]{0,9}",rev))
@@ -30,7 +30,12 @@ def verify_basis(basis):
 def read_current_basis(app,c,key,now):
     _require_snapshot(c,now)
     if not valid_key(key):raise ValueError("case_key")
-    if key.startswith("story:"):
+    if key.startswith("notice:"):
+        from cases.brief.official_notice import read_notice_card,notice_readiness
+        card=read_notice_card(app,c,key,None,now)
+        if not card:return None
+        deps=observed_dependency_map(card);ready=notice_readiness(card);ctx=None
+    elif key.startswith("story:"):
         sid=key[6:];packet=app.editorial_story_packet(c,sid,now)
         if not packet:return None
         rev=packet["review_token"];card=read_story_card(app,c,sid,rev,now)

@@ -15,7 +15,8 @@ OPERATIONS=frozenset(("review_conflict","review_reply_change","obtain_original",
     "verify_authority","check_rule_version","review_local_mechanic_context","check_local_mechanic_context",
     "verify_case_local_game_scope","verify_auction_result","verify_transfer","verify_auction_stage",
     "verify_latest_deadline","verify_lot_and_round","verify_patch_implementation","verify_original_article",
-    "verify_effective_execution","verify_conditions","review_video_pointer"))
+    "verify_effective_execution","verify_conditions","review_video_pointer","verify_notice_availability","verify_notice_acquisition",
+    "verify_notice_specification","verify_notice_scope","verify_notice_authority","verify_notice_form"))
 REVALIDATE="revalidate_case_projection"
 EXECUTABLE=frozenset((REVALIDATE,"review_local_mechanic_context"))
 STATES=("queued","running","retry","done","blocked","superseded")
@@ -72,6 +73,12 @@ def validate_trigger(basis,trigger):
     x=trigger if trigger is not None else {"kind":"manual_case"}
     if not isinstance(x,dict):raise ValueError("trigger_shape")
     if x.get("kind") in ("manual_case","ranked_case","local_refresh") and set(x)=={"kind"}:return x
+    if x.get("kind")=="official_notice":
+        source=basis["card"].get("notice_source")
+        if (set(x)!={"kind","source_url","source_revision"} or basis["card"].get("kind")!="official_notice" or not source
+                or x["source_url"]!=source["url"] or type(x["source_revision"]) is not int or x["source_revision"]!=source["revision"]):
+            raise ValueError("notice_trigger_scope")
+        return x
     if set(x)!={"kind","source_url","source_revision","target_url","target_revision"} or x["kind"]!="exact_reference":raise ValueError("trigger_kind")
     source=x["source_url"];target=x["target_url"]
     if not isinstance(source,str) or not re.fullmatch(r"https://t\.me/[A-Za-z][A-Za-z0-9_]{3,31}/[1-9][0-9]{0,9}",source) or type(x["source_revision"]) is not int or not 1<=x["source_revision"]<=2**31-1 or str(x["target_revision"])!=basis["revision"]:raise ValueError("trigger_source")

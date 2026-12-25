@@ -7382,7 +7382,7 @@ class Panel(BaseHTTPRequestHandler):
     from types import SimpleNamespace
     from cases.research.observed_basis import read_current_basis,valid_revision
     from cases.research.observed_queue import ObservedQueue
-    adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,editorial_observed_tg_handles=editorial_observed_tg_handles,editorial_tg_public_peer=editorial_tg_public_peer,editorial_tg_url=editorial_tg_url,editorial_forum_references=editorial_forum_references,official_direct_reference=official_direct_reference,editorial_current_for_relation=editorial_current_for_relation,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references,forum_official_mechanic_context=forum_official_mechanic_context)
+    adapter=SimpleNamespace(editorial_newsdesk_read=editorial_newsdesk_read,editorial_observed_tg_handles=editorial_observed_tg_handles,editorial_tg_public_peer=editorial_tg_public_peer,editorial_tg_url=editorial_tg_url,editorial_forum_references=editorial_forum_references,official_direct_reference=official_direct_reference,editorial_current_for_relation=editorial_current_for_relation,EXT_FORUM_CONFIG=EXT_FORUM_CONFIG,forum_case_timeline=forum_case_timeline,editorial_packet_date=editorial_packet_date,editorial_draft_fact_text=editorial_draft_fact_text,FORUM_SUBSTANTIVE_ADMIN=FORUM_SUBSTANTIVE_ADMIN,editorial_story_packet=editorial_story_packet,auction_editorial_packet=auction_editorial_packet,official_help_packet=official_help_packet,editorial_source_draft=editorial_source_draft,editorial_video_exact_references=editorial_video_exact_references,forum_official_mechanic_context=forum_official_mechanic_context,_model_official_peer=_model_official_peer)
     def read_case(key,now):
      with closing(workspace_read_db()) as c:
       workspace_read_yt_attach(c)
@@ -7690,7 +7690,7 @@ class Panel(BaseHTTPRequestHandler):
     p={k:v[0] for k,v in q.items()};fmt=p.pop('format','html')
     if fmt not in ('html','json') or p.get('section','desk') not in ('desk','checks','sources','analytics','radar','selection','investigations') or len(p.get('q',''))>100 or p.get('kind','all') not in ('all','complaint','auction','official_story','official_update','secondary_change') or p.get('lane','all') not in ('all','primary','research') or ('id' in p)!=('revision' in p) or p.get('entry','') not in ('','radar') or (p.get('entry')=='radar' and ('id' not in p or p.get('section','desk')!='desk')):raise ValueError('workspace options')
     if p.get('section') in ('selection','investigations') and set(p)-{'section'}:raise ValueError('local view options')
-    if 'id' in p and not ((re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})',p['id']) and re.fullmatch(r'[1-9][0-9]{0,9}',p['revision'])) or (re.fullmatch(r'story:[a-f0-9]{32}',p['id']) and re.fullmatch(r'[a-f0-9]{64}',p['revision']))):raise ValueError('workspace selection')
+    if 'id' in p and not ((re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|notice:[1-9][0-9]{0,9})',p['id']) and re.fullmatch(r'[1-9][0-9]{0,9}',p['revision'])) or (re.fullmatch(r'story:[a-f0-9]{32}',p['id']) and re.fullmatch(r'[a-f0-9]{64}',p['revision']))):raise ValueError('workspace selection')
     from contextlib import closing
     from types import SimpleNamespace
     from editorial_ui.read import read_workspace
@@ -7715,7 +7715,7 @@ class Panel(BaseHTTPRequestHandler):
       from editorial_ui.investigations import queue_action as observed_queue_action
       queue_action=observed_queue_action(observed_queue_path,view,CSRF,now)
      review=None
-     if fmt=='html' and view['card'] and view['dependencies']:
+     if fmt=='html' and view['card'] and view['dependencies'] and view['card'].get('kind')!='official_notice':
       rcard=view['card']
       case_key=rcard['event_id'] if rcard.get('schema')=='complaint_research_dto.v1' else ('story:'+rcard['key'] if rcard.get('kind')=='official_story' else rcard['key'])
       review_rows=[];rp=DATA/'workspace-review-fixture.db'

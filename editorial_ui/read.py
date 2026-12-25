@@ -63,6 +63,12 @@ def read_workspace(app,c,params,now):
             if packet and packet.get("review_token")==rev and packet.get("current_refs"):
                 from urllib.parse import urlencode
                 selected=dict(kind="official_story",title=packet["title"],href="/editorial-story?"+urlencode(dict(id=sid)))
+        if selected is None and params.get("entry")=="radar" and re.fullmatch(r"notice:[1-9][0-9]{0,9}",id) and re.fullmatch(r"[1-9][0-9]{0,9}",rev):
+            from cases.brief.official_notice import read_notice_card,notice_readiness
+            card=read_notice_card(app,c,id,int(rev),now)
+            if card:
+                deps=observed_dependency_map(card);readiness=notice_readiness(card)
+                presentation=dict(headline=("Новый автомобиль · " if card["notice_rule"]=="G01" else "Локальная акция · ")+card["notice_label"],legacy_href=None)
         if selected:
             kind=selected.get("kind")
             if kind=="complaint":

@@ -61,7 +61,7 @@ def _field(rule, line, servers):
                 offset=dt.timedelta(minutes=(hours*60+minutes)*(1 if m[3]=="+" else -1))
                 stamp=int(dt.datetime.fromisoformat(m[1]+"T"+m[2]).replace(tzinfo=dt.timezone(offset)).timestamp())
             except ValueError:return None
-            if 946684800 <= stamp <= 4102444800:
+            if 946684800 <= stamp < 4102444800:
                 return "deadline", {"utc":stamp,"offset_minutes":int(offset.total_seconds()/60)}
     return None
 
@@ -114,31 +114,37 @@ def unresolved_topics(body, server_pattern):
     return tags
 
 
-def read_official_notices(app, c, now, *, limit=MAX_SCAN):
-    if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0] != 1:
-        raise ValueError("read_only_snapshot")
-    if type(now) is not int or not WINDOW < now <= 4102444800 or type(limit) is not int or not 1 <= limit <= MAX_SCAN:
-        raise ValueError("bounded_official_notice")
-    result = dict(schema="official_notice_preview.v1", as_of=now, window_seconds=WINDOW,
-                  available=False, reason="official_source_unavailable",
-                  rows=[], unresolved=[], unresolved_count=None, examined=0, matched=None, scan_limited=False,
-                  sample_complete=False, diagnostics={}, publication_ready=False,
-                  production_enabled=False, main_stream_writes=0)
+def current_source(app,c,now):
     # Require observed proof, no legacy primary fallback. Both existing source
     # gates must agree. Also verify the proof against this snapshot's clock.
     peer = app._model_official_peer(c)
     if type(peer) is not int or app.editorial_tg_public_peer(c, HANDLE) != peer:
-        return result
+        return None,None,"official_source_unavailable"
     proof = c.execute("SELECT peer,proof,observed FROM official_tg_identity WHERE handle=?", (HANDLE,)).fetchone()
     if not proof or proof[0] != peer or proof[1] not in ("primary", "active_alias") or type(proof[2]) is not int or not 0 <= now-proof[2] <= 900:
-        return result
+        return None,None,"official_source_unavailable"
     # On a current catalog alias collision, fail closed. No alternate handle
     # is inferred. Limit before filtering: query uses the existing (chat,id)
     # primary key, cannot sort the entire retained message table.
     from .radar_intake import public_peer_selection
     peers, capped, _ = public_peer_selection(app, c)
     if capped or peers.get(peer) != HANDLE:
-        result["reason"] = "official_source_selection_ambiguous_or_capped"
+        return None,None,"official_source_selection_ambiguous_or_capped"
+    return peer,proof[1],None
+
+def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candidates=False):
+    if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0] != 1:
+        raise ValueError("read_only_snapshot")
+    if type(now) is not int or not WINDOW < now <= 4102444800 or type(limit) is not int or not 1 <= limit <= MAX_SCAN or type(include_internal_candidates) is not bool:
+        raise ValueError("bounded_official_notice")
+    result = dict(schema="official_notice_preview.v1", as_of=now, window_seconds=WINDOW,
+                  available=False, reason="official_source_unavailable",
+                  rows=[], unresolved=[], unresolved_count=None, examined=0, matched=None, scan_limited=False,
+                  sample_complete=False, diagnostics={}, publication_ready=False,
+                  production_enabled=False, main_stream_writes=0)
+    peer,proof_kind,reason=current_source(app,c,now)
+    if reason:
+        result["reason"]=reason
         return result
     servers = {row["server"] for row in app.EXT_FORUM_CONFIG.values()
                if isinstance(row, dict) and isinstance(row.get("server"), str)}
@@ -186,7 +192,7 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN):
         matched_rules[match["rule_id"]]+=1
         missing_fields.update(match["rule_id"]+":"+field for field in match["missing"])
         result["rows"].append(dict(match, url=url, source_date=ts, revision=rev,
-                                  edit_date=edit or None, source_proof=proof[1]))
+                                  edit_date=edit or None, source_proof=proof_kind))
     result["rows"].sort(key=lambda row:(-row["source_date"],row["url"]))
     result["matched"] = len(result["rows"])
     result["eligible_current_texts"]=eligible_texts
@@ -195,6 +201,10 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN):
     result["diagnostics"] = dict(sorted(counts.items()))
     result["unresolved"].sort(key=lambda row:(-row["source_date"],row["url"]))
     result["unresolved_count"]=len(result["unresolved"])
+    if include_internal_candidates:
+        # Only native pointers, not the public display subset and not raw
+        # bodies. The admission worker independently re-reads exact revision.
+        result["internal_candidate_pointers"]=[dict(url=x["url"],revision=x["revision"]) for x in result["rows"]]
     result["display_limited"] = len(result["rows"]) > 20 or len(result["unresolved"]) > 20
     result["unresolved"]=result["unresolved"][:20]
     result["rows"] = result["rows"][:20]

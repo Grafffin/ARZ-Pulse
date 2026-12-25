@@ -1,8 +1,8 @@
 {
   "schema": "local_release_preflight.v1",
-  "reviewed_at": 1798164396,
-  "candidate_archive_sha256": "002e7fd22db0a47848fdafe93b5264ebd8db507eba1e00956124705c9882b649",
-  "candidate_manifest_sha256": "75909020e18efa018d2eaf7e626f497b0e750f6e85e25943d1567004d5a52f81",
+  "reviewed_at": 1798164796,
+  "candidate_archive_sha256": "3966c80f74aaf6830306e9f5fa2bafa8da30d016b8af88795b9883a16e77e3c1",
+  "candidate_manifest_sha256": "c91fabe779bce9d49da206aa7ffb48f51d146457dc55aad88257a6d1a9eaeafb",
   "input_mode": "no_live_input",
   "technical_state": "incomplete",
   "gates": {

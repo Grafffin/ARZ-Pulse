@@ -6,7 +6,7 @@ from .draft_render import draft_html
 from .case_public_reference_render import html as case_reference_html
 from .observed_research_render import context_html as actual_context_html,plan_html
 
-LABEL={"complaint":"Жалоба","auction":"Аукцион","official_story":"Событие","official_update":"Обновление","secondary_change":"Рынок"}
+LABEL={"complaint":"Жалоба","auction":"Аукцион","official_story":"Событие","official_update":"Обновление","secondary_change":"Рынок","official_notice":"Официальный анонс"}
 REASONS={"dated_direct_evidence_review_authority":"Есть ответ — сверить полномочия","complaint_review_required":"Свидетельства расходятся","closed_case_with_substantive_statement":"Есть содержательный ответ","literal_statement_no_authority":"Позиция источника, не решение","auction_direct_fields_observed":"Проверить авторство итогов","official_card_effective_date":"Указана дата доступности"}
 MISSING={"authority_at_decision_date":"Полномочия автора на дату","game_character_identity":"Подтверждённый игровой ID","rule_version_at_event":"Редакция правила","appeal_link":"Прямая апелляция","asset_or_list_context":"Данные игрового контекста","original_observation":"Исходное сообщение","current_reply_observation":"Выбранный ответ","current_reply_typed_statement":"Решение в ответе"}
 ACTIONS={"verify_authority":"Сверить полномочия автора","resolve_conflict":"Сопоставить противоречивые источники","obtain_original":"Проверить исходное сообщение","obtain_reply":"Проверить текущий ответ","extract_current_reply":"Уточнить формулировку ответа"}
@@ -249,6 +249,7 @@ def readiness_html(view,card=None):
     return out+'</section>'
 
 
+MISSING.update({"notice_g01_independent_proof_missing":"Нужна независимая сверка сведений об автомобиле","notice_i01_independent_proof_missing":"Нужна независимая сверка условий акции","notice_missing_specification":"Не указана комплектация","notice_missing_availability":"Не указана доступность","notice_missing_acquisition":"Не указан способ получения","notice_missing_scope":"Не указан сервер","notice_missing_responsible_authority":"Не указан ответственный","notice_missing_deadline":"Не указан срок","notice_missing_eligibility":"Не указаны условия","notice_missing_application_form":"Не указана форма заявки"})
 def observed_detail(card,params,readiness=None,presentation=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,review=None,queue_action=None,case_public_references=None):
     presentation=presentation or {}
     back=href(params,id=None,revision=None,entry=None)

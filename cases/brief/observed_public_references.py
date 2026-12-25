@@ -23,6 +23,9 @@ def _fresh(app,c,card,deps,now):
     key,rev=card["key"],card["revision"]
     if card["kind"]=="official_story":
         fresh=read_story_card(app,c,key,rev,now);key="story:"+key
+    elif card["kind"]=="official_notice":
+        from .official_notice import read_notice_card
+        fresh=read_notice_card(app,c,key,rev,now)
     else:fresh=read_event_card(app,c,key,rev,now)
     return key,rev,bool(fresh and observed_dependency_map(fresh)==deps)
 

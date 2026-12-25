@@ -121,7 +121,7 @@ class ObservedSelection(unittest.TestCase):
   try:
    with patch.dict(os.environ,{"ARZPULSE_EDITORIAL_WORKSPACE":""}):get(code=401,authenticated=False);get(code=404)
    with patch.dict(os.environ,{"ARZPULSE_EDITORIAL_WORKSPACE":"local-db-fixture-v1"}):
-    result=json.loads(get("&format=json"));r=result["selection"];self.assertEqual(r,self.read());self.assertIsNone(result["primary_count"]);self.assertIsNone(result["research_count"])
+    result=json.loads(get("&format=json"));r=result["selection"];self.assertEqual({k:v for k,v in r.items() if k!="official_notice_shelf"},self.read());self.assertFalse(r["official_notice_shelf"]["available"]);self.assertIsNone(result["primary_count"]);self.assertIsNone(result["research_count"])
     h=get();self.assertIn("Параллельная подборка",h);self.assertIn("Резонанс неизвестен",h);self.assertIn("Открыть дело и план проверки",h)
     self.assertNotIn("PRIVATE_FIXTURE",h);get("&lane=research",400)
   finally:server.shutdown();server.server_close();t.join()

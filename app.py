@@ -7690,7 +7690,7 @@ class Panel(BaseHTTPRequestHandler):
     p={k:v[0] for k,v in q.items()};fmt=p.pop('format','html')
     if fmt not in ('html','json') or p.get('section','desk') not in ('desk','checks','sources','analytics','radar','selection','investigations') or len(p.get('q',''))>100 or p.get('kind','all') not in ('all','complaint','auction','official_story','official_update','secondary_change') or p.get('lane','all') not in ('all','primary','research') or ('id' in p)!=('revision' in p) or p.get('entry','') not in ('','radar') or (p.get('entry')=='radar' and ('id' not in p or p.get('section','desk')!='desk')):raise ValueError('workspace options')
     if p.get('section') in ('selection','investigations') and set(p)-{'section'}:raise ValueError('local view options')
-    if 'id' in p and not ((re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|notice:[1-9][0-9]{0,9})',p['id']) and re.fullmatch(r'[1-9][0-9]{0,9}',p['revision'])) or (re.fullmatch(r'story:[a-f0-9]{32}',p['id']) and re.fullmatch(r'[a-f0-9]{64}',p['revision']))):raise ValueError('workspace selection')
+    if 'id' in p and not ((re.fullmatch(r'(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|notice:[a-f0-9]{32}:[1-9][0-9]{0,9})',p['id']) and re.fullmatch(r'[1-9][0-9]{0,9}',p['revision'])) or (re.fullmatch(r'story:[a-f0-9]{32}',p['id']) and re.fullmatch(r'[a-f0-9]{64}',p['revision']))):raise ValueError('workspace selection')
     from contextlib import closing
     from types import SimpleNamespace
     from editorial_ui.read import read_workspace

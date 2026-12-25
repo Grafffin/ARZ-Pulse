@@ -1,0 +1,55 @@
+"""Bounded editorial research shelf, deliberately outside ranked N/C/H top."""
+import sqlite3
+from cases.brief.official_notice import read_notice_card
+from cases.brief.observed_drafts import observed_dependency_map
+from .official_notice import read_official_notices
+
+
+def read_notice_shelf(app,c,now,intake):
+    if not c.in_transaction or c.execute("PRAGMA query_only").fetchone()[0]!=1:
+        raise ValueError("read_only_snapshot")
+    scan=read_official_notices(app,c,now,include_internal_candidates=True)
+    result=dict(schema="official_notice_shelf.v1",available=scan["available"],
+                reason=scan["reason"],rows=[],eligible_local_candidates=None,
+                scan_limited=scan["scan_limited"],display_limited=False,displayed_current_cases=None,sample_complete=False,
+                ranked_score_applied=False,publication_ready=False)
+    if not scan["available"]:return result
+    pointers={}
+    refs=intake.get("notice_reference_activity",{})
+    if not intake.get("source_selection_cap"):
+        for r in refs.get("representatives",[]):
+            pointers.setdefault((r["case_key"],r["case_revision"]),dict(reasons=["exact_recent_pointer"],candidate_date=r["source_date"],url=r["target_url"]))
+    for r in scan.get("internal_candidate_pointers",[]):
+        k=(r["case_key"],r["revision"])
+        if k in pointers:pointers[k]["reasons"].append("direct_recent_statement")
+        else:pointers[k]=dict(reasons=["direct_recent_statement"],candidate_date=None,url=r["url"])
+    result["eligible_local_candidates"]=len(pointers)
+    result["scan_limited"]=bool(scan["scan_limited"] or refs.get("scan_limited"))
+    result["display_limited"]=len(pointers)>8
+    # Balance the shelf so a burst of old citations does not hide every
+    # newly announced item. One current version appears once, even if it
+    # has both admission reasons. No score or significance is inferred.
+    cited=[k for k,m in pointers.items() if "exact_recent_pointer" in m["reasons"]]
+    direct=[k for k,m in pointers.items() if "direct_recent_statement" in m["reasons"]]
+    selected=list(dict.fromkeys(cited[:4]+[k for k in direct if k not in cited[:4]][:4]))
+    for k in pointers:
+        if len(selected)>=8:break
+        if k not in selected:selected.append(k)
+    rejected=0
+    for key,rev in selected:
+        meta=pointers[key,rev]
+        try:
+            card=read_notice_card(app,c,key,rev,now)
+            if not card or card["notice_source"]["url"]!=meta["url"]:rejected+=1;continue
+            observed_dependency_map(card)
+        except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):rejected+=1;continue
+        row=dict(case_key=key,revision=rev,source_url=meta["url"],label=card["notice_label"],
+                 rule=card["notice_rule"],source_date=card["notice_source"]["source_date"],
+                 scope_label=card["server_source_labels"][0] if card["server_source_labels"] else None,
+                 reported_detail_count=len(card["notice_fields"]),
+                 missing_field_count=sum(x.startswith("notice_missing_") for x in card["missing"]),
+                 reasons=meta["reasons"],verified=False,independent_confirmation=False)
+        result["rows"].append(row)
+    result["displayed_current_cases"]=len(result["rows"])
+    result["revalidation_skipped"]=rejected
+    return result

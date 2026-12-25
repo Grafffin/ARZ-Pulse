@@ -5,11 +5,19 @@ authorship, or independent verification. No source requests or writes.
 """
 import collections
 import datetime as dt
+import hashlib
 import re
 import sqlite3
 from .official_notice_context import FormContext, build_tasks
 
 HANDLE = "arizona_rpcom"
+NOTICE_KEY=re.compile(r"notice:([a-f0-9]{32}):([1-9][0-9]{0,9})")
+def notice_key(peer,mid):
+    if type(peer) is not int or peer>=-1000000000000 or type(mid) is not int or not 1<=mid<=2**31-1:
+        raise ValueError("invalid_notice_native_identity")
+    scope=hashlib.sha256(("official_notice_peer.v1:"+str(peer)).encode()).hexdigest()[:32]
+    return "notice:"+scope+":"+str(mid)
+
 MAX_SCAN = 200
 WINDOW = 86400
 # Restrict to a complete single explicit sentence; no extracting a quote
@@ -191,7 +199,7 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
             continue
         matched_rules[match["rule_id"]]+=1
         missing_fields.update(match["rule_id"]+":"+field for field in match["missing"])
-        result["rows"].append(dict(match, url=url, source_date=ts, revision=rev,
+        result["rows"].append(dict(match, case_key=notice_key(peer,mid), url=url, source_date=ts, revision=rev,
                                   edit_date=edit or None, source_proof=proof_kind))
     result["rows"].sort(key=lambda row:(-row["source_date"],row["url"]))
     result["matched"] = len(result["rows"])
@@ -204,8 +212,13 @@ def read_official_notices(app, c, now, *, limit=MAX_SCAN, include_internal_candi
     if include_internal_candidates:
         # Only native pointers, not the public display subset and not raw
         # bodies. The admission worker independently re-reads exact revision.
-        result["internal_candidate_pointers"]=[dict(url=x["url"],revision=x["revision"]) for x in result["rows"]]
+        result["internal_candidate_pointers"]=[dict(case_key=x["case_key"],url=x["url"],revision=x["revision"]) for x in result["rows"]]
     result["display_limited"] = len(result["rows"]) > 20 or len(result["unresolved"]) > 20
+    if include_internal_candidates:
+        # Discovery/shelf need only exact keys and counts. Defer expensive
+        # form and case projection to the few actually selected IDs.
+        result.update(rows=[],unresolved=[],context_limited=False,internal_only=True)
+        return result
     result["unresolved"]=result["unresolved"][:20]
     result["rows"] = result["rows"][:20]
     # Only the displayed bounded set, not every candidate, gets exact local

@@ -1,5 +1,6 @@
 """Private, read-only view of the bounded P50/P51 parallel selection."""
 from urllib.parse import urlencode
+import re
 from .tokens import e,badge,empty
 LABEL={"complaint":"Жалоба","auction":"Аукцион","official_update":"Обновление","official_story":"Событие"}
 WHY={"correction_review":"Новая сопоставимая формулировка выбранного ответа — перепроверить вывод",
@@ -22,6 +23,22 @@ REASONS={"actual_consequences_not_verified":"Последствия не уст�
 def _current_link(row):
     return "/editorial-workspace-v1?"+urlencode(dict(id=row["event_id"],revision=row["revision"],entry="radar"))
 
+def _notice_shelf(view):
+    if not view or view.get("schema")!="official_notice_shelf.v1":return ""
+    out='<section class="card"><div class="row"><h2>Официальные анонсы · отдельная подборка</h2>'+badge("research_only")+'</div><p class="muted">Свежие конкретные анонсы и снова обсуждаемые по точной ссылке. Без оценок резонанса и значимости до проверки доказательств.</p>'
+    if not view["available"]:return out+empty("Источник недоступен","Число актуальных анонсов неизвестно.")+'</section>'
+    out+='<p>Выбрано '+e(view["displayed_current_cases"])+' из '+e(view["eligible_local_candidates"])+' локальных указателей.</p>'
+    if view["scan_limited"] or view["display_limited"]:out+='<p class="muted">Ограниченная выборка, не полный охват.</p>'
+    for row in view["rows"]:
+        key=row["case_key"]
+        if not re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",key) or type(row["revision"]) is not int or row["revision"]<1:continue
+        title=("Новый автомобиль" if row["rule"]=="G01" else "Локальная акция")+" · "+row["label"]
+        why=["Новая точная ссылка на сохранённое объявление" if k=="exact_recent_pointer" else "Свежая явная формулировка объявления" for k in row["reasons"]]
+        href="/editorial-workspace-v1?"+urlencode(dict(id=key,revision=row["revision"],entry="radar"))
+        out+='<div class="fact"><div class="row"><strong>'+e(title)+'</strong><small>Проверить</small></div><p>'+e("; ".join(why))+'</p><p class="muted">'+e("Указан сервер: "+row["scope_label"] if row["scope_label"] else "Сервер не указан")+' · Сведений указано: '+e(row["reported_detail_count"])+' · Не указано: '+e(row["missing_field_count"])+'. Всё требует независимой сверки.</p><a class="button secondary" href="'+e(href)+'">Открыть расследование</a></div>'
+    if not view["rows"]:out+=empty("Нет точных текущих анонсов в выборке","Неполные формулировки остаются в радаре.")
+    return out+'</section>'
+
 def selection_html(view):
     if not view or view.get("schema")!="observed_selection_snapshot.v1":
         return empty("Подборка недоступна","Нет текущего локального снимка.")
@@ -43,5 +60,6 @@ def selection_html(view):
             out+='<li>'+e(FEATURES[key])+' · '+e(data["points"] if data["points"] is not None else "не оценено")+' — '+e(REASONS[data["reason"]])+'</li>'
         out+='</ul><p class="muted">Тезисы с текущими ссылками: '+e(row["typed_statement_count"])+'. Полномочия, субъект, применимость во времени и независимость не доказаны.</p></details>'
         out+='<div class="row"><a class="button secondary" href="'+e(_current_link(row))+'">Открыть дело и план проверки</a><small>Не для публикации</small></div></section>'
+    out+=_notice_shelf(view.get("official_notice_shelf"))
     out+='<section class="card"><h2>Сопоставление списков</h2><p>Прежняя лента: '+e(view["legacy_visible_all"])+' · Новая подборка: '+e(len(view["top"]))+' · В новой, но не в прежнем ограниченном списке: '+e(len(view["new_only_top"]))+'</p><p class="muted">Разница состава не является оценкой точности. Прежний порядок сохранён доступным.</p><a class="button secondary" href="/editorial-workspace-v1">Обычная лента</a></section>'
     return out

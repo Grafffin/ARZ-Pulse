@@ -7,7 +7,7 @@ from cases.brief.observed_context import read_observed_context
 from radar_v1.rules.observed_readiness import (read_complaint_readiness,read_auction_readiness,
     read_official_update_readiness,read_official_readiness)
 from .observed_plan import build_plan
-KEY=re.compile(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|story:[a-f0-9]{32}|notice:[1-9][0-9]{0,9})")
+KEY=re.compile(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|story:[a-f0-9]{32}|notice:[a-f0-9]{32}:[1-9][0-9]{0,9})")
 def valid_key(key):return isinstance(key,str) and KEY.fullmatch(key) is not None
 def valid_revision(key,rev):
     return valid_key(key) and isinstance(rev,str) and bool(re.fullmatch(r"[a-f0-9]{64}" if key.startswith("story:") else r"[1-9][0-9]{0,9}",rev))

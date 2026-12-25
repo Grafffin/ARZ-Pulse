@@ -11,7 +11,14 @@ def read_workspace(app,c,params,now):
         return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=None,forum_worklist=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None)
     if params.get("section")=="selection":
         from quality.observed_ranking import read_observed_ranking
-        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=None,forum_worklist=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,selection=read_observed_ranking(app,c,now))
+        from .radar_intake import read_radar_intake
+        from .official_notice_shelf import read_notice_shelf
+        intake=read_radar_intake(app,c,now)
+        selection=read_observed_ranking(app,c,now,intake=intake)
+        try:selection["official_notice_shelf"]=read_notice_shelf(app,c,now,intake)
+        except (sqlite3.Error,ValueError,TypeError,AttributeError):
+            selection["official_notice_shelf"]={"schema":"official_notice_shelf.v1","available":False,"reason":"local_read_unavailable","rows":[],"publication_ready":False}
+        return dict(desk={"primary":[],"research":[]},card=None,dependencies=None,readiness=None,presentation=None,sources=[],diagnostics=None,intake=None,forum_worklist=None,draft=None,draft_error=None,observed_context=None,research_plan=None,plan_error=None,selection=selection)
     if params.get("section")=="radar":
         # Separate bounded read path: do not rebuild editorial/official views
         # or scan queue/storage on every early radar refresh.
@@ -63,7 +70,7 @@ def read_workspace(app,c,params,now):
             if packet and packet.get("review_token")==rev and packet.get("current_refs"):
                 from urllib.parse import urlencode
                 selected=dict(kind="official_story",title=packet["title"],href="/editorial-story?"+urlencode(dict(id=sid)))
-        if selected is None and params.get("entry")=="radar" and re.fullmatch(r"notice:[1-9][0-9]{0,9}",id) and re.fullmatch(r"[1-9][0-9]{0,9}",rev):
+        if selected is None and params.get("entry")=="radar" and re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",id) and re.fullmatch(r"[1-9][0-9]{0,9}",rev):
             from cases.brief.official_notice import read_notice_card,notice_readiness
             card=read_notice_card(app,c,id,int(rev),now)
             if card:

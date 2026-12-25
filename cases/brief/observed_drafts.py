@@ -53,7 +53,7 @@ def _valid_fact(f,kind,key):
         m=HELP.fullmatch(url)
         return bool(m and key=="official:"+m[1] and f.get("date_kind")=="explicit_effective_date" and _date(f["source_date"]))
     if kind=="official_notice":
-        return bool(TG.fullmatch(url) and key=="notice:"+url.rsplit("/",1)[1] and f.get("date_kind")=="source_post_date")
+        return bool(TG.fullmatch(url) and key.startswith("notice:") and key.rsplit(":",1)[1]==url.rsplit("/",1)[1] and f.get("date_kind")=="source_post_date")
     return bool(TG.fullmatch(url) and f.get("date_kind")=="source_post_date")
 
 def observed_dependency_map(card):
@@ -87,9 +87,9 @@ def observed_dependency_map(card):
         source=card.get("notice_source")
         label=card.get("notice_label");rule=card.get("notice_rule");scope=card.get("server_source_labels")
         from editorial_ui.official_notice import LABEL,BAD_LABEL
-        if not isinstance(source,dict) or set(source)!={"url","revision","source_token","source_date","edit_date","statement_only"} or source["statement_only"] is not True or type(source["revision"]) is not int or source["revision"]!=rev or not 1<=rev<=2**31-1 or len(sources)!=1 or source["source_token"] not in sources or source["url"]!="https://t.me/arizona_rpcom/"+key.removeprefix("notice:"):
+        if not isinstance(source,dict) or set(source)!={"url","native_scope","revision","source_token","source_date","edit_date","statement_only"} or source["statement_only"] is not True or type(source["revision"]) is not int or source["revision"]!=rev or not 1<=rev<=2**31-1 or len(sources)!=1 or source["source_token"] not in sources or source["url"]!="https://t.me/arizona_rpcom/"+key.rsplit(":",1)[1]:
             raise ValueError("invalid_notice_source")
-        if not re.fullmatch(r"notice:[1-9][0-9]{0,9}",key) or int(key[7:])>2**31-1 or rule not in ("G01","I01"):raise ValueError("invalid_notice_key")
+        if not re.fullmatch(r"notice:[a-f0-9]{32}:[1-9][0-9]{0,9}",key) or int(key.rsplit(":",1)[1])>2**31-1 or source["native_scope"]!=key.split(":")[1] or rule not in ("G01","I01"):raise ValueError("invalid_notice_key")
         stamp=source["source_date"];edit=source["edit_date"]
         if type(stamp) is not int or not 1<=stamp<=4102444800 or edit is not None and (type(edit) is not int or not stamp<=edit<=4102444800) or rev>1 and edit is None:
             raise ValueError("invalid_notice_time")

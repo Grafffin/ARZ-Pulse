@@ -8,10 +8,10 @@ import hashlib
 import re
 import sqlite3
 from .observed import _require_snapshot,_fact,_card,_digest
-from editorial_ui.official_notice import current_source,parse_notice,HANDLE
+from editorial_ui.official_notice import current_source,parse_notice,HANDLE,NOTICE_KEY,notice_key
 from editorial_ui.official_notice_context import FormContext
 from radar_v1.rules.observed_readiness import _rule,_base
-KEY=re.compile(r"notice:([1-9][0-9]{0,9})")
+KEY=NOTICE_KEY
 RETENTION=3*86400
 FIELD_NAMES={"specification":"комплектация","availability":"доступность","acquisition":"способ получения",
              "scope":"сервер","responsible_authority":"ответственный","deadline":"дедлайн",
@@ -30,8 +30,9 @@ def _read_notice_observation(app,c,key,revision,now,peer):
     """Internal exact lookup after current_source on the same held snapshot."""
     _require_snapshot(c,now)
     m=KEY.fullmatch(key) if isinstance(key,str) else None
-    if not m or int(m[1])>2**31-1 or revision is not None and (type(revision) is not int or revision<1):return None
-    mid=int(m[1])
+    if not m or int(m[2])>2**31-1 or revision is not None and (type(revision) is not int or revision<1):return None
+    mid=int(m[2])
+    if notice_key(peer,mid)!=key:return None
     row=c.execute("""SELECT m.ts,substr(coalesce(m.text,''),1,16001),l.revision,l.deleted,l.edit_ts
        FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
        WHERE m.chat=? AND m.id=?""",(peer,mid)).fetchone()
@@ -70,7 +71,7 @@ def read_notice_card(app,c,key,revision,now):
     missing=["event_execution_not_verified","notice_"+rule.lower()+"_independent_proof_missing"]+["notice_missing_"+f for f in parsed["missing"]]
     card=_card(key,rev,"official_notice",facts,missing,[],now,[parsed["server"]] if parsed["server"] else [])
     card["notice_rule"]=rule
-    card["notice_source"]={"url":url,"revision":rev,"source_token":token,"source_date":ts,
+    card["notice_source"]={"url":url,"native_scope":key.split(":")[1],"revision":rev,"source_token":token,"source_date":ts,
                            "edit_date":edit or None,"statement_only":True}
     card["notice_label"]=parsed["label"]
     card["notice_fields"]=sorted(parsed["reported_fields"])

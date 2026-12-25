@@ -123,7 +123,7 @@ def historical_summary_matches_record(summary,record):
             if key.startswith("official:"):
                 h=HELP.fullmatch(url);return bool(h and h[1]==scope)
             if key.startswith("notice:"):
-                return bool(TG.fullmatch(url) and url.rsplit("/",1)[1]==scope)
+                return bool(TG.fullmatch(url) and url.rsplit("/",1)[1]==key.rsplit(":",1)[1])
             return bool(HELP.fullmatch(url) or TG.fullmatch(url))
         return _validate_stored_summary(summary,record,set(),thread,target_allowed)
     except (ValueError,TypeError,KeyError,AttributeError):return False

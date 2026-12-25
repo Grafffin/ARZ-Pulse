@@ -4,8 +4,8 @@
   "files": [
     {
       "path": "app.py",
-      "bytes": 732260,
-      "sha256": "b6f900af1a2f15ce760053e99eda7a8a218f7c4013a9be6dd3183108519ed95a"
+      "bytes": 732273,
+      "sha256": "d46f22f38e304609757c8e3e7be0e676cadad2e9c425ddfe970e350fc258ca3f"
     },
     {
       "path": "cases/brief/__init__.py",
@@ -59,8 +59,8 @@
     },
     {
       "path": "cases/brief/observed_drafts.py",
-      "bytes": 23157,
-      "sha256": "ac8d96d0a3c0cdb578d12a5bf4586142d20afdb6a481ae596f820be1f7225d6c"
+      "bytes": 23273,
+      "sha256": "f1d4a4cdac48df180c71c2c95831c40262d1f113b450388b93835af3db3a690a"
     },
     {
       "path": "cases/brief/observed_public_references.py",
@@ -69,8 +69,8 @@
     },
     {
       "path": "cases/brief/official_notice.py",
-      "bytes": 6162,
-      "sha256": "2efa1aa724af1fe3747aba672b5c73d90b7349120614968c520cb8cf23d0c7cc"
+      "bytes": 6233,
+      "sha256": "83bc7986549eca92151f5054fb549e082c368dbf62a88726fe72b48998078aca"
     },
     {
       "path": "cases/brief/render.py",
@@ -179,13 +179,13 @@
     },
     {
       "path": "cases/research/observed_basis.py",
-      "bytes": 3722,
-      "sha256": "c896b240f6a63c7e76b4cd2fdb5e66e8d5c3173435bba1e406a76ea083ccd4c2"
+      "bytes": 3735,
+      "sha256": "07ffdf2189217ac9a08e41ccfafe9232045cec3a10901ef05cf46cff3912c955"
     },
     {
       "path": "cases/research/observed_pilot.py",
-      "bytes": 11703,
-      "sha256": "31bbac42976981960e5e93f9f069f8929cd72a9abc73e39e0704f927c70703ac"
+      "bytes": 11681,
+      "sha256": "9ceef7f2a6ec3fa766c73fb13c336e2ad98fbb994d88cc993057b8d30a4fe2f9"
     },
     {
       "path": "cases/research/observed_plan.py",
@@ -224,8 +224,8 @@
     },
     {
       "path": "cases/research/reference_scan_result.py",
-      "bytes": 12960,
-      "sha256": "6ef98b451036eed408d15cd608588f2d066fbe4b331d44d12114c75d90e0e79b"
+      "bytes": 12975,
+      "sha256": "d4b96d5db16fac8f1f9b7088ebc5d2257077d07c0129cded4de629f64520ed33"
     },
     {
       "path": "contracts/case_v1.schema.json",
@@ -294,8 +294,8 @@
     },
     {
       "path": "editorial_ui/official_notice.py",
-      "bytes": 13818,
-      "sha256": "3b57454d95169b3e255c457034aeb927fc41bdf5f5cbddc584a69ca879d9bf94"
+      "bytes": 14559,
+      "sha256": "45fdae0fc35df122bf38405f98ce5715d7e95074886278c45cf7eb1481ca9174"
     },
     {
       "path": "editorial_ui/official_notice_context.py",
@@ -303,9 +303,14 @@
       "sha256": "1b53f4ae4ed42c50ef22038fcae060411ccd56771ef81c9f4ad79a98ceec7632"
     },
     {
+      "path": "editorial_ui/official_notice_shelf.py",
+      "bytes": 3341,
+      "sha256": "28276aeb85f6470a1746d08b7a2c18a33b2f0d0d56eaf7ac78d6e245e4f9ac28"
+    },
+    {
       "path": "editorial_ui/radar_citations.py",
-      "bytes": 8193,
-      "sha256": "891e6aa60150cbfc411de7e636168cb2fe3aaaa560067d6a0bf8f1b71d2d2bd2"
+      "bytes": 8233,
+      "sha256": "3b9d8ab9a26e6e9643705d9e5967047353558be980e9fd971b6522dde517cc1c"
     },
     {
       "path": "editorial_ui/radar_intake.py",
@@ -324,8 +329,8 @@
     },
     {
       "path": "editorial_ui/radar_render.py",
-      "bytes": 25076,
-      "sha256": "e1e05093a89caa783386c430ab57831c8ce8e27a9e656f610ecb5b362d7628bb"
+      "bytes": 25074,
+      "sha256": "315eeedd87462712c7e521be717b3afc26b3d04a9e4d8019a35f0cec5bcf4f39"
     },
     {
       "path": "editorial_ui/radar_source_health.py",
@@ -344,8 +349,8 @@
     },
     {
       "path": "editorial_ui/read.py",
-      "bytes": 11311,
-      "sha256": "627b74179a4876d03a99a8c0114db71bb7de2563bcdd266e7b054b2a26fad8c2"
+      "bytes": 11847,
+      "sha256": "bc1d27352324bf9d496c3f0546eebddf3107b001c2d62d4edfc5603bf5025d5b"
     },
     {
       "path": "editorial_ui/reference_research_render.py",
@@ -369,8 +374,8 @@
     },
     {
       "path": "editorial_ui/selection_render.py",
-      "bytes": 8516,
-      "sha256": "2d890edbcc5283fa790e229b71e79e77af300ad5c1334089b9f649d07c0b0a8e"
+      "bytes": 11026,
+      "sha256": "423efa81df9e94dd7ab570fd62c7ef224c8c27c1aabbbe64a3b892751b7f6583"
     },
     {
       "path": "editorial_ui/tokens.py",

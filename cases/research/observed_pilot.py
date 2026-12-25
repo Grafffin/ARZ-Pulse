@@ -73,7 +73,7 @@ def discover_candidates(app,c,now,excluded,limit=6):
         except (sqlite3.Error,ValueError,TypeError,AttributeError):notice_scan={}
         for row in notice_scan.get("internal_candidate_pointers",[]):
             if len(notices)>=2:break
-            key="notice:"+row["url"].rsplit("/",1)[1]
+            key=row["case_key"]
             if key in existing_keys or any(n["case_key"]==key for n in notices):continue
             try:basis=read_current_basis(app,c,key,now)
             except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):continue

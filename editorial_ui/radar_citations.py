@@ -56,14 +56,14 @@ class CitationLookup:
   if type(self.now) is int and hasattr(self.app,"_model_official_peer"):
    try:
     from cases.brief.official_notice import _read_notice_observation
-    from editorial_ui.official_notice import current_source
+    from editorial_ui.official_notice import current_source,notice_key
     # The lookup instance lives only inside one query-only snapshot/window.
     # Resolve peer proof once, then exact native IDs; do not rebuild each
     # detail card or look up unrelated forms while scanning citations.
     if self.notice_source is None:self.notice_source=current_source(self.app,self.c,self.now)
     peer,proof,reason=self.notice_source
-    key="notice:"+url.rsplit("/",1)[1]
-    observation=_read_notice_observation(self.app,self.c,key,None,self.now,peer) if not reason else None
+    key=notice_key(peer,int(url.rsplit("/",1)[1])) if not reason else None
+    observation=_read_notice_observation(self.app,self.c,key,None,self.now,peer) if key else None
     if observation and observation["url"]==url:
      data=dict(case_key=key,case_revision=observation["revision"])
    except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):pass

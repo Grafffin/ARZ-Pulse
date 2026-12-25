@@ -26,12 +26,11 @@ def field_value(key,v):
     if key=="eligibility":return "всем игрокам" if v["kind"]=="all_players_stated" else "от "+str(v["level"])+" уровня"
     return VALUES.get(v,v)
 
-def read_notice_card(app,c,key,revision,now):
+def _read_notice_observation(app,c,key,revision,now,peer):
+    """Internal exact lookup after current_source on the same held snapshot."""
     _require_snapshot(c,now)
     m=KEY.fullmatch(key) if isinstance(key,str) else None
     if not m or int(m[1])>2**31-1 or revision is not None and (type(revision) is not int or revision<1):return None
-    peer,proof,reason=current_source(app,c,now)
-    if reason:return None
     mid=int(m[1])
     row=c.execute("""SELECT m.ts,substr(coalesce(m.text,''),1,16001),l.revision,l.deleted,l.edit_ts
        FROM messages m JOIN message_lifecycle l ON l.chat=m.chat AND l.id=m.id
@@ -47,6 +46,17 @@ def read_notice_card(app,c,key,revision,now):
     url=f"https://t.me/{HANDLE}/{mid}"
     if app.editorial_tg_url(url)!=(HANDLE,mid):return None
     token=_digest(["official_notice.v1",peer,mid,ts,rev,edit,hashlib.sha256(body.encode()).hexdigest()])
+    return dict(parsed=parsed,url=url,revision=rev,source_token=token,source_date=ts,edit_date=edit or None)
+
+
+def read_notice_card(app,c,key,revision,now):
+    _require_snapshot(c,now)
+    peer,proof,reason=current_source(app,c,now)
+    if reason:return None
+    observation=_read_notice_observation(app,c,key,revision,now,peer)
+    if not observation:return None
+    parsed=observation["parsed"];url=observation["url"];rev=observation["revision"]
+    token=observation["source_token"];ts=observation["source_date"];edit=observation["edit_date"]
     date=dt.datetime.fromtimestamp(ts,dt.timezone.utc).isoformat()
     rule=parsed["rule_id"]
     text=("В публикации заявлено о добавлении нового автомобиля «"+parsed["label"]+"»." if rule=="G01" else

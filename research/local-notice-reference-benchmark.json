@@ -1,0 +1,20 @@
+{
+  "fixture_channels": 129,
+  "fixture_pointer_messages": 512,
+  "fixture_target_notices": 12,
+  "pointer_messages": 512,
+  "distinct_current_notices": 12,
+  "representatives": 12,
+  "display_rows": 40,
+  "scan_limited": false,
+  "source_proof_gates_per_radar": 1,
+  "leads": 2,
+  "runs": 20,
+  "radar_p50_ms": 12.718,
+  "radar_p95_ms": 14.611,
+  "pilot_discovery_p50_ms": 21.177,
+  "pilot_discovery_p95_ms": 30.981,
+  "production": false,
+  "external_calls": 0,
+  "spend_usd": 0
+}

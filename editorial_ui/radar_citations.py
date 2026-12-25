@@ -7,7 +7,7 @@ THREAD=re.compile(r"[1-9][0-9]{0,19}")
 HELP=re.compile(r"https://chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/([0-9]{6,20})-[A-Za-z0-9_-]+")
 class CitationLookup:
  def __init__(self,app,c,now=None):
-  self.app=app;self.c=c;self.now=now;self.cache={};self.states={};self.post_cache={};self.post_states={};self.truncated=False
+  self.app=app;self.c=c;self.now=now;self.cache={};self.states={};self.post_cache={};self.post_states={};self.notice_cache={};self.notice_source=None;self.truncated=False
  def _current(self,eid):
   if eid in self.cache:return self.cache[eid]
   if len(self.cache)>=80:self.truncated=True;return None
@@ -47,6 +47,28 @@ class CitationLookup:
    except (ValueError,TypeError,KeyError,AttributeError,sqlite3.Error):pass
    self.post_cache[eid]=seen;self.post_states[eid]=state
   return url in self.post_cache[eid]
+ def _current_notice(self,url):
+  if url in self.notice_cache:return self.notice_cache[url]
+  if len(self.notice_cache)>=12:self.truncated=True;return None
+  # The exact native ID resolves only through the current official source
+  # identity and lifecycle. No lookup by title, matching wording or server.
+  data=None
+  if type(self.now) is int and hasattr(self.app,"_model_official_peer"):
+   try:
+    from cases.brief.official_notice import _read_notice_observation
+    from editorial_ui.official_notice import current_source
+    # The lookup instance lives only inside one query-only snapshot/window.
+    # Resolve peer proof once, then exact native IDs; do not rebuild each
+    # detail card or look up unrelated forms while scanning citations.
+    if self.notice_source is None:self.notice_source=current_source(self.app,self.c,self.now)
+    peer,proof,reason=self.notice_source
+    key="notice:"+url.rsplit("/",1)[1]
+    observation=_read_notice_observation(self.app,self.c,key,None,self.now,peer) if not reason else None
+    if observation and observation["url"]==url:
+     data=dict(case_key=key,case_revision=observation["revision"])
+   except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):pass
+  self.notice_cache[url]=data
+  return data
  def extract(self,body):
   if not isinstance(body,str) or len(body)>16000:return []
   results=[]
@@ -67,9 +89,13 @@ class CitationLookup:
     known=data and url in data["urls"]
     results.append(dict(target_url=url,relationship="exact_official_card_reference" if known else "current_case_missing",resolution="exact_current" if known else "article_url_not_in_current_evidence" if data else self.states.get(eid,"lookup_limit"),case_key=eid if known else None,case_revision=data["revision"] if known else None,case_conflict=data["verification"]=="conflict" if known else None,independent_confirmation=False))
    elif provider=="official_tg" and re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",url):
-    # Link only: no assertion that the article or the post body is current.
-    results.append(dict(target_url=url,relationship="official_post_pointer",resolution="official_post_body_unchecked",case_key=None,case_revision=None,independent_confirmation=False))
-  order={"same_known_post":0,"exact_official_card_reference":0,"same_thread_reference":1,"official_post_pointer":2,"current_case_missing":3,"unresolved_post":4}
+    # An exact current notice is an actionable pointer, but never a
+    # confirmation, event merge or identity match. Unsupported posts remain
+    # ordinary source links, not a missing or invented notice case.
+    notice=self._current_notice(url)
+    if notice:results.append(dict(target_url=url,relationship="exact_official_notice_reference",resolution="exact_current_notice",case_conflict=False,independent_confirmation=False,**notice))
+    else:results.append(dict(target_url=url,relationship="official_post_pointer",resolution="official_post_body_unchecked",case_key=None,case_revision=None,independent_confirmation=False))
+  order={"same_known_post":0,"exact_official_card_reference":0,"exact_official_notice_reference":0,"same_thread_reference":1,"official_post_pointer":2,"current_case_missing":3,"unresolved_post":4}
   found={}
   for r in results:
    key=r["target_url"]

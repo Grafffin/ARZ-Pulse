@@ -12,6 +12,9 @@ def radar_html(view):
  if view.get("examined_limit_reached"):out+='<p class="warning">Достигнут предел выборки. Старые сигналы могут не попасть в окно.</p>'
  case_refs=view.get("case_reference_activity") or {}
  if case_refs.get("available"):out+='<p class="muted">Точных текущих версий дел со ссылками в выборке: '+e(case_refs["case_count"])+'. Это указатели, не новые события.</p>'
+ notice_refs=view.get("notice_reference_activity") or {}
+ if notice_refs.get("available") and notice_refs.get("exact_pointer_messages"):
+  out+='<p class="muted">Упоминания анонсов по точной ссылке: '+e(notice_refs["exact_pointer_messages"])+' публикаций, '+e(notice_refs["distinct_current_notices"])+' текущих анонсов. Не независимые подтверждения.</p>'
  out+='</section>'+official_notice_html(view.get('official_notices'))+topic_activity_html(view.get('topic_activity'))+topic_comparison_html(view.get('topic_comparison'))+collector_health_html(view.get('collector_health'))+reference_activity_html(view.get('reference_activity'))+missing_refs_html(view.get('missing_exact_refs'))+'<section class="card"><h2>Свежие ссылки для проверки</h2>'
  if not view["rows"]:out+=empty("Нет отобранных сигналов","При следующей проверке список может измениться.")
  for r in view["rows"]:
@@ -20,14 +23,14 @@ def radar_html(view):
   name=" · ".join(LABEL[x] for x in r["categories"] if x in LABEL) or "Тема неизвестна"
   stamp=dt.datetime.fromtimestamp(r["source_date"],dt.timezone.utc).strftime("%d.%m %H:%M UTC")
   out+='<div class="fact"><div class="row"><strong>'+e(name)+'</strong><small>'+e(stamp)+'</small></div><p class="muted">'+e(ATTENTION.get(r.get("attention"),"Короткий сигнал" if r["short"] else "Тематический сигнал"))+' · Сервер неизвестен · ревизия '+e(r["revision"])+(' · совпадений текста '+e(r["same_text_sample_count"]) if r["same_text_sample_count"]>1 else '')+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a>'
-  labels={"same_known_post":"Ссылка на известный пост","same_thread_reference":"Ссылка на известную тему","exact_official_card_reference":"Ссылка на официальную карточку","current_case_missing":"Точный источник, в текущей базе нет дела","unresolved_post":"Точный пост, тема не установлена","official_post_pointer":"Ссылка на официальный пост"}
+  labels={"same_known_post":"Ссылка на известный пост","same_thread_reference":"Ссылка на известную тему","exact_official_card_reference":"Ссылка на официальную карточку","exact_official_notice_reference":"Точная ссылка на текущий анонс","current_case_missing":"Точный источник, в текущей базе нет дела","unresolved_post":"Точный пост, тема не установлена","official_post_pointer":"Ссылка на официальный пост"}
   for q in r.get("citations",[]):
    target=q.get("target_url","")
    if not re.fullmatch(r"https://(?:forum\.arizona-rp\.com/(?:threads/[1-9][0-9]{0,19}/(?:post-[1-9][0-9]{0,19})?|posts/[1-9][0-9]{0,19}/)|chatwoot\.arizona-rp\.com/hc/arizona-rp/articles/[0-9]{6,20}-[A-Za-z0-9_-]+|t\.me/arizona_rpcom/[1-9][0-9]{0,9})",target):continue
    label={"lookup_limit":"Предел локальной сверки","current_case_unavailable":"Текущее дело недоступно","post_lookup_unavailable":"Локальная сверка постов недоступна","post_not_in_current_evidence":"Пост не входит в текущие опоры темы","article_url_not_in_current_evidence":"Точная ссылка не совпала с текущей карточкой"}.get(q.get("resolution"),labels.get(q["relationship"],"Ссылка для проверки"))
    out+='<div class="notice"><small>'+e(label)+' · не независимое подтверждение</small><p><a href="'+e(target)+'" rel="noreferrer">Точный первоисточник</a></p>'
    key=q.get("case_key");rev=q.get("case_revision")
-   if isinstance(key,str) and re.fullmatch(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20})",key) and type(rev) is int and rev>0:
+   if isinstance(key,str) and re.fullmatch(r"(?:forum:[1-9][0-9]{0,19}|official:[0-9]{6,20}|notice:[1-9][0-9]{0,9})",key) and type(rev) is int and rev>0:
     href="/editorial-workspace-v1?"+urlencode(dict(id=key,revision=rev,entry="radar"))
     out+='<a class="button secondary" href="'+e(href)+'">Открыть текущее дело</a>'
    out+='</div>'

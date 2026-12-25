@@ -29,7 +29,7 @@ ATTENTION_ORDER={"explicit_reference":0,"short_watch":1,"topic_watch":2,"questio
 HANDLE=re.compile(r"[A-Za-z][A-Za-z0-9_]{3,31}")
 MAX_ROWS=1000
 def _empty(now,reason,window):
- return dict(schema="observed_radar_intake.v1",as_of=now,available=False,reason=reason,eligible_sources=0,examined=0,short_leads=0,lead_count=0,legacy_current_groups=0,legacy_stale_groups=0,copy_count_sample=0,attention_counts={},reference_activity=activity([],now,window,limited=False),missing_exact_refs=missing_refs([],now,window,limited=False),topic_activity=topic_activity([],now,window,available=False,limited=False),case_reference_activity=case_activity([],now,window,available=False,limited=False),rows=[],sample_complete=False,publication_ready=False,proof_count=None,main_stream_writes=0)
+ return dict(schema="observed_radar_intake.v1",as_of=now,available=False,reason=reason,eligible_sources=0,examined=0,short_leads=0,lead_count=0,legacy_current_groups=0,legacy_stale_groups=0,copy_count_sample=0,attention_counts={},reference_activity=activity([],now,window,limited=False),missing_exact_refs=missing_refs([],now,window,limited=False),topic_activity=topic_activity([],now,window,available=False,limited=False),case_reference_activity=case_activity([],now,window,available=False,limited=False),notice_reference_activity=dict(available=False,rows=[],representatives=[],exact_pointer_messages=None,distinct_current_notices=None,coverage_complete=False),rows=[],sample_complete=False,publication_ready=False,proof_count=None,main_stream_writes=0)
 def public_peer_selection(app,c):
  """One current exact public handle per peer; expose a sentinel for source cap."""
  by_peer=collections.defaultdict(list)
@@ -122,6 +122,21 @@ def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS,compare=False):
    else:groups_stale+=1
  topics=topic_activity(records,now,window,available=True,limited=bounded or citation_truncated or selection_limited)
  case_refs=case_activity(records,now,window,available=True,limited=bounded or citation_truncated or selection_limited)
+ # Separate notice pointers from legacy rank/H metrics. Count distinct
+ # source posts and exact case versions, not distinct witnesses or events.
+ notice_rows=[];notice_versions=set();notice_messages=set()
+ for x in records:
+  if x.get("comparison_exclusion") is not None:continue
+  for ref in x["citations"]:
+   if ref["relationship"]!="exact_official_notice_reference" or ref["target_url"]==x["url"]:continue
+   key,rev=ref["case_key"],ref["case_revision"]
+   notice_messages.add(x["url"]);notice_versions.add((key,rev))
+   notice_rows.append(dict(source_url=x["url"],source_revision=x["revision"],source_date=x["source_date"],target_url=ref["target_url"],case_key=key,case_revision=rev,independent_confirmation=False))
+ # Most recent exact pointers, not independent confirmations.
+ notice_rows.sort(key=lambda r:(-r["source_date"],r["source_url"],r["target_url"]))
+ representatives={}
+ for row in notice_rows:representatives.setdefault((row["case_key"],row["case_revision"]),row)
+ notice_activity=dict(available=True,rows=notice_rows[:40],representatives=list(representatives.values())[:12],exact_pointer_messages=len(notice_messages),distinct_current_notices=len(notice_versions),display_limited=len(notice_rows)>40,scan_limited=bounded or citation_truncated or selection_limited,coverage_complete=False,independent_confirmation=False)
  for x in records:
   x["same_text_sample_count"]=counts[x.pop("hash")]
   x.pop("comparison_exclusion",None)
@@ -130,4 +145,4 @@ def read_radar_intake(app,c,now,*,window=900,limit=MAX_ROWS,compare=False):
  # Do not present this as editorial importance or probability.
  records.sort(key=lambda x:(ATTENTION_ORDER[x["attention"]],-x["source_date"],x["url"]))
  reference_activity=activity(records,now,window,limited=bounded or citation_truncated or selection_limited)
- return dict(schema="observed_radar_intake.v1",as_of=now,available=True,reason=None,window_seconds=window,eligible_sources=len(peers),examined=meta["inspected"],short_leads=sum(x["short"] for x in records),lead_count=len(records),legacy_current_groups=groups_current,legacy_stale_groups=groups_stale,legacy_group_scan_truncated=group_truncated,copy_count_sample=sum(max(0,n-1) for n in counts.values()),attention_counts=dict(sorted(collections.Counter(x["attention"] for x in records).items())),reference_activity=reference_activity,missing_exact_refs=missing_refs(records,now,window,limited=bounded or citation_truncated or selection_limited),topic_activity=topics,case_reference_activity=case_refs,rows=records[:100],citation_scan_truncated=citation_truncated,source_selection_limited=selection_limited,source_selection_cap=capped,ambiguous_peer_count=ambiguous,collector_health=health,topic_comparison=comp,sample_complete=False,examined_limit_reached=bounded,diagnostics=dict(diagnostics),publication_ready=False,proof_count=None,main_stream_writes=0)
+ return dict(schema="observed_radar_intake.v1",as_of=now,available=True,reason=None,window_seconds=window,eligible_sources=len(peers),examined=meta["inspected"],short_leads=sum(x["short"] for x in records),lead_count=len(records),legacy_current_groups=groups_current,legacy_stale_groups=groups_stale,legacy_group_scan_truncated=group_truncated,copy_count_sample=sum(max(0,n-1) for n in counts.values()),attention_counts=dict(sorted(collections.Counter(x["attention"] for x in records).items())),reference_activity=reference_activity,missing_exact_refs=missing_refs(records,now,window,limited=bounded or citation_truncated or selection_limited),topic_activity=topics,case_reference_activity=case_refs,notice_reference_activity=notice_activity,rows=records[:100],citation_scan_truncated=citation_truncated,source_selection_limited=selection_limited,source_selection_cap=capped,ambiguous_peer_count=ambiguous,collector_health=health,topic_comparison=comp,sample_complete=False,examined_limit_reached=bounded,diagnostics=dict(diagnostics),publication_ready=False,proof_count=None,main_stream_writes=0)

@@ -119,7 +119,81 @@ class NoticePilot(unittest.TestCase):
   self.assertFalse(d["publication_ready"]);self.assertFalse(d["independent_confirmation"])
   self.assertTrue(all(x["modality"].endswith("_unverified") for x in d["sentences"]))
   self.assertTrue(any("2026-12-26T16:00:00+00:00" in x["text"] for x in d["sentences"]))
+ def test_old_retained_notice_reopened_by_exact_new_reference(self):
+  from editorial_ui.radar_intake import read_radar_intake
+  with self.m.db() as c:
+   c.execute("UPDATE messages SET ts=? WHERE chat=? AND id=1",(self.now-36*3600,PEER))
+   peer=PEER-1;F["F"]["source"](self.m,c,"fixture_blog",peer,self.now)
+   F["F"]["message"](c,peer,5,self.now,"https://t.me/arizona_rpcom/1")
+   F["F"]["message"](c,peer,6,self.now,"https://t.me/arizona_rpcom/1")
+   F["F"]["message"](c,peer,7,self.now,CAR)
+   F["F"]["message"](c,peer,8,self.now,"https://t.me/arizona_rpcom/3") # rumor not a case
+  self.assertNotIn("https://t.me/arizona_rpcom/1",{r["url"] for r in self.fixture.read()["rows"]})
+  r=self.snapshot(read_radar_intake,self.now)
+  pointers=r["notice_reference_activity"]
+  self.assertEqual(pointers["exact_pointer_messages"],2);self.assertEqual(pointers["distinct_current_notices"],1)
+  self.assertFalse(pointers["independent_confirmation"])
+  self.assertNotIn("notice:1",{row["case_key"] for row in r["case_reference_activity"]["rows"]})
+  lead=next(x for x in self.discovery(set(),self.now,6) if x["case_key"]=="notice:1")
+  self.assertEqual(lead["trigger"]["kind"],"exact_reference");self.assertEqual(lead["trigger"]["target_url"],"https://t.me/arizona_rpcom/1")
+  self.assertTrue(self.admission(lead,self.now))
+  q=ObservedQueue(self.path);out=pilot_cycle(q,self.discovery,self.read,lambda:self.now,read_admission=self.admission)
+  self.assertEqual(out["admitted"],2);self.assertEqual(q.admitted("notice:1",1)["kind"],"exact_reference")
+  self.assertIsNone(q.current("notice:3"))
+ def test_reference_disappears_or_revision_changes_before_admission(self):
+  with self.m.db() as c:
+   c.execute("UPDATE messages SET ts=? WHERE chat=? AND id=1",(self.now-36*3600,PEER))
+   peer=PEER-1;F["F"]["source"](self.m,c,"fixture_blog",peer,self.now)
+   F["F"]["message"](c,peer,5,self.now,"https://t.me/arizona_rpcom/1")
+  lead=next(x for x in self.discovery(set(),self.now,6) if x["case_key"]=="notice:1")
+  with self.m.db() as c:
+   c.execute("UPDATE messages SET text=? WHERE chat=? AND id=5",("https://t.me/arizona_rpcom/2",peer))
+   c.execute("UPDATE message_lifecycle SET revision=2,edit_ts=? WHERE chat=? AND id=5",(self.now-1,peer))
+  self.assertIsNone(self.admission(lead,self.now))
+  with self.m.db() as c:c.execute("UPDATE message_lifecycle SET deleted=1 WHERE chat=? AND id=1",(PEER,))
+  self.assertIsNone(self.read("notice:1",self.now))
+ def test_reference_old_or_unknown_target_stays_pointer(self):
+  from editorial_ui.radar_intake import read_radar_intake
+  with self.m.db() as c:
+   c.execute("UPDATE messages SET ts=? WHERE chat=? AND id=1",(self.now-4*86400,PEER))
+   peer=PEER-1;F["F"]["source"](self.m,c,"fixture_blog",peer,self.now)
+   F["F"]["message"](c,peer,5,self.now,"https://t.me/arizona_rpcom/1")
+  r=self.snapshot(read_radar_intake,self.now)
+  self.assertEqual(r["notice_reference_activity"]["exact_pointer_messages"],0)
+  cite=next(x["citations"][0] for x in r["rows"] if x["url"].endswith("/5"))
+  self.assertEqual(cite["relationship"],"official_post_pointer");self.assertIsNone(cite["case_key"])
+  self.assertNotIn("notice:1",{x["case_key"] for x in self.discovery(set(),self.now,6)})
+ def test_copied_links_cannot_hide_second_notice(self):
+  from editorial_ui.radar_intake import read_radar_intake
+  with self.m.db() as c:
+   c.execute("UPDATE messages SET ts=? WHERE chat=? AND id IN (1,2)",(self.now-36*3600,PEER))
+   peer=PEER-1;F["F"]["source"](self.m,c,"fixture_blog",peer,self.now)
+   for mid in range(10,55):F["F"]["message"](c,peer,mid,self.now,"https://t.me/arizona_rpcom/1")
+   F["F"]["message"](c,peer,55,self.now-60,"https://t.me/arizona_rpcom/2")
+  r=self.snapshot(read_radar_intake,self.now)["notice_reference_activity"]
+  self.assertEqual(r["exact_pointer_messages"],46);self.assertEqual(r["distinct_current_notices"],2)
+  self.assertEqual(len(r["rows"]),40);self.assertTrue(r["display_limited"])
+  self.assertEqual(len(r["representatives"]),2)
+  self.assertEqual({x["case_key"] for x in self.discovery(set(),self.now,6)},{"notice:1","notice:2"})
+ def test_lookup_cap_explicit_and_never_false_case(self):
+  from editorial_ui.radar_intake import read_radar_intake
+  with self.m.db() as c:
+   peer=PEER-1;F["F"]["source"](self.m,c,"fixture_blog",peer,self.now)
+   for i in range(10,25):
+    F["F"]["message"](c,PEER,i,self.now-60,CAR)
+    F["F"]["message"](c,peer,i,self.now,"https://t.me/arizona_rpcom/"+str(i))
+  r=self.snapshot(read_radar_intake,self.now)
+  self.assertTrue(r["citation_scan_truncated"])
+  d=r["notice_reference_activity"]
+  self.assertEqual(d["distinct_current_notices"],12);self.assertTrue(d["scan_limited"])
+  self.assertEqual(len(d["representatives"]),12)
+  self.assertEqual(sum(q["relationship"]=="official_post_pointer" for x in r["rows"] for q in x["citations"]),3)
  def test_direct_http_and_pilot(self):
+  # Older retained target, discovered from a fresh exact cross-source link.
+  with self.m.db() as c:
+   c.execute("UPDATE messages SET ts=? WHERE chat=? AND id=1",(self.now-36*3600,PEER))
+   peer=PEER-1;F["F"]["source"](self.m,c,"fixture_blog",peer,self.now)
+   F["F"]["message"](c,peer,5,self.now,"https://t.me/arizona_rpcom/1")
   m=self.m;server=m.ThreadingHTTPServer(("127.0.0.1",0),m.Panel);t=threading.Thread(target=server.serve_forever,daemon=True);t.start()
   base=f"http://127.0.0.1:{server.server_port}";auth="Basic "+base64.b64encode(b"admin:fixture-password").decode()
   def get(path):
@@ -132,6 +206,11 @@ class NoticePilot(unittest.TestCase):
    with patch.dict(os.environ,{"ARZPULSE_EDITORIAL_WORKSPACE":"local-db-fixture-v1","ARZPULSE_OBSERVED_QUEUE_PREVIEW":"local-db-fixture-v1"}):
     data=json.loads(get(direct+"&format=json"));self.assertEqual(data["card"]["notice_rule"],"G01");self.assertEqual(len(data["research_plan"]["tasks"]),4)
     h=get(direct);self.assertIn("Fixture Racer",h);self.assertIn("Подтвердить доступность автомобиля",h)
+    radar=get("/editorial-workspace-v1?section=radar")
+    self.assertIn("Точная ссылка на текущий анонс",radar);self.assertIn("notice%3A1",radar)
+    analytics=json.loads(get("/editorial-workspace-v1?section=analytics&format=json"))["observed_analytics"]["radar"]["official_notice_pointer_counts"]
+    self.assertEqual(analytics["exact_pointer_messages"],1);self.assertEqual(analytics["distinct_current_notices"],1)
+    self.assertIsNone(analytics["independent_confirmations"])
     post();report=json.loads(get("/editorial-workspace-v1?section=investigations&format=json"))["investigations"]
     self.assertEqual({x["case_key"] for x in report["cases"]},{"notice:1","notice:2"})
     self.assertTrue(all(x["source_check"]=="current" for x in report["cases"]))

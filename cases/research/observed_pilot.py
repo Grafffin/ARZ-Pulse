@@ -54,13 +54,27 @@ def discover_candidates(app,c,now,excluded,limit=6):
     notices=[]
     existing_keys={x[0] for x in excluded if isinstance(x,tuple) and len(x)==2}
     if hasattr(app,"_model_official_peer"):
+        # Exact fresh cross-source pointers can surface an older still
+        # retained notice (up to three days), without title/keyword joining.
+        for row in ([] if intake.get("source_selection_cap") else intake.get("notice_reference_activity",{}).get("representatives",[])):
+            if len(notices)>=2:break
+            key=row["case_key"]
+            if key in existing_keys or any(n["case_key"]==key for n in notices):continue
+            try:basis=read_current_basis(app,c,key,now)
+            except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):continue
+            if not basis or basis["revision"]!=str(row["case_revision"]):continue
+            trigger=dict(kind="exact_reference",source_url=row["source_url"],source_revision=row["source_revision"],
+                         target_url=row["target_url"],target_revision=str(row["case_revision"]))
+            try:validate_trigger(basis,trigger)
+            except ValueError:continue
+            notices.append(dict(case_key=key,revision=basis["revision"],projection=basis["projection"],trigger=trigger))
         from editorial_ui.official_notice import read_official_notices
         try:notice_scan=read_official_notices(app,c,now,include_internal_candidates=True)
         except (sqlite3.Error,ValueError,TypeError,AttributeError):notice_scan={}
         for row in notice_scan.get("internal_candidate_pointers",[]):
             if len(notices)>=2:break
             key="notice:"+row["url"].rsplit("/",1)[1]
-            if key in existing_keys:continue
+            if key in existing_keys or any(n["case_key"]==key for n in notices):continue
             try:basis=read_current_basis(app,c,key,now)
             except (sqlite3.Error,ValueError,TypeError,KeyError,AttributeError):continue
             if not basis or basis["revision"]!=str(row["revision"]):continue
@@ -106,8 +120,9 @@ def read_admission_basis(app,c,lead,now):
        WHERE m.chat=? AND m.id=?""",(peer,int(m[2]))).fetchone()
     if not row:return None
     ts,body,rev,deleted,edit=row
-    if type(ts) is not int or not now-900<ts<=now or rev!=trigger["source_revision"] or deleted!=0 or type(edit) is not int or not 0<=edit<=now or type(rev) is not int or rev>1 and (edit==0 or edit<ts) or not isinstance(body,str) or not 1<=len(body)<=16000:return None
-    if not any(r.get("relationship") in ("same_known_post","exact_official_card_reference") and r.get("target_url")==trigger["target_url"] and r.get("case_key")==lead["case_key"] and str(r.get("case_revision"))==lead["revision"] for r in CitationLookup(app,c,now).extract(body)):
+    if type(ts) is not int or not now-900<ts<=now or rev!=trigger["source_revision"] or type(deleted) is not int or deleted!=0 or type(edit) is not int or not 0<=edit<=now or type(rev) is not int or edit and edit<ts or rev>1 and edit==0 or not isinstance(body,str) or not 1<=len(body)<=16000:return None
+    relationships=("exact_official_notice_reference",) if basis["card"].get("kind")=="official_notice" else ("same_known_post","exact_official_card_reference")
+    if not any(r.get("relationship") in relationships and r.get("target_url")==trigger["target_url"] and r.get("case_key")==lead["case_key"] and str(r.get("case_revision"))==lead["revision"] for r in CitationLookup(app,c,now).extract(body)):
         return None
     return basis
 

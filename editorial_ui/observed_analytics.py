@@ -46,6 +46,11 @@ def html(report):
     out+='<details class="details"><summary>Типы и причины пропусков сообщений</summary>'+_rows(r["attention_counts"],ATTENTION)+_rows(r["excluded_message_reasons"],RADAR_LOSS)+'</details></section>'
     from .radar_render import topic_comparison_html,collector_health_html
     out+=topic_comparison_html(r.get("topic_comparison"))+collector_health_html(r.get("collector_health"))
+    refs=r.get("official_notice_pointer_counts") or {}
+    if refs.get("available"):
+        out+='<section class="card"><h2>Точные упоминания анонсов</h2><p>Публикаций с точной ссылкой: '+e(refs["exact_pointer_messages"])+' · текущих анонсов: '+e(refs["distinct_current_notices"])+'. Это указатели, не оценка резонанса и не независимые подтверждения.</p>'
+        if refs["scan_limited"]:out+='<p class="warning">Охват ограничен сохранённой выборкой.</p>'
+        out+='</section>'
     notice=report.get("official_notice_preview")
     if notice:
         out+='<section class="card"><h2>Официальные анонсы · локальная выборка за 24 часа</h2>'

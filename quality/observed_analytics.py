@@ -51,6 +51,10 @@ def _radar(r):
     refs=[x for x in r["rows"] if any(q.get("relationship") in ("same_known_post","exact_official_card_reference") and q.get("case_key") and q.get("case_revision") for q in x.get("citations",[]))]
     distinct={(q["case_key"],q["case_revision"]) for x in refs for q in x.get("citations",[]) if q.get("relationship") in ("same_known_post","exact_official_card_reference") and q.get("case_key") and q.get("case_revision")}
     missing=r.get("missing_exact_refs");topics=r.get("topic_activity")
+    notice=r.get("notice_reference_activity") or {}
+    notice_counts=dict(available=notice.get("available",False),exact_pointer_messages=notice.get("exact_pointer_messages"),
+                       distinct_current_notices=notice.get("distinct_current_notices"),scan_limited=notice.get("scan_limited"),
+                       independent_confirmations=None,coverage_complete=False)
     # Distinguish no authorized channels from zero matching observed messages.
     return dict(unit="messages",available=r["available"],reason=r["reason"],window_seconds=r.get("window_seconds",900),eligible_public_channels=r["eligible_sources"],
                 inspected_messages=r["examined"],admitted_pointers=r["lead_count"],admitted_ratio=ratio(r["lead_count"],r["examined"]) if r["available"] else None,
@@ -61,7 +65,7 @@ def _radar(r):
                 excluded_message_reasons=r.get("diagnostics",{}),repeated_known_targets=r["reference_activity"]["repeated_target_count"],
                 observed_topic_count=topics["topic_count"] if topics else None,topic_comparison=r.get("topic_comparison"),collector_health=r.get("collector_health"),missing_exact_targets=missing["target_count"] if missing and r["available"] else None,missing_exact_skipped=missing["skipped"] if missing and r["available"] else None,
                 bounded_scan=r.get("examined_limit_reached",False),citation_scan_truncated=r.get("citation_scan_truncated",False),
-                coverage_complete=False,confirmed_events=None,independent_confirmations=None)
+                official_notice_pointer_counts=notice_counts,coverage_complete=False,confirmed_events=None,independent_confirmations=None)
 
 def _selection(s):
     pool=s["internal_qualified_pool"]

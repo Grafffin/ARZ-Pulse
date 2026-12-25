@@ -15,6 +15,20 @@ class Policy(unittest.TestCase):
         self.assertEqual(p.due_at(q,NOW,"a",NOW),p.due_at(q,NOW,"a",NOW))
         self.assertIsNone(p.due_at(p.SourceQuality(False),NOW,"p",NOW))
         self.assertEqual(p.due_at(q,NOW,"a",NOW,True),NOW+30)
+    def test_membership_watchdog(self):
+        a=p.SourceQuality(True,official=True,subscribed=True)
+        b=p.SourceQuality(True,official=True,subscribed=False)
+        u=p.SourceQuality(True,official=True)
+        self.assertGreater(p.due_at(a,NOW,"a",NOW),p.due_at(b,NOW,"a",NOW))
+        self.assertEqual(p.due_at(b,NOW,"a",NOW),p.due_at(u,NOW,"a",NOW))
+    def test_gradual_comments_and_partial(self):
+        kw=dict(verified_public_channel=True,verified_public_discussion=True,source_tier="medium",published_at=NOW-600,now=NOW,first_known_reply_count=0)
+        for n in (1,2):
+            self.assertFalse(p.comment_due(**kw,previous={"observed_at":NOW-1,"replies":n-1},current={"observed_at":NOW,"replies":n}))
+        self.assertTrue(p.comment_due(**kw,previous={"observed_at":NOW-1,"replies":2},current={"observed_at":NOW,"replies":3}))
+        self.assertTrue(p.comment_due(**kw,previous=None,current={"observed_at":NOW,"replies":1},exploration_slot=True))
+        self.assertTrue(p.comment_due(**kw,previous=None,current={"observed_at":NOW,"replies":None},scan_in_progress=True))
+        self.assertFalse(p.comment_due(**dict(kw,first_known_reply_count=None),previous=None,current={"observed_at":NOW,"replies":1}))
     def test_priority(self):
         jobs=[dict(kind="history",due=NOW-100,stable_key="a"),dict(kind="live_high",due=NOW,stable_key="b")]
         self.assertEqual(p.next_job(jobs,NOW)["kind"],"live_high")

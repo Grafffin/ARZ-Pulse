@@ -7,12 +7,12 @@ ATTENTION={"explicit_reference":"Есть точная ссылка","short_watc
 LABEL={"moderation":"Жалобы и наказания","outage":"Сбои","auction":"Аукционы","update":"Обновления и события","economy":"Экономика","source_reference":"Ссылка на источник","community":"Игровое сообщество и мероприятия"}
 def radar_html(view):
  if not view or view.get("schema")!="observed_radar_intake.v1" or not view.get("available"):
-  return empty("Нет доступных источников для ранней проверки","Нужны актуальные публичные каналы и сохранённые наблюдения. Отсутствие источников не означает отсутствие новостей.")+collector_health_html(view.get('collector_health') if view else None)+topic_comparison_html(view.get('topic_comparison') if view else None)+'<a class="button secondary" href="/?page=radar">Прежний радар</a>'
+  return empty("Нет доступных источников для ранней проверки","Нужны актуальные публичные каналы и сохранённые наблюдения. Отсутствие источников не означает отсутствие новостей.")+official_notice_html(view.get('official_notices') if view else None)+collector_health_html(view.get('collector_health') if view else None)+topic_comparison_html(view.get('topic_comparison') if view else None)+'<a class="button secondary" href="/?page=radar">Прежний радар</a>'
  out='<section class="card"><div class="row"><h2>Открытые сигналы · 15 минут</h2>'+badge("research_only")+'</div><p class="muted">Это направления для исследования. Сначала точные ссылки, затем короткие сигналы; вопросы отделены. Сервер, факты и независимость сообщений не установлены.</p><div class="row"><div><small>Проверено сообщений</small><h2>'+e(view["examined"])+'</h2></div><div><small>Сигналы</small><h2>'+e(view["lead_count"])+'</h2></div><div><small>Короткие</small><h2>'+e(view["short_leads"])+'</h2></div><div><small>Совпадающие копии</small><h2>'+e(view["copy_count_sample"])+'</h2></div></div><p class="muted">В выборке '+e(view["eligible_sources"])+' разрешённых публичных источников. Это не полный охват игры.</p>'
  if view.get("examined_limit_reached"):out+='<p class="warning">Достигнут предел выборки. Старые сигналы могут не попасть в окно.</p>'
  case_refs=view.get("case_reference_activity") or {}
  if case_refs.get("available"):out+='<p class="muted">Точных текущих версий дел со ссылками в выборке: '+e(case_refs["case_count"])+'. Это указатели, не новые события.</p>'
- out+='</section>'+topic_activity_html(view.get('topic_activity'))+topic_comparison_html(view.get('topic_comparison'))+collector_health_html(view.get('collector_health'))+reference_activity_html(view.get('reference_activity'))+missing_refs_html(view.get('missing_exact_refs'))+'<section class="card"><h2>Свежие ссылки для проверки</h2>'
+ out+='</section>'+official_notice_html(view.get('official_notices'))+topic_activity_html(view.get('topic_activity'))+topic_comparison_html(view.get('topic_comparison'))+collector_health_html(view.get('collector_health'))+reference_activity_html(view.get('reference_activity'))+missing_refs_html(view.get('missing_exact_refs'))+'<section class="card"><h2>Свежие ссылки для проверки</h2>'
  if not view["rows"]:out+=empty("Нет отобранных сигналов","При следующей проверке список может измениться.")
  for r in view["rows"]:
   url=r.get("url","")
@@ -112,4 +112,53 @@ def topic_comparison_html(data):
   if delta is not None:out+='<small>Разница только среди сохранённых наблюдений: '+e(f"{delta:+d}")+'</small>'
   out+='</div>'
  if not data["rows"]:out+='<p class="muted">Тематических указателей в этих выборках нет.</p>'
+ return out+'</section>'
+
+NOTICE_FIELDS={"specification":"Комплектация","availability":"Доступность","acquisition":"Способ получения","scope":"Сервер","responsible_authority":"Ответственные","deadline":"Дедлайн","eligibility":"Условия","application_form":"Форма заявки"}
+NOTICE_VALUES={"base":"базовая","sport":"спортивная","premium":"премиальная","dealership":"автосалон","auction":"аукцион","game_shop":"игровой магазин","event_reward":"награда за событие","available_stated":"указано, что доступен","announced":"анонсирован","upcoming_stated":"скоро","server_staff_stated":"администрация сервера (указано)"}
+def _notice_value(key,value):
+ if key=="deadline":
+  return dt.datetime.fromtimestamp(value["utc"],dt.timezone.utc).strftime("%d.%m.%Y %H:%M UTC")
+ if key=="eligibility":
+  return "всем игрокам" if value["kind"]=="all_players_stated" else "от "+str(value["level"])+" уровня"
+ return NOTICE_VALUES.get(value,value)
+def official_notice_html(data):
+ if not data or data.get("schema")!="official_notice_preview.v1":return ""
+ out='<section class="card"><div class="row"><h2>Официальные анонсы · 24 часа</h2>'+badge("research_only")+'</div><p class="muted">Только текущие сохранённые публикации проверенного публичного канала. Формулировка анонса не подтверждает выдачу, наличие в игре или полномочия автора.</p>'
+ if not data.get("available"):
+  return out+empty("Проверка источника недоступна","Нет актуального подтверждения источника. Отсутствие результата не означает отсутствие анонсов.")+'</section>'
+ out+='<p class="muted">Просмотрено '+e(data["examined"])+' сохранённых записей; точных формулировок '+e(data["matched"])+'. Не полный охват.</p>'
+ if data.get("scan_limited") or data.get("display_limited"):out+='<p class="warning">Выборка ограничена. Остальные публикации не проверены или не показаны.</p>'
+ for row in data["rows"]:
+  url=row["url"]
+  if not re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",url):continue
+  label="Новый автомобиль" if row["rule_id"]=="G01" else "Локальная акция"
+  out+='<div class="fact"><div class="row"><strong>'+e(label)+' · '+e(row["label"])+'</strong><small>Ревизия '+e(row["revision"])+'</small></div><p class="muted">'+e("Указан сервер: "+row["server"] if row["server"] else "Сервер не указан")+'</p>'
+  for key,field in row.get("reported_fields",{}).items():
+   if key not in NOTICE_FIELDS:continue
+   value=field["value"]
+   out+='<p><small>'+e(NOTICE_FIELDS[key])+' · строка '+e(field["line"])+' · указано в анонсе</small><br>'
+   if key=="application_form" and re.fullmatch(r"https://forum\.arizona-rp\.com/threads/[1-9][0-9]{0,19}/",value):
+    out+='<a href="'+e(value)+'" rel="noreferrer">Указанный адрес формы (не проверен)</a>'
+   else:out+=e(_notice_value(key,value))
+   out+='</p>'
+  form=row.get("form_context")
+  if form:
+   states={"exact_retained_listing":"Точный адрес найден в сохранённой выдаче форума. Назначение темы не подтверждено.","different_server":"Адрес относится к другому серверу. Требуется уточнение.","ambiguous_local_listing":"Локальные данные о теме неоднозначны.","stale_or_invalid_listing":"Наблюдение темы устарело или некорректно.","lookup_limit":"Достигнут предел проверки.","scope_unknown":"Сервер темы не установлен.","not_observed":"Локального наблюдения темы пока нет."}
+   out+='<p class="notice">'+e(states.get(form["local_state"],"Проверка формы недоступна"))+'</p>'
+  if row["missing"]:
+   out+='<p class="muted">Не указано: '+e(", ".join(NOTICE_FIELDS[k] for k in row["missing"]))+'.</p>'
+  if row.get("research_tasks"):
+   out+='<details class="details"><summary>План проверки · '+e(len(row["research_tasks"]))+'</summary><ul class="mutedlist">'
+   for task in row["research_tasks"]:out+='<li>'+e(NOTICE_FIELDS[task["field"]])+': '+e("сведения указаны, нужна независимая опора" if task["reason"]=="statement_needs_independent_proof" else "сведения отсутствуют")+'</li>'
+   out+='</ul></details>'
+  out+='<p>'+e("Уточнить комплектацию, доступность и способ получения." if row["rule_id"]=="G01" else "Уточнить ответственного, сроки, условия и форму заявки.")+'</p><a href="'+e(url)+'" rel="noreferrer">Проверить оригинал</a></div>'
+ if not data["rows"]:out+=empty("Точных формулировок не найдено","Неполные, условные и неоднозначные фразы не классифицируются.")
+ if data.get("unresolved_count"):
+  out+='<h3>Неоднозначные упоминания · '+e(data["unresolved_count"])+'</h3><p class="muted">Слова совпали, но структура или смысл не установлены. Это только указатели для проверки.</p>'
+  for row in data["unresolved"]:
+   url=row["url"]
+   if re.fullmatch(r"https://t\.me/arizona_rpcom/[1-9][0-9]{0,9}",url):
+    label=" · ".join({"vehicle_wording":"Транспорт","server_promotion_wording":"Акция и название сервера"}.get(x,"") for x in row["topics"])
+    out+='<div class="fact"><strong>'+e(label)+'</strong><p><a href="'+e(url)+'" rel="noreferrer">Проверить формулировку</a></p></div>'
  return out+'</section>'

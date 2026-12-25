@@ -1193,9 +1193,9 @@
       "evidence": "Сверить название, комплектацию, доступность и источник выдачи",
       "output": "Карточка «как получить» и параметры с источниками",
       "state": "fixture_five_scenarios",
-      "version": "1.1-local",
+      "version": "1.2-local",
       "production_enabled": false,
-      "reason": "five explicit synthetic scenarios passed; current evidence ref gates; no approved live adapter or source proof",
+      "reason": "five explicit synthetic scenarios passed; additional actual local fixture DB/HTTP read-only project-channel announcement and unresolved pointer preview, no approved live adapter or source proof",
       "qualification": {
         "suite": "tests/replay/test_context_notice_rules.py",
         "method": "test_G01_five",
@@ -1513,9 +1513,9 @@
       "evidence": "Тема, ответственный, регион, дедлайн, официальная форма",
       "output": "Кому доступна и как подать заявку",
       "state": "fixture_five_scenarios",
-      "version": "1.1-local",
+      "version": "1.2-local",
       "production_enabled": false,
-      "reason": "five explicit synthetic scenarios passed; current evidence ref gates; no approved live adapter or source proof",
+      "reason": "five explicit synthetic scenarios passed; additional actual local fixture DB/HTTP read-only project-channel announcement and unresolved pointer preview, no approved live adapter or source proof",
       "qualification": {
         "suite": "tests/replay/test_context_notice_rules.py",
         "method": "test_I01_five",

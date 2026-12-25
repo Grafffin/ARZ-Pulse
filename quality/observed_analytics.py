@@ -169,8 +169,11 @@ def read_observed_analytics(app,c,now,queue_path,queue_enabled):
     if type(queue_enabled) is not bool:raise ValueError("queue_enabled")
     radar=read_radar_intake(app,c,now,compare=True)
     selection=read_observed_ranking(app,c,now,include_pool=True,intake=radar)
+    from editorial_ui.official_notice import read_official_notices,aggregate_notice_preview
+    try:official=aggregate_notice_preview(read_official_notices(app,c,now))
+    except (sqlite3.Error,ValueError,TypeError):official=aggregate_notice_preview(None)
     return dict(schema=SCHEMA,mode="local_fixture_snapshot",as_of=now,production_data=False,main_snapshot_query_only=True,separate_queue_snapshot=True,
-                source_coverage=_source_coverage(app,c,now),radar=_radar(radar),ranking=_selection(selection),
+                source_coverage=_source_coverage(app,c,now),radar=_radar(radar),ranking=_selection(selection),official_notice_preview=official,
                 investigations=_queue(app,c,now,Path(queue_path),queue_enabled,selection),
                 cost=dict(model_calls_in_this_analytics_read=0,network_calls_in_this_analytics_read=0,usd_in_this_analytics_read=0,live_24h_usd=None,live_budget_usage=None),
                 historical_cohort_attested=False,live_accuracy_known=False,publication_ready=False,main_stream_writes=0)

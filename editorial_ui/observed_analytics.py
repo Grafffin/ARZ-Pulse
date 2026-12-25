@@ -46,6 +46,16 @@ def html(report):
     out+='<details class="details"><summary>Типы и причины пропусков сообщений</summary>'+_rows(r["attention_counts"],ATTENTION)+_rows(r["excluded_message_reasons"],RADAR_LOSS)+'</details></section>'
     from .radar_render import topic_comparison_html,collector_health_html
     out+=topic_comparison_html(r.get("topic_comparison"))+collector_health_html(r.get("collector_health"))
+    notice=report.get("official_notice_preview")
+    if notice:
+        out+='<section class="card"><h2>Официальные анонсы · локальная выборка за 24 часа</h2>'
+        if not notice["available"]:out+='<p class="warning">Источник или наблюдение недоступны. Число анонсов неизвестно.</p>'
+        else:
+            out+='<div class="row">'+_number("Актуальных текстов",notice["eligible_current_texts"])+_number("Точных формулировок",notice["matched"])+_number("Неоднозначных",notice["unresolved"])+'</div>'
+            out+='<p class="muted">Доля точных формулировок среди проверенных текстов: '+e(_pct(notice["matched_ratio"]))+'. Это не точность распознавания событий и не оценка охвата.</p>'
+            if notice["bounded_scan"]:out+='<p class="warning">Достигнут предел выборки.</p>'
+            out+=_rows(notice["matched_rules"],{"G01":"Новые автомобили","I01":"Локальные акции"})
+        out+='<a class="button secondary" href="/editorial-workspace-v1?section=radar">Открыть анонсы</a></section>'
     out+='<section class="card"><h2>Подборка · версии дел</h2><div class="row">'+_number("Кандидатов просмотрено",s["candidate_pool"])+_number("Основание для проверки",s["qualified"],_pct(s["qualified_ratio"]))+_number("Есть типизированные сведения",s["qualified_with_typed_statements"],_pct(s["typed_support_ratio_among_qualified"]))+_number("В новой подборке",s["top_count"])+'</div>'
     out+='<p>Содержательные изменения источника: '+e(s["corrections_in_top"])+' из '+e(s["corrections_in_pool"])+' отобранных в пуле. Связанные новые ответы: '+e(s.get("followups_in_top",0))+' из '+e(s.get("followups_in_pool",0))+'. Противоречий в проверяемых карточках: '+e(s["conflict_count"])+'. Полнота C установлена: '+e(s["complete_c_count"])+'; резонанс H известен: '+e(s["known_h_count"])+'.</p><p>Старый список: '+e(s["old_desk_visible"])+' · совпадающих текущих версий в обоих пулах: '+e(s["common_current_versions"])+' · новые только в новой десятке: '+e(s["new_only_top"])+'. Это сравнение охвата локальной выборки, не точность реальных новостей.</p>'
     attention=s.get("reference_attention")

@@ -1,0 +1,19 @@
+{
+  "fixture_rows": 5000,
+  "runs": 30,
+  "matched": 8,
+  "unresolved": 29,
+  "examined": 200,
+  "scan_limited": true,
+  "eligible_current_texts": 200,
+  "p50_ms": 1.434,
+  "p95_ms": 2.129,
+  "query_plan": [
+    "MATERIALIZE recent",
+    "SEARCH messages USING INDEX sqlite_autoindex_messages_1 (chat=?)",
+    "SCAN m",
+    "SEARCH l USING INDEX sqlite_autoindex_message_lifecycle_1 (chat=? AND id=?) LEFT-JOIN"
+  ],
+  "production": false,
+  "spend_usd": 0
+}
